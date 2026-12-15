@@ -26,7 +26,7 @@ export const HOLD_TIME = 0.18;
 export const WEAPONS = {
   sword: {
     name: 'Light Sword', hands: 1, sprite: 'sword',
-    info: { primary: 'Quick 3-hit slash combo', alt: 'Charge a spin slash' },
+    info: { primary: '3-hit combo: slash, backslash, big slash', alt: 'Charge a spin slash' },
     primary: {
       type: 'combo', swings: [
         { wind: 0.05, active: 0.07, recover: 0.12, arc: 1.3, range: 38, dmg: 10, kb: 160, lunge: 30, hitstop: 0.045, shake: 0.6, kick: 1, fx: 29, fxW: 11, dir: 1 },
@@ -43,13 +43,12 @@ export const WEAPONS = {
   // A pair of daggers, one in each hand: stabs alternate hands.
   dagger: {
     name: 'Twin Daggers', hands: 2, dual: true, sprite: 'dagger',
-    info: { primary: 'Lightning-fast stabs, alternating hands', alt: 'Charge a stab that dashes through enemies' },
+    info: { primary: '3-hit combo: stab, stab, double slash', alt: 'Charge a stab that dashes through enemies' },
     primary: {
       type: 'combo', swings: [
-        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1, hand: 'main' },
-        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: -1, hand: 'off' },
-        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1, hand: 'main' },
-        { wind: 0.04, active: 0.06, recover: 0.14, arc: 1.1, range: 31, dmg: 9, kb: 170, lunge: 34, hitstop: 0.05, shake: 0.6, kick: 1, fx: 22, fxW: 9, dir: -1, hand: 'off', big: true },
+        { wind: 0.02, active: 0.05, recover: 0.07, arc: 0.9, range: 29, dmg: 6, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1, hand: 'main' },
+        { wind: 0.02, active: 0.05, recover: 0.07, arc: 0.9, range: 29, dmg: 6, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: -1, hand: 'off' },
+        { wind: 0.06, active: 0.07, recover: 0.16, arc: 1.4, range: 33, dmg: 14, kb: 200, lunge: 40, hitstop: 0.06, shake: 0.9, kick: 1.3, fx: 24, fxW: 11, dir: 1, hand: 'both', big: true },
       ],
     },
     alt: {
@@ -61,18 +60,23 @@ export const WEAPONS = {
   // Tap = shove forward with the shield. Hold = raise it to block (raise it right as a hit lands to PARRY).
   shield: {
     name: 'Shield', hands: 1, sprite: 'shield',
-    info: { primary: 'Shield bash: shove forward, knocking enemies back', alt: 'Block. Raise it just as a hit lands to PARRY' },
-    primary: { type: 'bash', dur: 0.13, speed: 260, dmg: 6, kb: 330, stun: 0.35 },
+    info: { primary: '3-hit combo: shove, shove, big slam', alt: 'Block. Raise it just as a hit lands to PARRY' },
+    primary: { type: 'bash', steps: [
+      { dur: 0.11, speed: 240, dmg: 5, kb: 260, stun: 0.25 },
+      { dur: 0.11, speed: 240, dmg: 5, kb: 260, stun: 0.25 },
+      { dur: 0.17, speed: 300, dmg: 11, kb: 430, stun: 0.6, big: true },
+    ] },
     alt: { type: 'block' },
   },
 
   greatsword: {
     name: 'Greatsword', hands: 2, sprite: 'greatsword',
-    info: { primary: 'Heavy, wide sweeping slashes', alt: 'Charge a spinning slash' },
+    info: { primary: '3-hit combo: sweep, backsweep, huge cleave', alt: 'Charge a spinning slash' },
     primary: {
       type: 'combo', swings: [
-        { wind: 0.17, active: 0.11, recover: 0.24, arc: 1.7, range: 54, dmg: 18, kb: 270, lunge: 80, hitstop: 0.08, shake: 1.5, kick: 2, fx: 44, fxW: 16, dir: 1, big: true },
-        { wind: 0.17, active: 0.11, recover: 0.3, arc: 1.7, range: 54, dmg: 22, kb: 310, lunge: 80, hitstop: 0.09, shake: 2, kick: 2.5, fx: 44, fxW: 16, dir: -1, big: true },
+        { wind: 0.16, active: 0.11, recover: 0.22, arc: 1.6, range: 54, dmg: 16, kb: 240, lunge: 70, hitstop: 0.07, shake: 1.2, kick: 1.8, fx: 44, fxW: 15, dir: 1, big: true },
+        { wind: 0.15, active: 0.11, recover: 0.22, arc: 1.6, range: 54, dmg: 16, kb: 240, lunge: 70, hitstop: 0.07, shake: 1.2, kick: 1.8, fx: 44, fxW: 15, dir: -1, big: true },
+        { wind: 0.24, active: 0.12, recover: 0.34, arc: 2.0, range: 62, dmg: 30, kb: 380, lunge: 105, hitstop: 0.11, shake: 2.6, kick: 3, fx: 50, fxW: 19, dir: 1, big: true },
       ],
     },
     alt: {
@@ -83,10 +87,12 @@ export const WEAPONS = {
 
   hammer: {
     name: 'Big Hammer', hands: 2, sprite: 'hammer',
-    info: { primary: 'Overhead smash: big area hit that stuns', alt: 'Charge a ground slam' },
+    info: { primary: '3-hit combo: swing, backswing, overhead smash that stuns', alt: 'Charge a ground slam' },
     primary: {
       type: 'combo', swings: [
-        { pose: 'smash', shape: 'smash', hitAt: 'end', reach: 30, aoe: 30, wind: 0.24, active: 0.08, recover: 0.3, arc: 1.25, range: 0, dmg: 26, kb: 250, lunge: 25, hitstop: 0.1, shake: 2.5, kick: 2, stun: 0.6, fx: 32, fxW: 10, dir: 1, big: true },
+        { wind: 0.16, active: 0.1, recover: 0.2, arc: 1.4, range: 46, dmg: 13, kb: 260, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.5, fx: 34, fxW: 13, dir: 1, big: true },
+        { wind: 0.15, active: 0.1, recover: 0.2, arc: 1.4, range: 46, dmg: 13, kb: 260, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.5, fx: 34, fxW: 13, dir: -1, big: true },
+        { pose: 'smash', shape: 'smash', hitAt: 'end', reach: 30, aoe: 34, wind: 0.26, active: 0.08, recover: 0.34, arc: 1.25, range: 0, dmg: 30, kb: 280, lunge: 30, hitstop: 0.12, shake: 2.8, kick: 2.2, stun: 0.7, fx: 32, fxW: 10, dir: 1, big: true },
       ],
     },
     alt: {
@@ -97,21 +103,25 @@ export const WEAPONS = {
 
   bow: {
     name: 'Bow', hands: 2, sprite: 'bow',
-    info: { primary: 'Quick arrow', alt: 'Draw a power shot (pierces when full)' },
-    primary: { type: 'shoot', load: 0.22, recover: 0.1, dmg: 9, speed: 340, kb: 70 },
+    info: { primary: '3-shot combo: arrow, arrow, spread of three', alt: 'Draw a power shot (pierces when full)' },
+    primary: { type: 'shoot', shots: [
+      { load: 0.2, recover: 0.08, dmg: 8, speed: 340, kb: 70 },
+      { load: 0.16, recover: 0.08, dmg: 8, speed: 360, kb: 70 },
+      { load: 0.28, recover: 0.16, dmg: 7, speed: 380, kb: 120, multi: 3, spread: 0.2 },
+    ] },
     alt: {
       type: 'charge', max: 0.9, release: 'shot',
       make: k => ({ dmg: Math.round(10 + 28 * k), speed: 320 + 260 * k, pierce: k >= 1 ? 4 : 1, kb: 110 + 160 * k, power: k >= 1 }),
     },
   },
 
-  // Used when both hands are empty.
-  // Used when you have no weapon.
   fist: {
     name: 'Fists', hands: 1, sprite: null,
-    info: { primary: 'Punch', alt: null },
+    info: { primary: '3-hit combo: jab, jab, haymaker', alt: null },
     primary: { type: 'combo', swings: [
-      { wind: 0.04, active: 0.06, recover: 0.12, arc: 0.9, range: 22, dmg: 4, kb: 100, lunge: 20, hitstop: 0.04, shake: 0.4, kick: 0.8, fx: 0, fxW: 0, dir: 1 },
+      { wind: 0.04, active: 0.06, recover: 0.1, arc: 0.9, range: 22, dmg: 4, kb: 100, lunge: 20, hitstop: 0.04, shake: 0.4, kick: 0.8, fx: 0, fxW: 0, dir: 1 },
+      { wind: 0.04, active: 0.06, recover: 0.1, arc: 0.9, range: 22, dmg: 4, kb: 100, lunge: 20, hitstop: 0.04, shake: 0.4, kick: 0.8, fx: 0, fxW: 0, dir: -1 },
+      { wind: 0.08, active: 0.07, recover: 0.18, arc: 1.1, range: 25, dmg: 9, kb: 220, lunge: 35, hitstop: 0.07, shake: 1, kick: 1.5, fx: 0, fxW: 0, dir: 1, big: true },
     ] },
     alt: null,
   },

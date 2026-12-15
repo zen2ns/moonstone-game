@@ -16,16 +16,16 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 | Esc | Pause / controls · M: mute |
 
 ## Weapons
-You carry one weapon, and everything is on left click.
+You carry one weapon, and everything is on left click. Every weapon has a 3-hit combo: keep tapping to go hit 1, 2, then a bigger 3rd hit. Stop tapping and it starts over.
 
 | Weapon | Tap | Hold |
 |---|---|---|
-| Light Sword | 3-hit slash combo | Charge a spin slash |
-| Twin Daggers | Very fast stabs, alternating hands | Charge a stab that dashes through enemies |
-| Shield | Bash: shove forward, knocking enemies back | Block; raise it just as a hit lands to **parry** |
-| Greatsword | Heavy, wide sweeping slashes | Charge a spinning slash |
-| Big Hammer | Overhead smash: area hit that stuns | Charge a ground slam |
-| Bow | Quick arrow | Draw a power shot (pierces when full) |
+| Light Sword | Slash, backslash, big slash | Charge a spin slash |
+| Twin Daggers | Stab, stab, double slash | Charge a stab that dashes through enemies |
+| Shield | Shove, shove, big slam | Block; raise it just as a hit lands to **parry** |
+| Greatsword | Sweep, backsweep, huge cleave | Charge a spinning slash |
+| Big Hammer | Swing, backswing, stunning overhead smash | Charge a ground slam |
+| Bow | Arrow, arrow, spread of three | Draw a power shot (pierces when full) |
 
 ## Armor
 Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). With no helmet you wear your hood; a helmet replaces it.
