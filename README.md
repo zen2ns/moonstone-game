@@ -2,7 +2,7 @@
 
 A first playable slice of **Moonstone**, a forging-focused roguelike dungeon crawler. You play a **Geodling**: a small rock creature with a cracked-open crystal core whose color you can customize.
 
-**Play:** https://zen2ns.github.io/geodling-combat-demo/
+**Play:** https://zen2ns.github.io/moonstone-game/
 
 ## Controls
 | Input | Action |
