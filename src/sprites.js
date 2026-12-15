@@ -185,10 +185,75 @@ export function silhouette(src, color) {
   return c;
 }
 
+// Adds a 1px dark outline around every non-transparent pixel (grid grows by 1 on each side).
+export function outlineGrid(rows) {
+  const h = rows.length, w = Math.max(...rows.map(r => r.length));
+  const at = (j, i) => (j >= 0 && j < h && i >= 0 && i < w ? rows[j][i] || '.' : '.');
+  const out = [];
+  for (let j = -1; j <= h; j++) {
+    let line = '';
+    for (let i = -1; i <= w; i++) {
+      const c = at(j, i);
+      if (c !== '.') { line += c; continue; }
+      const near = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dj, di]) => { const n = at(j + dj, i + di); return n !== '.' && n !== 'o'; });
+      line += near ? 'o' : '.';
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+// Generates a blade pointing right. Returns rows plus the grip (pivot) pixel.
+function blade({ handle, len, half, guard }) {
+  const R = Math.max(half, guard), H = 2 * R + 1, mid = R, Wd = handle + 1 + len;
+  const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
+  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'p' : 'b';
+  for (let dy = -guard; dy <= guard; dy++) g[mid + dy][handle] = 'y';
+  for (let i = 0; i < len; i++) {
+    const x = handle + 1 + i, h = Math.min(half, len - 1 - i);
+    for (let dy = -h; dy <= h; dy++) g[mid + dy][x] = dy < 0 ? 'H' : dy === 0 ? 'L' : 'S';
+  }
+  g[mid][Wd - 1] = 'W';
+  return { rows: outlineGrid(g.map(r => r.join(''))), px: 1 + Math.floor(handle / 2), py: mid + 1 };
+}
+
+function hammer() {
+  const handle = 13, headW = 6, H = 7, mid = 3, Wd = handle + headW;
+  const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
+  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'p' : 'b';
+  for (let y = 0; y < H; y++) for (let x = handle; x < Wd; x++) {
+    g[y][x] = y === 0 ? 'H' : y === H - 1 ? 'S' : x === handle ? 'S' : x === handle + 2 ? 'G' : 'M';
+  }
+  return { rows: outlineGrid(g.map(r => r.join(''))), px: 4, py: mid + 1 };
+}
+
+function bow() {
+  const H = 17, mid = 8, Wd = 5;
+  const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
+  for (let dy = -8; dy <= 8; dy++) {
+    const x = Math.round(4 - 4 * (dy / 8) ** 2);
+    g[mid + dy][x] = Math.abs(dy) <= 1 ? 'b' : 'B';
+    if (Math.abs(dy) < 7 && x > 0) g[mid + dy][x - 1] = Math.abs(dy) <= 1 ? 'b' : 'D';
+  }
+  return { rows: outlineGrid(g.map(r => r.join(''))), px: 1, py: mid + 1 };
+}
+
+const WEAPON_PAL = {
+  b: '#6b4226', p: '#e0b84a', y: '#e0b84a', H: '#f4f6ff', L: '#dfe2ee', S: '#9aa0b8', W: '#ffffff',
+  M: '#7d7f8f', G: '#c9a24a', B: '#b07a40', D: '#7a4f28',
+};
+
 export const S = {};
 
 export function buildSprites() {
-  S.sword = makeSprite(SWORD, { b: '#6b4226', y: '#e0b84a', L: '#dfe2ee', W: '#ffffff' });
+  S.weapons = {};
+  const add = (key, { rows, px, py }) => (S.weapons[key] = { img: makeSprite(rows, WEAPON_PAL), px, py });
+  add('sword', blade({ handle: 3, len: 11, half: 0, guard: 1 }));
+  add('dagger', blade({ handle: 2, len: 6, half: 0, guard: 1 }));
+  add('greatsword', blade({ handle: 5, len: 20, half: 1, guard: 2 }));
+  add('hammer', hammer());
+  add('bow', bow());
+  S.sword = S.weapons.sword.img;
 
   const enemy = (name, rows, pal) => {
     S[name] = makeSprite(rows, pal);
@@ -204,6 +269,25 @@ export function buildSprites() {
   S.chestOpen = makeSprite(CHEST_OPEN, chestPal);
 
   for (const [k, d] of Object.entries(DROPS)) S['drop_' + k] = makeSprite(d.rows, d.pal);
+}
+
+// 24x24 inventory icon for a weapon (blades drawn diagonally).
+export function weaponIcon(key, crystalKey) {
+  const c = document.createElement('canvas');
+  c.width = 24; c.height = 24;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  if (key === 'shield') {
+    const sh = playerSprites(crystalKey).bigShield;
+    x.drawImage(sh, 12 - Math.floor(sh.width / 2), 12 - Math.floor(sh.height / 2));
+    return c;
+  }
+  if (key === 'fist') return c;
+  const w = S.weapons[key];
+  x.translate(12, 12);
+  x.rotate(key === 'bow' ? -Math.PI / 4 + Math.PI : -Math.PI / 4);
+  x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2));
+  return c;
 }
 
 const pcache = {};

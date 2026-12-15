@@ -71,5 +71,7 @@ export const sfx = {
   chest: () => [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, 0.14, 'triangle', 0.1, i * 0.06)),
   death: () => { tone(420, 45, 0.9, 'sawtooth', 0.2); noise(0.6, 2200, 150, 0.35, 1); },
   crystal: () => { tone(1000, 1600, 0.09, 'sine', 0.1); tone(1500, 2400, 0.12, 'sine', 0.06, 0.04); },
+  bow: power => { tone(power ? 300 : 520, power ? 140 : 260, power ? 0.18 : 0.09, 'triangle', power ? 0.18 : 0.1); noise(power ? 0.16 : 0.07, 3000, 1200, power ? 0.25 : 0.12, 2); },
+  chargeFull: () => { tone(1400, 1400, 0.08, 'square', 0.06); tone(2100, 2100, 0.12, 'sine', 0.08, 0.05); },
   door: () => { tone(120, 90, 0.5, 'square', 0.05); noise(0.5, 300, 150, 0.15, 1); },
 };

@@ -33,7 +33,7 @@ export class Enemy {
 
   setState(s) { this.state = s; this.t = 0; }
 
-  hurt(dmg, dx, dy, kb, big) {
+  hurt(dmg, dx, dy, kb, big, stun = 0) {
     if (this.dead) return;
     this.hp -= dmg;
     this.flash = big ? 0.14 : 0.1;
@@ -41,8 +41,11 @@ export class Enemy {
     if (this.superArmor) k *= 0.3;
     this.ivx += dx * k; this.ivy += dy * k;
     if (!this.superArmor) {
-      this.stun = Math.max(this.stun, big ? 0.45 : 0.28);
+      this.stun = Math.max(this.stun, (big ? 0.45 : 0.28) + stun);
       if (this.state === 'wind' || this.state === 'charge' || this.state === 'lunge') this.setState('chase');
+    } else if (stun >= 0.9) {
+      // a strong enough stun (charged hammer) breaks through super armor
+      this.superArmor = false; this.stun = stun; this.setState('recover');
     }
     addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : '#ffffff', big);
     spark(this.x, this.y, this.z + this.h / 2, ENEMY_DEFS[this.kind].blood, big ? 10 : 6, big ? 130 : 90);
@@ -56,7 +59,7 @@ export class Enemy {
     spark(this.x, this.y, this.z + this.h / 2, '#ffffff', 6, 110, 0.3);
     ring(this.x, this.y, col, 3, this.r + 16, 0.3);
     sfx.kill();
-    if (this.kind === 'brute') { shake(6); hitstop(0.12); }
+    if (this.kind === 'brute') { shake(3); hitstop(0.12); }
     for (const [type, a, b] of ENEMY_DEFS[this.kind].drops) {
       for (let i = randi(a, b); i > 0; i--) spawnDrop(type, this.x, this.y);
     }
@@ -270,11 +273,16 @@ export function updateProjectiles(dt) {
         } else if (res !== 'miss') b.dead = true;
       }
     } else {
+      b.hitSet = b.hitSet || new Set();
       for (const e of G.enemies) {
-        if (!e.dead && dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
-          e.hurt(b.dmg, b.vx / len, b.vy / len, 160, true);
-          hitstop(0.05); shake(3);
-          b.dead = true; break;
+        if (e.dead || b.hitSet.has(e)) continue;
+        if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
+          b.hitSet.add(e);
+          e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
+          G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: Math.atan2(b.vy, b.vx), t: 0, life: 0.1, big: !!b.power });
+          hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4);
+          b.pierce = (b.pierce ?? 1) - 1;
+          if (b.pierce <= 0) { b.dead = true; break; }
         }
       }
     }
@@ -284,6 +292,19 @@ export function updateProjectiles(dt) {
 
 export function drawProjectile(ctx, b) {
   const x = Math.round(b.x), y = Math.round(b.y - b.z);
+  if (b.kind === 'arrow') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(b.vy, b.vx));
+    const L = b.power ? 14 : 10;
+    ctx.fillStyle = OUT; ctx.fillRect(-L / 2 - 1, -1, L + 4, 3);
+    ctx.fillStyle = b.power ? b.color : '#c9a26b'; ctx.fillRect(-L / 2, 0, L, 1);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(L / 2, -1, 2, 3); ctx.fillRect(L / 2 + 2, 0, 1, 1);
+    ctx.fillStyle = b.power ? '#ffffff' : CRYSTALS[G.crystal].mid;
+    ctx.fillRect(-L / 2 - 1, -1, 2, 1); ctx.fillRect(-L / 2 - 1, 1, 2, 1);
+    ctx.restore();
+    return;
+  }
   ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5);
   ctx.fillStyle = b.color; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillRect(x - 2, y, 5, 1); ctx.fillRect(x, y - 2, 1, 5);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1, 1);

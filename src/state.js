@@ -18,6 +18,7 @@ export const G = {
   room: 1, wave: 0, waves: [], waveDelay: 0, roomCleared: false, doorOpen: 0, chest: null,
   hpMul: 1, dmgMul: 1, spdMul: 1,
   materials: { slag: 0, voidglass: 0, core: 0 },
+  items: [], equip: {}, invOpen: false,
   crystal: 'frost',
   mouse: { x: W / 2, y: H / 2 },
   fade: 0, fadeDir: 0,
@@ -26,9 +27,9 @@ export const G = {
 
 export const input = {
   keys: new Set(), pressed: new Set(),
-  lmb: false, rmb: false, lmbPressed: false,
+  lmb: false, rmb: false, lmbPressed: false, rmbPressed: false,
 };
-export function consumePressed() { input.pressed.clear(); input.lmbPressed = false; }
+export function consumePressed() { input.pressed.clear(); input.lmbPressed = false; input.rmbPressed = false; }
 export const key = (...codes) => codes.some(c => input.keys.has(c));
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

@@ -7,6 +7,8 @@ import { updateProjectiles, drawProjectile, updateDrops, drawDrop, MATERIALS } f
 import { startRoom, updateRoom, drawGlyph, drawChest, drawDoor, drawTorch, TORCHES } from './room.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
+import { initInventory } from './weapons.js';
+import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -19,6 +21,8 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
+initInventory();
+initUI();
 G.player = new Player(240, 230);
 G.floor = null;
 
@@ -33,7 +37,7 @@ addEventListener('resize', resize);
 resize();
 
 // ---------------- input
-const BLOCKED = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+const BLOCKED = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 addEventListener('keydown', e => {
   if (BLOCKED.includes(e.code)) e.preventDefault();
   if (!e.repeat) input.pressed.add(e.code);
@@ -51,8 +55,9 @@ addEventListener('mousemove', e => {
 addEventListener('mousedown', e => {
   initAudio();
   if (e.button === 0) { input.lmb = true; input.lmbPressed = true; }
-  if (e.button === 2) input.rmb = true;
+  if (e.button === 2) { input.rmb = true; input.rmbPressed = true; }
 });
+addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mouseup', e => {
   if (e.button === 0) input.lmb = false;
   if (e.button === 2) input.rmb = false;
@@ -73,6 +78,12 @@ function onKey(code, repeat) {
   const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(code);
   if (idx >= 0 && G.state === 'play') setCrystal(CRYSTAL_ORDER[idx]);
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
+  if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
+    toggleInventory();
+    input.lmb = input.rmb = false;
+    return;
+  }
+  if (code === 'Escape' && G.invOpen) { toggleInventory(false); return; }
   if ((code === 'Escape' || code === 'KeyP' || code === 'KeyH') && G.state === 'play') {
     G.paused = !G.paused;
     overlay.classList.toggle('show', G.paused);
@@ -289,9 +300,12 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
-  if (G.state !== 'title' && !G.paused) step(dt);
+  if (G.state !== 'title' && !G.paused && !G.invOpen) step(dt);
+  else if (G.invOpen) G.t += dt; // keep the preview breathing
   render();
   updateHUD();
+  updateWeaponHUD();
+  drawPreview();
   consumePressed();
   requestAnimationFrame(frame);
 }

@@ -99,7 +99,7 @@ export function drawSlashes(ctx, crystal) {
   for (const s of G.slashes) {
     const p = s.owner;
     const cx = p.cx, cy = p.cy;
-    const from = s.angle - s.dir * s.arc, to = s.angle + s.dir * s.arc;
+    const { from, to } = s;
     const k = Math.min(1, s.t / s.active);
     const head = from + (to - from) * easeOut(k);
     // tail chases the head; after the swing it catches up so the crescent shrinks away
