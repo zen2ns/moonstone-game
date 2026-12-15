@@ -137,7 +137,7 @@ export class Player {
 
   trail(dt) {
     this.afterT -= dt;
-    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, life: 0.22 }); }
+    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, back: Math.sin(this.aim) < -0.45, life: 0.22 }); }
   }
 
   // ---------------- choosing what to do with the buttons
@@ -564,6 +564,11 @@ export class Player {
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
 
+    // Aiming up (away from the camera)? Show his back.
+    const faceAng = a && (a.kind === 'swing' || a.kind === 'lunge') ? a.angle : this.aim;
+    const back = Math.sin(faceAng) < -0.45;
+    const idleItem = slot => !(a && a.slot === slot && (a.kind === 'swing' || a.kind === 'lunge'));
+
     // Held items with their poses, drawn back-to-front.
     const held = [];
     for (const slot of ['off', 'main']) {
@@ -571,10 +576,10 @@ export class Player {
       if (!w) continue;
       if (w.key === 'shield') {
         const front = !(this.blocking && this.blockSlot === slot) || Math.sin(this.aim) > -0.35;
-        held.push({ behind: !front, draw: () => this.drawShield(ctx, sp, slot, bob) });
+        held.push({ behind: !front || (back && !(this.blocking && this.blockSlot === slot)), draw: () => this.drawShield(ctx, sp, slot, bob) });
       } else {
         const pose = this.weaponPose(w, slot);
-        held.push({ behind: !!pose.behind, draw: () => this.drawWeapon(ctx, w, pose) });
+        held.push({ behind: !!pose.behind || (back && idleItem(slot) && w.key !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
       }
     }
     for (const h of held) if (h.behind) h.draw();
@@ -597,7 +602,7 @@ export class Player {
     } else if (a2 && a2.kind === 'charge') { const k = Math.min(1, a2.t / a2.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
     ctx.scale(sx, sy);
-    this.drawBody(ctx, sp, { white, bob, dashing, walking: this.moving && !dashing && !a2 });
+    this.drawBody(ctx, sp, { white, bob, dashing, back, walking: this.moving && !dashing && !a2 });
     ctx.restore();
 
     for (const h of held) if (!h.behind) h.draw();
@@ -615,7 +620,8 @@ export class Player {
 
   // The hero, in local space: feet at (0,0), facing right.
   //   legs (y -6..0) -> scarf tail (behind) -> torso (y -12..-6) -> big hood head (y -26..-12)
-  drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false } = {}) {
+  //   back = seen from behind (when aiming up): no face, scarf hangs down the back.
+  drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false, back = false } = {}) {
     const t = G.t;
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
 
@@ -632,38 +638,33 @@ export class Player {
       if (!white && !tint) { ctx.fillStyle = '#7a5e48'; ctx.fillRect(X + 1, Y + 3, 2, 1); }
     }
 
-    // scarf tail flapping behind
-    const n = dashing ? 11 : walking ? 8 : 6, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
-    const pts = [];
-    for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n))]);
-    ctx.fillStyle = OUT;
-    for (const [px, py] of pts) ctx.fillRect(px - 1, py - 1, 2, 4);
-    ctx.fillStyle = col('#e8d9b0');
-    for (const [px, py] of pts) ctx.fillRect(px, py, 1, 2);
-    ctx.fillStyle = col('#b9a77e');
-    for (const [px, py] of pts) ctx.fillRect(px, py + 1, 1, 1);
+    const scarf = pts => {
+      ctx.fillStyle = OUT;
+      for (const [px, py, h] of pts) ctx.fillRect(px - 1, py - 1, 3, h + 2);
+      ctx.fillStyle = col('#e8d9b0');
+      for (const [px, py, h] of pts) ctx.fillRect(px, py, 1, h);
+      ctx.fillStyle = col('#b9a77e');
+      for (const [px, py, h] of pts) ctx.fillRect(px, py + h - 1, 1, 1);
+    };
 
-    const torso = white ? sp.torsoW : tint ? sp.torsoT : sp.torso;
-    const head = white ? sp.headW : tint ? sp.headT : sp.head;
+    // scarf tail: flaps out behind when seen from the side
+    if (!back) {
+      const n = dashing ? 11 : walking ? 8 : 6, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
+      const pts = [];
+      for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n)), 2]);
+      scarf(pts);
+    }
+
+    const pick = (base, W, T) => (white ? W : tint ? T : base);
+    const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : pick(sp.torso, sp.torsoW, sp.torsoT);
+    const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : pick(sp.head, sp.headW, sp.headT);
     ctx.drawImage(torso, -5, -12 + bob);
-
-    // hood tail: a tapered point that flows back off the hood and sways
-    const hy = -26 + bob + (dashing ? 1 : 0);
-    const hn = dashing ? 13 : walking ? 11 : 10;
-    const hp = [];
-    for (let i = 0; i < hn; i++) {
-      const k = i / hn;
-      hp.push([-7 - i, Math.round(hy + 4 + i * (dashing ? 0.1 : walking ? 0.45 : 0.7) + Math.sin(t * 7 - i * 0.7) * (walking ? 0.9 : 0.5) * k), Math.max(1, Math.round(4 - k * 3.4))]);
+    // from behind, the scarf ends hang down the back
+    if (back) {
+      const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 1 : 0.5));
+      scarf([[-1, -11 + bob, 4], [0 + sw, -11 + bob, 5]]);
     }
-    ctx.fillStyle = OUT;
-    for (const [px, py, th] of hp) ctx.fillRect(px - 1, py - 1, 2, th + 2);
-    const cl = CRYSTALS[G.crystal];
-    for (const [px, py, th] of hp) {
-      ctx.fillStyle = col(cl.dark); ctx.fillRect(px, py, 1, th);
-      ctx.fillStyle = col(cl.mid); ctx.fillRect(px, py, 1, 1);
-    }
-
-    ctx.drawImage(head, -9, hy);
+    ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
   }
 
   drawAfterimages(ctx) {
@@ -674,7 +675,7 @@ export class Player {
       ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.face < 0) ctx.scale(-1, 1);
       ctx.scale(1.2, 0.85);
-      this.drawBody(ctx, sp, { tint: true, dashing: true });
+      this.drawBody(ctx, sp, { tint: true, dashing: true, back: !!a.back });
       ctx.restore();
     }
   }

@@ -340,6 +340,34 @@ const TORSO = [
   '..oooooo..',
 ];
 
+// Seen from behind (when aiming up): all hood, with a center seam; the cloak covers his back.
+const HOOD_BACK = [
+  '......oooooo......',
+  '....ooLLLLCCoo....',
+  '...oLLLCCCCCCCo...',
+  '..oLLCCCCcCCCCCo..',
+  '.oLLCCCCCcCCCCCCo.',
+  '.oLCCCCCCcCCCCCco.',
+  'oLCCCCCCCcCCCCCcco',
+  'oLCCCCCCCcCCCCCcco',
+  'oCCCCCCCCcCCCCCcco',
+  'oCCCCCCCCcCCCCCcco',
+  'ocCCCCCCCcCCCCccco',
+  'occCCCCCCcCCCcccco',
+  '.occCCCCCCCCcccco.',
+  '..occcCCCCCCccco..',
+  '...oooooooooooo...',
+];
+const TORSO_BACK = [
+  '..oooooo..',
+  '.oSSSSSSo.',
+  'oCCCCCCCCo',
+  'oCCCCCCCco',
+  '.oCCCCCco.',
+  '.otttttto.',
+  '..oooooo..',
+];
+
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
@@ -355,6 +383,7 @@ export function playerSprites(key) {
     S: '#e8d9b0', t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
   };
   const head = makeSprite(HOOD, pal), torso = makeSprite(TORSO, pal);
+  const headBack = makeSprite(HOOD_BACK, pal), torsoBack = makeSprite(TORSO_BACK, pal);
   const shPal = { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light };
   const shield = makeSprite(shieldRows(11, 14), shPal);
   const bigShield = makeSprite(shieldRows(17, 21), shPal);
@@ -362,6 +391,9 @@ export function playerSprites(key) {
     head, torso,
     headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
     headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
+    headBack, torsoBack,
+    headBackW: silhouette(headBack, '#ffffff'), torsoBackW: silhouette(torsoBack, '#ffffff'),
+    headBackT: silhouette(headBack, c.mid), torsoBackT: silhouette(torsoBack, c.mid),
     shield,
     bigShield,
     bigShieldWhite: silhouette(bigShield, '#ffffff'),
