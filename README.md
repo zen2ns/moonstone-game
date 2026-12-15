@@ -5,7 +5,7 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 **Play:** https://zen2ns.github.io/moonstone-game/
 
 ## Multiplayer (up to 4 knights)
-The game opens on a **main menu**: type your name (it floats over your knight), pick your cloak color, then:
+The game opens on a **main menu**: type your name (it floats over your knight), then:
 - **Host Game:** starts a lobby and shows a **4-letter code** at the top of the screen. Send it to your friends.
 - **Join:** type a friend's code and press Join.
 
@@ -13,11 +13,12 @@ There are **no servers to set up**. The players' browsers connect straight to ea
 
 On networks that block direct connections (like many school networks), the game automatically falls back to a **relay server** (a free Metered TURN server, 20 GB a month), which goes through the normal web port. Add `#relay` to the end of the address to force the relay, for testing.
 
+- **Colors:** everyone gets a random cloak color that nobody else in the lobby has. Change it (and your name) at the **mirror shrine** in the Workshop; colors other knights wear are greyed out.
 - **Fresh start every run:** everyone begins in the Workshop with bare fists and a few materials, enough to forge **one basic weapon of your choice** (sword, dagger, shield, spear, gauntlets, glaive or scythe). Nothing is saved between runs.
 - **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
 - **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.
 - **Falling:** a knight who runs out of health becomes a gravestone and comes back with half health when the room is cleared. If **every** knight falls, the run is over and the party goes back to the Workshop.
-- **Loot:** everyone has their own gold, materials and gear. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **4 blessings**: each knight takes one, first come, first served. The blood altar takes one sacrifice from each knight.
+- **Loot:** everyone has their own gold, materials and gear. Drop gear or materials from the inventory (Q) to give them to a friend: dropped things stay where they land until someone walks over them. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **4 blessings**: each knight takes one, first come, first served. The blood altar takes one sacrifice from each knight.
 - **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
@@ -28,9 +29,8 @@ On networks that block direct connections (like many school networks), the game 
 | Left click | **Tap**: your weapon's attack. **Hold**: its charged special (shield: block) |
 | Right click / E | Cast your rune skills |
 | Space | Dash (you can't be hit while dashing) |
-| I / Tab | Inventory: click a weapon or armor piece to equip it |
+| I / Tab | Inventory: an **Equipment** tab (click gear to equip it) and a **Materials** tab. **Q** drops what the mouse is over (**Shift+Q**: a whole stack of materials) |
 | F | Use things: forges, chests, shops, altars... Ready up at portals |
-| 1–6 | Change your cloak color (in the Workshop) |
 | Esc | Pause (solo only) · M: mute |
 
 ## Weapons
@@ -88,7 +88,7 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 | Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
 
 ## Forging
-You start in the **Workshop** (the hub): a forge and a portal down into the dungeon. You start with bare fists and enough materials for one basic weapon (a weapon you forge with empty hands is equipped right away); find everything else in the crypt.
+You start in the **Workshop** (the hub): a forge, the mirror shrine (your color and name) and a portal down into the dungeon. You start with bare fists and enough materials for one basic weapon (a weapon you forge with empty hands is equipped right away); find everything else in the crypt.
 
 The Workshop and every dungeon **forge room** have a forge. Walk up to it and press **F**. The game pauses while the menu is open.
 

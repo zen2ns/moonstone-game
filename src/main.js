@@ -18,7 +18,7 @@ import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, upd
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory, weapon } from './weapons.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
-import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
+import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { free, zoneAt, updateArena } from './world.js';
 
 const canvas = document.getElementById('game');
@@ -51,6 +51,7 @@ function freshStart() {
   G.me.refreshStats(); G.me.hp = G.me.maxHp; G.me.dead = false; G.me.ready = false;
 }
 G.onFreshStart = freshStart;
+G.itemIcon = itemIcon; // (gear lying on the ground)
 // The whole party is down: back to the Workshop for a fresh start.
 G.onKnightDied = () => {
   if (isClient() || !G.knights.every(k => k.dead) || G.wiping) return;
@@ -129,26 +130,19 @@ overlay.addEventListener('mousedown', e => {
 
 // ---------------- main menu: name, color, host or join
 const menu = $('menu');
-let pickColor = localStorage.getItem('moonstone-color') || 'frost';
 $('m-name').value = localStorage.getItem('moonstone-name') || '';
-function drawColors() {
-  $('m-colors').innerHTML = CRYSTAL_ORDER.map(k => `<span data-c="${k}" class="${k === pickColor ? 'on' : ''}" style="background:${CRYSTALS[k].mid};box-shadow:0 0 6px ${CRYSTALS[k].glow}" title="${CRYSTALS[k].name}"></span>`).join('');
-  $('m-cname').textContent = CRYSTALS[pickColor].name;
-}
-drawColors();
-$('m-colors').addEventListener('mousedown', e => { const c = e.target.dataset.c; if (c) { pickColor = c; drawColors(); } });
 const myName = () => ($('m-name').value.trim() || 'KNIGHT').toUpperCase().slice(0, 10);
 NET.onStatus = s => { $('m-status').textContent = s; };
 function begin() {
-  localStorage.setItem('moonstone-name', $('m-name').value.trim()); localStorage.setItem('moonstone-color', pickColor);
-  G.crystal = pickColor;
+  localStorage.setItem('moonstone-name', $('m-name').value.trim());
   menu.classList.remove('show');
   G.state = 'play';
 }
 $('m-host').addEventListener('mousedown', e => {
   e.stopPropagation(); initAudio();
   begin();
-  hostGame(myName(), pickColor);
+  G.crystal = CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)]; // a random color (change it at the Workshop's mirror shrine)
+  hostGame(myName(), G.crystal);
   freshStart(); setDifficulty();
   startRoom();
 });
@@ -156,17 +150,17 @@ const doJoin = () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { $('m-status').textContent = 'Type the 4-letter lobby code.'; return; }
   initAudio();
-  joinGame(code, myName(), pickColor, () => { begin(); freshStart(); });
+  joinGame(code, myName(), null, () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
 };
 $('m-join').addEventListener('mousedown', e => { e.stopPropagation(); doJoin(); });
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
 function onKey(code, repeat) {
   if (repeat) return;
-  const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(code);
-  if (idx >= 0 && G.state === 'play' && !G.depth) setCrystal(CRYSTAL_ORDER[idx]); // cloak color: in the Workshop
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
+  if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
@@ -195,6 +189,32 @@ document.getElementById('win').addEventListener('mousedown', e => { e.stopPropag
 
 $('dead').addEventListener('mousedown', () => { if (G.hostGone) location.reload(); });
 
+// ---------------- the mirror shrine (Workshop): change your color and name. Colors other knights have are taken.
+function drawCustom() {
+  const taken = new Map(G.knights.filter(k => k !== G.me).map(k => [kColor(k), k.name]));
+  $('c-colors').innerHTML = CRYSTAL_ORDER.map(k => `<span data-c="${k}" class="${k === G.crystal ? 'on' : ''} ${taken.has(k) ? 'taken' : ''}" style="background:${CRYSTALS[k].mid};box-shadow:0 0 6px ${CRYSTALS[k].glow}" title="${CRYSTALS[k].name}${taken.has(k) ? ' (' + taken.get(k) + ')' : ''}"></span>`).join('');
+  $('c-cname').textContent = CRYSTALS[G.crystal].name;
+}
+function openCustom() {
+  G.custOpen = true; input.lmb = input.rmb = false;
+  $('c-name').value = G.me.name || '';
+  drawCustom(); $('custom').classList.add('show'); sfx.chime();
+}
+function closeCustom() {
+  if (!G.custOpen) return;
+  G.custOpen = false; $('custom').classList.remove('show');
+  const n = $('c-name').value.trim().toUpperCase().slice(0, 10);
+  if (n && n !== G.me.name) { G.me.name = n; localStorage.setItem('moonstone-name', n); }
+  $('c-name').blur();
+}
+$('custom').addEventListener('mousedown', e => {
+  e.stopPropagation();
+  const c = e.target.dataset.c;
+  if (c && !e.target.classList.contains('taken')) { setCrystal(c); drawCustom(); }
+  if (e.target.id === 'c-done' || e.target.id === 'c-close') closeCustom();
+});
+$('c-name').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') closeCustom(); });
+
 // ---------------- simulation
 // The host (or a solo game) runs the whole world; a joined player runs only its own knight (see net.js).
 function step(dt) {
@@ -216,7 +236,7 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen;
+  const busy = G.invOpen || G.forgeOpen || G.custOpen;
   if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
 
@@ -514,15 +534,10 @@ function updateHUD() {
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
   $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
-  const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
-  const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +
-    `<div class="mat" title="essences"><img src="${matIconURL('ess_moon')}" alt="">${ess}</div>`;
-  if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
   const gold = `<i></i>${G.gold}`;
   if ($('gold').innerHTML !== gold) $('gold').innerHTML = gold;
   const bl = (G.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
   if ($('bless').innerHTML !== bl) $('bless').innerHTML = bl;
-  $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
   document.body.classList.toggle('playing', G.state !== 'title');
 }
 
@@ -531,7 +546,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
-  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen))) step(dt);
+  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen))) step(dt);
   else if (G.invOpen || G.forgeOpen) G.t += dt; // keep the preview breathing
   render();
   updateHUD();

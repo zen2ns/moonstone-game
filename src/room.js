@@ -124,6 +124,8 @@ const TEMPLATES = {
     a.block(m.tx0 + 3, m.ty0 + 2); a.block(m.tx0 + 4, m.ty0 + 2);
     G.forge = f;
     a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon' });
+    a.thing({ kind: 'shrine', x: (m.tx1 - 4) * TILE + 8, y: (m.ty0 + 3) * TILE }); // the mirror shrine: change your color and name
+    a.block(m.tx1 - 4, m.ty0 + 2);
     for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
 };
@@ -687,6 +689,7 @@ export function computeInteract(k) {
     const d = dist(t.x, t.y, k.x, k.y), sp = SPECIAL[t.kind];
     if (t.kind === 'chest' && !t.opened) offer(t, d, 24, 'OPEN');
     else if (t.kind === 'fountain' && !t.used) offer(t, d, 32, 'DRINK');
+    else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
     else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : party().length > 1 ? 'READY' : 'ENTER');
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
@@ -921,6 +924,24 @@ function drawThing(ctx, t) {
     }
     case 'chest': drawChest(ctx, t); break;
     case 'forge': drawForge(ctx, t); break;
+    case 'shrine': { // a stone plinth with a floating crystal in your color
+      const c = CRYSTALS[G.crystal] || CRYSTALS.frost, bob = Math.round(Math.sin(G.t * 2.2) * 2);
+      ctx.fillStyle = OUT; ctx.fillRect(x - 9, y - 16, 18, 17);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 8, y - 15, 16, 4); ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 8, y - 15, 16, 1);
+      ctx.fillStyle = '#4a4560'; ctx.fillRect(x - 6, y - 11, 12, 8); ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 6, y - 11, 2, 8);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 8, y - 3, 16, 3); ctx.fillStyle = '#7a7393'; ctx.fillRect(x - 8, y - 3, 16, 1);
+      // little mirror on the front
+      ctx.fillStyle = c.dark; ctx.fillRect(x - 2, y - 10, 4, 5); ctx.fillStyle = c.light; ctx.fillRect(x - 1, y - 9, 1, 2);
+      // glow and crystal
+      ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 3); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(x, y - 30 + bob, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      const cy = y - 30 + bob;
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x + 6, cy); ctx.lineTo(x, cy + 9); ctx.lineTo(x - 6, cy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c.mid; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x + 4, cy); ctx.lineTo(x, cy + 7); ctx.lineTo(x - 4, cy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = c.light; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x - 4, cy); ctx.lineTo(x, cy); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, cy - 4, 1, 2);
+      if (Math.random() < 0.08) G.particles.push({ x: x + rand(-6, 6), y, z: rand(16, 36), vx: 0, vy: 0, vz: 10, grav: 0, life: 0.8, max: 0.8, color: c.light, size: 1, _s: 1 });
+      break;
+    }
     case 'fountain': {
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(x, y - 6, 24, 12, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#5e5872'; ctx.beginPath(); ctx.ellipse(x, y - 6, 23, 11, 0, 0, TAU); ctx.fill();

@@ -17,6 +17,7 @@ import { Enemy } from './enemies.js';
 import { sfx } from './sfx.js';
 import { dashEffects, castRune, runeIn } from './skills.js';
 import { addItem } from './weapons.js';
+import { CRYSTAL_ORDER } from './sprites.js';
 import { banner, addText } from './fx.js';
 
 export const NET = {
@@ -37,7 +38,7 @@ export const online = () => NET.role === 'client' || NET.conns.size > 0;
 const PEER_PREFIX = 'moonstone-knights-';
 const PROF = ['items', 'equip', 'materials', 'gold', 'bless', 'sacrificed', 'goldFrac', 'crystal'];
 const FX = ['particles', 'rings', 'texts', 'slashes', 'impacts'];
-const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle']);
+const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle', 'shrine']);
 const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom'];
 
 // ---------------- knights
@@ -210,11 +211,13 @@ function onClientConnection(conn) {
     if (msg[0] === 'hello') {
       if (G.knights.length >= MAX_KNIGHTS) { sendRaw(conn, ['full']); setTimeout(() => conn.close(), 500); return; }
       kid = NET.nextKid++;
-      const k = makeKnight(kid, String(msg[1].name || 'KNIGHT').slice(0, 10), msg[1].color || 'frost', false);
+      const taken = new Set(G.knights.map(kColor)), free = CRYSTAL_ORDER.filter(c => !taken.has(c));
+      const color = free[Math.floor(Math.random() * free.length)] || 'frost'; // a random color nobody has yet
+      const k = makeKnight(kid, String(msg[1].name || 'KNIGHT').slice(0, 10), color, false);
       k.x = G.me.x + 14; k.y = G.me.y;
       G.knights.push(k);
       NET.conns.set(kid, conn);
-      sendRaw(conn, ['welcome', kid]);
+      sendRaw(conn, ['welcome', kid, color]);
       sendRaw(conn, ['level', levelInfo(false)]);
       banner(k.name.toUpperCase() + ' JOINED', 'gold');
       NET.onParty && NET.onParty();
@@ -249,7 +252,7 @@ export async function joinGame(code, name, color, onJoined) {
     conn.on('data', raw => {
       let msg; try { msg = JSON.parse(raw, rev); } catch { return; }
       if (msg[0] === 'welcome') {
-        clearTimeout(slow); joined = true; NET.myKid = msg[1]; status('Joined!'); NET.code = code.toUpperCase().trim();
+        clearTimeout(slow); joined = true; NET.myKid = msg[1]; color = G.crystal = msg[2] || 'frost'; status('Joined!'); NET.code = code.toUpperCase().trim();
         G.me = makeKnight(NET.myKid, name, color, true); G.player = G.me; G.knights = [G.me];
         knightMap = new Map([[NET.myKid, G.me]]);
         onJoined && onJoined();
@@ -261,6 +264,17 @@ export async function joinGame(code, name, color, onJoined) {
   peer.on('error', e => { clearTimeout(slow); status(e.type === 'peer-unavailable' ? 'No lobby with that code.' : netError(e)); if (!joined) NET.role = 'solo'; });
 }
 
+// Dropping gear or materials on the ground (from the inventory). The host makes the drop; anyone can pick it up.
+export function requestDrop(what) {
+  if (isClient()) toHost(['drop', what]);
+  else dropFrom(G.me, what);
+}
+function dropFrom(k, what) {
+  const a = k.aim ?? 0, d = { x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 6, z: 6, vx: Math.cos(a) * 40, vy: Math.sin(a) * 25, vz: 70, t: 0, still: true, lockKid: k.kid ?? 0 };
+  if (what.item && what.item.type) G.drops.push({ ...d, type: 'item', item: what.item });
+  else if (what.mat && what.n > 0) G.drops.push({ ...d, type: what.mat, n: Math.min(999, what.n | 0) });
+}
+
 // ---------------- host side
 export const hostHandlers = {}; // filled in by main.js: use (a thing), etc.
 function onHostMessage(kid, msg) {
@@ -269,7 +283,8 @@ function onHostMessage(kid, msg) {
   switch (msg[0]) {
     case 'st': { // the knight's own state (position, animation, aim...), sent ~30 times a second
       const s = msg[1];
-      for (const f of [...HOST_OWNED, 'local', 'kid', 'name', 'p', 'color']) delete s[f];
+      for (const f of [...HOST_OWNED, 'local', 'kid', 'p', 'color']) delete s[f];
+      if (s.name !== undefined) s.name = String(s.name).slice(0, 10) || k.name; // (renamed at the mirror shrine)
       Object.assign(k, s);
       if (msg[2]) { // their profile changed (forged something, equipped something, changed color)
         const p = msg[2];
@@ -287,6 +302,7 @@ function onHostMessage(kid, msg) {
       G.mouse.x = m.x; G.mouse.y = m.y;
     }, { diff: true, origin: true }); break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
+    case 'drop': dropFrom(k, msg[1] || {}); break;
     case 'fx': for (const [a, o] of msg[1]) {
       o._s = 1; o._o = kid;
       if (a === 'slashes' && !o.owner) continue;

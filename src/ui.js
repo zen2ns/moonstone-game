@@ -7,6 +7,8 @@ import { ARMOR, TIER_NAME, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
+import { MAT_TYPES, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey } from './materials.js';
+import { requestDrop } from './net.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
@@ -29,6 +31,14 @@ const SLOTS = [
 const WEARABLE = ['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'];
 
 export function isInventoryOpen() { return G.invOpen; }
+let bagTab = 'gear'; // 'gear' (equipment) or 'mats' (materials)
+// Item icons as little canvases, for items lying on the ground.
+const groundIcons = {};
+export function itemIcon(it) {
+  const k = it.type + ':' + (it.tier || 1);
+  if (!groundIcons[k]) groundIcons[k] = it.type.startsWith('rune_') ? runeIcon(it.type.slice(5), it.tier || 1) : ARMOR[it.type] ? armorIcon(it.type, ARMOR[it.type].slot, 'frost') : weaponIcon(it.type, 'frost');
+  return groundIcons[k];
+}
 
 export function toggleInventory(force) {
   G.invOpen = force ?? !G.invOpen;
@@ -52,14 +62,24 @@ export function renderInventory() {
   $('equip-right').innerHTML = bySlot.main + bySlot.rune1 + bySlot.rune2;
   $('equip-bottom').innerHTML = bySlot.acc1 + bySlot.acc2;
 
-  const worn = new Set(WEARABLE.map(s => G.equip[s]));
-  const bag = G.items.filter(i => !worn.has(i.id));
-  let html = '';
-  for (let i = 0; i < Math.max(30, Math.ceil(bag.length / 6) * 6); i++) {
-    const it = bag[i];
-    html += it
-      ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>`
-      : '<div class="slot empty"></div>';
+  for (const t of document.querySelectorAll('#bag-tabs span')) t.classList.toggle('on', t.dataset.bagtab === bagTab);
+  let html = '', n = 0;
+  if (bagTab === 'gear') {
+    const worn = new Set(WEARABLE.map(s => G.equip[s]));
+    const bag = G.items.filter(i => !worn.has(i.id));
+    n = bag.length;
+    for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
+      const it = bag[i];
+      html += it ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
+    }
+  } else { // materials: every kind you have, common to rare, with how many
+    const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0)
+      .sort((a, b) => { const A = splitKey(a), B = splitKey(b); return MAT_TYPES.indexOf(A.type) - MAT_TYPES.indexOf(B.type) || A.q - B.q; });
+    n = keys.length;
+    for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
+      const k = keys[i];
+      html += k ? `<div class="slot filled mat q${splitKey(k).q}" data-mat="${k}" style="--tier:${TIER_COLOR[splitKey(k).q]}"><img src="${matIconURL(k)}" alt=""><b>${G.materials[k]}</b></div>` : '<div class="slot empty"></div>';
+    }
   }
   $('bag').innerHTML = html;
   renderLoadout();
@@ -102,6 +122,12 @@ function showTip(el) {
   const tip = $('tooltip');
   const id = Number(el.dataset.item);
   const it = id ? itemById(id) : null;
+  if (el.dataset.mat) {
+    const k = el.dataset.mat, { q } = splitKey(k);
+    tip.innerHTML = `<h4>${matName(k)}</h4><p class="hands" style="color:${TIER_COLOR[q]}">${MAT_TIER[q]}</p><p>You have <b>${G.materials[k] || 0}</b>. Used at the forge.</p><p class="hint">Q: drop one · Shift+Q: drop them all</p>`;
+    tip.classList.add('show');
+    return;
+  }
   if (!it) {
     if (el.classList.contains('locked')) { tip.innerHTML = '<h4>Coming soon</h4><p>Accessories will go here.</p>'; tip.classList.add('show'); }
     else hideTip();
@@ -131,15 +157,42 @@ function showTip(el) {
       (w.info.alt ? `<p><b>Hold</b> ${w.info.alt}</p>` : '') +
       `<p class="hint">${action}</p>`;
   }
+  tip.innerHTML += '<p class="hint">Q: drop it</p>';
   tip.classList.add('show');
 }
+let hovered = null;
 function hideTip() { $('tooltip').classList.remove('show'); }
 
 export function initUI() {
   const inv = $('inventory');
   inv.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0 || e.button === 2) onClick(e, e.button); });
   inv.addEventListener('contextmenu', e => e.preventDefault());
-  inv.addEventListener('mouseover', e => { const el = e.target.closest('.slot'); if (el) showTip(el); else hideTip(); });
+  inv.addEventListener('mouseover', e => { const el = e.target.closest('.slot'); hovered = el; if (el) showTip(el); else hideTip(); });
+  $('bag-tabs').addEventListener('mousedown', e => { const t = e.target.dataset.bagtab; if (t) { bagTab = t; sfx.pickup(); renderInventory(); hideTip(); } });
+  // Q drops what the mouse is over (Shift+Q: a whole stack of materials)
+  addEventListener('keydown', e => {
+    if (!G.invOpen || e.code !== 'KeyQ' || !hovered || !hovered.isConnected) return;
+    if (G.player.dead) return;
+    const mat = hovered.dataset.mat, id = Number(hovered.dataset.item);
+    if (mat) {
+      const n = e.shiftKey ? G.materials[mat] || 0 : Math.min(1, G.materials[mat] || 0);
+      if (!n) return;
+      G.materials[mat] -= n;
+      requestDrop({ mat, n });
+    } else if (id) {
+      const it = itemById(id);
+      if (!it) return;
+      for (const s of Object.keys(G.equip)) if (G.equip[s] === id) G.equip[s] = null;
+      G.items = G.items.filter(i => i !== it);
+      const { id: _, ...rest } = it;
+      requestDrop({ item: rest });
+      G.player.action = null; G.player.blocking = false; G.player.refreshStats();
+    } else return;
+    sfx.block();
+    renderInventory();
+    const again = hovered.dataset.mat ? document.querySelector(`#bag [data-mat="${hovered.dataset.mat}"]`) : null; // still some left: keep pointing at it
+    hovered = again; if (again) showTip(again); else hideTip();
+  });
   $('inv-close').addEventListener('mousedown', e => { e.stopPropagation(); toggleInventory(false); });
 }
 

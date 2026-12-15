@@ -4,7 +4,8 @@ import { G, clamp, dist, rand, randi, shake, hitstop, TAU, angDiff } from './sta
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
-import { matColor, matKey } from './materials.js';
+import { matColor, matKey, matName } from './materials.js';
+import { addItem } from './weapons.js';
 import { slide, steer, solidAt, free, clearLine } from './world.js';
 import { blessStats } from './blessings.js';
 
@@ -1107,6 +1108,7 @@ export function spawnDrop(type, x, y) {
 
 export function updateDrops(dt) {
   for (const d of G.drops) {
+    if (d.still) { updateStillDrop(d, dt); continue; }
     const p = party().filter(k => !k.dead).sort((a, c) => dist(a.x, a.y, d.x, d.y) - dist(c.x, c.y, d.x, d.y))[0] || G.player;
     d.t += dt;
     d.z += d.vz * dt; d.vz -= 260 * dt;
@@ -1125,6 +1127,23 @@ export function updateDrops(dt) {
   }
   G.drops = G.drops.filter(d => !d.dead);
 }
+// Something a knight dropped: it doesn't fly to anyone. Walk over it to pick it up (the one who dropped it has to step
+// away first).
+function updateStillDrop(d, dt) {
+  d.t += dt;
+  d.z += d.vz * dt; d.vz -= 260 * dt;
+  if (d.z < 0) { d.z = 0; d.vz *= -0.4; d.vx *= 0.5; d.vy *= 0.5; }
+  d.vx *= Math.exp(-4 * dt); d.vy *= Math.exp(-4 * dt);
+  const ox = d.x, oy = d.y;
+  d.x += d.vx * dt; d.y += d.vy * dt;
+  if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx = d.vy = 0; }
+  for (const k of party()) {
+    if (k.dead) continue;
+    const kd = dist(d.x, d.y, k.x, k.y);
+    if ((k.kid ?? 0) === d.lockKid) { if (kd > 26) d.lockKid = -1; continue; }
+    if (d.t > 0.4 && kd < 13) { (G.ctxRun ? G.ctxRun(k, () => pickUp(d, k), { diff: true }) : pickUp(d, k)); break; }
+  }
+}
 function pickUp(d, p) {
   {
       d.dead = true;
@@ -1133,9 +1152,15 @@ function pickUp(d, p) {
         G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
         G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.pickup(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
       }
-      G.materials[d.type] = (G.materials[d.type] || 0) + 1;
+      if (d.type === 'item') {
+        const it = addItem(d.item.type); Object.assign(it, d.item, { id: it.id });
+        sfx.chime(); addText(p.x, p.y - 26, 'GOT IT! (I)', '#ffe066', true);
+        return;
+      }
+      const n = d.n || 1;
+      G.materials[d.type] = (G.materials[d.type] || 0) + n;
       sfx.pickup();
-      addText(p.x, p.y - 22, '+1', matColor(d.type));
+      addText(p.x, p.y - 22, '+' + n + (d.n ? ' ' + matName(d.type).toUpperCase() : ''), matColor(d.type));
   }
 }
 
@@ -1156,8 +1181,17 @@ export function drawDrop(ctx, d) {
     ctx.fillStyle = '#fff3b0'; ctx.fillRect(x - w, y - 2, 1, 2);
     return;
   }
+  if (d.type === 'item') { // a piece of gear someone dropped: its icon, glowing a little
+    const img = G.itemIcon && G.itemIcon(d.item);
+    if (!img) return;
+    const s = 14, x = Math.round(d.x - s / 2), y = Math.round(d.y - d.z - s + bob - 1);
+    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y, s, s);
+    return;
+  }
   const img = S['drop_' + d.type];
   if (!img) return;
+  if (d.n > 1) ctx.drawImage(img, Math.round(d.x - img.width / 2) + 3, Math.round(d.y - d.z - img.height + bob - 3)); // a little pile
   ctx.drawImage(img, Math.round(d.x - img.width / 2), Math.round(d.y - d.z - img.height + bob - 1));
   if (Math.floor(G.t * 3 + d.x) % 4 === 0) {
     ctx.fillStyle = '#ffffff';
