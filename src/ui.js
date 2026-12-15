@@ -2,8 +2,8 @@
 
 import { G } from './state.js';
 import { weaponIcon, armorIcon } from './sprites.js';
-import { ARMOR, SKILLS, SKILL_KEY, TIER_NAME, armorStats, skillFor } from './armor.js';
-import { WEAPONS, itemById, equip, unequip, equipped, buttonMap, abilityOf, describe, ABILITY_NAMES } from './weapons.js';
+import { ARMOR, TIER_NAME, armorStats } from './armor.js';
+import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
 
 const $ = id => document.getElementById(id);
@@ -14,16 +14,15 @@ function iconURL(type) {
   return iconCache[k];
 }
 
-// 'main' = LEFT hand (left click), 'off' = RIGHT hand (right click)
 const SLOTS = [
   { id: 'helmet', label: 'Helmet' },
   { id: 'chest', label: 'Chestplate' },
   { id: 'boots', label: 'Boots' },
-  { id: 'main', label: 'Left hand' },
-  { id: 'off', label: 'Right hand' },
+  { id: 'main', label: 'Weapon' },
   { id: 'acc1', label: 'Accessory', locked: true },
   { id: 'acc2', label: 'Accessory', locked: true },
 ];
+const WEARABLE = ['main', 'helmet', 'chest', 'boots'];
 
 export function isInventoryOpen() { return G.invOpen; }
 
@@ -36,23 +35,21 @@ export function toggleInventory(force) {
 
 function slotHTML(s) {
   const it = itemById(G.equip[s.id]);
-  const twoH = s.id === 'off' && equipped('main')?.hands === 2;
   let inner = '';
   if (it) inner = `<img src="${iconURL(it.type)}" alt="">`;
-  else if (twoH) inner = `<img class="ghost" src="${iconURL(itemById(G.equip.main).type)}" alt="">`;
   else if (s.locked) inner = '<span class="lock">SOON</span>';
-  const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled' : '', twoH ? 'twohand' : ''].join(' ');
-  return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}"` : ''}>${inner}<label>${twoH ? 'Two-handed' : s.label}</label></div>`;
+  const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled' : ''].join(' ');
+  return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}"` : ''}>${inner}<label>${s.label}</label></div>`;
 }
 
 export function renderInventory() {
   const bySlot = Object.fromEntries(SLOTS.map(s => [s.id, slotHTML(s)]));
   $('equip-left').innerHTML = bySlot.helmet + bySlot.chest + bySlot.boots;
-  $('equip-right').innerHTML = bySlot.main + bySlot.off;
+  $('equip-right').innerHTML = bySlot.main;
   $('equip-bottom').innerHTML = bySlot.acc1 + bySlot.acc2;
 
-  const equippedIds = new Set(['main', 'off', 'helmet', 'chest', 'boots'].map(s => G.equip[s]));
-  const bag = G.items.filter(i => !equippedIds.has(i.id));
+  const worn = new Set(WEARABLE.map(s => G.equip[s]));
+  const bag = G.items.filter(i => !worn.has(i.id));
   let html = '';
   for (let i = 0; i < 20; i++) {
     const it = bag[i];
@@ -65,76 +62,68 @@ export function renderInventory() {
 }
 
 function renderLoadout() {
-  const B = buttonMap();
-  const line = s => (s ? `${s.w.name}: ${describe(s) ?? 'Punch'}` : '—');
-  const sk = s => { const k = skillFor(s); return `<div><b>${SKILL_KEY[s]}</b> ${k ? `${k.name}: ${k.desc}` : '—'}</div>`; };
-  const st = armorStats();
+  const w = weapon(), st = armorStats();
   $('loadout').innerHTML =
-    `<div><b>LEFT CLICK</b> ${line(B.left)}</div>` +
-    `<div><b>RIGHT CLICK</b> ${line(B.right)}</div>` +
-    sk('helmet') + sk('chest') + sk('boots') +
+    `<div><b>TAP</b> ${w.name}: ${w.info.primary}</div>` +
+    `<div><b>HOLD</b> ${w.info.alt ?? '—'}</div>` +
+    `<div><b>RIGHT CLICK</b> Magic (coming soon)</div>` +
     `<div><b>ARMOR</b> blocks ${Math.round(st.def * 100)}% damage · speed ${Math.round(st.speed * 100)}%</div>`;
 }
 
 // ---- interactions
-function onClick(e, button) {
+function onClick(e) {
   const el = e.target.closest('.slot');
   if (!el || !G.invOpen) return;
   e.preventDefault();
   const id = Number(el.dataset.item);
   const slot = el.dataset.slot;
-  if (slot && ['main', 'off', 'helmet', 'chest', 'boots'].includes(slot)) {
+  if (slot && WEARABLE.includes(slot)) {
     if (id) { unequip(slot); sfx.pickup(); }
   } else if (id) {
     const it = itemById(id);
     if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; sfx.block(); }
-    else { equip(id, button === 2 ? 'off' : 'main'); sfx.crystal(); }
+    else { equip(id); sfx.crystal(); }
   }
   G.player.action = null; G.player.blocking = false;
   renderInventory();
   showTip(el, e);
 }
 
-function showTip(el, e) {
+function showTip(el) {
   const tip = $('tooltip');
   const id = Number(el.dataset.item);
   const it = id ? itemById(id) : null;
   if (!it) {
-    if (el.classList.contains('locked')) { tip.innerHTML = '<h4>Coming soon</h4><p>Armor and accessories will go here.</p>'; tip.classList.add('show'); }
+    if (el.classList.contains('locked')) { tip.innerHTML = '<h4>Coming soon</h4><p>Accessories will go here.</p>'; tip.classList.add('show'); }
     else hideTip();
     return;
   }
+  const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
   const ar = ARMOR[it.type];
   if (ar) {
-    const sk = ar.skill ? SKILLS[ar.skill] : null;
     tip.innerHTML = `<h4>${ar.name}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
       `<p><b>Blocks</b> ${ar.def}% damage</p>` +
       (ar.speed ? `<p><b>Speed</b> ${ar.speed > 0 ? '+' : ''}${Math.round(ar.speed * 100)}%</p>` : '') +
-      (sk ? `<p><b>${SKILL_KEY[ar.slot]}</b> ${sk.name}: ${sk.desc} (${sk.cd}s)</p>` : '<p class="hint">No skill</p>') +
-      `<p class="hint">${el.dataset.slot ? 'Click to take off' : 'Click to wear'}</p>`;
-    tip.classList.add('show');
-    return;
+      `<p class="hint">${action}</p>`;
+  } else {
+    const w = WEAPONS[it.type];
+    tip.innerHTML = `<h4>${w.name}</h4>` +
+      `<p><b>Tap</b> ${w.info.primary}</p>` +
+      (w.info.alt ? `<p><b>Hold</b> ${w.info.alt}</p>` : '') +
+      `<p class="hint">${action}</p>`;
   }
-  const w = WEAPONS[it.type];
-  const where = el.dataset.slot ? '<p class="hint">Click to unequip</p>' :
-    w.hands === 2 ? '<p class="hint">Click to equip (uses both hands)</p>' :
-    '<p class="hint">Left click: left hand · Right click: right hand</p>';
-  tip.innerHTML = `<h4>${w.name}</h4><p class="hands">${w.hands === 2 ? 'Two-handed' : 'One-handed · either hand'}</p>` +
-    (w.info.primary ? `<p><b>Attack</b> ${w.info.primary}</p>` : '') +
-    (w.info.alt ? `<p><b>${w.hands === 2 ? 'R' : 'Special'}</b> ${w.info.alt}</p>` : '') + where;
   tip.classList.add('show');
 }
 function hideTip() { $('tooltip').classList.remove('show'); }
 
 export function initUI() {
   const inv = $('inventory');
-  inv.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0 || e.button === 2) onClick(e, e.button); });
+  inv.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0 || e.button === 2) onClick(e); });
   inv.addEventListener('contextmenu', e => e.preventDefault());
-  inv.addEventListener('mouseover', e => { const el = e.target.closest('.slot'); if (el) showTip(el, e); else hideTip(); });
+  inv.addEventListener('mouseover', e => { const el = e.target.closest('.slot'); if (el) showTip(el); else hideTip(); });
   $('inv-close').addEventListener('mousedown', e => { e.stopPropagation(); toggleInventory(false); });
 }
 
-// ---- Live preview of the hero with their gear
 export function drawPreview() {
   if (!G.invOpen) return;
   const c = $('preview'), ctx = c.getContext('2d');
@@ -149,31 +138,16 @@ export function drawPreview() {
   Object.assign(p, saved);
 }
 
-// ---- Corner HUD showing what each mouse button does
+// ---- Corner HUD: your weapon on left click, magic on right click (coming soon)
 let hudKey = '';
 export function updateWeaponHUD() {
-  const B = buttonMap(), L = B.left, R = B.right;
-  const name = s => { const ab = abilityOf(s); return ab ? ABILITY_NAMES[ab.type] : ''; };
-  const k = [L?.w.key, L?.mode, R?.w.key, R?.mode, G.crystal, G.equip.helmet, G.equip.chest, G.equip.boots].join();
-  if (k !== hudKey) {
-    hudKey = k;
-    const icon = s => s && s.w.key !== 'fist' ? `<img src="${iconURL(s.w.key)}" alt="">` : '<span class="none">—</span>';
-    $('weapons').innerHTML =
-      `<div class="wbox"><span class="btn">L</span>${icon(L)}<em>${name(L)}</em><i id="lcd"></i></div>` +
-      `<div class="wbox"><span class="btn">R</span>${icon(R)}<em>${name(R)}</em><i id="rcd"></i></div>` +
-      ['helmet', 'chest', 'boots'].map(s => { const k = skillFor(s); return `<div class="wbox skill${k ? '' : ' empty'}"><span class="btn">${SKILL_KEY[s]}</span>${k ? `<b>${k.name.split(' ').map(w => w[0]).join('')}</b><em>${k.name}</em>` : '<span class="none">—</span>'}<i id="cd-${s}"></i></div>`; }).join('') +
-      `<span class="invhint">I: INVENTORY</span>`;
-  }
-  // cooldown overlay for spin / lunge and armor skills
-  const p = G.player;
-  for (const s of ['helmet', 'chest', 'boots']) {
-    const el = $('cd-' + s), k = skillFor(s);
-    if (el) el.style.height = (k ? 100 * (p.skillCd[s] || 0) / k.cd : 0) + '%';
-  }
-  for (const [s, id] of [[L, 'lcd'], [R, 'rcd']]) {
-    const el = $(id); if (!el) continue;
-    const ab = abilityOf(s);
-    const left = s && ab?.cd ? p.cds[s.w.key + ':' + s.slot + ':' + s.mode] || 0 : 0;
-    el.style.height = (100 * left / (ab?.cd || 1)) + '%';
-  }
+  const w = weapon();
+  const k = [w.key, G.crystal].join();
+  if (k === hudKey) return;
+  hudKey = k;
+  const icon = w.key !== 'fist' ? `<img src="${iconURL(w.key)}" alt="">` : '<span class="none">—</span>';
+  $('weapons').innerHTML =
+    `<div class="wbox"><span class="btn">L</span>${icon}<em>Tap · Hold</em></div>` +
+    `<div class="wbox skill empty"><span class="btn">R</span><b>✦</b><em>Magic</em></div>` +
+    `<span class="invhint">I: INVENTORY</span>`;
 }

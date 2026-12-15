@@ -4,8 +4,8 @@ import { G, input, key, ROOM, DOOR, clamp, angDiff, dist, shake, hitstop, rand, 
 import { playerSprites, heroSprites, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
-import { equipped, buttonMap, abilityOf } from './weapons.js';
-import { armorDef, armorStats, skillFor, SKILL_KEY } from './armor.js';
+import { weapon, HOLD_TIME } from './weapons.js';
+import { armorDef, armorStats } from './armor.js';
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -41,8 +41,8 @@ export class Player {
       action: null, cds: {}, comboKey: null, comboStep: -1, comboTimer: 0,
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
-      blocking: false, blockT: 0, blockSlot: 'off', guardBreak: 0,
-      walkT: 0, flash: 0, dead: false, skillCd: { helmet: 0, chest: 0, boots: 0 }, skillBuf: null, hasteT: 0, bulwarkT: 0, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
+      blocking: false, blockT: 0, blockSlot: 'main', guardBreak: 0,
+      walkT: 0, flash: 0, dead: false, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
     });
   }
   get cx() { return this.x; }
@@ -53,7 +53,6 @@ export class Player {
     if (input.lmbPressed) this.atkBuffer = 0.2;
     if (input.rmbPressed) this.rmbBuffer = 0.2;
     if (input.pressed.has('Space')) this.dashBuffer = 0.12;
-    for (const s of ['helmet', 'chest', 'boots']) if (input.pressed.has('Key' + SKILL_KEY[s])) this.skillBuf = { slot: s, t: 0.2 };
   }
 
   update(dt) {
@@ -64,22 +63,6 @@ export class Player {
     for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
-    for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt);
-    this.hasteT = Math.max(0, this.hasteT - dt);
-    this.bulwarkT = Math.max(0, this.bulwarkT - dt);
-
-    // Armor skills on Q / E / C
-    if (this.skillBuf) {
-      this.skillBuf.t -= dt;
-      const sk = skillFor(this.skillBuf.slot);
-      if (sk && this.skillCd[sk.slot] <= 0 && this.guardBreak <= 0) {
-        sk.use(this);
-        this.skillCd[sk.slot] = sk.cd;
-        this.skillBuf = null;
-      } else if (!sk || this.skillBuf.t <= 0) this.skillBuf = null;
-    }
-    if (this.hasteT > 0 && this.moving && Math.random() < 0.3) dust(this.x, this.y, 1);
-
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
     if (key('KeyD', 'ArrowRight')) mx += 1;
@@ -138,9 +121,9 @@ export class Player {
         this.vx = Math.cos(a.angle) * a.ab.speed;
         this.vy = Math.sin(a.angle) * a.ab.speed;
       } else {
-        let spd = TUNING.moveSpeed * armorStats().speed * (this.hasteT > 0 ? 1.3 : 1);
+        let spd = TUNING.moveSpeed * armorStats().speed;
         if (this.blocking) spd *= TUNING.blockMoveMult;
-        if (a) spd = 0;                // no moving while attacking, charging or drawing the bow
+        if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
         if (this.guardBreak > 0) spd = 0;
         const acc = 1 - Math.exp(-20 * dt);
         this.vx += (mx * spd - this.vx) * acc;
@@ -175,55 +158,35 @@ export class Player {
   }
 
   // ---------------- choosing what to do with the buttons
+  // Left click only: tap = primary attack, hold = the weapon's special (charge, or block for the shield).
   chooseAction(dt) {
-    const B = buttonMap();
-    const btns = [['left', B.left], ['right', B.right]];
-
-    // Shield: hold its button to block.
-    for (const [btn, s] of btns) {
-      const ab = abilityOf(s);
-      if (ab && ab.type === 'block' && input[BTN[btn].held]) {
-        if (!this.blocking) { this.blocking = true; this.blockT = 0; this.blockSlot = s.slot; }
-        this.blockT += dt;
-        return;
-      }
-    }
     this.blocking = false;
-
-    for (const [btn, s] of btns) {
-      const ab = abilityOf(s);
-      if (!ab) continue;
-      const held = input[BTN[btn].held], pressed = this[BTN[btn].buf] > 0;
-      const otherHeld = input[BTN[btn === 'left' ? 'right' : 'left'].held];
-      const cdKey = s.w.key + ':' + s.slot + ':' + s.mode;
-      switch (ab.type) {
-        case 'combo':
-          if (pressed || (held && !otherHeld)) return this.startCombo(s, ab, btn);
-          break;
-        case 'shoot':
-          if (pressed || held) { this[BTN[btn].buf] = 0; this.action = { kind: 'load', t: 0, dur: ab.load, ab, w: s.w, slot: s.slot, btn }; return; }
-          break;
-        case 'charge':
-          if (held) { this.action = { kind: 'charge', t: 0, ab, w: s.w, slot: s.slot, btn, full: false }; return; }
-          break;
-        case 'spin':
-          if (pressed && !this.cds[cdKey]) {
-            this[BTN[btn].buf] = 0; this.cds[cdKey] = ab.cd;
-            return this.startSwing(ab.swing, s, 'alt', btn);
-          }
-          break;
-        case 'lunge':
-          if (pressed && !this.cds[cdKey]) {
-            this[BTN[btn].buf] = 0; this.cds[cdKey] = ab.cd;
-            this.action = { kind: 'lunge', t: 0, ab, w: s.w, slot: s.slot, btn, angle: this.aim, hit: new Set() };
-            this.iframes = Math.max(this.iframes, ab.dur);
-            this.ivx = this.ivy = 0;
-            sfx.dash(); sfx.swing(false);
-            return;
-          }
-          break;
-      }
+    if (this.atkBuffer <= 0) return;
+    this.atkBuffer = 0;
+    const w = weapon();
+    if (w.alt && input.lmb) {
+      // Still holding: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
+      this.action = { kind: 'press', t: 0, w, slot: 'main' };
+      if (w.alt.type === 'block') { this.blocking = true; this.blockT = 0; this.blockSlot = 'main'; }
+      return;
     }
+    this.startPrimary(w);
+  }
+
+  startPrimary(w) {
+    const ab = w.primary, s = { w, slot: 'main', mode: 'primary' };
+    if (ab.type === 'combo') return this.startCombo(s, ab, 'left');
+    if (ab.type === 'shoot') { this.action = { kind: 'load', t: 0, dur: ab.load, ab, w, slot: 'main', btn: 'left' }; return; }
+    if (ab.type === 'bash') return this.startLunge(ab, w, false);
+  }
+
+  // Dash attack (shield bash, dagger stab-dash). `ab`: { dur, speed, dmg, kb, stun? }
+  startLunge(ab, w, iframes) {
+    this.blocking = false;
+    this.action = { kind: 'lunge', t: 0, ab, w, slot: 'main', btn: 'left', angle: this.aim, hit: new Set() };
+    if (iframes) this.iframes = Math.max(this.iframes, ab.dur);
+    this.ivx = this.ivy = 0;
+    sfx.dash(); sfx.swing(false);
   }
 
   startCombo(s, ab, btn) {
@@ -252,13 +215,23 @@ export class Player {
     a.t += dt;
     switch (a.kind) {
       case 'swing': return this.updateSwing(a);
+      case 'press': {
+        if (this.blocking) this.blockT += dt;
+        if (!input.lmb) { // let go
+          this.action = null; this.blocking = false;
+          if (a.t < HOLD_TIME) this.startPrimary(a.w); // it was a tap
+          return;
+        }
+        if (a.t >= HOLD_TIME && a.w.alt.type === 'charge') this.action = { kind: 'charge', t: 0, ab: a.w.alt, w: a.w, slot: 'main', btn: 'left', full: false };
+        return;
+      }
       case 'lunge': {
         this.trail(dt);
         for (const e of G.enemies) {
           if (e.dead || a.hit.has(e)) continue;
           if (dist(this.cx, this.cy, e.x, e.y - e.z - e.h / 2) < e.r + 14) {
             a.hit.add(e);
-            e.hurt(a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true);
+            e.hurt(a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true, a.ab.stun || 0);
             G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.angle + 1.2, t: 0, life: 0.12, big: false });
             hitstop(0.05); shake(0.8); sfx.hit(false);
           }
@@ -290,6 +263,7 @@ export class Player {
           const kk = Math.max(0.25, k);
           this.action = null;
           if (a.ab.release === 'swing') this.startSwing(a.ab.make(kk), { w: a.w, slot: a.slot }, 'alt', a.btn);
+          else if (a.ab.release === 'lunge') this.startLunge(a.ab.make(kk), a.w, true);
           else {
             this.fireArrow(a.ab.make(kk));
             this.action = { kind: 'recover', t: 0, dur: 0.2, w: a.w, slot: a.slot };
@@ -429,7 +403,7 @@ export class Player {
       const a = Math.atan2(sy - this.cy, sx - this.cx);
       if (Math.abs(angDiff(this.aim, a)) < TUNING.blockAngle) {
         const shX = this.cx + Math.cos(this.aim) * 12, shY = this.cy + Math.sin(this.aim) * 8;
-        if (this.blockT < TUNING.parryWindow) {
+        if (!bashing && this.blockT < TUNING.parryWindow) {
           hitstop(0.13); shake(2.5); sfx.parry();
           ring(shX, shY + 8, '#ffffff', 2, 30, 0.3);
           spark(shX, shY, 0, '#fff8c0', 16, 150);
@@ -438,7 +412,7 @@ export class Player {
           return 'parry';
         }
         if (opts.heavy) {
-          this.guardBreak = 0.55; this.blocking = false;
+          this.guardBreak = 0.55; this.blocking = false; this.action = null;
           this.ivx += Math.cos(away) * 200; this.ivy += Math.sin(away) * 200;
           shake(3); hitstop(0.06); sfx.guardBreak();
           addText(this.cx, this.cy - 18, 'GUARD BREAK', '#ff9d5c');
@@ -453,8 +427,7 @@ export class Player {
     }
 
     // armor soaks a share of the hit; Bulwark halves what's left
-    dmg = Math.max(1, Math.round(dmg * (1 - armorStats().def) * (this.bulwarkT > 0 ? 0.5 : 1)));
-    if (this.bulwarkT > 0) spark(this.cx, this.cy, 0, '#cfd6ea', 6, 90);
+    dmg = Math.max(1, Math.round(dmg * (1 - armorStats().def)));
     this.hp -= dmg;
     this.iframes = TUNING.hurtIframes;
     this.flash = 0.1;
@@ -499,7 +472,8 @@ export class Player {
   // Where a weapon in `slot` is and how it's angled right now. Weapons are held in front of the body.
   weaponPose(w, slot) {
     const f = this.face, bob = this.bob(), a = this.action;
-    const mine = a && a.slot === slot && a.w === w;
+    // For twin daggers `slot` is the hand ('main' / 'off'); a swing only moves the hand it uses.
+    const mine = a && a.w === w && !(w.dual && a.kind === 'swing' && (a.def.hand || 'main') !== slot);
     if (mine && a.kind === 'swing') {
       const d = a.def, { from, to } = this.swingRange(a);
       let ang;
@@ -507,7 +481,8 @@ export class Player {
       else ang = from + (to - from) * (1 - Math.pow(1 - Math.min(1, (a.t - d.wind) / d.active), 3));
       return { ang, hx: this.cx + Math.cos(ang) * 6, hy: this.cy + Math.sin(ang) * 4, behind: Math.sin(ang) < -0.5 };
     }
-    if (mine && a.kind === 'lunge') return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * 10, hy: this.cy + Math.sin(a.angle) * 6 };
+    if (mine && a.kind === 'lunge') { const o = slot === 'off' ? 3 : 0; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
+    if (mine && a.kind === 'charge' && w.dual) { const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + (slot === 'off' ? 0.5 : -0.3); return { ang, hx: this.cx - Math.cos(this.aim) * 4 + jit + (slot === 'off' ? -this.face * 3 : 0), hy: this.cy + 3, behind: Math.sin(ang) < -0.5 }; }
     if (mine && a.kind === 'charge' && w.key === 'hammer') {
       const k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
       return { ang: -Math.PI / 2 - f * (0.3 + 0.3 * k), hx: this.x + f * 3 + jit, hy: this.y - 28, behind: true };
@@ -517,7 +492,7 @@ export class Player {
       return { ang, hx: this.cx - Math.cos(this.aim) * 3 + jit, hy: this.cy + 2, behind: Math.sin(ang) < -0.3 };
     }
     if (w.key === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
-    if (w.hands === 2) return { ang: this.fwd(w.key === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
+    if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.key === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
     if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
     return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
   }
@@ -538,7 +513,7 @@ export class Player {
     if (w.key === 'bow') this.drawBowString(ctx);
     ctx.restore();
     this.drawGlove(ctx, pose.hx, pose.hy);
-    if (w.hands === 2 && w.key !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
+    if (w.hands === 2 && !w.dual && w.key !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
   }
 
   drawBowString(ctx) {
@@ -565,11 +540,13 @@ export class Player {
   }
 
   drawShield(ctx, sp, slot, bob) {
-    if (this.blocking && this.blockSlot === slot) {
+    const bashing = this.action && this.action.kind === 'lunge' && this.action.w.key === 'shield';
+    if ((this.blocking && this.blockSlot === slot) || bashing) {
       // Big shield held up in front, with a "pop" when raised. Glows white during the parry window.
-      const sx = Math.round(this.cx + Math.cos(this.aim) * 11);
-      const sy = Math.round(this.cy + Math.sin(this.aim) * 7 + 2);
-      const pop = this.blockT < 0.09 ? 1.3 - (this.blockT / 0.09) * 0.3 : 1;
+      const ang = bashing ? this.action.angle : this.aim;
+      const sx = Math.round(this.cx + Math.cos(ang) * (bashing ? 13 : 11));
+      const sy = Math.round(this.cy + Math.sin(ang) * 7 + 2);
+      const pop = bashing ? 1.1 : this.blockT < 0.09 ? 1.3 - (this.blockT / 0.09) * 0.3 : 1;
       const big = sp.bigShield;
       ctx.save();
       ctx.translate(sx, sy);
@@ -604,19 +581,18 @@ export class Player {
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = this.lookAng;
     const back = Math.sin(faceAng) < -0.45, front = Math.sin(faceAng) > 0.6;
-    const idleItem = slot => !(a && a.slot === slot && (a.kind === 'swing' || a.kind === 'lunge'));
+    const idleItem = hand => !(a && (a.kind === 'lunge' || (a.kind === 'swing' && (!a.def.hand || a.def.hand === hand))));
 
     // Held items with their poses, drawn back-to-front.
     const held = [];
-    for (const slot of ['off', 'main']) {
-      const w = equipped(slot);
-      if (!w) continue;
-      if (w.key === 'shield') {
-        const front = !(this.blocking && this.blockSlot === slot) || Math.sin(this.aim) > -0.35;
-        held.push({ behind: !front || (back && !(this.blocking && this.blockSlot === slot)), draw: () => this.drawShield(ctx, sp, slot, bob) });
-      } else {
-        const pose = this.weaponPose(w, slot);
-        held.push({ behind: !!pose.behind || (back && idleItem(slot) && w.key !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
+    const w = weapon();
+    if (w.key === 'shield') {
+      const up = this.blocking || (a && a.kind === 'lunge');
+      held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob) });
+    } else if (w.sprite) {
+      for (const hand of w.dual ? ['off', 'main'] : ['main']) {
+        const pose = this.weaponPose(w, hand);
+        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.key !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
       }
     }
     for (const h of held) if (h.behind) h.draw();
@@ -719,7 +695,7 @@ export class Player {
       const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 1 : 0.5));
       scarf([[-2, -11 + bob, 4], [-1, -11 + bob, 5], [0, -11 + bob, 5], [1 + sw, -11 + bob, 4], [1 + sw, -11 + bob, 4]]);
     }
-    ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
+    ctx.drawImage(head, V.hx, V.hy + bob + (dashing ? 1 : 0));
   }
 
   drawAfterimages(ctx) {

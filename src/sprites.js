@@ -440,6 +440,38 @@ export const ARMOR_PAL = {
   P: '#b8bfd2', p: '#7d859c', Q: '#eef1f8', r: '#4d546a',
 };
 
+// Helmets that replace the hood: a round head (shadowy face, glowing eyes) built per view.
+// 16x14, drawn so its bottom sits on the torso like the hood does.
+function helmetHead(view, key) {
+  const W = 16, H = 14, cx = 7.5, cy = 7, rx = 7.7, ry = 6.9;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  // eye positions per view (side faces right)
+  const eyes = view === 'front' ? [5, 10] : view === 'side' ? [10, 13] : [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!inside(x, y)) continue;
+    if (!inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1)) { g[y][x] = 'o'; continue; }
+    if (key === 'leather_cap') {
+      // shadowy face below, leather cap on top with a band
+      if (y <= 6) g[y][x] = y === 6 ? 'a' : (y <= 2 && x < cx - 1) ? 'N' : 'A';
+      else g[y][x] = x < cx - 3 ? 'K' : 'k';
+      if (y >= 8 && y <= 9 && eyes.includes(x)) g[y][x] = 'e';
+    } else { // iron_helm: full steel helm with a visor slit
+      g[y][x] = y >= 11 ? 'p' : (x < cx - 3 && y < 7) ? 'Q' : 'P';
+      if (view !== 'back' && y >= 7 && y <= 8) {
+        const lo = view === 'front' ? 3 : 8, hi = view === 'front' ? 12 : 14;
+        if (x >= lo && x <= hi) g[y][x] = eyes.includes(x) ? 'e' : 'k';
+      }
+      if (y === 10 && x % 3 === 1) g[y][x] = 'r'; // rivets
+      if (y >= 1 && y <= 5 && (view === 'side' ? x === 7 : x === 7 || x === 8)) g[y][x] = 'Q'; // crest ridge
+      if (view === 'back' && y === 8) g[y][x] = 'p';
+    }
+  }
+  // leather cap brim sticks out the front in profile
+  if (key === 'leather_cap' && view === 'side') { g[6][15] = 'a'; g[5][15] = 'o'; g[7][15] = 'o'; }
+  return g.map(r => r.join(''));
+}
+
 function applyHelmet(rows, view, key) {
   if (!key) return rows;
   const g = rows.map(r => r.split(''));
@@ -483,14 +515,15 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
   const c = CRYSTALS[crystalKey];
   const pal = {
     L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
-    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a', ...ARMOR_PAL,
+    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a', K: '#2a2540', ...ARMOR_PAL,
   };
   const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
   const out = {};
   for (const [v, [h, t]] of Object.entries(views)) {
-    const head = makeSprite(applyHelmet(h, v, helmKey), pal), torso = makeSprite(applyChest(t, v, chestKey), pal);
+    const hood = helmKey !== 'leather_cap' && helmKey !== 'iron_helm';
+    const head = makeSprite(hood ? applyHelmet(h, v, helmKey) : helmetHead(v, helmKey), pal), torso = makeSprite(applyChest(t, v, chestKey), pal);
     out[v] = {
-      head, torso,
+      head, torso, hx: hood ? -9 : -8, hy: hood ? -26 : -25,
       headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
       headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
     };
@@ -509,7 +542,7 @@ export function armorIcon(key, slot, crystalKey) {
   c.width = 40; c.height = 40;
   const x = c.getContext('2d');
   x.imageSmoothingEnabled = false;
-  if (slot === 'helmet') { const h = heroSprites(crystalKey, key, null).front.head; x.drawImage(h, 20 - 9, 20 - 8); }
+  if (slot === 'helmet') { const h = heroSprites(crystalKey, key, null).front.head; x.drawImage(h, 20 - Math.floor(h.width / 2), 20 - Math.floor(h.height / 2)); }
   else if (slot === 'chest') { const t = heroSprites(crystalKey, null, key).front.torso; x.drawImage(t, 0, 0, 10, 7, 10, 13, 20, 14); }
   else {
     const [boot, hi, leg] = BOOT_ICON[key];

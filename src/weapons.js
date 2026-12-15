@@ -1,12 +1,9 @@
 // All weapons: how they attack, how hard they hit, how they feel.
 //
-// You have a LEFT hand (left click) and a RIGHT hand (right click). Any weapon can go in either hand;
-// two-handed weapons fill both. What each button does:
-//   - Left click:  the left-hand weapon's `primary` attack (a shield there blocks instead).
-//   - Right click: the right-hand weapon's `alt` special move (shield = block). If the left button
-//                  isn't attacking (e.g. it's holding a shield), the right hand uses its `primary` instead.
-//   - Empty hand: that button borrows the other weapon's other move.
-//   - Two-handed: left = primary, right = alt.
+// You carry ONE weapon. Everything is on LEFT CLICK:
+//   tap  -> the weapon's `primary` (combo / quick shot / shield bash)
+//   hold -> the weapon's `alt` (charge up and release, or block for the shield)
+// Right click is saved for magic (coming later).
 //
 // Swing fields:
 //   wind / active / recover  seconds of anticipation, the swing itself, and follow-through
@@ -16,15 +13,20 @@
 //   fx / fxW  slash crescent radius (match blade length) and thickness (0 = no crescent)
 //   shape 'smash' = hits a circle (radius aoe) `reach` px in front instead of an arc; hitAt 'end' = lands at end of swing
 //   stun      extra seconds enemies are stunned         spin  hits all around you
+// Charge (`alt.type: 'charge'`): `max` seconds to full; on release `make(k)` (k = 0.25..1) builds the attack,
+//   `release` says what it is: 'swing', 'shot' (arrow) or 'lunge' (dash attack).
 
 import { G } from './state.js';
 
 const PI = Math.PI;
 
+// How long you hold left click before it counts as "hold" instead of "tap".
+export const HOLD_TIME = 0.18;
+
 export const WEAPONS = {
   sword: {
     name: 'Light Sword', hands: 1, sprite: 'sword',
-    info: { primary: 'Quick 3-hit slash combo', alt: 'Spin slash (1.2s cooldown)' },
+    info: { primary: 'Quick 3-hit slash combo', alt: 'Charge a spin slash' },
     primary: {
       type: 'combo', swings: [
         { wind: 0.05, active: 0.07, recover: 0.12, arc: 1.3, range: 38, dmg: 10, kb: 160, lunge: 30, hitstop: 0.045, shake: 0.6, kick: 1, fx: 29, fxW: 11, dir: 1 },
@@ -33,32 +35,40 @@ export const WEAPONS = {
       ],
     },
     alt: {
-      type: 'spin', cd: 1.2,
-      swing: { wind: 0.06, active: 0.18, recover: 0.16, arc: PI, range: 40, dmg: 14, kb: 210, lunge: 0, hitstop: 0.06, shake: 1, kick: 0, fx: 30, fxW: 12, dir: 1, big: true, spin: true },
+      type: 'charge', max: 0.6, release: 'swing',
+      make: k => ({ wind: 0.02, active: 0.18, recover: 0.16, arc: PI, range: 40, dmg: Math.round(10 + 12 * k), kb: 190 + 90 * k, lunge: 0, hitstop: 0.05 + 0.03 * k, shake: 0.8 + 0.8 * k, kick: 0, fx: 30, fxW: 12, dir: 1, big: true, spin: true }),
     },
   },
 
+  // A pair of daggers, one in each hand: stabs alternate hands.
   dagger: {
-    name: 'Dagger', hands: 1, sprite: 'dagger',
-    info: { primary: 'Lightning-fast stabs', alt: 'Lunge stab through enemies (1s cooldown)' },
+    name: 'Twin Daggers', hands: 2, dual: true, sprite: 'dagger',
+    info: { primary: 'Lightning-fast stabs, alternating hands', alt: 'Charge a stab that dashes through enemies' },
     primary: {
       type: 'combo', swings: [
-        { wind: 0.02, active: 0.05, recover: 0.07, arc: 0.9, range: 29, dmg: 6, kb: 80, lunge: 22, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1 },
-        { wind: 0.02, active: 0.05, recover: 0.07, arc: 0.9, range: 29, dmg: 6, kb: 80, lunge: 22, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: -1 },
+        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1, hand: 'main' },
+        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: -1, hand: 'off' },
+        { wind: 0.02, active: 0.05, recover: 0.06, arc: 0.9, range: 29, dmg: 5, kb: 70, lunge: 20, hitstop: 0.03, shake: 0.3, kick: 0.7, fx: 20, fxW: 7, dir: 1, hand: 'main' },
+        { wind: 0.04, active: 0.06, recover: 0.14, arc: 1.1, range: 31, dmg: 9, kb: 170, lunge: 34, hitstop: 0.05, shake: 0.6, kick: 1, fx: 22, fxW: 9, dir: -1, hand: 'off', big: true },
       ],
     },
-    alt: { type: 'lunge', cd: 1.0, dur: 0.15, speed: 340, dmg: 12, kb: 170 },
+    alt: {
+      type: 'charge', max: 0.5, release: 'lunge',
+      make: k => ({ dur: 0.12 + 0.06 * k, speed: 330 + 90 * k, dmg: Math.round(8 + 12 * k), kb: 150 + 80 * k, iframes: true }),
+    },
   },
 
+  // Tap = shove forward with the shield. Hold = raise it to block (raise it right as a hit lands to PARRY).
   shield: {
     name: 'Shield', hands: 1, sprite: 'shield',
-    info: { primary: null, alt: 'Block. Raise it just in time to PARRY' },
+    info: { primary: 'Shield bash: shove forward, knocking enemies back', alt: 'Block. Raise it just as a hit lands to PARRY' },
+    primary: { type: 'bash', dur: 0.13, speed: 260, dmg: 6, kb: 330, stun: 0.35 },
     alt: { type: 'block' },
   },
 
   greatsword: {
     name: 'Greatsword', hands: 2, sprite: 'greatsword',
-    info: { primary: 'Heavy, wide sweeping slashes', alt: 'Hold to charge a spinning slash' },
+    info: { primary: 'Heavy, wide sweeping slashes', alt: 'Charge a spinning slash' },
     primary: {
       type: 'combo', swings: [
         { wind: 0.17, active: 0.11, recover: 0.24, arc: 1.7, range: 54, dmg: 18, kb: 270, lunge: 80, hitstop: 0.08, shake: 1.5, kick: 2, fx: 44, fxW: 16, dir: 1, big: true },
@@ -73,7 +83,7 @@ export const WEAPONS = {
 
   hammer: {
     name: 'Big Hammer', hands: 2, sprite: 'hammer',
-    info: { primary: 'Overhead smash: big area hit that stuns', alt: 'Hold to charge a ground slam' },
+    info: { primary: 'Overhead smash: big area hit that stuns', alt: 'Charge a ground slam' },
     primary: {
       type: 'combo', swings: [
         { pose: 'smash', shape: 'smash', hitAt: 'end', reach: 30, aoe: 30, wind: 0.24, active: 0.08, recover: 0.3, arc: 1.25, range: 0, dmg: 26, kb: 250, lunge: 25, hitstop: 0.1, shake: 2.5, kick: 2, stun: 0.6, fx: 32, fxW: 10, dir: 1, big: true },
@@ -87,7 +97,7 @@ export const WEAPONS = {
 
   bow: {
     name: 'Bow', hands: 2, sprite: 'bow',
-    info: { primary: 'Load and fire an arrow (hold to keep firing)', alt: 'Hold to draw a power shot (pierces when full)' },
+    info: { primary: 'Quick arrow', alt: 'Draw a power shot (pierces when full)' },
     primary: { type: 'shoot', load: 0.22, recover: 0.1, dmg: 9, speed: 340, kb: 70 },
     alt: {
       type: 'charge', max: 0.9, release: 'shot',
@@ -96,6 +106,7 @@ export const WEAPONS = {
   },
 
   // Used when both hands are empty.
+  // Used when you have no weapon.
   fist: {
     name: 'Fists', hands: 1, sprite: null,
     info: { primary: 'Punch', alt: null },
@@ -107,54 +118,22 @@ export const WEAPONS = {
 };
 for (const [k, w] of Object.entries(WEAPONS)) w.key = k;
 
-// ---- Items you own and what's equipped. (Armor & accessories come later.)
-// Slot ids: 'main' = LEFT hand, 'off' = RIGHT hand.
+// ---- Items you own and what's equipped.
 let nextId = 1;
 export function addItem(type) { const it = { id: nextId++, type }; G.items.push(it); return it; }
 
 export function initInventory() {
   G.items = [];
-  const sword = addItem('sword'), shield = addItem('shield');
-  for (const t of ['dagger', 'dagger', 'greatsword', 'hammer', 'bow']) addItem(t);
+  const sword = addItem('sword');
+  for (const t of ['shield', 'dagger', 'greatsword', 'hammer', 'bow']) addItem(t);
   for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons']) addItem(t);
-  G.equip = { main: sword.id, off: shield.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null };
+  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null };
 }
 
 export const itemById = id => G.items.find(i => i.id === id) || null;
-export function equipped(slot) { const it = itemById(G.equip[slot]); return it ? WEAPONS[it.type] : null; }
-
-export function equip(id, hand) {
-  const it = itemById(id); if (!it) return;
-  const w = WEAPONS[it.type];
-  for (const s of ['main', 'off']) if (G.equip[s] === id) G.equip[s] = null;
-  if (w.hands === 2) { G.equip.main = id; G.equip.off = null; return; }
-  if (equipped('main')?.hands === 2) G.equip.main = null; // a 1-hand item bumps a 2-hander out
-  G.equip[hand === 'off' ? 'off' : 'main'] = id;
-}
+export function equipped(slot = 'main') { const it = itemById(G.equip[slot]); return it ? WEAPONS[it.type] || null : null; }
+export const weapon = () => equipped('main') || WEAPONS.fist;
+export function equip(id) { if (WEAPONS[itemById(id)?.type]) G.equip.main = id; }
 export function unequip(slot) { G.equip[slot] = null; }
 
-// What each mouse button does right now: { w, slot, mode: 'primary' | 'alt' } or null.
-export function buttonMap() {
-  const L = equipped('main'), R = equipped('off');
-  const use = (w, slot, mode) => ({ w, slot, mode });
-  if (L && L.hands === 2) return { left: use(L, 'main', 'primary'), right: L.alt ? use(L, 'main', 'alt') : null };
-
-  let left;
-  if (L) left = L.primary ? use(L, 'main', 'primary') : use(L, 'main', 'alt');
-  else if (R && R.primary) left = use(R, 'off', 'primary');
-  else left = use(WEAPONS.fist, 'main', 'primary');
-  const leftAttacks = left.mode === 'primary';
-
-  let right = null;
-  if (R) {
-    if (!R.primary) right = use(R, 'off', 'alt');                         // shield
-    else if (left.w === R && left.slot === 'off') right = R.alt ? use(R, 'off', 'alt') : null;
-    else if (leftAttacks && R.alt) right = use(R, 'off', 'alt');
-    else right = use(R, 'off', 'primary');
-  } else if (L && L.primary && L.alt) right = use(L, 'main', 'alt');
-  return { left, right };
-}
-export const abilityOf = s => (s ? (s.mode === 'primary' ? s.w.primary : s.w.alt) : null);
-export const describe = s => (s ? s.w.info[s.mode] : null);
-
-export const ABILITY_NAMES = { block: 'Block', spin: 'Spin', lunge: 'Lunge', charge: 'Charge', combo: 'Attack', shoot: 'Shoot' };
+export const ABILITY_NAMES = { block: 'Block', charge: 'Charge', combo: 'Attack', shoot: 'Shoot', bash: 'Bash' };

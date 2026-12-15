@@ -8,34 +8,33 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 | Input | Action |
 |---|---|
 | WASD | Move |
-| Left click | Left-hand weapon (attacks; a shield there blocks) |
-| Right click | Right-hand weapon. If your left hand already attacks, this uses the right weapon's special move (dagger lunge, sword spin). Shield = block. Two-handed weapons: their special move |
+| Left click | **Tap**: your weapon's attack. **Hold**: its charged special (shield: block) |
+| Right click | Magic (coming soon) |
 | Space | Dash (you can't be hit while dashing) |
-| I / Tab | Inventory: left click puts a weapon in your left hand, right click in your right hand; click armor to wear it |
-| Q / E / C | Armor skills (helmet / chest / boots) |
+| I / Tab | Inventory: click a weapon or armor piece to equip it |
 | 1–6 | Change your cloak color |
 | Esc | Pause / controls · M: mute |
 
 ## Weapons
-Any one-handed item can go in either hand (e.g. Light Sword + Dagger). Two-handed weapons fill both hands. You can't move while attacking, charging or drawing the bow.
+You carry one weapon, and everything is on left click.
 
-| Weapon | Hands | Left click | Right click |
-|---|---|---|---|
-| Light Sword | 1 | 3-hit slash combo | Spin slash |
-| Dagger | 1 | Very fast stabs | Lunge stab through enemies |
-| Shield | 1 | — | Block; raise it just in time to **parry** |
-| Greatsword | 2 | Heavy, wide sweeping slashes | Hold to charge a spinning slash |
-| Big Hammer | 2 | Overhead smash: area hit that stuns | Hold to charge a ground slam |
-| Bow | 2 | Quick shot after a short draw (hold to keep firing) | Hold to draw a power shot (pierces when full) |
+| Weapon | Tap | Hold |
+|---|---|---|
+| Light Sword | 3-hit slash combo | Charge a spin slash |
+| Twin Daggers | Very fast stabs, alternating hands | Charge a stab that dashes through enemies |
+| Shield | Bash: shove forward, knocking enemies back | Block; raise it just as a hit lands to **parry** |
+| Greatsword | Heavy, wide sweeping slashes | Charge a spinning slash |
+| Big Hammer | Overhead smash: area hit that stuns | Charge a ground slam |
+| Bow | Quick arrow | Draw a power shot (pierces when full) |
 
 ## Armor
-Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). Some pieces give a skill: helmet = **Q**, chest = **E**, boots = **C**.
+Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). With no helmet you wear your hood; a helmet replaces it.
 
 | Piece | Light (leather) | Medium (chainmail) | Heavy (plate) |
 |---|---|---|---|
-| Helmet | Leather Cap: 3% | Chain Coif: 6%, **Q Battle Cry** (stun nearby enemies 0.5s) | Iron Helm: 9% |
-| Chest | Leather Vest: 5%, **E Second Wind** (heal 10) | Chain Hauberk: 10% | Plate Cuirass: 15%, **E Bulwark** (50% less damage for 3s) |
-| Boots | Leather Boots: 2%, +3% speed, **C Quickstep** (dash refresh + 30% speed) | Chain Greaves: 5% | Iron Sabatons: 7%, **C Stomp** (8 damage + knockback) |
+| Helmet | Leather Cap: 3% | Chain Coif: 6% | Iron Helm: 9% |
+| Chest | Leather Vest: 5% | Chain Hauberk: 10% | Plate Cuirass: 15% |
+| Boots | Leather Boots: 2%, +3% speed | Chain Greaves: 5% | Iron Sabatons: 7% |
 
 Two accessory slots are placeholders for now.
 
@@ -48,8 +47,8 @@ Two accessory slots are placeholders for now.
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI, projectiles, material drops.
-- `src/armor.js`: armor pieces, protection, speed and Q/E/C skills.
-- `src/ui.js`: inventory screen and weapon / skill HUD.
+- `src/armor.js`: armor pieces, protection and speed.
+- `src/ui.js`: inventory screen and weapon HUD.
 - `src/room.js`: room art, waves, chest and door.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.
