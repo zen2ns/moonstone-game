@@ -71,9 +71,9 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 | Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
 
 ## Forging
-You start in the **Workshop**: a room with the forge and the developer chest and no monsters. Go through the north door when you're ready to fight.
+You start in the **Workshop** (the hub): a forge, the developer chest and a portal down into the dungeon. You start with only a basic sword; craft everything else at a forge or find it in treasure chests.
 
-Every room has a **forge** (top left). Walk up to it and press **F**. The game pauses while the menu is open.
+The Workshop and every dungeon **forge room** have a forge. Walk up to it and press **F**. The game pauses while the menu is open.
 
 - **Craft**: forge new weapons, armor and runes (cost in red = not enough).
 - **Upgrade**: pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
@@ -84,7 +84,7 @@ Every room has a **forge** (top left). Walk up to it and press **F**. The game p
 - Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show as a faint hint on your head, body or feet.
 - **Scrap**: break gear down for a small part of its recipe back.
 
-Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (top right of every room) gives a pile of everything.
+Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (in the Workshop) gives a pile of everything.
 
 **Some upgrades you can roll** (each material has 3-5 for weapons, 3-4 for armor and runes):
 - Weapons, normal: Serrated (bleed), Brutal / Precise (double-damage crits), Quickdraw (stronger right after a dash), Concussive (big hits stun), Impact Ring, Bloodthirst (kills heal), Hunter's Mark, Hook (big hits pull enemies in).
@@ -94,22 +94,31 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
-## What's in this demo
-- One arena per room, with 3 waves of enemies. Each new room adds more enemies and makes them tougher.
-- Enemies: **Slag Mite** (lunges at you), **Voidglass Spitter** (shoots shards at range), **Slag Brute** (a ground slam that breaks your guard; parry it or dash out).
-- Enemies drop materials (Slag, Voidglass, Magma Core) that will feed the forging system later.
+## The dungeon: Flooded Crypt
+Step into the Workshop portal to go down into a randomly generated floor of the crypt.
+- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Clearing a room drops a few materials.
+- **About 9 rooms per floor:** the start room, 4 combat rooms, a **treasure room** (chest with a new piece of gear + materials), a **forge room**, a **moon spring** (heals you fully once) and the **miniboss room**.
+- **Combat rooms** use random layouts: Colonnade (rows of pillars), Four Pillars, Graveyard (tombs), Flooded Hall, Spike Gauntlet, Storage (crate piles), Shrine (statue in a ring of traps), and Scattered (fully random). Sizes and details are random too.
+- **Things in the way:** pillars and tombs block you and projectiles; **crates and urns** break (urns can drop healing orbs); **spike traps** cycle up and down (watch for the tips poking out) and hurt monsters too; puddles splash, moss and bones are just for mood.
+- **Minimap** in the bottom right: the white room is where you are; icons mark the boss (red), treasure (yellow), forge (orange), spring (green).
+- **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. Below half health he rages: faster, double cleaves, double rings. Beating him drops a treasure chest and opens a **portal to the next floor**, which is harder.
+- **Crypt monsters:** **Skeleton** (raises its sword, then slashes), **Skeleton Archer** (aim line, then a fast bone arrow), **Slime** (hops at you, splits into two slimelets), **Bat** (flutters, then dives), **Ghost** (floats through pillars, fades out, reappears and casts slow homing wisps). Older monsters (Brute, Mite) show up from floor 2.
+
+How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
-- `src/enemies.js`: enemy AI, projectiles, material drops.
+- `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.
+- `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
+- `src/world.js`: tile collision, sliding along walls, steering around pillars.
 - `src/armor.js`: armor pieces, protection and speed.
 - `src/skills.js`: rune skills, spell effects and enemy statuses (burn, chill, freeze).
 - `src/forge.js`: forge menu, recipes, upgrade pools and rolling, scrapping.
 - `src/upicons.js`: small pixel icons for every forge upgrade.
 - `src/materials.js`: forging materials and the developer chest loot.
 - `src/ui.js`: inventory screen and weapon HUD.
-- `src/room.js`: room art, waves, chest and door.
+- `src/room.js`: the dungeon generator, room templates, crypt art, traps, special rooms, waves, minimap.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.
 

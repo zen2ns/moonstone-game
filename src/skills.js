@@ -6,6 +6,7 @@ import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff, itemOf, upgra
 import { spark, ring, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
+import { solidAt } from './world.js';
 
 export const ELEMENTS = {
   ember: { name: 'Ember', dark: '#a3301d', mid: '#f07a2a', light: '#ffd98a' },
@@ -22,6 +23,7 @@ export const ELEMENTS = {
 const PLAIN = { mul: 1, area: 1, extra: null };
 let active = PLAIN;
 const alive = () => G.enemies.filter(e => !e.dead);
+const foes = () => G.enemies.filter(e => !e.dead && !e.prop); // for auto-targeting: don't waste chains on crates
 const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.r);
 function strike(e, dmg, ax, ay, kb, big, stun = 0) {
   const d = Math.hypot(ax, ay) || 1, x = active.extra;
@@ -132,7 +134,7 @@ function missile(p, o) {
     update(dt) {
       this.x += this.vx * dt; this.y += this.vy * dt;
       if (Math.random() < 0.8) particle(this.x, this.y, this.z, ELEMENTS[this.el][Math.random() < 0.5 ? 'mid' : 'light'], { vz: 0, grav: 0, life: 0.25 });
-      const out = this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4;
+      const out = this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4 || solidAt(this.x, this.y);
       if (this.t > this.life || out) { this.onEnd?.(); return false; }
       for (const e of alive()) {
         if (this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > this.r + e.r) continue;
@@ -270,7 +272,7 @@ export const RUNES = {
     name: 'Chain Lightning', el: 'storm', cd: 5,
     desc: 'Lightning jumps from your hand through up to 5 enemies.',
     cast(p) {
-      const es = alive();
+      const es = foes();
       let first = null, best = 1e9;
       for (const e of es) { // nearest to the cursor, within reach of you
         const dm = dist(G.mouse.x, G.mouse.y + 8, e.x, e.y);
@@ -305,7 +307,7 @@ export const RUNES = {
           this.next -= dt;
           if (this.n < this.max && this.next <= 0) {
             this.next = 0.32; this.n++;
-            const es = alive().filter(e => dist(e.x, e.y, G.player.x, G.player.y) < 190);
+            const es = foes().filter(e => dist(e.x, e.y, G.player.x, G.player.y) < 190);
             const e = es.length ? es[Math.floor(rand(0, es.length))] : null;
             const x = e ? e.x : G.player.x + rand(-60, 60), y = e ? e.y : G.player.y + rand(-40, 40);
             this.strikes.push({ x, y, t: 0 });

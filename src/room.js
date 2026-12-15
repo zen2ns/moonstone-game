@@ -1,140 +1,782 @@
-// The arena: drawing the room, enemy waves, the reward chest and the exit door.
+// The dungeon: random floor layouts, room templates, the Flooded Crypt look, traps, special rooms,
+// locking you in until a room is cleared, enemy waves, the miniboss and the portal to the next floor.
+//
+// How a floor is made (generateFloor):
+//   1. LAYOUT  - rooms are placed on a 5x5 grid of cells by growing out from the start cell (a random tree,
+//                plus a few extra links for loops). The boss goes in the farthest dead end; treasure, forge
+//                and healing rooms take other dead ends. Everything else is a combat room.
+//   2. ROOMS   - every room picks a template for its type (colonnade, graveyard, flooded hall, spike gauntlet...)
+//                which places pillars, tombs, crates, urns, traps, puddles and candles. Templates are random in
+//                size and details, so the same template never looks exactly the same.
+//   3. HALLS   - neighbouring rooms are joined by 3-tile-wide hallways through doorways in the middle of a wall.
+// To add a new room type: add a template to TEMPLATES and give it a type; to add a new dungeon theme later,
+// swap THEME (colors) and the enemy pool in buildWaves.
 
-import { G, W, H, ROOM, DOOR, clamp, dist, rand, randi, TAU } from './state.js';
+import { G, W, H, ROOM, clamp, dist, rand, randi, TAU } from './state.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
-import { Enemy, spawnDrop } from './enemies.js';
+import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { spark, ring, banner, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey } from './materials.js';
+import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
+import { addItem } from './weapons.js';
+import { RECIPES, baseName } from './forge.js';
 
-export const TORCHES = [{ x: 120, y: 26 }, { x: 360, y: 26 }];
+const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
+const ROOMS_PER_FLOOR = 9;              // start + 4 combat + treasure + forge + healing + boss
 
-// Each room is 3 waves; later rooms add more enemies and tougher stats.
-function buildWaves(room) {
-  const e = room - 1;
-  return [
-    [['mite', 3 + e]],
-    [['mite', 2 + e], ['spitter', 1 + e]],
-    [['brute', 1 + Math.floor(e / 2)], ['mite', 2 + e], ['spitter', 1 + Math.floor(e / 2)]],
-  ];
+// ---------------- seeded random
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
+const RI = (r, a, b) => a + Math.floor(r() * (b - a + 1));
+const pickR = (r, arr) => arr[Math.floor(r() * arr.length)];
+function shuffleR(r, arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; }
 
-export function startRoom() {
-  const r = G.room;
-  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = [];
-  G.wave = 0; G.waves = buildWaves(r); G.waveDelay = 1.3;
-  G.spells = []; G.roomCleared = false; G.doorOpen = 0; G.chest = null;
-  G.forge = { x: 84, y: 96 };
-  G.devChest = { x: 396, y: 96, opened: false, t: 1, dev: true }; // DEVELOPER CHEST: remove later
-  if (r === 0) { G.waves = []; G.roomCleared = true; } // the workshop: no monsters, door already opening
-  G.hpMul = 1 + 0.35 * (r - 1);
-  G.dmgMul = 1 + 0.15 * (r - 1);
-  G.spdMul = 1 + 0.05 * (r - 1);
-  G.floor = buildFloor(r * 7919 + 17);
-  const p = G.player;
-  p.x = DOOR.x; p.y = ROOM.y1 - 10; p.ivx = p.ivy = p.vx = p.vy = 0;
-  banner(r ? 'ROOM ' + r : 'WORKSHOP');
-}
-
-function spawnWave(list) {
-  const p = G.player;
-  let delay = 0;
-  for (const [kind, n] of list) {
-    for (let i = 0; i < n; i++) {
-      let x, y, tries = 0;
-      do {
-        x = rand(ROOM.x0 + 30, ROOM.x1 - 30);
-        y = rand(ROOM.y0 + 20, ROOM.y1 - 15);
-        tries++;
-      } while (tries < 30 && (dist(x, y, p.x, p.y) < 100 || G.glyphs.some(g => dist(g.x, g.y, x, y) < 26)));
-      G.glyphs.push({ kind, x, y, t: -delay, spawned: false });
-      delay += 0.12;
+// ---------------- room templates
+// size: [minW, maxW, minH, maxH] interior tiles. build(room, api, r) places things.
+// api: pillar(tx,ty) bigPillar(tx,ty) tomb(tx,ty) statue(tx,ty) crate(tx,ty) urn(tx,ty) trap(tx,ty) puddle(px,py,rx,ry) candle(tx,ty) free(tx,ty)
+const TEMPLATES = {
+  colonnade: { type: 'combat', size: [19, 23, 11, 13], build(m, a, r) {
+    for (const ty of [m.ty0 + 3, m.ty1 - 3]) for (let tx = m.tx0 + 3; tx <= m.tx1 - 3; tx += 4) a.pillar(tx, ty);
+    a.puddle(m.px0 + r() * m.pw, m.py0 + m.ph / 2, 30, 14);
+    for (const [x, y] of [[m.tx0, m.ty0], [m.tx1, m.ty0], [m.tx0, m.ty1], [m.tx1, m.ty1]]) if (r() < 0.7) { a.crate(x, y); if (r() < 0.5) a.urn(x + (x === m.tx0 ? 1 : -1), y); }
+  } },
+  four_pillars: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
+    const qx = Math.round(m.w / 4), qy = Math.round(m.h / 4);
+    for (const [x, y] of [[m.tx0 + qx - 1, m.ty0 + qy - 1], [m.tx1 - qx, m.ty0 + qy - 1], [m.tx0 + qx - 1, m.ty1 - qy], [m.tx1 - qx, m.ty1 - qy]]) { a.bigPillar(x, y); if (r() < 0.6) a.urn(x + 2, y + 2); }
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) a.trap(m.dcx - 1 + x, m.dcy - 1 + y);
+    a.puddle(m.px0 + m.pw * 0.2, m.py1 - 20, 22, 10);
+  } },
+  graveyard: { type: 'combat', size: [17, 21, 11, 13], build(m, a, r) {
+    for (let ty = m.ty0 + 2; ty <= m.ty1 - 2; ty += 3) for (let tx = m.tx0 + 2; tx <= m.tx1 - 3; tx += 5) {
+      if (r() < 0.8) { a.tomb(tx, ty); if (r() < 0.35) a.candle(tx + 2, ty); }
     }
+    a.moss = 0.5;
+  } },
+  flooded_hall: { type: 'combat', size: [19, 23, 11, 13], build(m, a, r) {
+    for (let i = 0; i < 4; i++) a.puddle(m.px0 + 20 + r() * (m.pw - 40), m.py0 + 16 + r() * (m.ph - 32), 26 + r() * 22, 12 + r() * 10);
+    a.statue(m.tx0 + 3, m.ty0 + 2); a.statue(m.tx1 - 3, m.ty0 + 2);
+    for (let tx = m.tx0 + 5; tx <= m.tx1 - 5; tx++) if ((tx - m.tx0) % 3 !== 0) a.trap(tx, m.dcy);
+    a.urn(m.tx0 + 1, m.ty1); a.urn(m.tx1 - 1, m.ty1);
+  } },
+  spike_gauntlet: { type: 'combat', size: [19, 23, 9, 11], build(m, a, r) {
+    for (let tx = m.tx0 + 4; tx <= m.tx1 - 4; tx++) for (let ty = m.ty0 + 1; ty <= m.ty1 - 1; ty++) if ((tx + ty) % 2 === 0 && r() < 0.7) a.trap(tx, ty);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.pillar(x, y);
+  } },
+  storage: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
+    for (let i = 0; i < 4; i++) {
+      const cx = RI(r, m.tx0 + 2, m.tx1 - 2), cy = RI(r, m.ty0 + 2, m.ty1 - 2);
+      for (let k = 0; k < 4; k++) { const x = cx + RI(r, -1, 1), y = cy + RI(r, -1, 1); r() < 0.7 ? a.crate(x, y) : a.urn(x, y); }
+    }
+    a.pillar(m.tx0 + 4, m.dcy - 3); a.pillar(m.tx1 - 4, m.dcy + 3);
+  } },
+  shrine: { type: 'combat', size: [17, 21, 11, 13], build(m, a, r) {
+    a.statue(m.dcx, m.dcy);
+    for (let i = 0; i < 8; i++) { const an = i / 8 * TAU; a.trap(m.dcx + Math.round(Math.cos(an) * 3), m.dcy + Math.round(Math.sin(an) * 2)); }
+    for (const [x, y] of [[m.tx0 + 2, m.ty0 + 1], [m.tx1 - 2, m.ty0 + 1], [m.tx0 + 2, m.ty1 - 1], [m.tx1 - 2, m.ty1 - 1]]) { a.candle(x, y); a.urn(x + (x < m.dcx ? -1 : 1), y); }
+  } },
+  scattered: { type: 'combat', size: [17, 23, 11, 13], build(m, a, r) { // fully random
+    const n = RI(r, 6, 10);
+    for (let i = 0; i < n; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.75 ? a.pillar(x, y) : a.tomb(x, y); }
+    for (let i = 0; i < 5; i++) r() < 0.6 ? a.crate(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1)) : a.urn(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1));
+    for (let i = 0; i < 2; i++) a.puddle(m.px0 + r() * m.pw, m.py0 + r() * m.ph, 18 + r() * 16, 8 + r() * 6);
+    for (let i = 0; i < 3; i++) a.trap(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
+  } },
+  // ---- special rooms
+  start: { type: 'start', size: [13, 13, 9, 9], build(m, a) {
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+  } },
+  treasure: { type: 'treasure', size: [11, 11, 9, 9], build(m, a) {
+    a.thing({ kind: 'chest', x: m.dcx * TILE + 8, y: m.dcy * TILE + 12, opened: false, t: 1, item: true });
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.carpet = true;
+  } },
+  forge: { type: 'forge', size: [13, 13, 9, 9], build(m, a) {
+    const f = a.thing({ kind: 'forge', x: m.dcx * TILE - 4, y: m.dcy * TILE + 4 });
+    a.block(m.dcx - 1, m.dcy - 1); a.block(m.dcx, m.dcy - 1);
+    G.forge = f;
+    a.crate(m.tx0 + 1, m.ty1); a.crate(m.tx0 + 2, m.ty1); a.urn(m.tx1 - 1, m.ty0 + 1);
+  } },
+  heal: { type: 'heal', size: [11, 11, 9, 9], build(m, a) {
+    a.thing({ kind: 'fountain', x: m.dcx * TILE + 8, y: m.dcy * TILE + 14, used: false });
+    a.block(m.dcx - 1, m.dcy - 1); a.block(m.dcx, m.dcy - 1); a.block(m.dcx + 1, m.dcy - 1); a.block(m.dcx - 1, m.dcy); a.block(m.dcx, m.dcy); a.block(m.dcx + 1, m.dcy);
+    a.puddle(m.px0 + 20, m.py1 - 14, 16, 7); a.puddle(m.px1 - 20, m.py0 + 16, 14, 6);
+    a.moss = 0.6;
+  } },
+  boss: { type: 'boss', size: [23, 23, 15, 15], build(m, a) {
+    for (const [x, y] of [[m.tx0 + 3, m.ty0 + 2], [m.tx1 - 4, m.ty0 + 2], [m.tx0 + 3, m.ty1 - 3], [m.tx1 - 4, m.ty1 - 3]]) a.bigPillar(x, y);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.puddle(m.px0 + m.pw * 0.3, m.py0 + m.ph * 0.6, 40, 16); a.puddle(m.px0 + m.pw * 0.7, m.py0 + m.ph * 0.35, 34, 14);
+  } },
+  hub: { type: 'hub', size: [24, 24, 11, 11], build(m, a) {
+    const f = a.thing({ kind: 'forge', x: (m.tx0 + 4) * TILE, y: (m.ty0 + 3) * TILE });
+    a.block(m.tx0 + 3, m.ty0 + 2); a.block(m.tx0 + 4, m.ty0 + 2);
+    G.forge = f;
+    a.thing({ kind: 'chest', dev: true, x: (m.tx1 - 3) * TILE + 8, y: (m.ty0 + 3) * TILE, opened: false, t: 1 });
+    a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon' });
+    for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+  } },
+};
+const COMBAT_TEMPLATES = Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat');
+
+// ---------------- generation
+function layoutFloor(r) {
+  const at = new Map(), key = (x, y) => x + ',' + y;
+  const rooms = [{ gx: 2, gy: 2, links: [] }];
+  at.set(key(2, 2), rooms[0]);
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let guard = 0;
+  while (rooms.length < ROOMS_PER_FLOOR && guard++ < 500) {
+    const from = rooms[Math.floor(r() * rooms.length)];
+    if (from.links.length >= 3) continue;
+    const [dx, dy] = pickR(r, DIRS), gx = from.gx + dx, gy = from.gy + dy;
+    if (gx < 0 || gy < 0 || gx >= GW || gy >= GH || at.has(key(gx, gy))) continue;
+    const nr = { gx, gy, links: [] };
+    rooms.push(nr); at.set(key(gx, gy), nr);
+    from.links.push(nr); nr.links.push(from);
+  }
+  // distance from start
+  const dist0 = new Map([[rooms[0], 0]]), q = [rooms[0]];
+  while (q.length) { const a = q.shift(); for (const b of a.links) if (!dist0.has(b)) { dist0.set(b, dist0.get(a) + 1); q.push(b); } }
+  for (const m of rooms) m.depth = dist0.get(m);
+  rooms[0].type = 'start';
+  const leaves = rooms.filter(m => m !== rooms[0] && m.links.length === 1).sort((a, b) => b.depth - a.depth);
+  const boss = leaves[0] || rooms.slice(1).sort((a, b) => b.depth - a.depth)[0];
+  boss.type = 'boss';
+  const spare = shuffleR(r, leaves.filter(m => m !== boss));
+  const others = shuffleR(r, rooms.filter(m => !m.type && !spare.includes(m)));
+  for (const t of ['treasure', 'forge', 'heal']) { const m = spare.shift() || others.shift(); if (m) m.type = t; }
+  for (const m of rooms) if (!m.type) m.type = 'combat';
+  // a few extra doors make loops (never into the boss room)
+  for (const a of rooms) for (const [dx, dy] of DIRS) {
+    const b = at.get(key(a.gx + dx, a.gy + dy));
+    if (b && b !== boss && a !== boss && !a.links.includes(b) && r() < 0.25) { a.links.push(b); b.links.push(a); }
+  }
+  return rooms;
+}
+
+// Builds G.level from a list of rooms ({gx, gy, type, links}).
+function buildLevel(layout, r, theme) {
+  const cols = GW * CW, rows = GH * CH;
+  const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), locked: new Set(),
+    rooms: [], halls: [], zones: [], torches: [], traps: [], things: [], props: [], puddles: [], mosses: [], carpets: [], theme };
+  const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < cols && y < rows) L.tiles[y * cols + x] = v; };
+  const id = new Map();
+  layout.forEach((s, i) => {
+    const tplName = s.tpl || (s.type === 'combat' ? pickR(r, COMBAT_TEMPLATES) : s.type);
+    const tpl = TEMPLATES[tplName], [w0, w1, h0, h1] = tpl.size;
+    const w = RI(r, w0, w1), h = RI(r, h0, h1), ox = s.gx * CW, oy = s.gy * CH;
+    const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, tpl: tplName, w, h, depth: s.depth || 0,
+      tx0: ox + Math.floor((CW - w) / 2), ty0: oy + Math.floor((CH - h) / 2), dcx: ox + 15, dcy: oy + 11,
+      doors: [], links: [], seen: false, visited: false, cleared: tpl.type !== 'combat' && tpl.type !== 'boss', active: false };
+    m.tx1 = m.tx0 + w - 1; m.ty1 = m.ty0 + h - 1;
+    Object.assign(m, { x0: m.tx0, y0: m.ty0, x1: m.tx1, y1: m.ty1, px0: m.tx0 * TILE, py0: m.ty0 * TILE, px1: (m.tx1 + 1) * TILE, py1: (m.ty1 + 1) * TILE });
+    m.pw = m.px1 - m.px0; m.ph = m.py1 - m.py0;
+    for (let y = m.ty0; y <= m.ty1; y++) for (let x = m.tx0; x <= m.tx1; x++) set(x, y, T.FLOOR);
+    L.rooms.push(m); id.set(s, m);
+  });
+  // hallways + doorways
+  const done = new Set();
+  for (const s of layout) for (const o of s.links) {
+    const a = id.get(s), b = id.get(o), k = Math.min(a.id, b.id) + '-' + Math.max(a.id, b.id);
+    if (done.has(k)) continue; done.add(k);
+    a.links.push(b); b.links.push(a);
+    let hall;
+    if (a.gy === b.gy) { // side by side
+      const [l, rr] = a.gx < b.gx ? [a, b] : [b, a], cy = l.dcy;
+      hall = { x0: l.tx1 + 1, x1: rr.tx0 - 1, y0: cy - 1, y1: cy + 1, horiz: true };
+      l.doors.push({ side: 'E', tx: l.tx1 + 1, ty: cy - 1, w: 1, h: 3 }); rr.doors.push({ side: 'W', tx: rr.tx0 - 1, ty: cy - 1, w: 1, h: 3 });
+    } else {
+      const [t, bt] = a.gy < b.gy ? [a, b] : [b, a], cx = t.dcx;
+      hall = { x0: cx - 1, x1: cx + 1, y0: t.ty1 + 1, y1: bt.ty0 - 1, horiz: false };
+      t.doors.push({ side: 'S', tx: cx - 1, ty: t.ty1 + 1, w: 3, h: 1 }); bt.doors.push({ side: 'N', tx: cx - 1, ty: bt.ty0 - 1, w: 3, h: 1 });
+    }
+    Object.assign(hall, { hall: true, px0: hall.x0 * TILE, py0: hall.y0 * TILE, px1: (hall.x1 + 1) * TILE, py1: (hall.y1 + 1) * TILE });
+    for (let y = hall.y0; y <= hall.y1; y++) for (let x = hall.x0; x <= hall.x1; x++) set(x, y, T.FLOOR);
+    L.halls.push(hall);
+  }
+  L.zones = [...L.rooms, ...L.halls];
+  G.level = L;
+  // furnish the rooms
+  for (const m of L.rooms) furnish(m, L, r);
+  for (const m of L.rooms) if (m.w >= 11) { // torches on the north wall, away from doors
+    for (const tx of [m.tx0 + 2, m.tx1 - 2, ...(m.w >= 19 ? [m.tx0 + Math.floor(m.w / 4), m.tx1 - Math.floor(m.w / 4)] : [])])
+      if (Math.abs(tx - m.dcx) > 2) L.torches.push({ x: tx * TILE + 8, y: m.ty0 * TILE - 22 });
+  }
+  L.canvas = paintLevel(L, r);
+  return L;
+}
+
+// Place a room's template, keeping the doorway lanes clear and every doorway reachable.
+function furnish(m, L, r) {
+  const tpl = TEMPLATES[m.tpl];
+  const lane = (x, y) => (Math.abs(x - m.dcx) <= 2 && (y - m.ty0 < 3 || m.ty1 - y < 3)) || (Math.abs(y - m.dcy) <= 2 && (x - m.tx0 < 3 || m.tx1 - x < 3));
+  const inside = (x, y) => x >= m.tx0 && x <= m.tx1 && y >= m.ty0 && y <= m.ty1;
+  const okTile = (x, y) => inside(x, y) && !lane(x, y) && tileAt(x, y) === T.FLOOR && !trapAt.has(x + ',' + y) && !propAt.has(x + ',' + y);
+  const trapAt = new Set(), propAt = new Set(), placed = [];
+  const solid = (x, y) => { L.tiles[y * L.cols + x] = T.OBST; placed.push([x, y]); };
+  const api = {
+    moss: 0.15, carpet: false,
+    free: okTile,
+    block(x, y) { if (inside(x, y)) solid(x, y); },
+    pillar(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'pillar', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    bigPillar(x, y) {
+      if (![[0, 0], [1, 0], [0, 1], [1, 1]].every(([a, b]) => okTile(x + a, y + b))) return;
+      for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) solid(x + a, y + b);
+      L.things.push({ kind: 'bigpillar', tx: x, ty: y, x: (x + 1) * TILE, y: (y + 2) * TILE - 1, seed: r() });
+    },
+    tomb(x, y) { if (!okTile(x, y) || !okTile(x + 1, y)) return; solid(x, y); solid(x + 1, y); L.things.push({ kind: 'tomb', x: (x + 1) * TILE, y: (y + 1) * TILE - 1, seed: r() }); },
+    statue(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'statue', x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    candle(x, y) { if (!inside(x, y)) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
+    crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8, y * TILE + 12]); },
+    urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8, y * TILE + 12]); },
+    trap(x, y) { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph: ((x + y) % 4) * 0.25, hit: false }); },
+    puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
+    thing(t) { t.room = m; L.things.push(t); return t; },
+  };
+  const before = { things: L.things.length, props: L.props.length, traps: L.traps.length };
+  tpl.build(m, api, r);
+  // every doorway must be reachable from every other: flood fill; if not, drop the obstacles
+  const doorsIn = m.doors.map(d => d.side === 'N' ? [m.dcx, m.ty0] : d.side === 'S' ? [m.dcx, m.ty1] : d.side === 'W' ? [m.tx0, m.dcy] : [m.tx1, m.dcy]);
+  if (doorsIn.length > 1) {
+    const seen = new Set([doorsIn[0].join()]), q = [doorsIn[0]];
+    while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (inside(nx, ny) && !seen.has(k) && tileAt(nx, ny) === T.FLOOR) { seen.add(k); q.push([nx, ny]); } } }
+    if (!doorsIn.every(d => seen.has(d.join()))) {
+      for (const [x, y] of placed) L.tiles[y * L.cols + x] = T.FLOOR;
+      L.things.length = before.things; // (keeps special-room things that were added before, which never block)
+    }
+  }
+  m.moss = api.moss; m.carpet = api.carpet;
+  for (const p of L.puddles) if (p.x >= m.px0 && p.x <= m.px1 && p.y >= m.py0 && p.y <= m.py1) {
+    for (let y = Math.floor((p.y - p.ry) / TILE); y <= Math.floor((p.y + p.ry) / TILE); y++) for (let x = Math.floor((p.x - p.rx) / TILE); x <= Math.floor((p.x + p.rx) / TILE); x++) if (x >= 0 && y >= 0) L.wet[y * L.cols + x] = 1;
   }
 }
 
+// ---------------- painting the static floor & walls (Flooded Crypt)
+const THEME_CRYPT = {
+  floor: ['#252634', '#272836', '#242537', '#2a2a38'], grout: '#1a1a26', hi: '#30323f', speck: ['#1e1f2b', '#33354a'],
+  hallFloor: ['#22222e', '#24242f', '#212130'],
+  brick: ['#373350', '#35304a', '#3a3554', '#322d46'], brickHi: '#47416a', brickDk: '#28243a', mortar: '#221d2e',
+  cap: '#15121e', capEdge: '#2b2540', voidC: '#0b0910',
+  moss: ['#2f4a2e', '#3b5a33', '#4f7a3a'], water: ['#1a3346', '#1f3b52', '#244560'], waterHi: '#4f86a8', waterEdge: '#152838',
+};
+
+function paintLevel(L, r) {
+  const th = L.theme, c = document.createElement('canvas');
+  c.width = L.cols * TILE; c.height = L.rows * TILE;
+  const x = c.getContext('2d');
+  const px = (X, Y, col) => { x.fillStyle = col; x.fillRect(X, Y, 1, 1); };
+  const isFloor = (tx, ty) => tileAt(tx, ty) !== T.WALL;
+  const isHall = (tx, ty) => L.halls.some(h => tx >= h.x0 && tx <= h.x1 && ty >= h.y0 && ty <= h.y1);
+  x.fillStyle = th.voidC; x.fillRect(0, 0, c.width, c.height);
+  for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
+    const X = tx * TILE, Y = ty * TILE;
+    if (isFloor(tx, ty)) {
+      const hall = isHall(tx, ty);
+      if (hall) { // smaller worn cobbles
+        for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+          x.fillStyle = pickR(r, th.hallFloor); x.fillRect(X + i * 8, Y + j * 8, 8, 8);
+          x.fillStyle = th.grout; x.fillRect(X + i * 8, Y + j * 8 + 7, 8, 1); x.fillRect(X + i * 8 + 7, Y + j * 8, 1, 8);
+          px(X + i * 8 + 1, Y + j * 8 + 1, th.hi);
+        }
+      } else {
+        x.fillStyle = pickR(r, th.floor); x.fillRect(X, Y, 16, 16);
+        x.fillStyle = th.hi; x.fillRect(X, Y, 15, 1); x.fillRect(X, Y, 1, 15);
+        x.fillStyle = th.grout; x.fillRect(X, Y + 15, 16, 1); x.fillRect(X + 15, Y, 1, 16);
+        for (let i = 0; i < 5; i++) px(X + 1 + Math.floor(r() * 14), Y + 1 + Math.floor(r() * 14), pickR(r, th.speck));
+        if (r() < 0.16) { // crack
+          let cx = X + 2 + Math.floor(r() * 12), cy = Y + 2 + Math.floor(r() * 12);
+          for (let i = 0; i < 6; i++) { px(cx, cy, '#17171f'); cx = clamp(cx + Math.floor(r() * 3) - 1, X + 1, X + 14); cy = clamp(cy + (r() < 0.5 ? 1 : 0), Y + 1, Y + 14); }
+        }
+        if (r() < 0.025) { // scattered bones
+          const bx = X + 3 + Math.floor(r() * 9), by = Y + 4 + Math.floor(r() * 9);
+          x.fillStyle = '#8f8878'; x.fillRect(bx, by, 5, 1); px(bx - 1, by - 1, '#8f8878'); px(bx - 1, by + 1, '#8f8878'); px(bx + 5, by - 1, '#8f8878'); px(bx + 5, by + 1, '#8f8878');
+        }
+        if (r() < 0.012) { // skull
+          const bx = X + 4 + Math.floor(r() * 7), by = Y + 4 + Math.floor(r() * 7);
+          x.fillStyle = '#a8a08c'; x.fillRect(bx, by, 4, 3); x.fillRect(bx + 1, by + 3, 2, 1); px(bx + 1, by + 1, '#1b1626'); px(bx + 2, by + 1, '#1b1626');
+        }
+      }
+      // moss creeping from walls
+      const room = L.rooms.find(m => tx >= m.tx0 && tx <= m.tx1 && ty >= m.ty0 && ty <= m.ty1);
+      const nearWall = !isFloor(tx - 1, ty) || !isFloor(tx + 1, ty) || !isFloor(tx, ty - 1) || !isFloor(tx, ty + 1);
+      if (r() < (room ? room.moss : 0.1) * (nearWall ? 1.6 : 0.35)) for (let i = 0; i < 10; i++) px(X + Math.floor(r() * 16), Y + Math.floor(r() * 16), pickR(r, th.moss));
+    } else {
+      const below = isFloor(tx, ty + 1), below2 = !below && isFloor(tx, ty + 2) && !isFloor(tx, ty + 1);
+      if (below || below2) { // brick wall face (2 tiles tall)
+        x.fillStyle = th.mortar; x.fillRect(X, Y, 16, 16);
+        for (let row = 0; row < 2; row++) {
+          const by = Y + row * 8, off = ((ty * 2 + row) % 2) * 8;
+          for (let bx = X - off; bx < X + 16; bx += 16) {
+            const a = Math.max(X, bx), b = Math.min(X + 16, bx + 15);
+            if (b <= a) continue;
+            x.fillStyle = pickR(r, th.brick); x.fillRect(a, by, b - a, 7);
+            x.fillStyle = th.brickHi; x.fillRect(a, by, b - a, 1);
+            if (r() < 0.3) px(a + Math.floor(r() * (b - a)), by + 2 + Math.floor(r() * 4), th.brickDk);
+          }
+        }
+        if (r() < 0.35) { // water stain / moss drip down the bricks
+          const sx = X + Math.floor(r() * 14), len = 4 + Math.floor(r() * 10);
+          for (let i = 0; i < len; i++) px(sx, Y + (below ? 16 - len : 0) + i, i > len - 4 && below ? pickR(r, th.moss) : '#2a2638');
+        }
+        if (below) { x.fillStyle = '#100d18'; x.fillRect(X, Y + 15, 16, 1); }
+        if (below2) { x.fillStyle = th.capEdge; x.fillRect(X, Y, 16, 1); }
+      } else {
+        let near = false;
+        for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (isFloor(tx + dx, ty + dy)) { near = true; break; }
+        if (near) {
+          x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16);
+          x.fillStyle = th.capEdge;
+          if (isFloor(tx - 1, ty)) x.fillRect(X, Y, 1, 16);
+          if (isFloor(tx + 1, ty)) x.fillRect(X + 15, Y, 1, 16);
+          if (isFloor(tx, ty - 1)) x.fillRect(X, Y, 16, 1);
+          if (isFloor(tx, ty + 1) || isFloor(tx, ty + 2)) x.fillRect(X, Y + 15, 16, 1);
+        }
+      }
+    }
+  }
+  // wall shadows along the north/west/east edges of floors
+  for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
+    if (!isFloor(tx, ty)) continue;
+    const X = tx * TILE, Y = ty * TILE;
+    for (let i = 0; i < 6; i++) {
+      x.fillStyle = `rgba(0,0,0,${0.4 - i * 0.065})`;
+      if (!isFloor(tx, ty - 1)) x.fillRect(X, Y + i, 16, 1);
+      if (!isFloor(tx - 1, ty)) x.fillRect(X + i, Y, 1, 16);
+      if (!isFloor(tx + 1, ty)) x.fillRect(X + 15 - i, Y, 1, 16);
+    }
+  }
+  // treasure room carpet
+  for (const m of L.rooms) if (m.carpet) {
+    const X0 = m.dcx * TILE - 16, Y0 = m.py0 + 4, X1 = m.dcx * TILE + 32, Y1 = m.py1 - 4;
+    x.fillStyle = '#5a1f2e'; x.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
+    x.fillStyle = '#8a2f3e'; x.fillRect(X0 + 2, Y0 + 2, X1 - X0 - 4, Y1 - Y0 - 4);
+    x.fillStyle = '#c99a3a'; x.fillRect(X0 + 4, Y0 + 4, 1, Y1 - Y0 - 8); x.fillRect(X1 - 5, Y0 + 4, 1, Y1 - Y0 - 8);
+  }
+  // puddles
+  for (const p of L.puddles) {
+    for (let Y = Math.floor(p.y - p.ry - 1); Y <= p.y + p.ry + 1; Y++) for (let X = Math.floor(p.x - p.rx - 1); X <= p.x + p.rx + 1; X++) {
+      const wob = 1 + Math.sin(X * 0.35 + p.y) * 0.08 + Math.sin(Y * 0.5 + p.x) * 0.06;
+      const d = ((X - p.x) / p.rx) ** 2 + ((Y - p.y) / p.ry) ** 2;
+      if (d > wob) continue;
+      if (tileAt(Math.floor(X / TILE), Math.floor(Y / TILE)) === T.WALL) continue;
+      px(X, Y, d > wob * 0.82 ? th.waterEdge : d < 0.25 ? th.water[2] : (X + Y) % 7 === 0 ? th.water[0] : th.water[1]);
+    }
+    for (let i = 0; i < 4; i++) { const hx = Math.round(p.x + (r() - 0.5) * p.rx), hy = Math.round(p.y + (r() - 0.5) * p.ry); x.fillStyle = th.waterHi; x.fillRect(hx, hy, 2 + Math.floor(r() * 3), 1); }
+  }
+  // cobwebs in room corners
+  for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
+    x.fillStyle = 'rgba(200,195,220,0.35)';
+    for (let i = 0; i < 9; i++) { x.fillRect(cx + sx * i, cy, 1, 1); x.fillRect(cx, cy + i, 1, 1); x.fillRect(cx + sx * i, cy + i, 1, 1); }
+    for (let i = 2; i < 7; i++) { x.fillRect(cx + sx * i, cy + 5, 1, 1); x.fillRect(cx + sx * 5, cy + i, 1, 1); }
+  }
+  return c;
+}
+
+// ---------------- entering levels
+function setDifficulty() {
+  const d = Math.max(1, G.depth);
+  G.hpMul = 1 + 0.35 * (d - 1);
+  G.dmgMul = 1 + 0.15 * (d - 1);
+  G.spdMul = 1 + 0.05 * (d - 1);
+}
+function resetWorld() {
+  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = []; G.spells = [];
+  G.forge = null; G.zone = null;
+}
+function placeProps(L) { for (const [k, x, y] of L.props) G.enemies.push(new Enemy(k, x, y)); }
+function putPlayer(m) {
+  const p = G.player;
+  p.x = m.dcx * TILE + 8; p.y = m.dcy * TILE + 24; p.ivx = p.ivy = p.vx = p.vy = 0;
+  G.cam.x = p.x - W / 2; G.cam.y = p.y - H / 2;
+}
+
+// The Workshop: forge, developer chest and the portal down into the crypt.
+export function enterHub() {
+  resetWorld(); G.depth = 0; setDifficulty();
+  const r = mulberry32(7);
+  const L = buildLevel([{ gx: 0, gy: 0, type: 'hub', tpl: 'hub', links: [] }], r, THEME_CRYPT);
+  L.hub = true;
+  placeProps(L);
+  const m = L.rooms[0]; m.seen = m.visited = true;
+  putPlayer(m); G.player.y = m.py1 - 20;
+  banner('WORKSHOP');
+}
+// A fresh random floor of the crypt.
+export function newFloor(depth) {
+  resetWorld(); G.depth = depth; setDifficulty();
+  G.seed = (Math.random() * 1e9) | 0;
+  const r = mulberry32(G.seed);
+  const L = buildLevel(layoutFloor(r), r, THEME_CRYPT);
+  placeProps(L);
+  const start = L.rooms.find(m => m.type === 'start');
+  start.seen = start.visited = true;
+  for (const n of start.links) n.seen = true;
+  putPlayer(start);
+  banner('FLOODED CRYPT  ' + depth);
+}
+export function startRoom() { enterHub(); } // (called by main.js when the game starts)
+
+// ---------------- waves
+// Point budget per wave; deeper floors and rooms farther from the start get more.
+const POOL = [['bat', 1, 1], ['slime', 2, 1], ['skeleton', 2, 1], ['archer', 2.5, 1], ['ghost', 3, 1], ['brute', 5, 2], ['mite', 1, 2]];
+function buildWaves(m) {
+  const n = m.w * m.h > 220 ? 3 : 2, waves = [];
+  for (let i = 0; i < n; i++) {
+    let budget = 4 + G.depth * 1.5 + m.depth * 0.6 + i;
+    const pool = POOL.filter(e => e[2] <= G.depth), list = [];
+    while (budget > 0.9) {
+      const opts = pool.filter(e => e[1] <= budget + 0.5);
+      if (!opts.length) break;
+      const [k, c] = opts[Math.floor(Math.random() * opts.length)];
+      list.push(k); budget -= c;
+    }
+    waves.push(list);
+  }
+  return waves;
+}
+function spawnWave(m, list) {
+  const p = G.player;
+  let delay = 0;
+  for (const kind of list) {
+    let x, y, ok = false;
+    for (let tries = 0; tries < 40 && !ok; tries++) {
+      x = rand(m.px0 + 14, m.px1 - 14); y = rand(m.py0 + 14, m.py1 - 8);
+      ok = free(x, y, 8, ENEMY_DEFS[kind].fly) && dist(x, y, p.x, p.y) > 80 && !G.glyphs.some(g => dist(g.x, g.y, x, y) < 22) && !trapUnder(x, y);
+    }
+    G.glyphs.push({ kind, x, y, t: -delay, spawned: false });
+    delay += 0.12;
+  }
+}
+const trapUnder = (x, y) => G.level.traps.some(t => t.tx === Math.floor(x / TILE) && t.ty === Math.floor(y / TILE));
+
+function lock(m, on) {
+  const L = G.level;
+  for (const d of m.doors) for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) {
+    const k = (d.ty + j) * L.cols + d.tx + i;
+    on ? L.locked.add(k) : L.locked.delete(k);
+  }
+  m.locked = on;
+  sfx.door();
+}
+
+// ---------------- per-frame
 export function updateRoom(dt) {
+  const L = G.level, p = G.player;
+  if (!L) return;
+  updateArena();
+  const z = zoneAt(p.x, p.y);
+  if (z) G.zone = z;
+  const m = z && !z.hall ? z : null;
+  if (m && !m.visited) { m.visited = m.seen = true; for (const n of m.links) n.seen = true; }
+
+  // walking into an uncleared room shuts the doors
+  if (m && !m.cleared && !m.active && p.x > m.px0 + 10 && p.x < m.px1 - 10 && p.y > m.py0 + 12 && p.y < m.py1 - 6) {
+    m.active = true; lock(m, true);
+    if (m.type === 'boss') {
+      m.waves = [];
+      G.glyphs.push({ kind: 'warden', x: m.dcx * TILE + 8, y: m.dcy * TILE - 10, t: -0.6, spawned: false, big: true });
+      banner('THE DROWNED WARDEN', 'red'); sfx.bruteWind();
+    } else { m.waves = buildWaves(m); m.wave = 0; m.delay = 0.5; }
+  }
+
+  // glyphs -> monsters
   for (const g of G.glyphs) {
     g.t += dt;
     if (!g.spawned && g.t >= 0.9) {
       g.spawned = true;
       G.enemies.push(new Enemy(g.kind, g.x, g.y));
-      spark(g.x, g.y, 4, '#b77bff', 10, 80);
-      ring(g.x, g.y, '#b77bff', 2, 16, 0.25);
+      spark(g.x, g.y, 4, '#7fe8ff', 10, 80);
+      ring(g.x, g.y, '#7fe8ff', 2, g.big ? 40 : 16, 0.25);
       sfx.spawn();
     }
   }
   G.glyphs = G.glyphs.filter(g => g.t < 1.1);
   G.enemies = G.enemies.filter(e => !e.dead);
 
-  const busy = G.enemies.length > 0 || G.glyphs.some(g => !g.spawned);
-  if (!G.roomCleared && !busy && !G.player.dead) {
-    if (G.wave < G.waves.length) {
-      G.waveDelay -= dt;
-      if (G.waveDelay <= 0) {
-        spawnWave(G.waves[G.wave]);
-        G.wave++;
-        G.waveDelay = 1.0;
-        if (G.wave > 1) banner('WAVE ' + G.wave);
-        sfx.wave();
+  // waves
+  const am = L.rooms.find(r => r.active && !r.cleared);
+  if (am && !p.dead) {
+    const busy = G.enemies.some(e => !e.prop) || G.glyphs.some(g => !g.spawned);
+    if (!busy) {
+      if (am.wave < am.waves.length) {
+        am.delay -= dt;
+        if (am.delay <= 0) { spawnWave(am, am.waves[am.wave]); am.wave++; am.delay = 0.9; if (am.wave > 1) banner('WAVE ' + am.wave); sfx.wave(); }
+      } else roomCleared(am);
+    }
+  }
+
+  // traps: only the ones in the room you're in
+  for (const t of L.traps) {
+    if (t.room !== m) { t.state = 'down'; continue; }
+    const c = (G.t + t.ph) % 2.6, prev = t.state;
+    t.state = c < 1.5 ? 'down' : c < 1.95 ? 'warn' : 'up';
+    if (t.state === 'up' && prev !== 'up') { t.hit = new Set(); if (dist(p.x, p.y, t.tx * TILE + 8, t.ty * TILE + 8) < 120) sfx.block(); }
+    if (t.state === 'up') {
+      const inT = (x, y) => Math.floor(x / TILE) === t.tx && Math.floor(y / TILE) === t.ty;
+      if (!p.dead && !t.hit.has(p) && inT(p.x, p.y) && p.state !== 'dash') { t.hit.add(p); p.hurt(Math.round(8 * G.dmgMul), t.tx * TILE + 8, t.ty * TILE + 4); }
+      for (const e of G.enemies) if (!e.prop && !e.fly && !e.dead && !t.hit.has(e) && inT(e.x, e.y) && e.z < 2) { t.hit.add(e); e.hurt(8, 0, -1, 60, false); }
+    }
+  }
+
+  // splashing through puddles
+  if (p.moving && L.wet[Math.floor(p.y / TILE) * L.cols + Math.floor(p.x / TILE)] && Math.random() < 0.3)
+    G.particles.push({ x: p.x + rand(-4, 4), y: p.y, z: 0, vx: rand(-20, 20), vy: rand(-8, 8), vz: rand(20, 45), grav: 200, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? '#4f86a8' : '#9fd0ea', size: 1 });
+  if (Math.random() < dt * 1.5 && L.puddles.length) { // drips
+    const pd = L.puddles[Math.floor(Math.random() * L.puddles.length)];
+    if (Math.abs(pd.x - p.x) < W && Math.abs(pd.y - p.y) < H) ring(pd.x + rand(-pd.rx / 2, pd.rx / 2), pd.y + rand(-pd.ry / 2, pd.ry / 2), '#4f86a8', 1, 6, 0.6);
+  }
+
+  // things you walk into: chests, the spring, portals
+  for (const t of L.things) {
+    if (t.kind === 'chest') {
+      t.t += dt;
+      if (!t.opened && dist(t.x, t.y, p.x, p.y) < 14 && !p.dead) openChest(t);
+    } else if (t.kind === 'fountain') {
+      if (!t.used && dist(t.x, t.y, p.x, p.y) < 30 && !p.dead) {
+        t.used = true; p.heal(p.maxHp); sfx.chime(); sfx.crystal();
+        ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(p.x, p.y, 10, '#7dff9a', 20, 100);
+        addText(p.x, p.y - 30, 'FULLY HEALED', '#7dff9a', true);
       }
-    } else {
-      G.roomCleared = true;
-      banner('ROOM CLEARED', 'gold');
-      sfx.clear();
-      G.chest = { x: DOOR.x, y: 150, opened: false, t: 0 };
-      spark(DOOR.x, 150, 4, '#ffe066', 20, 110);
-      ring(DOOR.x, 150, '#ffe066', 4, 30, 0.4);
-      setTimeout(() => sfx.door(), 300);
+    } else if (t.kind === 'portal') {
+      t.t = (t.t || 0) + dt;
+      if (t.t > 0.6 && dist(t.x, t.y, p.x, p.y) < 12 && G.fadeDir === 0 && !p.dead) {
+        sfx.chime(); G.fadeDir = 1;
+        G.onFade = () => newFloor(t.to === 'dungeon' ? 1 : G.depth + 1);
+      }
     }
-  }
-
-  if (G.roomCleared) G.doorOpen = Math.min(1, G.doorOpen + dt * 1.2);
-
-  // Reward chest: walk into it to open.
-  const c = G.chest, p = G.player;
-  if (c) {
-    c.t += dt;
-    if (!c.opened && dist(c.x, c.y, p.x, p.y) < 14) {
-      c.opened = true;
-      sfx.chest();
-      spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
-      ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
-      const n = 3 + G.room;
-      for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), c.x, c.y - 2);
-      p.heal(25);
-    }
-  }
-
-  // DEVELOPER CHEST (temporary): walk into it for a big pile of every material.
-  const dc = G.devChest;
-  if (dc) {
-    dc.t += dt;
-    if (!dc.opened && dist(dc.x, dc.y, p.x, p.y) < 14) {
-      dc.opened = true; dc.t = 0;
-      devChestLoot();
-      sfx.chest();
-      spark(dc.x, dc.y, 8, '#7fd6f0', 24, 130, 0.7);
-      addText(dc.x, dc.y - 24, '+ MATERIALS', '#7fd6f0', true);
-    }
-  }
-
-  // Leave through the door
-  if (G.doorOpen >= 1 && p.y < 44 && G.fadeDir === 0) {
-    G.fadeDir = 1;
   }
 }
 
+function roomCleared(m) {
+  m.cleared = true; m.active = false; lock(m, false);
+  G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
+  sfx.clear();
+  const cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 8;
+  if (m.type === 'boss') {
+    banner('FLOOR CLEARED', 'gold');
+    G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'next', room: m, t: 0 });
+    G.level.things.push({ kind: 'chest', x: cx, y: cy + 26, opened: false, t: 0, item: true, room: m });
+    ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
+  } else {
+    banner('ROOM CLEARED', 'gold');
+    const p = G.player, n = randi(1, 3);
+    for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), p.x, p.y - 6);
+    if (Math.random() < 0.3) spawnDrop('heal', p.x, p.y - 6);
+  }
+}
+
+function openChest(c) {
+  c.opened = true; c.t = 0;
+  sfx.chest();
+  spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
+  ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
+  if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
+  for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? 1 : 0), c.x, c.y - 2);
+  if (c.item) { // a piece of gear you don't have yet (if there is any left)
+    const owned = new Set(G.items.map(i => i.type));
+    const fresh = Object.keys(RECIPES).filter(k => !owned.has(k));
+    const type = fresh.length ? fresh[randi(0, fresh.length - 1)] : Object.keys(RECIPES)[randi(0, Object.keys(RECIPES).length - 1)];
+    addItem(type);
+    banner('FOUND: ' + baseName(type).toUpperCase(), 'gold');
+    addText(c.x, c.y - 30, 'NEW GEAR! (I)', '#ffe066', true);
+  }
+}
+
+// ---------------- drawing
 export function drawGlyph(ctx, g) {
   if (g.t < 0) return;
-  const k = Math.min(1, g.t / 0.9);
+  const k = Math.min(1, g.t / 0.9), R = g.big ? 30 : 12;
   ctx.globalAlpha = 0.4 + 0.5 * k;
-  ctx.strokeStyle = '#b77bff'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.ellipse(g.x, g.y, 4 + 8 * k, (4 + 8 * k) * 0.55, 0, 0, TAU); ctx.stroke();
-  ctx.fillStyle = '#e0b0ff';
+  ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(g.x, g.y, 4 + R * k, (4 + R * k) * 0.55, 0, 0, TAU); ctx.stroke();
+  ctx.fillStyle = '#d6f7ff';
   for (let i = 0; i < 4; i++) {
-    const a = g.t * 4 + i * (TAU / 4), rr = 12 - 6 * k;
+    const a = g.t * 4 + i * (TAU / 4), rr = R - 6 * k;
     ctx.fillRect(Math.round(g.x + Math.cos(a) * rr), Math.round(g.y + Math.sin(a) * rr * 0.55), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Wall torches and the locked-door bars are drawn right after the floor.
+export function drawWalls(ctx, cam) {
+  const L = G.level; if (!L) return;
+  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 20)) drawTorch(ctx, t);
+  for (const m of L.rooms) if (m.locked) for (const d of m.doors) {
+    if (!onScreen(d.tx * TILE, d.ty * TILE, cam, 60)) continue;
+    const X = d.tx * TILE, Y = d.ty * TILE, glow = 0.35 + 0.15 * Math.sin(G.t * 6);
+    ctx.fillStyle = `rgba(127,232,255,${glow * 0.35})`; ctx.fillRect(X, Y, d.w * TILE, d.h * TILE);
+    if (d.w > 1) { // bars across a north/south doorway
+      for (let bx = X + 2; bx < X + d.w * TILE - 1; bx += 6) { ctx.fillStyle = OUT; ctx.fillRect(bx - 1, Y - 12, 4, 26); ctx.fillStyle = '#8a83a0'; ctx.fillRect(bx, Y - 11, 2, 24); ctx.fillStyle = '#c4bfd6'; ctx.fillRect(bx, Y - 11, 1, 24); }
+      ctx.fillStyle = OUT; ctx.fillRect(X, Y - 6, d.w * TILE, 4); ctx.fillStyle = '#6b6480'; ctx.fillRect(X, Y - 5, d.w * TILE, 2);
+    } else { // bars across an east/west doorway
+      for (let by = Y + 4; by < Y + d.h * TILE; by += 7) { ctx.fillStyle = OUT; ctx.fillRect(X + 5, by - 18, 5, 20); ctx.fillStyle = '#8a83a0'; ctx.fillRect(X + 6, by - 17, 3, 18); ctx.fillStyle = '#c4bfd6'; ctx.fillRect(X + 6, by - 17, 1, 18); }
+    }
+  }
+}
+// Spike traps sit on the floor under everyone.
+export function drawTraps(ctx, cam) {
+  const L = G.level; if (!L) return;
+  for (const t of L.traps) {
+    const X = t.tx * TILE, Y = t.ty * TILE;
+    if (!onScreen(X, Y, cam, 20)) continue;
+    ctx.fillStyle = '#1b1a24'; ctx.fillRect(X + 1, Y + 1, 14, 14);
+    ctx.fillStyle = '#3a3848'; ctx.fillRect(X + 2, Y + 2, 12, 12);
+    ctx.fillStyle = '#4f4c60'; ctx.fillRect(X + 2, Y + 2, 12, 1);
+    const h = t.state === 'up' ? 8 : t.state === 'warn' ? 2 : 0;
+    for (const [sx, sy] of [[4, 5], [10, 5], [7, 9], [4, 13], [10, 13]]) {
+      ctx.fillStyle = '#121119'; ctx.fillRect(X + sx - 1, Y + sy - 1, 3, 2);
+      if (h) {
+        ctx.fillStyle = OUT; ctx.fillRect(X + sx - 1, Y + sy - h - 1, 3, h + 1);
+        ctx.fillStyle = '#c4bfd6'; ctx.fillRect(X + sx, Y + sy - h, 1, h);
+        if (t.state === 'up') { ctx.fillStyle = '#ffffff'; ctx.fillRect(X + sx, Y + sy - h, 1, 1); }
+      }
+    }
+  }
+}
+const onScreen = (x, y, cam, pad) => x > cam.x - pad && x < cam.x + W + pad && y > cam.y - pad && y < cam.y + H + pad + 30;
+
+// Tall things (pillars, tombs, statues, candles, chests, forge, fountain, portal), depth sorted with everything else.
+export function thingsToDraw(cam) {
+  const L = G.level, out = [];
+  if (!L) return out;
+  for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.y, draw: c => drawThing(c, t) });
+  return out;
+}
+function drawThing(ctx, t) {
+  const x = Math.round(t.x), y = Math.round(t.y);
+  switch (t.kind) {
+    case 'pillar': {
+      ctx.fillStyle = OUT; ctx.fillRect(x - 8, y - 36, 16, 37);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 7, y - 35, 14, 5); ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 7, y - 35, 14, 1);   // capital
+      ctx.fillStyle = '#4a4560'; ctx.fillRect(x - 5, y - 30, 10, 26);                                                                // shaft
+      ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 5, y - 30, 2, 26); ctx.fillStyle = '#332e44'; ctx.fillRect(x + 3, y - 30, 2, 26);
+      ctx.fillStyle = '#3d3852'; ctx.fillRect(x - 1, y - 28, 1, 22);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 7, y - 4, 14, 4); ctx.fillStyle = '#7a7393'; ctx.fillRect(x - 7, y - 4, 14, 1);     // base
+      ctx.fillStyle = '#3b5a33'; ctx.fillRect(x - 6, y - 6, 3, 2); ctx.fillRect(x + 2, y - 8 - Math.floor(t.seed * 4), 2, 4);         // moss
+      ctx.fillStyle = '#4f7a3a'; ctx.fillRect(x - 5, y - 7, 1, 1);
+      break;
+    }
+    case 'bigpillar': {
+      ctx.fillStyle = OUT; ctx.fillRect(x - 16, y - 46, 32, 47);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 15, y - 45, 30, 7); ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 15, y - 45, 30, 1);
+      ctx.fillStyle = '#4a4560'; ctx.fillRect(x - 12, y - 38, 24, 32);
+      for (let i = 0; i < 4; i++) { ctx.fillStyle = i % 2 ? '#3d3852' : '#57516e'; ctx.fillRect(x - 10 + i * 6, y - 38, 2, 32); }
+      ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 12, y - 38, 2, 32); ctx.fillStyle = '#2c283b'; ctx.fillRect(x + 10, y - 38, 2, 32);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 15, y - 6, 30, 6); ctx.fillStyle = '#7a7393'; ctx.fillRect(x - 15, y - 6, 30, 1);
+      ctx.fillStyle = '#3b5a33'; ctx.fillRect(x - 14, y - 9, 5, 3); ctx.fillRect(x + 6, y - 8, 6, 2); ctx.fillRect(x - 3, y - 20 - Math.floor(t.seed * 8), 2, 6);
+      ctx.fillStyle = '#4f7a3a'; ctx.fillRect(x - 13, y - 10, 2, 1); ctx.fillRect(x + 8, y - 9, 2, 1);
+      break;
+    }
+    case 'tomb': {
+      ctx.fillStyle = OUT; ctx.fillRect(x - 15, y - 15, 30, 16);
+      ctx.fillStyle = '#4f4769'; ctx.fillRect(x - 14, y - 9, 28, 9);                                     // side
+      ctx.fillStyle = '#3a3350'; ctx.fillRect(x - 14, y - 2, 28, 2);
+      ctx.fillStyle = '#6b6488'; ctx.fillRect(x - 14, y - 14, 28, 5);                                    // lid
+      ctx.fillStyle = '#857ea3'; ctx.fillRect(x - 14, y - 14, 28, 1);
+      ctx.fillStyle = '#3a3350'; ctx.fillRect(x - 1, y - 14, 2, 5); ctx.fillRect(x - 4, y - 12, 8, 1);   // carved cross
+      ctx.fillStyle = '#3b5a33'; ctx.fillRect(x - 14, y - 3, 4, 2); ctx.fillRect(x + 9, y - 4, 5, 2);
+      if (t.seed < 0.4) { ctx.fillStyle = '#2a2638'; ctx.fillRect(x + 3, y - 8, 1, 5); ctx.fillRect(x + 4, y - 5, 2, 1); } // crack
+      break;
+    }
+    case 'statue': { // hooded watcher with glowing eyes
+      ctx.fillStyle = OUT; ctx.fillRect(x - 8, y - 6, 16, 7); ctx.fillRect(x - 6, y - 30, 12, 25);
+      ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 7, y - 5, 14, 5); ctx.fillStyle = '#7a7393'; ctx.fillRect(x - 7, y - 5, 14, 1);
+      ctx.fillStyle = '#4a4560'; ctx.fillRect(x - 5, y - 29, 10, 23);
+      ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 5, y - 29, 3, 23); ctx.fillRect(x - 3, y - 29, 6, 2);
+      ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 25, 6, 4);
+      ctx.fillStyle = '#7fe8ff'; ctx.fillRect(x - 2, y - 24, 1, 1); ctx.fillRect(x + 1, y - 24, 1, 1);
+      ctx.fillStyle = '#3b5a33'; ctx.fillRect(x - 5, y - 8, 3, 2);
+      break;
+    }
+    case 'candle': {
+      for (const [dx, h] of [[-3, 5], [1, 7], [4, 4]]) {
+        ctx.fillStyle = OUT; ctx.fillRect(x + dx - 1, y - h - 1, 3, h + 1);
+        ctx.fillStyle = '#e6dfc8'; ctx.fillRect(x + dx, y - h, 1, h);
+        const f = Math.floor(G.t * 9 + dx + t.seed * 9) % 3;
+        ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x + dx, y - h - 3 - (f === 1 ? 1 : 0), 1, 2);
+        ctx.fillStyle = '#ffe9a0'; ctx.fillRect(x + dx, y - h - 2, 1, 1);
+      }
+      ctx.fillStyle = '#d8cfb0'; ctx.fillRect(x - 4, y, 9, 1); // wax puddle
+      break;
+    }
+    case 'chest': drawChest(ctx, t); break;
+    case 'forge': drawForge(ctx, t); break;
+    case 'fountain': {
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(x, y - 6, 24, 12, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#5e5872'; ctx.beginPath(); ctx.ellipse(x, y - 6, 23, 11, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#7a7393'; ctx.beginPath(); ctx.ellipse(x, y - 8, 23, 10, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = t.used ? '#1f3b52' : '#2b7aa8'; ctx.beginPath(); ctx.ellipse(x, y - 8, 19, 7, 0, 0, TAU); ctx.fill();
+      if (!t.used) { ctx.fillStyle = '#7fd6f0'; for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(x - 12 + ((G.t * 8 + i * 7) % 24)), y - 9 + (i % 2) * 2, 3, 1); }
+      // moon statue in the middle
+      ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 30, 7, 22);
+      ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 2, y - 29, 5, 20);
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x + 0.5, y - 34, 7, 0, TAU); ctx.fill();
+      ctx.fillStyle = t.used ? '#8a83a0' : '#d6f7ff'; ctx.beginPath(); ctx.arc(x + 0.5, y - 34, 6, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#5e5872'; ctx.beginPath(); ctx.arc(x + 3, y - 36, 5, 0, TAU); ctx.fill(); // crescent
+      if (!t.used && Math.random() < 0.3) G.particles.push({ x: x + rand(-14, 14), y: y - 8, z: 2, vx: 0, vy: 0, vz: rand(10, 25), grav: -5, life: 0.7, max: 0.7, color: '#bff4ff', size: 1 });
+      break;
+    }
+    case 'portal': {
+      const k = Math.min(1, (t.t || 0) / 0.6);
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = ['#4a1d7a', '#b77bff', '#e0c8ff'][i]; ctx.lineWidth = 3 - i;
+        ctx.beginPath(); ctx.ellipse(x, y - 14, (12 - i * 3) * k, (18 - i * 4) * k, 0, 0, TAU); ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(20,6,40,0.8)'; ctx.beginPath(); ctx.ellipse(x, y - 14, 9 * k, 14 * k, 0, 0, TAU); ctx.fill();
+      for (let i = 0; i < 6; i++) { const a = G.t * 3 + i * TAU / 6; ctx.fillStyle = i % 2 ? '#b77bff' : '#7fe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 8 * k), Math.round(y - 14 + Math.sin(a) * 12 * k), 1, 2); }
+      if (Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
+      break;
+    }
+  }
+}
+
+// Light sources in the level (for main.js lighting).
+export function levelLights(cam, flick) {
+  const L = G.level, out = [];
+  if (!L) return out;
+  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 120)) out.push([t.x, t.y, 110 + flick, 0.9, '#ff8a3d', 0.2]);
+  for (const t of L.things) {
+    if (!onScreen(t.x, t.y, cam, 100)) continue;
+    if (t.kind === 'candle') out.push([t.x, t.y - 8, 56 + flick, 0.75, '#ffb35c', 0.18]);
+    else if (t.kind === 'statue') out.push([t.x, t.y - 24, 26, 0.5, '#7fe8ff', 0.2]);
+    else if (t.kind === 'fountain') out.push([t.x, t.y - 12, t.used ? 40 : 80, 0.8, '#7fd6f0', t.used ? 0.1 : 0.3]);
+    else if (t.kind === 'portal') out.push([t.x, t.y - 14, 70, 0.9, '#b77bff', 0.35]);
+    else if (t.kind === 'forge') out.push([t.x - 6, t.y - 8, 70 + flick, 0.9, '#ff8a3d', 0.3]);
+    else if (t.kind === 'chest' && !t.opened) out.push([t.x, t.y - 5, 40, 0.8, t.dev ? '#7fd6f0' : '#ffe066', 0.2]);
+  }
+  for (const m of L.rooms) if (m.locked) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
+  return out;
+}
+
+// Minimap in the bottom-right corner.
+export function drawMinimap(ctx) {
+  const L = G.level; if (!L || L.hub) return;
+  const cw = 11, ch = 8, gap = 4, x0 = W - (GW * (cw + gap)) - 6, y0 = H - (GH * (ch + gap)) - 6;
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(x0 - 4, y0 - 4, GW * (cw + gap) + 4, GH * (ch + gap) + 4);
+  const cell = m => [x0 + m.gx * (cw + gap), y0 + m.gy * (ch + gap)];
+  for (const m of L.rooms) if (m.seen) for (const n of m.links) if (n.seen && n.id > m.id) {
+    const [ax, ay] = cell(m), [bx, by] = cell(n);
+    ctx.fillStyle = '#5d5671';
+    if (ay === by) ctx.fillRect(Math.min(ax, bx) + cw, ay + ch / 2 - 1, gap, 2); else ctx.fillRect(ax + cw / 2 - 1, Math.min(ay, by) + ch, 2, gap);
+  }
+  const here = G.zone && !G.zone.hall ? G.zone : null;
+  for (const m of L.rooms) {
+    if (!m.seen) continue;
+    const [x, y] = cell(m);
+    ctx.fillStyle = m === here ? '#ffffff' : m.visited ? '#8a83a0' : '#2e2945';
+    ctx.fillRect(x, y, cw, ch);
+    ctx.fillStyle = OUT; ctx.fillRect(x, y + ch - 1, cw, 1);
+    const icon = { boss: '#ff4d5e', treasure: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0' }[m.type];
+    if (icon) { ctx.fillStyle = OUT; ctx.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4); ctx.fillStyle = icon; ctx.fillRect(x + cw / 2 - 1, y + ch / 2 - 1, 2, 2); }
+    if (m.active && !m.cleared && Math.floor(G.t * 4) % 2) { ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 1; ctx.strokeRect(x - 0.5, y - 0.5, cw + 1, ch + 1); }
   }
   ctx.globalAlpha = 1;
 }
@@ -142,7 +784,6 @@ export function drawGlyph(ctx, g) {
 // The forge: a stone furnace with a glowing mouth, and an anvil.
 export function drawForge(ctx, f) {
   const x = Math.round(f.x), y = Math.round(f.y), fl = Math.floor(G.t * 8) % 3;
-  // furnace
   ctx.fillStyle = OUT; ctx.fillRect(x - 15, y - 25, 18, 26);
   ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 14, y - 24, 16, 24);
   ctx.fillStyle = '#8f89a3'; ctx.fillRect(x - 14, y - 24, 16, 2);
@@ -151,10 +792,9 @@ export function drawForge(ctx, f) {
   ctx.fillStyle = '#a3301d'; ctx.fillRect(x - 10, y - 12, 8, 8);
   ctx.fillStyle = '#f07a2a'; ctx.fillRect(x - 9, y - 10 + (fl === 1 ? 1 : 0), 6, 6);
   ctx.fillStyle = '#ffd98a'; ctx.fillRect(x - 8 + fl, y - 7, 3, 3);
-  ctx.fillStyle = OUT; ctx.fillRect(x - 12, y - 31, 6, 7);                      // chimney
+  ctx.fillStyle = OUT; ctx.fillRect(x - 12, y - 31, 6, 7);
   ctx.fillStyle = '#4a4558'; ctx.fillRect(x - 11, y - 30, 4, 6);
   if (Math.random() < 0.08) G.particles.push({ x: x - 9, y: y - 2, z: 30, vx: 0, vy: 0, vz: 18, grav: -5, life: 0.8, max: 0.8, color: '#6b6480', size: 2 });
-  // anvil
   ctx.fillStyle = OUT; ctx.fillRect(x + 4, y - 10, 15, 5); ctx.fillRect(x + 8, y - 6, 7, 7);
   ctx.fillStyle = '#7d859c'; ctx.fillRect(x + 5, y - 9, 13, 3); ctx.fillRect(x + 9, y - 6, 5, 6);
   ctx.fillStyle = '#b8bfd2'; ctx.fillRect(x + 5, y - 9, 13, 1);
@@ -175,32 +815,6 @@ export function drawChest(ctx, c) {
   }
 }
 
-export function drawDoor(ctx) {
-  const x0 = DOOR.x - DOOR.w / 2, y0 = 14, w = DOOR.w, h = 34;
-  ctx.fillStyle = '#4f4769'; ctx.fillRect(x0 - 3, y0 - 4, w + 6, h + 4);
-  ctx.fillStyle = '#625a80'; ctx.fillRect(x0 - 3, y0 - 4, w + 6, 1);
-  ctx.fillStyle = '#0b0910'; ctx.fillRect(x0, y0, w, h);
-  if (G.doorOpen > 0) {
-    const gl = ctx.createLinearGradient(0, y0, 0, y0 + h);
-    gl.addColorStop(0, 'rgba(90,180,255,0)');
-    gl.addColorStop(1, `rgba(120,210,255,${0.35 * G.doorOpen})`);
-    ctx.fillStyle = gl; ctx.fillRect(x0, y0, w, h);
-  }
-  ctx.save();
-  ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
-  const lift = Math.round(G.doorOpen * h);
-  ctx.fillStyle = '#6b6480';
-  for (let bx = x0 + 2; bx < x0 + w - 1; bx += 5) ctx.fillRect(bx, y0 - lift, 2, h);
-  ctx.fillRect(x0, y0 + 10 - lift, w, 2);
-  ctx.fillStyle = '#8a83a0';
-  for (let bx = x0 + 2; bx < x0 + w - 1; bx += 5) ctx.fillRect(bx, y0 - lift + h - 2, 2, 2);
-  ctx.restore();
-  // keystone crystal lights up when open
-  const c = CRYSTALS[G.crystal];
-  ctx.fillStyle = OUT; ctx.fillRect(DOOR.x - 2, y0 - 8, 5, 5);
-  ctx.fillStyle = G.doorOpen > 0 ? c.light : '#3d3750'; ctx.fillRect(DOOR.x - 1, y0 - 7, 3, 3);
-}
-
 export function drawTorch(ctx, t) {
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
   const f = Math.floor(G.t * 9 + t.x) % 3;
@@ -208,73 +822,4 @@ export function drawTorch(ctx, t) {
   ctx.fillStyle = '#ff7a2a'; ctx.fillRect(t.x - 1, t.y - 6 - (f === 1 ? 1 : 0), 3, 6);
   ctx.fillStyle = '#ffd36a'; ctx.fillRect(t.x, t.y - 4 - (f === 2 ? 1 : 0), 1, 3);
   if (f === 0) { ctx.fillStyle = '#ff9a3a'; ctx.fillRect(t.x + (G.t * 7 % 2 > 1 ? 1 : -1), t.y - 8, 1, 1); }
-}
-
-// ---- Static background: tiled floor + walls, generated from a seed so each room looks a bit different.
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function buildFloor(seed) {
-  const c = document.createElement('canvas');
-  c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  const r = mulberry32(seed);
-  const px = (X, Y, col) => { x.fillStyle = col; x.fillRect(X, Y, 1, 1); };
-  const pick = arr => arr[Math.floor(r() * arr.length)];
-
-  // floor tiles
-  for (let ty = 48; ty < 258; ty += 16) {
-    for (let tx = 16; tx < 464; tx += 16) {
-      x.fillStyle = pick(['#2a2536', '#2c2739', '#29243a', '#2e2a3b']);
-      x.fillRect(tx, ty, 16, 16);
-      x.fillStyle = '#353047'; x.fillRect(tx, ty, 15, 1); x.fillRect(tx, ty, 1, 15);
-      x.fillStyle = '#1b1724'; x.fillRect(tx, ty + 15, 16, 1); x.fillRect(tx + 15, ty, 1, 16);
-      for (let i = 0; i < 5; i++) px(tx + 1 + Math.floor(r() * 14), ty + 1 + Math.floor(r() * 14), r() < 0.5 ? '#231f2f' : '#363145');
-      if (r() < 0.18) {
-        let cx = tx + 2 + Math.floor(r() * 12), cy = ty + 2 + Math.floor(r() * 12);
-        for (let i = 0; i < 6; i++) {
-          px(cx, cy, '#1a1622');
-          cx = clamp(cx + Math.floor(r() * 3) - 1, tx + 1, tx + 14);
-          cy = clamp(cy + (r() < 0.5 ? 1 : 0), ty + 1, ty + 14);
-        }
-      }
-      if (r() < 0.04) {
-        const cx = tx + 4 + Math.floor(r() * 8), cy = ty + 6 + Math.floor(r() * 6);
-        px(cx - 1, cy, '#2b6688'); px(cx + 1, cy, '#2b6688'); px(cx, cy, '#3f8fb8'); px(cx, cy - 1, '#7fd6f0'); px(cx, cy - 2, '#3f8fb8');
-      }
-    }
-  }
-  // shadows cast by walls
-  for (let i = 0; i < 8; i++) {
-    x.fillStyle = `rgba(0,0,0,${0.45 - i * 0.055})`;
-    x.fillRect(16, 48 + i, 448, 1);
-    x.fillRect(16 + i, 48, 1, 210);
-    x.fillRect(463 - i, 48, 1, 210);
-  }
-  // north wall face (bricks)
-  x.fillStyle = '#221d2e'; x.fillRect(16, 8, 448, 40);
-  for (let row = 0; row < 5; row++) {
-    const by = 8 + row * 8, off = (row % 2) * 8;
-    for (let bx = 16 - off; bx < 464; bx += 16) {
-      const a = Math.max(16, bx), b = Math.min(464, bx + 15);
-      if (b <= a) continue;
-      x.fillStyle = pick(['#3a3350', '#383149', '#3d3654', '#352f48']);
-      x.fillRect(a, by, b - a, 7);
-      x.fillStyle = '#4a4263'; x.fillRect(a, by, b - a, 1);
-      if (r() < 0.35) px(a + Math.floor(r() * (b - a)), by + 2 + Math.floor(r() * 4), '#2a2438');
-    }
-  }
-  x.fillStyle = '#14101c'; x.fillRect(16, 47, 448, 1);
-  // outer wall caps
-  x.fillStyle = '#16121f';
-  x.fillRect(0, 0, W, 8); x.fillRect(0, 0, 16, H); x.fillRect(464, 0, 16, H); x.fillRect(0, 258, W, 12);
-  x.fillStyle = '#2b2540';
-  x.fillRect(16, 7, 448, 1); x.fillRect(15, 8, 1, 250); x.fillRect(464, 8, 1, 250); x.fillRect(16, 258, 448, 1);
-  return c;
 }

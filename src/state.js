@@ -3,9 +3,8 @@
 export const W = 480, H = 270;          // internal pixel resolution (scaled up to fit the window)
 export const TAU = Math.PI * 2;
 
-// Where entity feet are allowed to stand.
+// The area (room or hallway) you're standing in, in world pixels. Kept up to date by world.js.
 export const ROOM = { x0: 24, y0: 56, x1: 456, y1: 252 };
-export const DOOR = { x: 240, w: 32 };
 
 export const G = {
   t: 0,
@@ -15,9 +14,13 @@ export const G = {
   enemies: [], projectiles: [], particles: [], drops: [], texts: [], glyphs: [], afterimages: [], rings: [],
   slashes: [], impacts: [], spells: [],
   shake: 0, hitstop: 0, vignette: 0, kickX: 0, kickY: 0,
-  room: 0, wave: 0, waves: [], waveDelay: 0, roomCleared: false, doorOpen: 0, chest: null,
+  depth: 0,                 // 0 = the Workshop, 1+ = crypt floor number
+  level: null, zone: null,  // the current dungeon floor (room.js) and the room/hallway you're in
+  cam: { x: 0, y: 0 },      // camera (world pixel at the top-left of the screen)
+  mouseS: { x: W / 2, y: H / 2 }, // mouse on screen (G.mouse is the same point in the world)
+  onFade: null,
   hpMul: 1, dmgMul: 1, spdMul: 1,
-  materials: {}, forgeOpen: false, forge: null, devChest: null,
+  materials: {}, forgeOpen: false, forge: null,
   items: [], equip: {}, invOpen: false,
   crystal: 'frost',
   mouse: { x: W / 2, y: H / 2 },

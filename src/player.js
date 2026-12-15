@@ -1,9 +1,10 @@
 // The hooded adventurer: movement, dash, and whatever weapons are equipped (see weapons.js for each weapon's moves).
 
 import { upgradeStats, itemOf } from './state.js';
-import { G, input, key, ROOM, DOOR, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
+import { G, input, key, ROOM, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
 import { playerSprites, heroSprites, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
+import { slide, solidAt } from './world.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
@@ -204,15 +205,14 @@ export class Player {
 
     this.lastMouse.x = m.x; this.lastMouse.y = m.y;
     if (this.moving && !this.action) this.walkT += dt;
+    const ox = this.x, oy = this.y;
     this.x += (this.vx + this.ivx) * dt;
     this.y += (this.vy + this.ivy) * dt;
     const decay = Math.exp(-12 * dt);
     this.ivx *= decay; this.ivy *= decay;
 
-    // Walls (the open door lets you walk north out of the room)
-    const inDoor = G.doorOpen >= 1 && Math.abs(this.x - DOOR.x) < DOOR.w / 2 - 6;
-    this.x = clamp(this.x, ROOM.x0 + this.r, ROOM.x1 - this.r);
-    this.y = clamp(this.y, inDoor ? 30 : ROOM.y0, ROOM.y1);
+    // Walls, pillars and locked doors
+    if (slide(this, ox, oy, this.r * 0.8)) { this.ivx *= 0.5; this.ivy *= 0.5; }
   }
 
   trail(dt) {
@@ -298,6 +298,7 @@ export class Player {
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
     if (crit) { spark(e.x, e.y - e.z - e.h / 2, 0, '#ffe066', 8, 110); addText(e.x, e.y - e.z - e.h - 14, 'CRIT', '#ffe066'); }
+    if (e.prop) return; // crates and urns: no on-kill or element effects
     if (wasAlive && e.dead) {
       if (s.lifeOnKill) this.heal(s.lifeOnKill);
       weaponKill(e, s);
@@ -571,7 +572,7 @@ export class Player {
     G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
       update(dt) {
         this.x += cs * wv.speed * dt; this.y += sn * wv.speed * dt * 0.85; this.went += wv.speed * dt;
-        if (this.went > wv.range || this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4) { spark(this.x, this.y, this.z, c.light, 6, 70); return false; }
+        if (this.went > wv.range || solidAt(this.x, this.y) || this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4) { spark(this.x, this.y, this.z, c.light, 6, 70); return false; }
         for (const e of G.enemies) {
           if (e.dead || this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 12) continue;
           this.hit.add(e);
@@ -613,7 +614,7 @@ export class Player {
         this.spin += dt * 28;
         if (this.state === 'out') {
           this.x += this.vx * dt; this.y += this.vy * dt; this.went += ab.speed * dt;
-          const wall = this.x < ROOM.x0 || this.x > ROOM.x1 || this.y < ROOM.y0 || this.y > ROOM.y1;
+          const wall = this.x < ROOM.x0 || this.x > ROOM.x1 || this.y < ROOM.y0 || this.y > ROOM.y1 || solidAt(this.x, this.y);
           if (wall) spark(this.x, this.y, this.z, '#ffffff', 5, 70);
           if (this.went >= ab.range || wall) {
             this.x = clamp(this.x, ROOM.x0, ROOM.x1); this.y = clamp(this.y, ROOM.y0, ROOM.y1);
@@ -737,8 +738,8 @@ export class Player {
     G.vignette = 1;
     addText(this.cx, this.cy - 18, dmg, '#ff5c6c');
     spark(this.cx, this.y, 12, CRYSTALS[G.crystal].mid, 8, 100);
-    if (this.hp <= 0 && st.secondWind && this.windRoom !== G.room) { // Second Wind chest: survive once per room
-      this.windRoom = G.room; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
+    if (this.hp <= 0 && st.secondWind && this.windRoom !== G.zone) { // Second Wind chest: survive once per room
+      this.windRoom = G.zone; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
     }
     if (st.thorns) for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, sx, sy) < e.r + 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
     if (this.hp <= 0) this.die();

@@ -217,13 +217,9 @@ export function addItem(type) { const it = { id: nextId++, type }; G.items.push(
 
 export function initInventory() {
   G.items = [];
+  // You start with just a basic sword. Everything else is crafted at a forge or found in treasure chests.
   const sword = addItem('sword');
-  for (const t of ['shield', 'dagger', 'greatsword', 'hammer', 'bow', 'spear', 'gauntlets', 'glaive', 'scythe', 'flail']) addItem(t);
-  for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons', 'mystic_hood', 'mystic_robe', 'mystic_slippers', 'moon_helm', 'moon_plate', 'moon_greaves']) addItem(t);
-  // Rune stones (skills). For now you start with all of them; later they're found and forged.
-  const runes = Object.keys(RUNES).map(k => addItem('rune_' + k));
-  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null,
-    rune1: runes.find(r => r.type === 'rune_firebolt').id, rune2: runes.find(r => r.type === 'rune_moonblink').id };
+  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null, rune1: null, rune2: null };
 }
 
 export const itemById = id => G.items.find(i => i.id === id) || null;
