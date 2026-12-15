@@ -646,7 +646,24 @@ export class Player {
     const torso = white ? sp.torsoW : tint ? sp.torsoT : sp.torso;
     const head = white ? sp.headW : tint ? sp.headT : sp.head;
     ctx.drawImage(torso, -5, -12 + bob);
-    ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
+
+    // hood tail: a tapered point that flows back off the hood and sways
+    const hy = -26 + bob + (dashing ? 1 : 0);
+    const hn = dashing ? 13 : walking ? 11 : 10;
+    const hp = [];
+    for (let i = 0; i < hn; i++) {
+      const k = i / hn;
+      hp.push([-7 - i, Math.round(hy + 4 + i * (dashing ? 0.1 : walking ? 0.45 : 0.7) + Math.sin(t * 7 - i * 0.7) * (walking ? 0.9 : 0.5) * k), Math.max(1, Math.round(4 - k * 3.4))]);
+    }
+    ctx.fillStyle = OUT;
+    for (const [px, py, th] of hp) ctx.fillRect(px - 1, py - 1, 2, th + 2);
+    const cl = CRYSTALS[G.crystal];
+    for (const [px, py, th] of hp) {
+      ctx.fillStyle = col(cl.dark); ctx.fillRect(px, py, 1, th);
+      ctx.fillStyle = col(cl.mid); ctx.fillRect(px, py, 1, 1);
+    }
+
+    ctx.drawImage(head, -9, hy);
   }
 
   drawAfterimages(ctx) {
