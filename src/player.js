@@ -10,7 +10,8 @@ import { equipped, buttonMap, abilityOf } from './weapons.js';
 export const TUNING = {
   moveSpeed: 95,
   blockMoveMult: 0.3,      // move speed while blocking (attacking of any kind = no movement)
-  dashSpeed: 330, dashTime: 0.16, dashCooldown: 0.45, dashIframes: 0.2,
+  dashSpeed: 430,         // starting dash speed; it eases out over dashTime (~60px total)
+  dashTime: 0.17, dashCooldown: 0.45, dashIframes: 0.22,
   parryWindow: 0.2,        // seconds after raising the shield that count as a parry
   blockAngle: 1.35,        // radians either side of aim that the shield covers
   comboWindow: 0.32,       // time after a swing to continue the combo
@@ -31,11 +32,11 @@ export class Player {
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
       blocking: false, blockT: 0, blockSlot: 'off', guardBreak: 0,
-      walkT: 0, flash: 0, dead: false,
+      walkT: 0, flash: 0, dead: false, landT: 0, dashFlash: 0,
     });
   }
   get cx() { return this.x; }
-  get cy() { return this.y - 13; }
+  get cy() { return this.y - 11; }
 
   // Runs every frame, even during hit-stop, so button presses are never lost.
   bufferInput() {
@@ -49,7 +50,7 @@ export class Player {
     const m = G.mouse;
     this.aim = Math.atan2(m.y - this.cy, m.x - this.cx);
 
-    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap'])
+    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
 
@@ -71,16 +72,35 @@ export class Player {
       this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown;
       this.iframes = Math.max(this.iframes, TUNING.dashIframes);
       this.ivx = this.ivy = 0;
-      sfx.dash(); dust(this.x, this.y, 6);
+      this.dashFlash = 0.05; this.afterT = 0;
+      if (Math.abs(dx) > 0.1) this.face = dx > 0 ? 1 : -1;
+      // Burst: kick-off puff behind you, a ring at your feet, a tiny camera push.
+      sfx.dash();
+      ring(this.x, this.y, '#ffffff', 1, 14, 0.18);
+      for (let i = 0; i < 8; i++) {
+        const a = Math.atan2(-dy, -dx) + rand(-0.9, 0.9), s = rand(40, 110);
+        G.particles.push({ x: this.x, y: this.y - 1, z: rand(0, 3), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(10, 40), grav: 120, life: 0.35, max: 0.35, color: '#8a8299', size: 2 });
+      }
+      G.kickX += dx * 1.5; G.kickY += dy * 1.5;
     }
 
     if (this.state === 'dash') {
       this.dashT -= dt;
-      this.vx = this.dashDir.x * TUNING.dashSpeed;
-      this.vy = this.dashDir.y * TUNING.dashSpeed;
+      const k = 1 - this.dashT / TUNING.dashTime;          // 0 -> 1 over the dash
+      const spd = TUNING.dashSpeed * (1 - 0.55 * k * k);    // fast start, eases out
+      this.vx = this.dashDir.x * spd;
+      this.vy = this.dashDir.y * spd;
       this.trail(dt);
-      if (Math.abs(this.dashDir.x) > 0.1) this.face = this.dashDir.x > 0 ? 1 : -1;
-      if (this.dashT <= 0) { this.state = 'idle'; this.vx *= 0.3; this.vy *= 0.3; }
+      // speed streaks
+      if (Math.random() < 0.7) {
+        const side = rand(-7, 7);
+        G.particles.push({ x: this.x - this.dashDir.y * side, y: this.y - 8 + this.dashDir.x * side * 0.5, z: 0, vx: -this.dashDir.x * 60, vy: -this.dashDir.y * 60, vz: 0, grav: 0, life: 0.12, max: 0.12, color: CRYSTALS[G.crystal].light, size: 1 });
+      }
+      if (this.dashT <= 0) {
+        this.state = 'idle'; this.vx *= 0.25; this.vy *= 0.25;
+        this.landT = 0.12; // little skid / squash on landing
+        dust(this.x, this.y, 4); sfx.skid();
+      }
     } else {
       if (this.action) this.updateAction(dt);
       if (!this.action && this.guardBreak <= 0) this.chooseAction(dt);
@@ -117,7 +137,7 @@ export class Player {
 
   trail(dt) {
     this.afterT -= dt;
-    if (this.afterT <= 0) { this.afterT = 0.025; G.afterimages.push({ x: this.x, y: this.y, face: this.face, life: 0.18 }); }
+    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, life: 0.22 }); }
   }
 
   // ---------------- choosing what to do with the buttons
@@ -562,20 +582,23 @@ export class Player {
     // boots
     const walking = this.moving && this.state !== 'dash' && !a;
     const fo = walking ? (Math.sin(this.walkT * 11) > 0 ? 1 : 0) : 0;
-    for (const [fx, off] of [[-6, fo], [2, 1 - fo]]) {
-      ctx.fillStyle = OUT; ctx.fillRect(x + fx, y - 5 - off, 5, 5);
-      ctx.fillStyle = '#3a2a22'; ctx.fillRect(x + fx + 1, y - 4 - off, 3, 3);
-      ctx.fillStyle = '#5a4434'; ctx.fillRect(x + fx + 1, y - 4 - off, 3, 1);
+    const dashing = this.state === 'dash';
+    for (const [fx, off] of [[-5, fo], [1, 1 - fo]]) {
+      const bx = x + fx + (dashing ? -this.face * 2 : 0);
+      ctx.fillStyle = OUT; ctx.fillRect(bx, y - 4 - off, 4, 4);
+      ctx.fillStyle = '#3a2a22'; ctx.fillRect(bx + 1, y - 3 - off, 2, 2);
+      ctx.fillStyle = '#5a4434'; ctx.fillRect(bx + 1, y - 3 - off, 2, 1);
     }
 
     // body (squash & stretch)
     const fullCharge = a && a.kind === 'charge' && a.full && Math.floor(G.t * 16) % 2 === 0;
-    const img = this.flash > 0 || fullCharge ? sp.white : sp.body;
+    const img = this.flash > 0 || fullCharge || this.dashFlash > 0 ? sp.white : sp.body;
     ctx.save();
-    ctx.translate(x, y - 3 + bob);
+    ctx.translate(x, y - 2 + bob);
     if (this.face < 0) ctx.scale(-1, 1);
     let sx = 1, sy = 1;
-    if (this.state === 'dash' || (a && a.kind === 'lunge')) { sx = 1.12; sy = 0.88; }
+    if (this.state === 'dash' || (a && a.kind === 'lunge')) { sx = 1.3; sy = 0.78; ctx.rotate(0.18); } // stretched, leaning in
+    else if (this.landT > 0) { const k = this.landT / 0.12; sx = 1 + 0.15 * k; sy = 1 - 0.15 * k; }
     else if (a && a.kind === 'swing') {
       const d = a.def, m = d.big ? 1.6 : 1;
       if (a.t < d.wind) { const k = a.t / d.wind; sx = 1 + 0.06 * k * m; sy = 1 - 0.05 * k * m; }
@@ -583,14 +606,14 @@ export class Player {
     } else if (a && a.kind === 'charge') { const k = Math.min(1, a.t / a.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
     ctx.scale(sx, sy);
-    ctx.drawImage(img, -10, -21);
+    ctx.drawImage(img, -8, -17);
     ctx.restore();
 
     for (const h of held) if (!h.behind) h.draw();
 
     // charge / draw meter
     if (a && (a.kind === 'charge' || a.kind === 'load')) {
-      const k = a.kind === 'load' ? Math.min(1, a.t / a.dur) : Math.min(1, a.t / a.ab.max), w = 18, bx = x - 9, by = y - 32;
+      const k = a.kind === 'load' ? Math.min(1, a.t / a.dur) : Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 26;
       ctx.globalAlpha = 1;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 4);
       ctx.fillStyle = '#2a2438'; ctx.fillRect(bx, by, w, 2);
@@ -603,10 +626,11 @@ export class Player {
     const sp = playerSprites(G.crystal);
     for (const a of G.afterimages) {
       ctx.save();
-      ctx.globalAlpha = (a.life / 0.18) * 0.5;
-      ctx.translate(Math.round(a.x), Math.round(a.y) - 3);
+      ctx.globalAlpha = (a.life / 0.22) * 0.6;
+      ctx.translate(Math.round(a.x), Math.round(a.y) - 2);
       if (a.face < 0) ctx.scale(-1, 1);
-      ctx.drawImage(sp.tint, -10, -21);
+      ctx.scale(1.2, 0.85);
+      ctx.drawImage(sp.tint, -8, -17);
       ctx.restore();
     }
   }

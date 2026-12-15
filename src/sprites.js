@@ -309,30 +309,26 @@ export function weaponIcon(key, crystalKey) {
   return c;
 }
 
-// --- The hooded adventurer (faces right). o outline, C/c/L cloak (dyed by keys 1-6), k hood shadow,
-// e glowing eyes, t tunic, b belt, y buckle. Boots and hands are drawn separately so they can move.
+// --- The hooded adventurer (faces right): big hood for a head, small slim body (chibi proportions).
+// o outline, C/c/L cloak (dyed by keys 1-6), k face shadow, e glowing eyes, t tunic, b belt, y buckle. Boots and hands are drawn separately.
 const HOODED = [
-  '.......oooooo.......',
-  '.....ooLLLCCCoo.....',
-  '....oLLLCCCCCCCo....',
-  '...oLLCCCCCCCCCCo...',
-  '...oLCCCCCCCCCCCCo..',
-  '..oLCCCCCCCooooocCo.',
-  '..oLCCCCCCokkkkkkco.',
-  '..oCCCCCCCokekkekco.',
-  '..oCCCCCCCokkkkkkco.',
-  '..ocCCCCCCCokkkkcco.',
-  '..occCCCCCCCooooco..',
-  '..occCCCCCCCCCCcco..',
-  '.occCCCCCCCCCCCCcco.',
-  '.occCCCCCCCCCCCCcco.',
-  '.occCCCCttttCCCCcco.',
-  '.occbbbbbybbbbbbcco.',
-  '.occCCCttttttCCCcco.',
-  '.occCCCttttttCCCcco.',
-  '.occcCCttttttCCccco.',
-  '..occcCttttttCccco..',
-  '..oooooooooooooooo..',
+  ".....oooooo.....",
+  "...ooLLLLCCoo...",
+  "..oLLLCCCCCCCo..",
+  ".oLLCCCCCCCCCCo.",
+  ".oLCCCCCCCCCCCo.",
+  "oLCCCCCCCckkkkco",
+  "oLCCCCCCckekkeko",
+  "oCCCCCCCckekkeko",
+  "oCCCCCCCckkkkkko",
+  "ocCCCCCCCckkkkco",
+  ".ocCCCCCCCcccco.",
+  "..occccccccccoo.",
+  "....oCcttcCo....",
+  "....obbbybbo....",
+  "....oCcttcCo....",
+  ".....octtco.....",
+  ".....oooooo.....",
 ];
 
 function shade(hex, f) {
