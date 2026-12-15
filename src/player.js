@@ -752,7 +752,7 @@ export class Player {
   weaponPose(w, slot) {
     const f = this.face, bob = this.bob(), a = this.action;
     // For twin daggers `slot` is the hand ('main' / 'off'); a swing only moves the hand it uses.
-    const mine = a && a.w === w && !(w.dual && a.kind === 'swing' && (a.def.hand || 'main') !== slot && a.def.hand !== 'both');
+    const mine = a && a.w && a.w.key === w.key && !(w.dual && a.kind === 'swing' && (a.def.hand || 'main') !== slot && a.def.hand !== 'both');
     if (mine && a.kind === 'swing' && a.def.pose === 'thrust') {
       // jab straight out: pull back, punch forward, ease back
       const d = a.def;
@@ -855,7 +855,7 @@ export class Player {
     const spr = S.weapons[w.sprite];
     if (!spr) return;
     if (pose.whirl) { // flail: chain from your hand out to the spinning ball
-      const al = w.alt, a = this.action, c = CRYSTALS[G.crystal];
+      const a = this.action, al = a.w.alt, c = CRYSTALS[G.crystal]; // the action's copy has Long Chain etc. applied
       const bx = Math.round(this.x + Math.cos(a.ang) * al.radius), by = Math.round(this.y - 8 + Math.sin(a.ang) * al.radius * 0.6);
       ctx.globalAlpha = 0.25; ctx.strokeStyle = c.light; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, al.radius, al.radius * 0.6, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;

@@ -106,6 +106,7 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 - `src/armor.js`: armor pieces, protection and speed.
 - `src/skills.js`: rune skills, spell effects and enemy statuses (burn, chill, freeze).
 - `src/forge.js`: forge menu, recipes, upgrade pools and rolling, scrapping.
+- `src/upicons.js`: small pixel icons for every forge upgrade.
 - `src/materials.js`: forging materials and the developer chest loot.
 - `src/ui.js`: inventory screen and weapon HUD.
 - `src/room.js`: room art, waves, chest and door.

@@ -1,6 +1,7 @@
 // Inventory screen (I / Tab) and the weapon HUD in the corner.
 
 import { G } from './state.js';
+import { upgradeIconURL } from './upicons.js';
 import { weaponIcon, armorIcon } from './sprites.js';
 import { ARMOR, TIER_NAME, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
@@ -108,7 +109,7 @@ function showTip(el) {
   }
   const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
   const ar = ARMOR[it.type];
-  const ups = (it.upgrades || []).map(u => `<p style="color:${['#e9e4f5', '#5fb8ff', '#c77dff'][u.rarity]}">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
+  const ups = (it.upgrades || []).map(u => `<p style="color:${['#e9e4f5', '#5fb8ff', '#c77dff'][u.rarity]}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
   const plus = it.upgrades?.length ? ' +' + it.upgrades.length : '';
   if (it.type.startsWith('rune_')) {
     const r = RUNES[it.type.slice(5)], el = ELEMENTS[r.el];

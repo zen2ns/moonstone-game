@@ -196,3 +196,6 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .mtile.sel { background: #4f4769; box-shadow: 0 0 0 calc(var(--s) * 0.7px) #fff; }
 .mtile.dim { opacity: .3; cursor: default; }
 .mat img { height: calc(var(--s) * 6px); image-rendering: pixelated; vertical-align: middle; margin-right: calc(var(--s) * 0.5px); }
+/* upgrade icons */
+.uicon { display: block; margin: 0 auto calc(var(--s) * 2px); width: calc(var(--s) * 18px); image-rendering: pixelated; }
+.uicon.sm { display: inline-block; width: calc(var(--s) * 5px); margin: 0 calc(var(--s) * 1px) 0 0; vertical-align: middle; }

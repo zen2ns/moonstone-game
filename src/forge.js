@@ -18,6 +18,7 @@ import { ARMOR } from './armor.js';
 import { RUNES } from './skills.js';
 import { iconURL, renderInventory } from './ui.js';
 import { sfx } from './sfx.js';
+import { upgradeIconURL } from './upicons.js';
 
 // ---------------- what things are
 export const kindOf = type => type.startsWith('rune_') ? 'rune' : ARMOR[type] ? 'armor' : WEAPONS[type] ? 'weapon' : null;
@@ -317,7 +318,7 @@ function renderUpgrade() {
   const it = itemById(F.item);
   if (F.options) {
     return `<div class="cards">` + F.options.map((o, i) =>
-      `<div class="card" data-pick="${i}" style="border-color:${TIER_COLOR[o.rarity]}"><b style="color:${TIER_COLOR[o.rarity]}">${o.special ? '★ ' : ''}${o.name}</b><p>${o.desc}</p></div>`).join('') + '</div>';
+      `<div class="card" data-pick="${i}" style="border-color:${TIER_COLOR[o.rarity]}"><img class="uicon" src="${upgradeIconURL(o)}" alt=""><b style="color:${TIER_COLOR[o.rarity]}">${o.special ? '★ ' : ''}${o.name}</b><p>${o.desc}</p></div>`).join('') + '</div>';
   }
   const grid = G.items.map(i => cell(i, i.id === F.item)).join('');
   let d = '<div class="big empty"></div>';
@@ -334,7 +335,7 @@ function renderUpgrade() {
       ? `<div class="anvil" style="border-color:${TIER_COLOR[q]}"><img src="${matIconURL(F.mat)}" alt=""><span>×${upgradeCost(it, F.mat.split('#')[0])}</span></div><span class="mname" style="color:${TIER_COLOR[q]}">${matName(F.mat)}</span>`
       : `<div class="anvil empty">?</div><span class="mname muted">▼ pick a material</span>`;
     d = `<div class="uphead">${bigIcon(it.type)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
-      `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}">${u.name}</span>`).join('')}</div></div></div>` +
+      `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}</span>`).join('')}</div></div></div>` +
       (full ? '<div class="uprow"><span class="mname muted">no free slots</span></div>'
         : `<div class="uprow">${anvil}<button class="fbtn" data-act="roll" ${F.mat ? '' : 'disabled'}>FORGE</button></div><div class="mpick">${tiles}</div>`);
   }
