@@ -35,7 +35,8 @@ const LEG_STYLE = {
   mystic_slippers: { pants: ['#3a2560'], boot: '#5b3a8c', hi: '#e0b84a', bootH: 2 },
   moon_greaves:  { pants: ['#a9b9e0', '#6f7fae'], boot: '#6f7fae', hi: '#eef4ff', bootH: 3, knee: '#8fe3ff' },
 };
-const SCARF = { mid: '#d8463c', dark: '#8e2630', stripe: '#f2c46a' }; // red scarf with gold stripes
+// The scarf is your character's color (the one picked with 1-6), so players can tell each other apart.
+const scarfColors = () => { const c = CRYSTALS[G.crystal]; return { mid: c.mid, dark: c.dark, stripe: c.light }; };
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
 
 export class Player {
@@ -767,11 +768,22 @@ export class Player {
     for (const u of it?.upgrades || []) for (const k of Object.keys(u.stats)) { const el = EL_OF_STAT[k]; if (el) out[el] = (out[el] || 0) + u.rarity + 1; }
     return out;
   }
+  // Element upgrades (Ward / Shell / Attuned) on one armor piece, same scale as weapons.
+  armorElementLevels(slot) {
+    const it = itemOf(slot), out = {};
+    for (const u of it?.upgrades || []) for (const k of Object.keys(u.stats)) { const el = k.split('_')[1]; if (ELEMENTS[el]) out[el] = (out[el] || 0) + u.rarity + 1; }
+    return out;
+  }
+  allElementLevels() {
+    const out = this.weaponElementLevels();
+    for (const s of ['helmet', 'chest', 'boots']) for (const [el, n] of Object.entries(this.armorElementLevels(s))) out[el] = (out[el] || 0) + n;
+    return out;
+  }
   // Show element upgrades on the weapon: flames, frost, sparks... More and bigger with stronger upgrades.
   // (x, sy) = screen point of the hand, ang/len = along the weapon, gy = ground y for particles.
-  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y) {
+  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponElementLevels()) {
     if (G.paused || G.invOpen || G.forgeOpen || G.state === 'title') return;
-    for (const [el, n] of Object.entries(this.weaponElementLevels())) {
+    for (const [el, n] of Object.entries(levels)) {
       const c = ELEMENTS[el], sz = n >= 5 ? 3 : n >= 3 ? 2 : 1;
       if (el === 'storm' && Math.random() < 0.12 * n) { // little lightning crackles along the weapon
         const t0 = rand(0.2, 0.7), t1 = Math.min(1, t0 + rand(0.2, 0.4));
@@ -930,6 +942,11 @@ export class Player {
     ctx.scale(sx, sy);
     this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     ctx.restore();
+    // element upgrades on armor show where that piece is: head, body, feet
+    for (const [slot, oy, spr] of [['helmet', 20, 5], ['chest', 9, 4], ['boots', 2, 4]]) {
+      const lv = this.armorElementLevels(slot);
+      if (Object.keys(lv).length) this.elementAura(ctx, this.x, this.y - oy + bob, 0, 0, spr, this.y, lv);
+    }
 
     for (const h of held) if (!h.behind) h.draw();
 
@@ -967,7 +984,8 @@ export class Player {
       if (!white && !tint) { ctx.fillStyle = L.cuff || L.hi; ctx.fillRect(X + 1, Y + 5 - bh, 2, 1); }
     }
 
-    // Red striped scarf. Tail = list of [x, y, height] columns; the last column is a frayed fringe.
+    // Striped scarf in your character color. Tail = list of [x, y, height] columns; the last column is a frayed fringe.
+    const SCARF = scarfColors();
     const scarf = pts => {
       ctx.fillStyle = OUT;
       pts.forEach(([px, py, h], i) => { if (i < pts.length - 1) ctx.fillRect(px - 1, py - 1, 3, h + 2); });

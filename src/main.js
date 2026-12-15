@@ -113,7 +113,7 @@ function setCrystal(k) {
 function restart() {
   document.getElementById('dead').classList.remove('show');
   G.player = new Player(240, 230);
-  G.room = 1;
+  G.room = 0; // room 0 = the workshop: forge and chest, no monsters
   G.state = 'play';
   startRoom();
 }
@@ -242,7 +242,7 @@ function drawLighting(sx, sy) {
   for (const t of TORCHES) lights.push([t.x, t.y, 120 + flick, 0.95, '#ff8a3d', 0.22]);
   lights.push([W / 2, H / 2 + 20, 320, 0.5]);
   if (!p.dead) lights.push([p.x, p.cy, 80, 0.9, c.glow, 0.2]);
-  if (!p.dead) for (const [el, n] of Object.entries(p.weaponElementLevels())) lights.push([p.x, p.cy, 26 + n * 7, 0.8, ELEMENTS[el].mid, 0.12 + n * 0.03]); // glow from element upgrades
+  if (!p.dead) for (const [el, n] of Object.entries(p.allElementLevels())) lights.push([p.x, p.cy, 26 + n * 7, 0.8, ELEMENTS[el].mid, 0.12 + n * 0.03]); // glow from element upgrades
   for (const e of G.enemies) {
     if (e.kind === 'brute') lights.push([e.x, e.y - 10, 34, 0.7, '#ff6a1f', 0.25]);
     if (e.kind === 'spitter') lights.push([e.x, e.y - e.z - 6, e.state === 'charge' ? 34 : 22, 0.6, '#b77bff', 0.25]);
@@ -307,8 +307,8 @@ function updateHUD() {
   $('hpfill').style.width = (100 * p.hp / p.maxHp) + '%';
   $('hptext').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
-  $('roominfo').textContent = 'ROOM ' + G.room;
-  $('waveinfo').textContent = G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
+  $('roominfo').textContent = G.room ? 'ROOM ' + G.room : 'WORKSHOP';
+  $('waveinfo').textContent = !G.room ? 'EXIT NORTH WHEN READY' : G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
   const mats = BASE_MATS.map(k => `<div class="mat"><i style="background:${MATERIALS[k].color}"></i>${haveType(k)}</div>`).join('') +
     `<div class="mat" title="essences"><i class="ess"></i>${ess}</div>`;

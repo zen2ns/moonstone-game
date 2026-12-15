@@ -26,13 +26,14 @@ export function startRoom() {
   G.spells = []; G.roomCleared = false; G.doorOpen = 0; G.chest = null;
   G.forge = { x: 84, y: 96 };
   G.devChest = { x: 396, y: 96, opened: false, t: 1, dev: true }; // DEVELOPER CHEST: remove later
+  if (r === 0) { G.waves = []; G.roomCleared = true; } // the workshop: no monsters, door already opening
   G.hpMul = 1 + 0.35 * (r - 1);
   G.dmgMul = 1 + 0.15 * (r - 1);
   G.spdMul = 1 + 0.05 * (r - 1);
   G.floor = buildFloor(r * 7919 + 17);
   const p = G.player;
   p.x = DOOR.x; p.y = ROOM.y1 - 10; p.ivx = p.ivy = p.vx = p.vy = 0;
-  banner('ROOM ' + r);
+  banner(r ? 'ROOM ' + r : 'WORKSHOP');
 }
 
 function spawnWave(list) {

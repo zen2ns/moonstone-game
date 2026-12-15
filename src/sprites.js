@@ -504,7 +504,7 @@ export function playerSprites(key) {
   const c = CRYSTALS[key];
   const pal = {
     L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
-    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
+    S: c.mid, s: c.dark, t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
   };
   const head = makeSprite(HOOD, pal), torso = makeSprite(TORSO, pal);
   const headBack = makeSprite(HOOD_BACK, pal), torsoBack = makeSprite(TORSO_BACK, pal);
@@ -631,7 +631,7 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
   const c = CRYSTALS[crystalKey];
   const pal = {
     L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
-    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a', K: '#2a2540', ...ARMOR_PAL,
+    S: c.mid, s: c.dark, t: '#4a4458', b: '#5e3a22', y: '#e0b84a', K: '#2a2540', ...ARMOR_PAL,
   };
   const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
   const out = {};
