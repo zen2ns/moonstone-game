@@ -58,6 +58,26 @@ const SHIELD = [
   '....o....',
 ];
 
+// Bigger shield shown held up in front while blocking.
+const BIG_SHIELD = [
+  '.ooooooooooo.',
+  'oyyyyyyyyyyyo',
+  'oyRRRRrrrrryo',
+  'oyRrrrCrrrryo',
+  'oyRrrCWCrrryo',
+  'oyRrCWWWCrryo',
+  'oyrrrCWCrrryo',
+  'oyrrrrCrrrryo',
+  'oyrrrrrrrrryo',
+  'oyrrrrrrrrryo',
+  '.oyrrrrrrryo.',
+  '.oyrrrrrrryo.',
+  '..oyrrrrryo..',
+  '...oyrrryo...',
+  '....oyyyo....',
+  '.....ooo.....',
+];
+
 // --- Enemies
 const MITE = [
   '....oooooo....',
@@ -195,10 +215,13 @@ export function playerSprites(key) {
     c: c.dark, C: c.mid, W: c.light,
   });
   const shield = makeSprite(SHIELD, { y: '#c9a24a', r: '#56607e', C: c.mid, W: c.light });
+  const bigShield = makeSprite(BIG_SHIELD, { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light });
   return (pcache[key] = {
     body,
     white: silhouette(body, '#ffffff'),
     tint: silhouette(body, c.mid),
     shield,
+    bigShield,
+    bigShieldWhite: silhouette(bigShield, '#ffffff'),
   });
 }

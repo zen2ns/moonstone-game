@@ -36,12 +36,12 @@ export class Enemy {
   hurt(dmg, dx, dy, kb, big) {
     if (this.dead) return;
     this.hp -= dmg;
-    this.flash = 0.1;
+    this.flash = big ? 0.14 : 0.1;
     let k = kb * (1 - this.kbRes);
     if (this.superArmor) k *= 0.3;
     this.ivx += dx * k; this.ivy += dy * k;
     if (!this.superArmor) {
-      this.stun = Math.max(this.stun, big ? 0.4 : 0.2);
+      this.stun = Math.max(this.stun, big ? 0.45 : 0.28);
       if (this.state === 'wind' || this.state === 'charge' || this.state === 'lunge') this.setState('chase');
     }
     addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : '#ffffff', big);
@@ -221,6 +221,7 @@ export class Enemy {
     let sy = 1, sx = 1;
     if (this.kind === 'brute' && this.state === 'wind') { sy = 1 + Math.min(1, this.t / 0.85) * 0.15; sx = 1 / sy; }
     if (this.kind === 'brute' && this.state === 'recover' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
+    if (this.flash > 0) { sx *= 1.25; sy *= 0.78; } // squash when struck
 
     ctx.save();
     ctx.translate(Math.round(this.x + jit), Math.round(this.y - this.z));

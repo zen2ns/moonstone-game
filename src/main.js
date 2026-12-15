@@ -5,7 +5,7 @@ import { buildSprites, CRYSTALS, CRYSTAL_ORDER } from './sprites.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, MATERIALS } from './enemies.js';
 import { startRoom, updateRoom, drawGlyph, drawChest, drawDoor, drawTorch, TORCHES } from './room.js';
-import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner } from './fx.js';
+import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 
 const canvas = document.getElementById('game');
@@ -103,6 +103,7 @@ function step(dt) {
   const p = G.player;
   p.bufferInput();
   G.shake *= Math.exp(-dt * 12);
+  G.kickX *= Math.exp(-dt * 18); G.kickY *= Math.exp(-dt * 18);
   G.vignette = Math.max(0, G.vignette - dt * 2.5);
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
   G.t += dt;
@@ -123,6 +124,7 @@ function step(dt) {
   updateProjectiles(sim);
   updateDrops(sim);
   updateFx(sim);
+  updateSlashes(sim);
   updateRoom(sim);
 }
 
@@ -158,8 +160,8 @@ function render() {
   ctx.fillRect(0, 0, W, H);
   if (!G.floor) return;
 
-  const sx = G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0;
-  const sy = G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0;
+  const sx = (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickX);
+  const sy = (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickY);
   ctx.translate(sx, sy);
 
   ctx.drawImage(G.floor, 0, 0);
@@ -190,6 +192,8 @@ function render() {
   drawParticles(ctx);
   drawRings(ctx);
   drawLighting(sx, sy);
+  drawSlashes(ctx, CRYSTALS[G.crystal]);
+  drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawTexts(ctx);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);

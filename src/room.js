@@ -20,7 +20,7 @@ function buildWaves(room) {
 
 export function startRoom() {
   const r = G.room;
-  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.particles = []; G.texts = []; G.rings = [];
+  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = [];
   G.wave = 0; G.waves = buildWaves(r); G.waveDelay = 1.3;
   G.roomCleared = false; G.doorOpen = 0; G.chest = null;
   G.hpMul = 1 + 0.35 * (r - 1);

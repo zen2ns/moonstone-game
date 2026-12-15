@@ -67,6 +67,81 @@ export function drawRings(ctx) {
   ctx.globalAlpha = 1;
 }
 
+// ---- Sword slash: a thick crescent that sweeps with the blade, then lingers and fades.
+export function updateSlashes(dt) {
+  for (const s of G.slashes) s.t += dt;
+  G.slashes = G.slashes.filter(s => s.t < s.life);
+  for (const i of G.impacts) i.t += dt;
+  G.impacts = G.impacts.filter(i => i.t < i.life);
+}
+
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+
+function crescent(ctx, cx, cy, R, from, to, a0, a1, w, color, alpha) {
+  // a0 = tail angle, a1 = head angle; thickness peaks around 60% toward the head and tapers to points.
+  const N = 18, outer = [], inner = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, a = a0 + (a1 - a0) * u;
+    const th = w * Math.sin(Math.PI * Math.pow(u, 0.75));
+    outer.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.85]);
+    inner.push([cx + Math.cos(a) * (R - th), cy + Math.sin(a) * (R - th) * 0.85]);
+  }
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  outer.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  for (let i = inner.length - 1; i >= 0; i--) ctx.lineTo(inner[i][0], inner[i][1]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function drawSlashes(ctx, crystal) {
+  for (const s of G.slashes) {
+    const p = s.owner;
+    const cx = p.cx, cy = p.cy;
+    const from = s.angle - s.dir * s.arc, to = s.angle + s.dir * s.arc;
+    const k = Math.min(1, s.t / s.active);
+    const head = from + (to - from) * easeOut(k);
+    // tail chases the head; after the swing it catches up so the crescent shrinks away
+    const after = Math.max(0, (s.t - s.active) / (s.life - s.active));
+    const tailK = Math.max(0, easeOut(k) - 0.85) + after * 0.85;
+    const tail = from + (to - from) * Math.min(tailK, easeOut(k) - 0.02);
+    const R = s.R + after * 4;
+    const fade = 1 - after;
+    crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 2, crystal.mid, 0.55 * fade);
+    crescent(ctx, cx, cy, R, from, to, tail, head, s.w, crystal.light, 0.9 * fade);
+    crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, '#ffffff', fade);
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function drawImpacts(ctx, crystal) {
+  for (const i of G.impacts) {
+    const k = i.t / i.life;
+    const L = (i.big ? 30 : 20) * (0.6 + 0.4 * (1 - k)), wd = (i.big ? 5 : 3.5) * (1 - k);
+    const ca = Math.cos(i.ang), sa = Math.sin(i.ang);
+    const diamond = (len, wid, col, a) => {
+      ctx.globalAlpha = a;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(i.x + ca * len / 2, i.y + sa * len / 2);
+      ctx.lineTo(i.x - sa * wid, i.y + ca * wid);
+      ctx.lineTo(i.x - ca * len / 2, i.y - sa * len / 2);
+      ctx.lineTo(i.x + sa * wid, i.y - ca * wid);
+      ctx.closePath();
+      ctx.fill();
+    };
+    diamond(L + 6, wd + 2, crystal.mid, 0.8 * (1 - k));
+    diamond(L, wd, '#ffffff', 1);
+    if (k < 0.4) { // bright burst at the moment of impact
+      ctx.globalAlpha = 1 - k / 0.4;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(i.x, i.y, (i.big ? 9 : 6) * (1 - k), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 // ---- 3x5 pixel font
 const F = {
   A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',

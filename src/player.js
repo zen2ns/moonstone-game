@@ -8,8 +8,8 @@ import { sfx } from './sfx.js';
 // ---- Tuning knobs. Change these numbers to change how combat feels.
 export const TUNING = {
   moveSpeed: 92,
-  blockMoveMult: 0.45,     // move speed while blocking
-  attackMoveMult: 0.25,    // move speed while swinging
+  blockMoveMult: 0.3,      // move speed while blocking
+  attackMoveMult: 0,       // move speed while swinging (0 = you plant your feet to attack)
   dashSpeed: 320, dashTime: 0.16, dashCooldown: 0.45, dashIframes: 0.2,
   parryWindow: 0.2,        // seconds after raising the shield that count as a parry
   blockAngle: 1.35,        // radians either side of aim that the shield covers
@@ -19,10 +19,12 @@ export const TUNING = {
 };
 
 // The 3-hit sword combo: slash, backslash, big finisher.
+// wind = anticipation before the strike, active = the swing itself, recover = follow-through.
+// hitstop = how long the game freezes when you connect (a big part of "weight").
 export const SWINGS = [
-  { wind: 0.05, active: 0.09, recover: 0.14, arc: 1.25, range: 25, dmg: 10, kb: 140, lunge: 70,  dir: 1 },
-  { wind: 0.05, active: 0.09, recover: 0.14, arc: 1.25, range: 25, dmg: 10, kb: 140, lunge: 70,  dir: -1 },
-  { wind: 0.11, active: 0.12, recover: 0.26, arc: 1.75, range: 31, dmg: 20, kb: 270, lunge: 150, dir: 1, big: true },
+  { wind: 0.09, active: 0.07, recover: 0.17, arc: 1.3,  range: 27, dmg: 10, kb: 180, lunge: 115, hitstop: 0.065, kick: 3, dir: 1 },
+  { wind: 0.09, active: 0.07, recover: 0.17, arc: 1.3,  range: 27, dmg: 10, kb: 180, lunge: 115, hitstop: 0.065, kick: 3, dir: -1 },
+  { wind: 0.17, active: 0.09, recover: 0.3,  arc: 1.85, range: 33, dmg: 22, kb: 320, lunge: 200, hitstop: 0.12,  kick: 6, dir: 1, big: true },
 ];
 
 export class Player {
@@ -128,6 +130,7 @@ export class Player {
     this.blocking = false;
     this.comboStep = step;
     this.atkBuffer = 0;
+    this.vx = this.vy = 0; // plant your feet
   }
 
   updateSwing(dt) {
@@ -138,7 +141,11 @@ export class Player {
       this.ivx += Math.cos(s.angle) * d.lunge;
       this.ivy += Math.sin(s.angle) * d.lunge * 0.8;
       sfx.swing(d.big);
-      if (d.big) dust(this.x, this.y, 5);
+      dust(this.x, this.y, d.big ? 7 : 3);
+      G.slashes.push({
+        owner: this, angle: s.angle, arc: d.arc, dir: d.dir, R: d.range + 4, w: d.big ? 12 : 8,
+        t: 0, active: d.active, life: d.active + (d.big ? 0.18 : 0.13), big: !!d.big,
+      });
     }
     if (s.active && s.t <= d.wind + d.active) this.checkHits();
 
@@ -170,6 +177,7 @@ export class Player {
       if (dd > e.r + 4 && Math.abs(angDiff(s.angle, a)) > d.arc) continue;
       s.hit.add(e);
       e.hurt(d.dmg, Math.cos(a), Math.sin(a), d.kb, d.big);
+      G.impacts.push({ x: ex, y: ey, ang: s.angle + d.dir * 0.9, t: 0, life: d.big ? 0.16 : 0.11, big: !!d.big });
       landed = true;
     }
     // Slashing enemy shots destroys them; the finisher knocks them back as your own.
@@ -189,9 +197,12 @@ export class Player {
       spark(b.x, b.y, b.z, '#ffffff', 6, 90);
       landed = true;
     }
-    if (landed) {
-      hitstop(d.big ? 0.09 : 0.045);
+    if (landed && !s.landed) {
+      s.landed = true;
+      hitstop(d.hitstop);
       shake(d.big ? 4 : 2);
+      G.kickX += Math.cos(s.angle) * d.kick;
+      G.kickY += Math.sin(s.angle) * d.kick;
       sfx.hit(d.big);
     }
   }
@@ -269,7 +280,7 @@ export class Player {
     const d = s.def;
     const from = s.angle - d.dir * d.arc, to = s.angle + d.dir * d.arc;
     let ang;
-    if (s.t < d.wind) ang = from - d.dir * 0.3 * (s.t / d.wind);
+    if (s.t < d.wind) ang = from - d.dir * (d.big ? 0.8 : 0.5) * Math.sin((s.t / d.wind) * Math.PI / 2);
     else {
       const p = Math.min(1, (s.t - d.wind) / d.active);
       ang = from + (to - from) * (1 - Math.pow(1 - p, 3));
@@ -304,17 +315,27 @@ export class Player {
       ctx.restore();
     };
     const drawShield = () => {
-      let sx, sy, rot = 0;
       if (this.blocking) {
-        sx = this.cx + Math.cos(this.aim) * 10;
-        sy = this.cy + Math.sin(this.aim) * 7 + 1;
-      } else {
-        sx = this.x - this.face * 7; sy = this.y - 7 + bob;
-        if (this.guardBreak > 0) rot = this.face * -0.8;
+        // Big shield held up in front, with a "pop" when raised. Glows white during the parry window.
+        const sx = Math.round(this.cx + Math.cos(this.aim) * 8);
+        const sy = Math.round(this.cy + Math.sin(this.aim) * 5 + 2);
+        const pop = this.blockT < 0.09 ? 1.35 - (this.blockT / 0.09) * 0.35 : 1;
+        const big = sp.bigShield;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(pop, pop);
+        if (this.blockT < TUNING.parryWindow) {
+          const o = sp.bigShieldWhite;
+          for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(o, -Math.floor(big.width / 2) + ox, -Math.floor(big.height / 2) + oy);
+        }
+        ctx.drawImage(big, -Math.floor(big.width / 2), -Math.floor(big.height / 2));
+        ctx.restore();
+        return;
       }
+      const sx = this.x - this.face * 7, sy = this.y - 7 + bob;
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
-      ctx.rotate(rot);
+      if (this.guardBreak > 0) ctx.rotate(this.face * -0.8);
       ctx.drawImage(sp.shield, -4, -5);
       ctx.restore();
     };
@@ -335,49 +356,20 @@ export class Player {
     ctx.save();
     ctx.translate(x, y - 2 + bob);
     if (this.face < 0) ctx.scale(-1, 1);
-    // squash while dashing, stretch on finisher wind-up
-    if (this.state === 'dash') ctx.scale(1.15, 0.85);
+    // squash & stretch: crouch on wind-up, stretch on the strike, flatten while dashing / bracing
+    let sx = 1, sy = 1;
+    if (this.state === 'dash') { sx = 1.15; sy = 0.85; }
+    else if (this.swing) {
+      const s = this.swing, d = s.def;
+      if (s.t < d.wind) { const k = s.t / d.wind; sx = 1 + 0.12 * k * (d.big ? 1.6 : 1); sy = 1 - 0.1 * k * (d.big ? 1.6 : 1); }
+      else if (s.t < d.wind + d.active + 0.06) { sx = 0.9; sy = 1.12; }
+    } else if (this.blocking) { sx = 1.06; sy = 0.94; }
+    ctx.scale(sx, sy);
     ctx.drawImage(img, -8, -15);
     ctx.restore();
 
     if (!swordBehind) drawSword();
     if (shieldFront) drawShield();
-
-    // slash trail
-    if (this.swing && this.swing.active) {
-      const s = this.swing, d = s.def;
-      const since = s.t - d.wind;
-      if (since < d.active + 0.08) {
-        const fade = since > d.active ? 1 - (since - d.active) / 0.08 : 1;
-        const R = d.range + 2, w = d.big ? 9 : 6;
-        const a0 = sword.from, a1 = sword.ang;
-        const ccw = a1 < a0;
-        ctx.globalAlpha = 0.85 * fade;
-        ctx.fillStyle = c.light;
-        ctx.beginPath();
-        ctx.arc(this.cx, this.cy, R, a0, a1, ccw);
-        ctx.arc(this.cx, this.cy, R - w, a1, a0, !ccw);
-        ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = fade;
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(this.cx, this.cy, R, a0, a1, ccw);
-        ctx.stroke();
-      }
-    }
-
-    // shield guard arc
-    if (this.blocking) {
-      const parry = this.blockT < TUNING.parryWindow;
-      ctx.globalAlpha = parry ? 0.9 : 0.35 + Math.sin(G.t * 10) * 0.1;
-      ctx.strokeStyle = parry ? '#ffffff' : c.glow;
-      ctx.lineWidth = parry ? 2 : 1;
-      ctx.beginPath();
-      ctx.arc(this.cx, this.cy, 15, this.aim - 1.0, this.aim + 1.0);
-      ctx.stroke();
-    }
     ctx.restore();
   }
 
