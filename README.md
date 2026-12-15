@@ -90,7 +90,7 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 - Weapons, normal: Serrated (bleed), Brutal / Precise (double-damage crits), Quickdraw (stronger right after a dash), Concussive (big hits stun), Impact Ring, Bloodthirst (kills heal), Hunter's Mark, Hook (big hits pull enemies in).
 - Weapons, elements: Fireburst (kills explode), Scorched Earth (burning ground), Shatter, Deep Freeze, Icicles, Chain Lightning, Thunderclap (kills call lightning), Lunar Leech, Star Seekers (homing stars), Cyclone, Windwalker (hits speed you up), Plague, Corrode, Fissure, Stonehide (hits give guard).
 - Armor: Barbed (thorns), Regrowth (heal over time), Stoneskin (guard that refills), Evasive (longer dash invulnerability), Lucky Charm (dodge), Fire / Frost / Venom Trail (dash leaves it behind), Static Dash, Lunar Step (kills reset your dash), Updraft, Rumble Step.
-- Runes: Echo (sometimes no cooldown), Staggering, Siphon (damage heals you), Twin Cast.
+- **Runes** don't take normal upgrades. Each rune has **3 tiers** and goes up with its own element's essence: Tier II costs 3 Pure essence, Tier III costs 3 Radiant. Each tier renames the rune and makes it stronger (e.g. Firebolt -> Twin Fireball -> Meteor Volley, Thunderstorm -> Tempest -> Cataclysm).
 
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 

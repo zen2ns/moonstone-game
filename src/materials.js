@@ -126,7 +126,7 @@ export function startMaterials() {
 // DEVELOPER CHEST (temporary, until there are enough monsters to drop materials): a big pile of everything.
 export function devChestLoot() {
   for (const t of BASE_MATS) { G.materials[matKey(t, 0)] += 25; G.materials[matKey(t, 1)] += 10; G.materials[matKey(t, 2)] += 4; }
-  for (const t of ESSENCES) { G.materials[matKey(t, 0)] += 10; G.materials[matKey(t, 1)] += 4; G.materials[matKey(t, 2)] += 2; }
+  for (const t of ESSENCES) { G.materials[matKey(t, 0)] += 10; G.materials[matKey(t, 1)] += 8; G.materials[matKey(t, 2)] += 6; }
 }
 
 export function buildMaterialSprites() {

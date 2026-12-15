@@ -131,6 +131,26 @@ function drawCrescent(ctx, x, y, ang, R, el, alpha = 1) {
   ctx.globalAlpha = 1;
 }
 
+// ---------------- rune tiers
+// Every rune starts at Tier I and can be forged up twice with its own essence. Each tier has a new name,
+// hits harder (TIER_MUL), reaches farther (TIER_AREA), recovers faster (TIER_CD), and gets its own bonus.
+export const TIER_MUL = [1, 1.3, 1.6], TIER_AREA = [1, 1.15, 1.3], TIER_CD = [1, 0.9, 0.8];
+export const RUNE_TIERS = {
+  ember_nova:      [['Ember Nova'], ['Flame Nova', 'burns longer'], ['Inferno', 'leaves a ring of burning ground']],
+  firebolt:        [['Firebolt'], ['Twin Fireball', 'throws 2 fireballs'], ['Meteor Volley', 'throws 3 fireballs']],
+  frost_lance:     [['Frost Lance'], ['Glacier Lance', 'freezes the first enemy hit'], ['Winter\'s Fan', 'throws 3 lances that freeze']],
+  frost_nova:      [['Glacial Burst'], ['Deep Freeze', 'freezes longer'], ['Absolute Zero', 'freezes much longer']],
+  chain_lightning: [['Chain Lightning'], ['Forked Lightning', 'jumps through 7 enemies'], ['Storm Chain', 'jumps through 10 enemies, farther']],
+  storm_call:      [['Thunderstorm'], ['Tempest', '9 lightning strikes'], ['Cataclysm', '12 lightning strikes']],
+  moonblink:       [['Moonblink'], ['Moonstep', 'blinks farther'], ['Eclipse Step', 'blinks even farther; moon bursts where you leave and land']],
+  starfall:        [['Starfall'], ['Star Shower', '2 falling stars'], ['Meteor Storm', '3 falling stars']],
+  lunar_blades:    [['Lunar Blades'], ['Lunar Ring', '4 blades'], ['Full Moon', '5 blades']],
+  gale_burst:      [['Gale Burst'], ['Tempest Gust', 'longer, wider gust'], ['Hurricane', 'huge gust that leaves a whirlwind']],
+  venom_cloud:     [['Venom Cloud'], ['Toxic Fog', 'bigger cloud, lasts longer'], ['Plague Mist', 'huge cloud, lasts much longer']],
+  stone_spikes:    [['Earthsplitter'], ['Rift', 'longer line of spikes'], ['Worldbreaker', 'even longer line, ends in a quake']],
+};
+let T = 1; // tier of the rune being cast right now (1-3)
+
 // ---------------- the runes
 export const RUNES = {
   ember_nova: {
@@ -138,7 +158,8 @@ export const RUNES = {
     desc: 'Erupt in a ring of fire around you. Burns enemies.',
     cast(p) {
       sfx.fire();
-      blast(p.x, p.y, 54, 14, 'ember', { kb: 280, burn: 3, shake: 2.2, hitstop: 0.07 });
+      blast(p.x, p.y, 54, 14, 'ember', { kb: 280, burn: T > 1 ? 4.5 : 3, shake: 2.2, hitstop: 0.07 });
+      if (T >= 3) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; hazard(p.x + Math.cos(a) * 42, p.y + Math.sin(a) * 26, 13, 'ember', 3, 3); }
       spell({ layer: 'ground', x: p.x, y: p.y, update() { return this.t < 0.35; },
         draw(ctx) { const k = this.t / 0.35; ctx.globalAlpha = 0.45 * (1 - k); ctx.fillStyle = '#f07a2a'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 54 * Math.sqrt(k), 54 * Math.sqrt(k) * 0.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; },
         light() { return [this.x, this.y, 140 * (1 - this.t / 0.35), 0.9, '#ff8a3d', 0.45]; } });
@@ -149,7 +170,8 @@ export const RUNES = {
     desc: 'Hurl a fireball that explodes on impact and burns.',
     cast(p) {
       sfx.fire();
-      missile(p, { el: 'ember', speed: 290, life: 0.9, r: 4,
+      for (let i = 0; i < T; i++) {
+      const m = missile(p, { el: 'ember', speed: 290, life: 0.9, r: 4,
         onHit() { return 'stop'; },
         onEnd() { sfx.boom(); blast(this.x, this.y, 30, 12, 'ember', { burn: 2.5, kb: 200 }); },
         draw(ctx) {
@@ -158,6 +180,8 @@ export const RUNES = {
           ctx.fillStyle = '#f07a2a'; ctx.fillRect(x - 2, y - 2, 4, 4);
           ctx.fillStyle = '#ffd98a'; ctx.fillRect(x - 1, y - 1, 2, 2);
         } });
+      const a = p.aim + (i - (T - 1) / 2) * 0.22; m.ang = a; m.vx = Math.cos(a) * 290; m.vy = Math.sin(a) * 290;
+      }
     },
   },
   frost_lance: {
@@ -165,8 +189,10 @@ export const RUNES = {
     desc: 'A spear of ice that pierces every enemy in a line and chills them (slowed).',
     cast(p) {
       sfx.ice();
-      missile(p, { el: 'frost', speed: 430, life: 0.65, r: 5,
-        onHit(e) { strike(e, 12, this.vx, this.vy, 150, true, 0.1); chill(e, 3); hitstop(0.03); spark(e.x, e.y, e.h / 2, '#c4f5ff', 6, 80); },
+      const tier = T, n = T >= 3 ? 3 : 1;
+      for (let i = 0; i < n; i++) {
+      const m = missile(p, { el: 'frost', speed: 430, life: 0.65, r: 5,
+        onHit(e) { strike(e, 12, this.vx, this.vy, 150, true, 0.1); chill(e, 3); if (tier >= 2 && !this.froze) { this.froze = true; freeze(e, 0.9); } hitstop(0.03); spark(e.x, e.y, e.h / 2, '#c4f5ff', 6, 80); },
         onEnd() { spark(this.x, this.y, this.z, '#c4f5ff', 8, 80); },
         draw(ctx) {
           ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.ang);
@@ -176,6 +202,8 @@ export const RUNES = {
           ctx.fillStyle = '#ffffff'; ctx.fillRect(8, -1, 2, 2);
           ctx.restore();
         } });
+      const a = p.aim + (i - (n - 1) / 2) * 0.2; m.ang = a; m.vx = Math.cos(a) * 430; m.vy = Math.sin(a) * 430;
+      }
     },
   },
   frost_nova: {
@@ -183,9 +211,9 @@ export const RUNES = {
     desc: 'Flash-freeze every enemy close to you, locking them in ice.',
     cast(p) {
       sfx.ice();
-      const hits = enemiesIn(p.x, p.y, 62);
-      for (const e of hits) { strike(e, 6, e.x - p.x, e.y - p.y, 60, false); freeze(e, 1.8); }
-      ring(p.x, p.y, '#c4f5ff', 4, 62, 0.4); ring(p.x, p.y, '#45c3ee', 2, 44, 0.3);
+      const R = 62 * active.area, hits = enemiesIn(p.x, p.y, R);
+      for (const e of hits) { strike(e, 6, e.x - p.x, e.y - p.y, 60, false); freeze(e, [1.8, 2.5, 3.4][T - 1]); }
+      ring(p.x, p.y, '#c4f5ff', 4, R, 0.4); ring(p.x, p.y, '#45c3ee', 2, 44, 0.3);
       for (let i = 0; i < 14; i++) {
         const a = i / 14 * TAU;
         particle(p.x, p.y, 4, i % 2 ? '#c4f5ff' : '#45c3ee', { vx: Math.cos(a) * 160, vy: Math.sin(a) * 90, vz: 30, grav: 80, life: 0.45, size: 2 });
@@ -206,9 +234,10 @@ export const RUNES = {
       if (!first) { sfx.fizzle(); spell({ pts: [[p.cx, p.cy], [p.cx + Math.cos(p.aim) * 40, p.cy + Math.sin(p.aim) * 40]], update() { return this.t < 0.1; }, draw(ctx) { drawBolt(ctx, this.pts, 'storm', 0); } }); return 0.6; }
       sfx.zap();
       const chain = [first];
-      while (chain.length < 5) {
+      const maxN = [5, 7, 10][T - 1], reach = T >= 3 ? 115 : 90;
+      while (chain.length < maxN) {
         const last = chain[chain.length - 1];
-        let nxt = null, nd = 90;
+        let nxt = null, nd = reach;
         for (const e of es) if (!chain.includes(e) && dist(last.x, last.y, e.x, e.y) < nd) { nd = dist(last.x, last.y, e.x, e.y); nxt = e; }
         if (!nxt) break;
         chain.push(nxt);
@@ -226,10 +255,10 @@ export const RUNES = {
     desc: 'Call down 6 lightning strikes on nearby enemies over 2 seconds.',
     cast(p) {
       sfx.zap();
-      spell({ layer: 'ground', n: 0, next: 0, strikes: [],
+      spell({ layer: 'ground', n: 0, next: 0, strikes: [], max: [6, 9, 12][T - 1],
         update(dt) {
           this.next -= dt;
-          if (this.n < 6 && this.next <= 0) {
+          if (this.n < this.max && this.next <= 0) {
             this.next = 0.32; this.n++;
             const es = alive().filter(e => dist(e.x, e.y, G.player.x, G.player.y) < 190);
             const e = es.length ? es[Math.floor(rand(0, es.length))] : null;
@@ -239,7 +268,7 @@ export const RUNES = {
             blast(x, y, 20, 14, 'storm', { stun: 0.4, kb: 90, shake: 2 });
           }
           for (const s of this.strikes) s.t += dt;
-          return this.n < 6 || this.strikes.some(s => s.t < 0.18);
+          return this.n < this.max || this.strikes.some(s => s.t < 0.18);
         },
         draw(ctx) { for (const s of this.strikes) if (s.t < 0.18) drawBolt(ctx, [[s.x + rand(-8, 8), 0], [s.x, s.y]], 'storm', 1); },
         light() { const s = this.strikes[this.strikes.length - 1]; return s && s.t < 0.18 ? [s.x, s.y, 120, 0.9, '#ffe45c', 0.4] : [0, 0, 0, 0]; } });
@@ -250,7 +279,8 @@ export const RUNES = {
     desc: 'Blink toward the cursor in a flash of moonlight, cutting through enemies in the way.',
     cast(p) {
       sfx.chime();
-      const t = target(p, 100), sx = p.x, sy = p.y;
+      const t = target(p, [100, 135, 170][T - 1]), sx = p.x, sy = p.y;
+      if (T >= 3) blast(sx, sy, 26, 8, 'moon', { kb: 160, shake: 1 });
       const L = dist(sx, sy, t.x, t.y) || 1, ux = (t.x - sx) / L, uy = (t.y - sy) / L;
       let hit = 0;
       for (const e of alive()) { // anyone close to the line we cross
@@ -262,6 +292,7 @@ export const RUNES = {
       if (Math.abs(ux) > 0.1) p.face = ux > 0 ? 1 : -1;
       spark(sx, sy, 10, '#a9a2ff', 10, 90); spark(t.x, t.y, 10, '#f1efff', 12, 110);
       ring(t.x, t.y, '#a9a2ff', 2, 22, 0.25);
+      if (T >= 3) blast(t.x, t.y, 30, 10, 'moon', { kb: 180, shake: 1.2 });
       if (hit) { hitstop(0.06); shake(1.5); }
       spell({ sx, sy: sy - 12, ex: t.x, ey: t.y - 12, update() { return this.t < 0.25; },
         draw(ctx) {
@@ -277,8 +308,10 @@ export const RUNES = {
     desc: 'A falling star crashes down at the cursor after a short delay. Huge damage, stuns.',
     cast(p) {
       sfx.chime();
-      const t = target(p, 170);
-      spell({ layer: 'ground', x: t.x, y: t.y, fell: false,
+      const t0 = target(p, 170), offs = [[0, 0], [34, 16], [-34, -14]];
+      for (let k = 0; k < T; k++) {
+      const t = { x: clamp(t0.x + offs[k][0], ROOM.x0 + 4, ROOM.x1 - 4), y: clamp(t0.y + offs[k][1], ROOM.y0 + 4, ROOM.y1 - 2) }, dl = k * 0.2;
+      spell({ layer: 'ground', x: t.x, y: t.y, fell: false, t: -dl,
         update() {
           if (!this.fell && this.t >= 0.55) {
             this.fell = true; sfx.boom();
@@ -288,6 +321,7 @@ export const RUNES = {
           return this.t < 0.75;
         },
         draw(ctx) {
+          if (this.t < 0) return;
           const k = Math.min(1, this.t / 0.55);
           if (!this.fell) { // telegraph circle on the ground
             ctx.strokeStyle = '#a9a2ff'; ctx.lineWidth = 1; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 30);
@@ -302,7 +336,8 @@ export const RUNES = {
             particle(sx + 40 * (1 - k) * 0, sy, 0, Math.random() < 0.5 ? '#a9a2ff' : '#f1efff', { vz: 0, grav: 0, life: 0.3 });
           }
         },
-        light() { return this.fell ? [this.x, this.y, 150 * (1 - (this.t - 0.55) / 0.2), 0.9, '#b9b4ff', 0.45] : [this.x, this.y, 40 * this.t / 0.55, 0.6, '#a9a2ff', 0.3]; } });
+        light() { return this.fell ? [this.x, this.y, 150 * (1 - (this.t - 0.55) / 0.2), 0.9, '#b9b4ff', 0.45] : [this.x, this.y, 40 * Math.max(0, this.t) / 0.55, 0.6, '#a9a2ff', 0.3]; } });
+      }
     },
   },
   lunar_blades: {
@@ -310,11 +345,11 @@ export const RUNES = {
     desc: 'Three moon blades circle you for 6 seconds, slicing anything they touch.',
     cast(p) {
       sfx.chime();
-      spell({ hits: new Map(),
+      spell({ hits: new Map(), nb: T + 2,
         update(dt) {
           const P = G.player;
-          for (let i = 0; i < 3; i++) {
-            const a = this.t * 5.5 + i * TAU / 3, bx = P.x + Math.cos(a) * 26, by = P.y + Math.sin(a) * 16;
+          for (let i = 0; i < this.nb; i++) {
+            const a = this.t * 5.5 + i * TAU / this.nb, bx = P.x + Math.cos(a) * 26, by = P.y + Math.sin(a) * 16;
             for (const e of alive()) {
               const key = e, last = this.hits.get(key) ?? -1;
               if (this.t - last < 0.4 || dist(bx, by, e.x, e.y) > e.r + 7) continue;
@@ -327,8 +362,8 @@ export const RUNES = {
         },
         draw(ctx) {
           const P = G.player, fade = this.t > 5.6 ? (6 - this.t) / 0.4 : 1;
-          for (let i = 0; i < 3; i++) {
-            const a = this.t * 5.5 + i * TAU / 3;
+          for (let i = 0; i < this.nb; i++) {
+            const a = this.t * 5.5 + i * TAU / this.nb;
             drawCrescent(ctx, P.x + Math.cos(a) * 26, P.y - 10 + Math.sin(a) * 16, a + Math.PI / 2, 6, 'moon', fade);
           }
         },
@@ -344,7 +379,7 @@ export const RUNES = {
       let hit = 0;
       for (const e of alive()) {
         const d = dist(p.x, p.y, e.x, e.y);
-        if (d < 105 + e.r && Math.abs(angDiff(a, Math.atan2(e.y - p.y, e.x - p.x))) < 0.75) { strike(e, 7, Math.cos(a), Math.sin(a), 560, true, 0.5); hit++; }
+        if (d < [105, 135, 165][T - 1] + e.r && Math.abs(angDiff(a, Math.atan2(e.y - p.y, e.x - p.x))) < [0.75, 0.85, 1][T - 1]) { strike(e, 7, Math.cos(a), Math.sin(a), 560, true, 0.5); hit++; }
       }
       for (const b of G.projectiles) {
         if (b.owner !== 'enemy' || dist(p.x, p.y, b.x, b.y) > 110 || Math.abs(angDiff(a, Math.atan2(b.y - p.y, b.x - p.x))) > 0.9) continue;
@@ -356,6 +391,7 @@ export const RUNES = {
         particle(p.x + Math.cos(aa) * 8, p.y + Math.sin(aa) * 6, rand(2, 16), i % 3 ? '#eafffa' : '#86e3d2', { vx: Math.cos(aa) * s, vy: Math.sin(aa) * s * 0.7, vz: 0, grav: 0, life: 0.35, size: i % 4 ? 1 : 2 });
       }
       G.kickX += Math.cos(a) * 2; G.kickY += Math.sin(a) * 2;
+      if (T >= 3) cyclone(clamp(p.x + Math.cos(a) * 90, ROOM.x0 + 10, ROOM.x1 - 10), clamp(p.y + Math.sin(a) * 65, ROOM.y0 + 10, ROOM.y1 - 6), 4);
       if (hit) { hitstop(0.05); shake(1.5); }
       spell({ x: p.x, y: p.y - 10, a, update() { return this.t < 0.28; },
         draw(ctx) {
@@ -376,7 +412,8 @@ export const RUNES = {
     cast(p) {
       sfx.bubble();
       const t = target(p, 150);
-      spell({ layer: 'ground', x: t.x, y: t.y, r: 36, next: 0,
+      const life = [5, 6.5, 8][T - 1];
+      spell({ layer: 'ground', x: t.x, y: t.y, r: 36 * active.area, next: 0, life,
         update(dt) {
           this.next -= dt;
           if (this.next <= 0) {
@@ -384,10 +421,10 @@ export const RUNES = {
             for (const e of enemiesIn(this.x, this.y, this.r)) { tick(e, 3, '#c9ff8a'); chill(e, 0.5); }
           }
           if (Math.random() < 0.5) particle(this.x + rand(-this.r, this.r), this.y + rand(-this.r, this.r) * 0.5, rand(0, 6), Math.random() < 0.5 ? '#86d84a' : '#e0ffc0', { vx: 0, vy: 0, vz: rand(8, 22), grav: 0, life: 0.6 });
-          return this.t < 5;
+          return this.t < this.life;
         },
         draw(ctx) {
-          const f = Math.min(1, this.t / 0.25, (5 - this.t) / 0.4);
+          const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4);
           for (let i = 0; i < 7; i++) {
             const a = i / 7 * TAU + this.t * 0.6, rr = this.r * (i ? 0.55 : 0), bx = this.x + Math.cos(a) * rr, by = this.y + Math.sin(a) * rr * 0.5;
             const s = (i ? 15 : 20) + Math.sin(this.t * 3 + i) * 2;
@@ -405,18 +442,20 @@ export const RUNES = {
     cast(p) {
       sfx.rumble();
       const a = p.aim, ux = Math.cos(a), uy = Math.sin(a) * 0.75, hit = new Set();
+      const N = [8, 11, 14][T - 1], quake = T >= 3;
       spell({ layer: 'ground', spikes: [], n: 0, x0: p.x, y0: p.y,
         update(dt) {
-          while (this.n < 8 && this.t >= this.n * 0.045) {
+          while (this.n < N && this.t >= this.n * 0.045) {
             const d = 18 + this.n * 15, x = this.x0 + ux * d, y = this.y0 + uy * d;
             this.n++;
-            if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) { this.n = 8; break; }
-            this.spikes.push({ x, y, t: 0, big: this.n === 8 });
+            if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) { this.n = N; break; }
+            this.spikes.push({ x, y, t: 0, big: this.n === N });
+            if (quake && this.n === N) blast(x, y, 36, 12, 'stone', { stun: 0.6, kb: 200, shake: 2.5 });
             dust(x, y, 4, '#a8865c'); shake(0.8);
             for (const e of enemiesIn(x, y, 13)) if (!hit.has(e)) { hit.add(e); strike(e, 11, ux, uy, 160, true, 0.35); hitstop(0.03); }
           }
           for (const s of this.spikes) s.t += dt;
-          return this.n < 8 || this.spikes.some(s => s.t < 0.55);
+          return this.n < N || this.spikes.some(s => s.t < 0.55);
         },
         draw(ctx) {
           for (const s of this.spikes) {
@@ -604,9 +643,12 @@ export function retaliate(p) {
 // ---------------- casting
 export const RUNE_SLOTS = { rune1: 'Right click', rune2: 'E' };
 export function runeIn(slot) {
-  const it = itemOf(slot);
-  return it ? RUNES[it.type.slice(5)] || null : null;
+  const it = itemOf(slot), r = it && RUNES[it.type.slice(5)];
+  if (!r) return null;
+  const tier = it.tier || 1;
+  return Object.assign(Object.create(r), { tier, name: runeTierName(r.key, tier) });
 }
+export const runeTierName = (key, tier = 1) => RUNE_TIERS[key][tier - 1][0];
 
 // Try to cast the rune in `slot`. Returns true if something was cast.
 export function castRune(p, slot) {
@@ -620,19 +662,21 @@ export function castRune(p, slot) {
   p.castT = 0.2; p.castColor = c.mid;
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
   // forge upgrades on this rune + armor attuned to its element
-  const u = upgradeStats(itemOf(slot)), st = armorStats();
+  const u = upgradeStats(itemOf(slot)), st = armorStats(), ti = r.tier - 1;
+  T = r.tier;
   active = {
-    mul: 1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0), area: 1 + (u.area || 0),
+    mul: (1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0)) * TIER_MUL[ti], area: (1 + (u.area || 0)) * TIER_AREA[ti],
     extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0) + (u.stagger || 0), kb: u.extra_gale },
     siphon: u.siphon || 0,
   };
   const override = r.cast(p);
   if (u.twin && Math.random() < u.twin) { // Twin Cast: the rune fires a second time
     const ctx2 = active;
-    spell({ update() { if (this.t < 0.25) return true; active = ctx2; r.cast(p); active = this.ctx; addText(p.x, p.y - 34, 'TWIN', ELEMENTS[r.el].light); return false; } });
+    const T2 = T;
+    spell({ update() { if (this.t < 0.25) return true; active = ctx2; T = T2; r.cast(p); T = 1; active = this.ctx; addText(p.x, p.y - 34, 'TWIN', ELEMENTS[r.el].light); return false; } });
   }
-  active = PLAIN;
-  const cd = (override ?? r.cd) * (1 - st.cdr) * (1 - Math.min(0.5, u.cdr || 0)); // mystic gear / Quickened shorten cooldowns
+  active = PLAIN; T = 1;
+  const cd = (override ?? r.cd) * TIER_CD[ti] * (1 - st.cdr) * (1 - Math.min(0.5, u.cdr || 0)); // mystic gear / Quickened shorten cooldowns
   p.runeCd[slot] = cd; p.runeMax[slot] = cd;
   if (u.refund && Math.random() < u.refund) { p.runeCd[slot] = 0.4; addText(p.x, p.y - 34, 'ECHO', c.light); } // Echo: sometimes no cooldown
   return true;

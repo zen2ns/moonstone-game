@@ -6,7 +6,7 @@ import { weaponIcon, armorIcon } from './sprites.js';
 import { ARMOR, TIER_NAME, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
-import { RUNES, ELEMENTS, runeIcon, runeIn } from './skills.js';
+import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
@@ -113,7 +113,9 @@ function showTip(el) {
   const plus = it.upgrades?.length ? ' +' + it.upgrades.length : '';
   if (it.type.startsWith('rune_')) {
     const r = RUNES[it.type.slice(5)], el = ELEMENTS[r.el];
-    tip.innerHTML = `<h4>${r.name}${plus}</h4><p class="hands"><span style="color:${el.mid}">${el.name}</span> rune · ${r.cd}s cooldown</p>` +
+    const tier = it.tier || 1;
+    tip.innerHTML = `<h4>${runeTierName(r.key, tier)}</h4><p class="hands"><span style="color:${el.mid}">${el.name}</span> rune · Tier ${['I', 'II', 'III'][tier - 1]} · ${Math.round(r.cd * TIER_CD[tier - 1] * 10) / 10}s cooldown</p>` +
+      (tier > 1 ? `<p style="color:#ffe066">${RUNE_TIERS[r.key].slice(1, tier).map(t => t[1]).join(', ')}</p>` : '') +
       `<p>${r.desc}</p>` + ups +
       `<p class="hint">${action === 'Click to take off' ? action : 'Click: Right-click slot · Right-click: E slot'}</p>`;
   } else if (ar) {

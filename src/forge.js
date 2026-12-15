@@ -15,7 +15,7 @@ import { G } from './state.js';
 import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, matIconURL, matKey, matName, have } from './materials.js';
 import { WEAPONS, addItem, itemById } from './weapons.js';
 import { ARMOR } from './armor.js';
-import { RUNES } from './skills.js';
+import { RUNES, RUNE_TIERS, TIER_MUL, runeTierName } from './skills.js';
 import { iconURL, renderInventory } from './ui.js';
 import { sfx } from './sfx.js';
 import { upgradeIconURL } from './upicons.js';
@@ -23,7 +23,11 @@ import { upgradeIconURL } from './upicons.js';
 // ---------------- what things are
 export const kindOf = type => type.startsWith('rune_') ? 'rune' : ARMOR[type] ? 'armor' : WEAPONS[type] ? 'weapon' : null;
 export const baseName = type => kindOf(type) === 'rune' ? RUNES[type.slice(5)].name : (ARMOR[type] || WEAPONS[type]).name;
-export const itemName = it => baseName(it.type) + (it.upgrades?.length ? ' +' + it.upgrades.length : '');
+export const itemName = it => kindOf(it.type) === 'rune' ? runeTierName(it.type.slice(5), it.tier || 1) : baseName(it.type) + (it.upgrades?.length ? ' +' + it.upgrades.length : '');
+// RUNES don't take normal upgrades: they go up in tier (I -> II -> III) with their own essence.
+// Tier II costs Pure essence, Tier III costs Radiant essence.
+export const RUNE_TIER_COST = 3;
+export const runeTierKey = it => matKey('ess_' + RUNES[it.type.slice(5)].el, it.tier || 1);
 // Upgrade slots by item quality. Everything is basic for now; blueprints will bring better gear.
 export const QUALITY_SLOTS = { basic: 3, fine: 4, master: 5 };
 export const slotsOf = it => QUALITY_SLOTS[it.quality || 'basic'];
@@ -281,7 +285,9 @@ const chips = (cost, check = true) => Object.entries(cost).map(([t, n]) =>
 const worn = () => new Set(['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'].map(s => G.equip[s]));
 const cell = (it, sel) => `<div class="slot filled ${sel ? 'sel' : ''}" data-item="${it.id}" title="${itemName(it)}"><img src="${iconURL(it.type)}" alt="">` +
   `${worn().has(it.id) ? '<i class="worn"></i>' : ''}${it.upgrades?.length ? `<b class="plus">+${it.upgrades.length}</b>` : ''}</div>`;
-const pips = it => Array.from({ length: slotsOf(it) }, (_, i) => { const u = it.upgrades?.[i]; return `<i class="pip" ${u ? `style="background:${TIER_COLOR[u.rarity]}" title="${u.name}: ${u.desc}"` : ''}></i>`; }).join('');
+const pips = it => kindOf(it.type) === 'rune'
+  ? [1, 2, 3].map(t => `<i class="pip" ${t <= (it.tier || 1) ? `style="background:${TIER_COLOR[t - 1]}"` : ''}></i>`).join('')
+  : Array.from({ length: slotsOf(it) }, (_, i) => { const u = it.upgrades?.[i]; return `<i class="pip" ${u ? `style="background:${TIER_COLOR[u.rarity]}" title="${u.name}: ${u.desc}"` : ''}></i>`; }).join('');
 const bigIcon = type => `<div class="big"><img src="${iconURL(type)}" alt=""></div>`;
 
 // Materials: one row per type, one cell per quality.
@@ -322,7 +328,17 @@ function renderUpgrade() {
   }
   const grid = G.items.map(i => cell(i, i.id === F.item)).join('');
   let d = '<div class="big empty"></div>';
-  if (it) {
+  if (it && kindOf(it.type) === 'rune') {
+    const k = it.type.slice(5), tier = it.tier || 1, el = RUNES[k].el;
+    let next = '<div class="uprow"><span class="mname muted">MAX TIER</span></div>';
+    if (tier < 3) {
+      const key = runeTierKey(it), n = have(key), ok = n >= RUNE_TIER_COST, [nm, bonus] = RUNE_TIERS[k][tier];
+      next = `<div class="tiernext"><b style="color:${TIER_COLOR[tier]}">▲ ${nm}</b><p>${bonus}</p><p class="muted">+${Math.round((TIER_MUL[tier] / TIER_MUL[tier - 1] - 1) * 100)}% damage, bigger, shorter cooldown</p></div>` +
+        `<div class="uprow"><div class="anvil" style="border-color:${TIER_COLOR[tier]}"><img src="${matIconURL('ess_' + el)}" alt=""><span class="${ok ? '' : 'short'}">×${RUNE_TIER_COST}</span></div>` +
+        `<span class="mname" style="color:${TIER_COLOR[tier]}">${matName(key)} <span class="muted">(${n})</span></span><button class="fbtn" data-act="tierup" ${ok ? '' : 'disabled'}>FORGE</button></div>`;
+    }
+    d = `<div class="uphead">${bigIcon(it.type)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div><span class="muted">TIER ${['I', 'II', 'III'][tier - 1]}</span></div></div>` + next;
+  } else if (it) {
     const full = (it.upgrades?.length || 0) >= slotsOf(it);
     // every material you own, big enough to click; dimmed when you can't afford the next upgrade with it
     const tiles = MAT_TYPES.flatMap(t => [0, 1, 2].map(q => ({ t, q, k: matKey(t, q) }))).filter(m => have(m.k) > 0).map(m => {
@@ -370,6 +386,11 @@ function onClick(e) {
     (it.upgrades = it.upgrades || []).push(o); F.options = null; sfx.chargeFull();
     F.msg = `+ ${o.name}`;
     G.player.refreshStats?.();
+  } else if (d.act === 'tierup' && F.item) {
+    const it = itemById(F.item), key = runeTierKey(it);
+    if ((it.tier || 1) >= 3 || have(key) < RUNE_TIER_COST) return;
+    G.materials[key] -= RUNE_TIER_COST; it.tier = (it.tier || 1) + 1; sfx.chargeFull(); sfx.crystal();
+    F.msg = `▲ ${itemName(it)}`;
   } else if (d.act === 'scrap' && F.item) {
     const it = itemById(F.item), back = scrapValue(it);
     for (const s of Object.keys(G.equip)) if (G.equip[s] === it.id) G.equip[s] = null;
