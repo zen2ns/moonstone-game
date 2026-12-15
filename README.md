@@ -26,6 +26,11 @@ You carry one weapon, and everything is on left click. Every weapon has a 3-hit 
 | Greatsword | Sweep, backsweep, huge cleave | Charge a spinning slash |
 | Big Hammer | Swing, backswing, stunning overhead smash | Charge a ground slam |
 | Bow | Arrow, arrow, spread of three | Draw a power shot (pierces when full) |
+| Spear | Thrust, thrust, wide sweep | Charge a long piercing thrust that drives you forward |
+| Gauntlets | Jab, jab, uppercut (stuns) | Charge a power punch that fires a shockwave |
+| Glaive | Throw, throw, a big throw that hovers and grinds (it always flies back to you; tap to recall early) | Charge a throw that ricochets between enemies |
+| Scythe | Reap, reap, a spinning reap that pulls enemies in | Charge a reap that sends a crescent wave flying |
+| Flail | Swing, swing, stunning overhead slam | Whirl the ball around you while you walk |
 
 ## Armor
 Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). With no helmet you wear your hood; a helmet replaces it.
@@ -35,6 +40,14 @@ Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks 
 | Helmet | Leather Cap: 3% | Chain Coif: 6% | Iron Helm: 9% |
 | Chest | Leather Vest: 5% | Chain Hauberk: 10% | Plate Cuirass: 15% |
 | Boots | Leather Boots: 2%, +3% speed | Chain Greaves: 5% | Iron Sabatons: 7% |
+
+Two special sets:
+
+| Piece | Arcane (Mystic cloth) | Lunar (Moonsilver) |
+|---|---|---|
+| Helmet | Mystic Hood: 2%, +2% speed, rune cooldowns -6% | Moonsilver Helm: 8%, -1% speed |
+| Chest | Mystic Robe: 4%, +2% speed, rune cooldowns -10% | Moonsilver Plate: 13%, -2% speed |
+| Boots | Mystic Slippers: 1%, +4% speed, rune cooldowns -4% | Moonsilver Greaves: 6% |
 
 Two accessory slots are placeholders for now.
 

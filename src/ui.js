@@ -70,7 +70,7 @@ function renderLoadout() {
     `<div><b>TAP</b> ${w.name}: ${w.info.primary}</div>` +
     `<div><b>HOLD</b> ${w.info.alt ?? '—'}</div>` +
     ['rune1', 'rune2'].map(s => { const r = runeIn(s); return `<div><b>${s === 'rune1' ? 'RIGHT CLICK' : 'E'}</b> ${r ? r.name : '— no rune —'}</div>`; }).join('') +
-    `<div><b>ARMOR</b> blocks ${Math.round(st.def * 100)}% damage · speed ${Math.round(st.speed * 100)}%</div>`;
+    `<div><b>ARMOR</b> blocks ${Math.round(st.def * 100)}% damage · speed ${Math.round(st.speed * 100)}%${st.cdr ? ` · rune cooldowns -${Math.round(st.cdr * 100)}%` : ''}</div>`;
 }
 
 // ---- interactions
@@ -115,6 +115,7 @@ function showTip(el) {
   } else if (ar) {
     tip.innerHTML = `<h4>${ar.name}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
       `<p><b>Blocks</b> ${ar.def}% damage</p>` +
+      (ar.cdr ? `<p><b>Rune cooldowns</b> -${ar.cdr}%</p>` : '') +
       (ar.speed ? `<p><b>Speed</b> ${ar.speed > 0 ? '+' : ''}${Math.round(ar.speed * 100)}%</p>` : '') +
       `<p class="hint">${action}</p>`;
   } else {

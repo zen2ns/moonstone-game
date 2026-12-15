@@ -29,6 +29,8 @@ const LEG_STYLE = {
   leather_boots: { pants: ['#2b2536'], boot: '#8a5a34', hi: '#b9844e', bootH: 3, cuff: '#5e3a22' },
   chain_greaves: { pants: ['#8d93a8', '#5d6378'], boot: '#5d6378', hi: '#8d93a8', bootH: 2 },
   iron_sabatons: { pants: ['#b8bfd2'], boot: '#7d859c', hi: '#eef1f8', bootH: 3, knee: '#eef1f8' },
+  mystic_slippers: { pants: ['#3a2560'], boot: '#5b3a8c', hi: '#e0b84a', bootH: 2 },
+  moon_greaves:  { pants: ['#a9b9e0', '#6f7fae'], boot: '#6f7fae', hi: '#eef4ff', bootH: 3, knee: '#8fe3ff' },
 };
 const SCARF = { mid: '#d8463c', dark: '#8e2630', stripe: '#f2c46a' }; // red scarf with gold stripes
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
@@ -43,7 +45,7 @@ export class Player {
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
       blocking: false, blockT: 0, blockSlot: 'main', guardBreak: 0,
-      runeCd: { rune1: 0, rune2: 0 }, runeMax: { rune1: 1, rune2: 1 }, eBuffer: 0, castT: 0, noRuneWarn: 0,
+      runeCd: { rune1: 0, rune2: 0 }, runeMax: { rune1: 1, rune2: 1 }, eBuffer: 0, castT: 0, noRuneWarn: 0, glaive: null,
       walkT: 0, flash: 0, dead: false, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
     });
   }
@@ -132,7 +134,8 @@ export class Player {
       } else {
         let spd = TUNING.moveSpeed * armorStats().speed;
         if (this.blocking) spd *= TUNING.blockMoveMult;
-        if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
+        if (a && a.kind === 'whirl') spd *= a.w.alt.moveMult;              // you can walk while whirling the flail
+        else if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
         if (this.guardBreak > 0) spd = 0;
         const acc = 1 - Math.exp(-20 * dt);
         this.vx += (mx * spd - this.vx) * acc;
@@ -173,6 +176,8 @@ export class Player {
     if (this.atkBuffer <= 0) return;
     this.atkBuffer = 0;
     const w = weapon();
+    if (this.glaive && !G.spells.includes(this.glaive)) this.glaive = null;
+    if (w.key === 'glaive' && this.glaive) { this.glaive.recall(); return; } // tap while it's flying = call it back
     if (w.alt && input.lmb) {
       // Still holding: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
       this.action = { kind: 'press', t: 0, w, slot: 'main' };
@@ -188,6 +193,11 @@ export class Player {
     if (ab.type === 'shoot') {
       const shot = ab.shots[this.nextStep(w, ab.shots.length)];
       this.action = { kind: 'load', t: 0, dur: shot.load, ab: shot, w, slot: 'main', btn: 'left', combo: true };
+      return;
+    }
+    if (ab.type === 'throw') {
+      const th = ab.throws[this.nextStep(w, ab.throws.length)];
+      this.action = { kind: 'throw', t: 0, dur: 0.09, ab: th, w, slot: 'main', combo: true };
       return;
     }
     if (ab.type === 'bash') return this.startLunge(ab.steps[this.nextStep(w, ab.steps.length)], w, false, true);
@@ -243,6 +253,7 @@ export class Player {
           return;
         }
         if (a.t >= HOLD_TIME && a.w.alt.type === 'charge') this.action = { kind: 'charge', t: 0, ab: a.w.alt, w: a.w, slot: 'main', btn: 'left', full: false };
+        if (a.t >= HOLD_TIME && a.w.alt.type === 'whirl') this.action = { kind: 'whirl', t: 0, w: a.w, slot: 'main', ang: this.aim, hits: new Map() };
         return;
       }
       case 'lunge': {
@@ -290,6 +301,7 @@ export class Player {
           this.action = null;
           if (a.ab.release === 'swing') this.startSwing(a.ab.make(kk), { w: a.w, slot: a.slot }, 'alt', a.btn);
           else if (a.ab.release === 'lunge') this.startLunge(a.ab.make(kk), a.w, true);
+          else if (a.ab.release === 'throw') this.action = { kind: 'throw', t: 0, dur: 0.09, ab: a.ab.make(kk), w: a.w, slot: 'main' };
           else {
             this.fireArrow(a.ab.make(kk));
             this.action = { kind: 'recover', t: 0, dur: 0.2, w: a.w, slot: a.slot };
@@ -300,6 +312,27 @@ export class Player {
       case 'recover':
         if (a.t >= a.dur) this.action = null;
         return;
+      case 'throw': // glaive leaves your hand at the end of the wind-up
+        if (a.t >= a.dur) { this.throwGlaive(a.ab, a.combo); this.action = { kind: 'recover', t: 0, dur: 0.12, slot: 'main', w: a.w }; }
+        return;
+      case 'whirl': { // flail spinning around you while the button is held
+        const al = a.w.alt;
+        if (!input.lmb) { this.action = { kind: 'recover', t: 0, dur: 0.15, slot: 'main', w: a.w }; return; }
+        const prev = a.ang;
+        a.ang += dt * 12 * this.face;
+        if (Math.floor(a.ang / Math.PI) !== Math.floor(prev / Math.PI)) sfx.swing(false);
+        const bx = this.x + Math.cos(a.ang) * al.radius, by = this.y + Math.sin(a.ang) * al.radius * 0.6;
+        for (const e of G.enemies) {
+          if (e.dead || a.t - (a.hits.get(e) ?? -9) < al.every || dist(bx, by, e.x, e.y) > e.r + 9) continue;
+          a.hits.set(e, a.t);
+          const nx = e.x - this.x, ny = e.y - this.y, l = Math.hypot(nx, ny) || 1;
+          e.hurt(al.dmg, nx / l, ny / l, al.kb, false, 0.1);
+          G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.ang + 1.5, t: 0, life: 0.1, big: false });
+          hitstop(0.03); shake(0.6); sfx.hit(false);
+        }
+        for (const b of G.projectiles) if (b.owner === 'enemy' && dist(bx, by, b.x, b.y) < 10) { b.dead = true; spark(b.x, b.y, b.z, '#ffffff', 5, 80); }
+        return;
+      }
     }
   }
 
@@ -311,6 +344,11 @@ export class Player {
       this.ivy += Math.sin(a.angle) * d.lunge * 0.8;
       sfx.swing(d.big);
       if (d.big) dust(this.x, this.y, 4);
+      if (d.shock) {
+        const fx = this.x + Math.cos(a.angle) * 16, fy = this.y + Math.sin(a.angle) * 12;
+        ring(fx, fy, '#ffffff', 2, d.shock, 0.22); ring(fx, fy, CRYSTALS[G.crystal].mid, 2, d.shock * 0.7, 0.3); dust(fx, fy, 6);
+      }
+      if (d.wave) this.launchWave(a.angle, d.wave);
       if (d.fx) {
         const { from, to } = this.swingRange(a);
         G.slashes.push({ owner: this, from, to, R: d.fx, w: d.fxW, t: 0, active: d.active, life: d.active + (d.big ? 0.18 : 0.13), big: !!d.big });
@@ -403,6 +441,107 @@ export class Player {
     sfx.slam();
     shake(landed ? d.shake : d.shake * 0.5);
     if (landed) { hitstop(d.hitstop); G.kickX += Math.cos(a.angle) * d.kick; G.kickY += Math.sin(a.angle) * d.kick; }
+  }
+
+  // A crescent of energy that flies forward, cutting through every enemy (scythe, gauntlet power punch).
+  launchWave(ang, wv) {
+    const c = CRYSTALS[G.crystal], cs = Math.cos(ang), sn = Math.sin(ang);
+    sfx.swing(true);
+    G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
+      update(dt) {
+        this.x += cs * wv.speed * dt; this.y += sn * wv.speed * dt * 0.85; this.went += wv.speed * dt;
+        if (this.went > wv.range || this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4) { spark(this.x, this.y, this.z, c.light, 6, 70); return false; }
+        for (const e of G.enemies) {
+          if (e.dead || this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 12) continue;
+          this.hit.add(e);
+          e.hurt(wv.dmg, cs, sn, wv.kb, true, 0.2);
+          G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: ang + 1.2, t: 0, life: 0.12, big: !!wv.big });
+          hitstop(0.04); shake(0.8);
+        }
+        for (const b of G.projectiles) if (b.owner === 'enemy' && dist(this.x, this.y, b.x, b.y) < 12) { b.dead = true; spark(b.x, b.y, b.z, '#ffffff', 5, 80); }
+        if (Math.random() < 0.7) G.particles.push({ x: this.x + rand(-6, 6), y: this.y + rand(-4, 4), z: this.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.22, max: 0.22, color: Math.random() < 0.5 ? c.mid : c.light, size: 1 });
+      },
+      draw(ctx) {
+        const fade = 1 - 0.6 * this.went / wv.range, R = wv.big ? 13 : 10;
+        const ox = this.x - cs * 7, oy = this.y - this.z - sn * 6;
+        ctx.globalAlpha = fade;
+        for (const [col, lw] of [[c.dark, 5], [c.mid, 3], [c.light, 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(ox, oy, R, R, 0, ang - 1.15, ang + 1.15); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+      },
+      light() { return [this.x, this.y - this.z, 40, 0.7, c.glow, 0.3]; } });
+  }
+
+  // Glaive: flies out, (hovers / ricochets), then comes back to your hand. Hits on the way out and back.
+  throwGlaive(ab, combo) {
+    const P = this, c = CRYSTALS[G.crystal], a0 = this.aim;
+    sfx.swing(!!ab.big);
+    const g = { layer: 'air', t: 0, x: this.x + Math.cos(a0) * 10, y: this.y + Math.sin(a0) * 7, z: 12,
+      vx: Math.cos(a0) * ab.speed, vy: Math.sin(a0) * ab.speed * 0.85, state: 'out', went: 0, hits: new Map(), done: new Set(),
+      bounces: ab.bounces || 0, target: null, spin: 0, ht: 0, bt: 0,
+      recall() { if (this.state !== 'back') { this.state = 'back'; this.hits.clear(); this.bt = 0; } },
+      hitE(e, dx, dy) {
+        const l = Math.hypot(dx, dy) || 1, hover = this.state === 'hover';
+        e.hurt(hover ? 5 : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
+        G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: this.spin, t: 0, life: 0.1, big: false });
+        hitstop(0.03); shake(0.5); sfx.hit(false);
+      },
+      update(dt) {
+        this.spin += dt * 28;
+        if (this.state === 'out') {
+          this.x += this.vx * dt; this.y += this.vy * dt; this.went += ab.speed * dt;
+          const wall = this.x < ROOM.x0 || this.x > ROOM.x1 || this.y < ROOM.y0 || this.y > ROOM.y1;
+          if (wall) spark(this.x, this.y, this.z, '#ffffff', 5, 70);
+          if (this.went >= ab.range || wall) {
+            this.x = clamp(this.x, ROOM.x0, ROOM.x1); this.y = clamp(this.y, ROOM.y0, ROOM.y1);
+            if (this.bounces) this.state = 'seek';
+            else if (ab.hover) { this.state = 'hover'; this.ht = ab.hover; ring(this.x, this.y, c.light, 2, 16, 0.2); }
+            else this.recall();
+          }
+        } else if (this.state === 'hover') {
+          this.ht -= dt; if (this.ht <= 0) this.recall();
+        } else if (this.state === 'seek') { // ricochet from enemy to enemy
+          if (!this.target || this.target.dead) {
+            let best = null, bd = 150;
+            for (const e of G.enemies) if (!e.dead && !this.done.has(e) && dist(this.x, this.y, e.x, e.y) < bd) { bd = dist(this.x, this.y, e.x, e.y); best = e; }
+            this.target = this.bounces > 0 ? best : null;
+            if (!this.target) this.recall();
+          }
+          const T = this.target;
+          if (T) {
+            const dx = T.x - this.x, dy = T.y - this.y, d = Math.hypot(dx, dy) || 1;
+            this.x += dx / d * ab.speed * dt; this.y += dy / d * ab.speed * dt;
+            if (d < T.r + 5) { this.done.add(T); this.hits.set(T, this.t); this.hitE(T, dx, dy); this.bounces--; this.target = null; ring(this.x, this.y, c.light, 2, 12, 0.15); }
+          }
+        }
+        if (this.state === 'back') {
+          this.bt += dt;
+          const dx = P.x - this.x, dy = P.y - this.y, d = Math.hypot(dx, dy) || 1, s = Math.min(ab.speed * 1.2, 160 + this.bt * 700);
+          this.x += dx / d * s * dt; this.y += dy / d * s * dt;
+          if (d < 10 || P.dead) { // caught it
+            P.glaive = null;
+            if (combo) P.comboTimer = TUNING.comboWindow + 0.3;
+            sfx.pickup(); spark(P.cx, P.cy, 0, c.light, 5, 60);
+            return false;
+          }
+        }
+        const every = this.state === 'hover' ? 0.12 : 0.35;
+        for (const e of G.enemies) {
+          if (e.dead || dist(this.x, this.y, e.x, e.y) > e.r + 7 || this.t - (this.hits.get(e) ?? -9) < every) continue;
+          this.hits.set(e, this.t);
+          const back = this.state === 'back';
+          this.hitE(e, back ? P.x - this.x : e.x - this.x, back ? P.y - this.y : e.y - this.y);
+        }
+        for (const b of G.projectiles) if (b.owner === 'enemy' && dist(this.x, this.y, b.x, b.y) < 9) { b.dead = true; spark(b.x, b.y, b.z, '#ffffff', 5, 80); }
+        if (Math.random() < 0.5) G.particles.push({ x: this.x, y: this.y, z: this.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.18, max: 0.18, color: c.light, size: 1 });
+      },
+      draw(ctx) {
+        const spr = S.weapons.glaive;
+        ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.spin);
+        ctx.drawImage(spr.img, -spr.px, -spr.py); ctx.restore();
+      },
+      light() { return [this.x, this.y - this.z, 30, 0.6, c.glow, 0.25]; } };
+    this.glaive = g;
+    G.spells.push(g);
   }
 
   fireArrow(o) {
@@ -500,6 +639,18 @@ export class Player {
     const f = this.face, bob = this.bob(), a = this.action;
     // For twin daggers `slot` is the hand ('main' / 'off'); a swing only moves the hand it uses.
     const mine = a && a.w === w && !(w.dual && a.kind === 'swing' && (a.def.hand || 'main') !== slot && a.def.hand !== 'both');
+    if (mine && a.kind === 'swing' && a.def.pose === 'thrust') {
+      // jab straight out: pull back, punch forward, ease back
+      const d = a.def;
+      let off;
+      if (a.t < d.wind) off = -5 * (a.t / d.wind);
+      else if (a.t < d.wind + d.active) off = -5 + 21 * (1 - Math.pow(1 - (a.t - d.wind) / d.active, 3));
+      else off = 16 - 14 * Math.min(1, (a.t - d.wind - d.active) / d.recover);
+      const ang = a.angle, sd = w.dual && d.hand === 'both' ? (slot === 'off' ? -3 : 3) : 0;
+      return { ang, hx: this.cx + Math.cos(ang) * (4 + off) - Math.sin(ang) * sd, hy: this.cy + 2 + Math.sin(ang) * (4 + off) * 0.75 + Math.cos(ang) * sd, behind: Math.sin(ang) < -0.5 };
+    }
+    if (mine && a.kind === 'whirl') return { whirl: true, ang: a.ang, hx: this.cx + Math.cos(a.ang) * 6, hy: this.cy + 2 + Math.sin(a.ang) * 4, behind: Math.sin(a.ang) < -0.3 };
+    if (mine && a.kind === 'throw') { const k = Math.min(1, a.t / a.dur); return { ang: this.aim + k * 3, hx: this.cx + Math.cos(this.aim) * (2 + 8 * k), hy: this.cy + 1 + Math.sin(this.aim) * (2 + 8 * k) * 0.7 }; }
     if (mine && a.kind === 'swing') {
       const d = a.def, { from, to } = this.swingRange(a);
       let ang;
@@ -508,17 +659,22 @@ export class Player {
       return { ang, hx: this.cx + Math.cos(ang) * 6, hy: this.cy + Math.sin(ang) * 4, behind: Math.sin(ang) < -0.5 };
     }
     if (mine && a.kind === 'lunge') { const o = slot === 'off' ? 3 : 0; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
+    if (mine && a.kind === 'charge' && (w.key === 'spear' || w.key === 'gauntlets' || w.key === 'glaive')) {
+      const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim, sd = w.dual ? (slot === 'off' ? -3 : 3) : 0;
+      return { ang, hx: this.cx - Math.cos(ang) * 6 + jit - Math.sin(ang) * sd, hy: this.cy + 2 - Math.sin(ang) * 4 + Math.cos(ang) * sd, behind: Math.sin(ang) < -0.5 };
+    }
     if (mine && a.kind === 'charge' && w.dual) { const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + (slot === 'off' ? 0.5 : -0.3); return { ang, hx: this.cx - Math.cos(this.aim) * 4 + jit + (slot === 'off' ? -this.face * 3 : 0), hy: this.cy + 3, behind: Math.sin(ang) < -0.5 }; }
     if (mine && a.kind === 'charge' && w.key === 'hammer') {
       const k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
       return { ang: -Math.PI / 2 - f * (0.3 + 0.3 * k), hx: this.x + f * 3 + jit, hy: this.y - 28, behind: true };
     }
-    if (mine && a.kind === 'charge' && w.key === 'greatsword') {
+    if (mine && a.kind === 'charge' && (w.key === 'greatsword' || w.key === 'scythe')) {
       const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + Math.PI - f * 0.6;
       return { ang, hx: this.cx - Math.cos(this.aim) * 3 + jit, hy: this.cy + 2, behind: Math.sin(ang) < -0.3 };
     }
     if (w.key === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
     if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.key === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
+    if (w.key === 'flail') return { ang: this.fwd(1.2), hx: this.x + f * 8, hy: this.y - 11 + bob };
     if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
     return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
   }
@@ -532,12 +688,24 @@ export class Player {
   drawWeapon(ctx, w, pose) {
     const spr = S.weapons[w.sprite];
     if (!spr) return;
+    if (pose.whirl) { // flail: chain from your hand out to the spinning ball
+      const al = w.alt, a = this.action, c = CRYSTALS[G.crystal];
+      const bx = Math.round(this.x + Math.cos(a.ang) * al.radius), by = Math.round(this.y - 8 + Math.sin(a.ang) * al.radius * 0.6);
+      ctx.globalAlpha = 0.25; ctx.strokeStyle = c.light; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, al.radius, al.radius * 0.6, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+      for (const [col, lw] of [[OUT, 3], ['#9aa0b8', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pose.hx, pose.hy); ctx.lineTo(bx, by); ctx.stroke(); }
+      const ball = S.weapons.flailBall;
+      ctx.drawImage(ball.img, bx - ball.px, by - ball.py);
+      this.drawGlove(ctx, pose.hx, pose.hy);
+      return;
+    }
     ctx.save();
     ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
     ctx.rotate(pose.ang);
     ctx.drawImage(spr.img, -spr.px, -spr.py);
     if (w.key === 'bow') this.drawBowString(ctx);
     ctx.restore();
+    if (w.key === 'gauntlets') return; // the gauntlet IS the hand
     this.drawGlove(ctx, pose.hx, pose.hy);
     if (w.hands === 2 && !w.dual && w.key !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
   }
@@ -615,7 +783,7 @@ export class Player {
     if (w.key === 'shield') {
       const up = this.blocking || (a && a.kind === 'lunge');
       held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob) });
-    } else if (w.sprite) {
+    } else if (w.sprite && !(w.key === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.weaponPose(w, hand);
         held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.key !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
@@ -708,12 +876,13 @@ export class Player {
     const head = white ? V.headW : tint ? V.headT : V.head;
     ctx.drawImage(torso, -5, -12 + bob);
     // plate shoulder guards
-    if (chest === 'plate_cuirass') {
+    if (chest === 'plate_cuirass' || chest === 'moon_plate') {
+      const moon = chest === 'moon_plate';
       const sides = back || front ? [-7, 4] : [-6, 2];
       for (const sx of sides) {
         ctx.fillStyle = OUT; ctx.fillRect(sx, -12 + bob, 5, 4);
-        ctx.fillStyle = col('#b8bfd2'); ctx.fillRect(sx + 1, -11 + bob, 3, 2);
-        if (!white && !tint) { ctx.fillStyle = '#eef1f8'; ctx.fillRect(sx + 1, -11 + bob, 3, 1); }
+        ctx.fillStyle = col(moon ? '#a9b9e0' : '#b8bfd2'); ctx.fillRect(sx + 1, -11 + bob, 3, 2);
+        if (!white && !tint) { ctx.fillStyle = moon ? '#eef4ff' : '#eef1f8'; ctx.fillRect(sx + 1, -11 + bob, 3, 1); }
       }
     }
     // from behind, the two scarf ends hang down his back

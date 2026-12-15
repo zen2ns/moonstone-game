@@ -14,7 +14,9 @@
 //   shape 'smash' = hits a circle (radius aoe) `reach` px in front instead of an arc; hitAt 'end' = lands at end of swing
 //   stun      extra seconds enemies are stunned         spin  hits all around you
 // Charge (`alt.type: 'charge'`): `max` seconds to full; on release `make(k)` (k = 0.25..1) builds the attack,
-//   `release` says what it is: 'swing', 'shot' (arrow) or 'lunge' (dash attack).
+//   `release` says what it is: 'swing', 'shot' (arrow), 'lunge' (dash attack) or 'throw' (glaive).
+// Extra swing fields: pose 'thrust' (jab straight out), shock (ring at the fist), wave { dmg, speed, range } (flying crescent).
+// `alt.type: 'whirl'` (flail): spin the weapon around you while held.
 
 import { G } from './state.js';
 import { RUNES } from './skills.js';
@@ -116,6 +118,86 @@ export const WEAPONS = {
     },
   },
 
+  // Long reach, narrow thrusts. Pose 'thrust' = the weapon jabs straight out instead of swinging.
+  spear: {
+    name: 'Spear', hands: 2, sprite: 'spear',
+    info: { primary: '3-hit combo: thrust, thrust, wide sweep', alt: 'Charge a long piercing thrust that drives you forward' },
+    primary: {
+      type: 'combo', swings: [
+        { pose: 'thrust', wind: 0.07, active: 0.08, recover: 0.13, arc: 0.32, range: 64, dmg: 11, kb: 170, lunge: 35, hitstop: 0.05, shake: 0.7, kick: 1.4, fx: 0, fxW: 0, dir: 1 },
+        { pose: 'thrust', wind: 0.07, active: 0.08, recover: 0.13, arc: 0.32, range: 64, dmg: 11, kb: 170, lunge: 35, hitstop: 0.05, shake: 0.7, kick: 1.4, fx: 0, fxW: 0, dir: -1 },
+        { wind: 0.14, active: 0.1, recover: 0.24, arc: 1.7, range: 56, dmg: 20, kb: 280, lunge: 50, hitstop: 0.08, shake: 1.6, kick: 2, fx: 46, fxW: 12, dir: 1, big: true },
+      ],
+    },
+    alt: {
+      type: 'charge', max: 0.7, release: 'swing',
+      make: k => ({ pose: 'thrust', wind: 0.03, active: 0.12, recover: 0.24, arc: 0.3, range: Math.round(70 + 34 * k), dmg: Math.round(14 + 22 * k), kb: 260 + 140 * k, lunge: 120 + 160 * k, hitstop: 0.07 + 0.04 * k, shake: 1.5 + 1.5 * k, kick: 2.5, fx: 0, fxW: 0, dir: 1, big: true }),
+    },
+  },
+
+  // Armored fists, one per hand: fast punches.
+  gauntlets: {
+    name: 'Gauntlets', hands: 2, dual: true, sprite: 'gauntlet',
+    info: { primary: '3-hit combo: jab, jab, uppercut', alt: 'Charge a power punch that fires a shockwave' },
+    primary: {
+      type: 'combo', swings: [
+        { pose: 'thrust', wind: 0.03, active: 0.06, recover: 0.08, arc: 0.7, range: 32, dmg: 7, kb: 110, lunge: 28, hitstop: 0.04, shake: 0.5, kick: 1, fx: 0, fxW: 0, dir: 1, hand: 'main' },
+        { pose: 'thrust', wind: 0.03, active: 0.06, recover: 0.08, arc: 0.7, range: 32, dmg: 7, kb: 110, lunge: 28, hitstop: 0.04, shake: 0.5, kick: 1, fx: 0, fxW: 0, dir: -1, hand: 'off' },
+        { pose: 'thrust', wind: 0.08, active: 0.08, recover: 0.2, arc: 0.9, range: 32, dmg: 16, kb: 300, lunge: 45, hitstop: 0.09, shake: 1.8, kick: 2.5, stun: 0.5, fx: 0, fxW: 0, dir: 1, hand: 'both', big: true, shock: 24 },
+      ],
+    },
+    alt: {
+      type: 'charge', max: 0.7, release: 'swing',
+      make: k => ({ pose: 'thrust', wind: 0.02, active: 0.1, recover: 0.26, arc: 0.8, range: 34, dmg: Math.round(14 + 20 * k), kb: 300 + 200 * k, lunge: 60, hitstop: 0.08 + 0.05 * k, shake: 2 + 2 * k, kick: 3, stun: 0.3 + 0.5 * k, fx: 0, fxW: 0, dir: 1, hand: 'both', big: true, shock: 30,
+        wave: { dmg: Math.round(8 + 14 * k), speed: 320, range: 70 + 60 * k, kb: 260 } }),
+    },
+  },
+
+  // A bladed disc you throw. It flies out and comes back to your hand; it hits on the way out AND back.
+  glaive: {
+    name: 'Glaive', hands: 1, sprite: 'glaive',
+    info: { primary: '3-throw combo: throw, throw, a big throw that hovers and grinds', alt: 'Charge a throw that ricochets between enemies' },
+    primary: { type: 'throw', throws: [
+      { dmg: 8, range: 105, speed: 360, kb: 110 },
+      { dmg: 8, range: 105, speed: 360, kb: 110 },
+      { dmg: 9, range: 120, speed: 380, kb: 150, hover: 0.55, big: true },
+    ] },
+    alt: { type: 'charge', max: 0.7, release: 'throw', make: k => ({ dmg: Math.round(9 + 9 * k), range: 140, speed: 420, kb: 160, bounces: Math.round(2 + 3 * k), big: true }) },
+  },
+
+  // Wide reaping arcs; the third swing spins and pulls enemies in.
+  scythe: {
+    name: 'Scythe', hands: 2, sprite: 'scythe',
+    info: { primary: '3-hit combo: reap, reap, a spinning reap that pulls enemies in', alt: 'Charge a reap that sends a crescent wave flying' },
+    primary: {
+      type: 'combo', swings: [
+        { wind: 0.11, active: 0.1, recover: 0.17, arc: 1.75, range: 52, dmg: 13, kb: 180, lunge: 45, hitstop: 0.06, shake: 1, kick: 1.5, fx: 42, fxW: 14, dir: 1 },
+        { wind: 0.11, active: 0.1, recover: 0.17, arc: 1.75, range: 52, dmg: 13, kb: 180, lunge: 45, hitstop: 0.06, shake: 1, kick: 1.5, fx: 42, fxW: 14, dir: -1 },
+        { wind: 0.14, active: 0.2, recover: 0.26, arc: PI, range: 56, dmg: 22, kb: -200, lunge: 20, hitstop: 0.09, shake: 2, kick: 0, fx: 44, fxW: 16, dir: 1, big: true, spin: true },
+      ],
+    },
+    alt: {
+      type: 'charge', max: 0.8, release: 'swing',
+      make: k => ({ wind: 0.03, active: 0.12, recover: 0.24, arc: 1.8, range: 54, dmg: Math.round(12 + 12 * k), kb: 220, lunge: 30, hitstop: 0.07, shake: 1.5 + k, kick: 2, fx: 44, fxW: 16, dir: 1, big: true,
+        wave: { dmg: Math.round(10 + 20 * k), speed: 330, range: 150 + 90 * k, kb: 200, big: k >= 1 } }),
+    },
+  },
+
+  // Spiked ball on a chain: heavy swings. Hold to whirl it around you while you walk.
+  flail: {
+    name: 'Flail', hands: 1, sprite: 'flail',
+    info: { primary: '3-hit combo: swing, swing, overhead slam that stuns', alt: 'Hold to whirl the ball around you (you can walk)' },
+    primary: {
+      type: 'combo', swings: [
+        { wind: 0.12, active: 0.1, recover: 0.18, arc: 1.6, range: 48, dmg: 14, kb: 240, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.6, fx: 36, fxW: 12, dir: 1, big: true },
+        { wind: 0.12, active: 0.1, recover: 0.18, arc: 1.6, range: 48, dmg: 14, kb: 240, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.6, fx: 36, fxW: 12, dir: -1, big: true },
+        { pose: 'smash', shape: 'smash', hitAt: 'end', reach: 32, aoe: 28, wind: 0.2, active: 0.08, recover: 0.28, arc: 1.25, range: 0, dmg: 26, kb: 260, lunge: 30, hitstop: 0.11, shake: 2.4, kick: 2, stun: 0.6, fx: 32, fxW: 10, dir: 1, big: true },
+      ],
+    },
+    alt: { type: 'whirl', radius: 30, dmg: 7, every: 0.3, kb: 220, moveMult: 0.55 },
+  },
+
+  // Used when you have no weapon.
   fist: {
     name: 'Fists', hands: 1, sprite: null,
     info: { primary: '3-hit combo: jab, jab, haymaker', alt: null },
@@ -136,8 +218,8 @@ export function addItem(type) { const it = { id: nextId++, type }; G.items.push(
 export function initInventory() {
   G.items = [];
   const sword = addItem('sword');
-  for (const t of ['shield', 'dagger', 'greatsword', 'hammer', 'bow']) addItem(t);
-  for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons']) addItem(t);
+  for (const t of ['shield', 'dagger', 'greatsword', 'hammer', 'bow', 'spear', 'gauntlets', 'glaive', 'scythe', 'flail']) addItem(t);
+  for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons', 'mystic_hood', 'mystic_robe', 'mystic_slippers', 'moon_helm', 'moon_plate', 'moon_greaves']) addItem(t);
   // Rune stones (skills). For now you start with all of them; later they're found and forged.
   const runes = Object.keys(RUNES).map(k => addItem('rune_' + k));
   G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null,

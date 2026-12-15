@@ -5,6 +5,7 @@
 import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff } from './state.js';
 import { spark, ring, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
+import { armorStats } from './armor.js';
 
 export const ELEMENTS = {
   ember: { name: 'Ember', dark: '#a3301d', mid: '#f07a2a', light: '#ffd98a' },
@@ -439,8 +440,8 @@ export function castRune(p, slot) {
   p.castT = 0.2; p.castColor = c.mid;
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
   const override = r.cast(p);
-  p.runeCd[slot] = override ?? r.cd;
-  p.runeMax[slot] = override ?? r.cd;
+  const cd = (override ?? r.cd) * (1 - armorStats().cdr); // mystic gear shortens cooldowns
+  p.runeCd[slot] = cd; p.runeMax[slot] = cd;
   return true;
 }
 

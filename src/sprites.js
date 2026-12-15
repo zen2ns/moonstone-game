@@ -218,14 +218,102 @@ function blade({ handle, len, half, guard }) {
 }
 
 
+const grid = (H, W) => Array.from({ length: H }, () => Array(W).fill('.'));
+const done = (g, px, py) => ({ rows: outlineGrid(g.map(r => r.join(''))), px, py });
+
+// War hammer: thick wrapped handle, gold pommel and collar, a big beveled head with gold bands and a gem.
 function hammer() {
-  const handle = 22, headW = 9, H = 11, mid = 5, Wd = handle + headW;
-  const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
-  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'p' : x % 6 === 3 ? 'D' : 'b';
-  for (let y = 0; y < H; y++) for (let x = handle; x < Wd; x++) {
-    g[y][x] = y === 0 ? 'H' : y === H - 1 ? 'S' : x === handle ? 'S' : (x === handle + 3 || x === handle + 5) ? 'G' : 'M';
+  const handle = 22, hw = 11, H = 16, mid = 7, Wd = handle + hw;
+  const g = grid(H, Wd);
+  for (let x = 0; x < handle; x++) for (const dy of [0, 1]) {
+    g[mid + dy][x] = x < 2 ? 'G' : (x >= 4 && x <= 10) ? ((x + dy) % 2 ? 'D' : 'B') : dy ? 'D' : 'b';
   }
-  return { rows: outlineGrid(g.map(r => r.join(''))), px: 6, py: mid + 1 };
+  for (const y of [mid - 1, mid + 2]) { g[y][0] = 'G'; g[y][1] = 'G'; }          // pommel
+  for (let y = mid - 1; y <= mid + 2; y++) g[y][handle - 1] = 'G';             // collar
+  for (let y = 0; y < H; y++) for (let i = 0; i < hw; i++) {
+    const bev = 2, cy = y < bev ? bev - y : y > H - 1 - bev ? y - (H - 1 - bev) : 0, ci = i < bev ? bev - i : i > hw - 1 - bev ? i - (hw - 1 - bev) : 0;
+    if (cy + ci > bev) continue; // beveled corners
+    let ch = y <= 1 ? 'H' : y >= H - 2 ? 'S' : i === 0 ? 'L' : i === hw - 1 ? 'S' : 'M';
+    if ((i === 2 || i === hw - 3) && y > 0 && y < H - 1) ch = 'G';               // gold bands
+    if (i >= 4 && i <= 6 && y >= mid - 1 && y <= mid + 2) ch = (i === 5 && (y === mid || y === mid + 1)) ? 'W' : 'C'; // gem
+    g[y][handle + i] = ch;
+  }
+  return done(g, 7, mid + 1);
+}
+
+// Spear: long shaft with grip rings, gold collar and a leaf-shaped steel head.
+function spear() {
+  const shaft = 28, bl = 10, H = 5, mid = 2, Wd = shaft + bl;
+  const g = grid(H, Wd);
+  for (let x = 0; x < shaft; x++) g[mid][x] = x === 0 ? 'M' : x % 7 === 3 ? 'D' : 'b';
+  for (let y = mid - 1; y <= mid + 1; y++) g[y][shaft - 1] = 'G';
+  const halfs = [1, 1, 2, 2, 2, 1, 1, 1, 0, 0];
+  for (let i = 0; i < bl; i++) for (let dy = -halfs[i]; dy <= halfs[i]; dy++) g[mid + dy][shaft + i] = dy < 0 ? 'H' : dy === 0 ? 'L' : 'S';
+  g[mid][Wd - 1] = 'W';
+  return done(g, 10, mid + 1);
+}
+
+// Scythe: shaft with a curved blade hanging back from the top.
+function scythe() {
+  const shaft = 26, mid = 1, H = 13, Wd = shaft + 3;
+  const g = grid(H, Wd);
+  for (let x = 0; x < shaft; x++) g[mid][x] = x === 0 ? 'M' : x % 8 === 4 ? 'D' : 'b';
+  g[mid][shaft] = 'G'; g[mid + 1][shaft] = 'G'; g[mid][shaft + 1] = 'G';
+  for (let s = 0; s <= 16; s++) {
+    const u = s / 16, bx = shaft + 1 - Math.round(s * 1.05), by = mid + 1 + Math.round(9 * (1 - (1 - u) * (1 - u)));
+    const th = Math.max(1, Math.round(3 * (1 - u) + 0.4));
+    for (let k = 0; k < th; k++) if (by + k < H && bx >= 0) g[by + k][bx] = k === th - 1 ? 'W' : k === 0 ? 'S' : 'L';
+  }
+  return done(g, 8, mid + 1);
+}
+
+// Flail: handle, chain and a spiked ball. The ball also exists alone for the whirl.
+function flailBall() {
+  const g = grid(9, 9), c = 4;
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+    const d = Math.hypot(x - c, y - c);
+    if (d <= 3.2) g[y][x] = x + y < 7 ? 'H' : x + y > 10 ? 'S' : 'M';
+  }
+  for (const [x, y] of [[4, 0], [4, 8], [0, 4], [8, 4], [1, 1], [7, 7], [7, 1], [1, 7]]) g[y][x] = 'L';
+  return g;
+}
+function flail() {
+  const handle = 8, chain = 7, ball = flailBall(), H = 9, mid = 4, Wd = handle + chain + 9;
+  const g = grid(H, Wd);
+  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'G' : x === handle - 1 ? 'G' : x % 2 ? 'D' : 'b';
+  for (let x = handle; x < handle + chain; x++) g[mid][x] = x % 2 ? 'S' : 'L';
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) if (ball[y][x] !== '.') g[y][handle + chain + x] = ball[y][x];
+  return done(g, 3, mid + 1);
+}
+
+// Glaive: a spinning disc with four curved blades and a crystal center.
+function glaive() {
+  const N = 17, c = 8, g = grid(N, N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const dx = x - c, dy = y - c, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    if (r <= 1.3) g[y][x] = 'W';
+    else if (r <= 2.4) g[y][x] = 'C';
+    else if (r <= 3.4) g[y][x] = 'G';
+    else if (r <= 5.2) g[y][x] = dx + dy < -2 ? 'H' : dx + dy > 2 ? 'S' : 'M';
+    else if (r <= 8.2) {
+      const f = ((a / (Math.PI * 2)) * 4 + r * 0.07 + 10) % 1; // swirl
+      if (f < 0.3) g[y][x] = f < 0.1 ? 'W' : 'L';
+    }
+  }
+  return done(g, c + 1, c + 1);
+}
+
+// Gauntlet: an armored fist (knuckles forward / to the right).
+function gauntlet() {
+  const rows = [
+    '.bHHHH.',
+    'bbLLLLH',
+    'bbLGLGL',
+    'bbMMMMS',
+    'bbMMMMS',
+    '.bSSSS.',
+  ];
+  return { rows: outlineGrid(rows), px: 4, py: 4 };
 }
 
 function bow() {
@@ -260,7 +348,7 @@ function shieldRows(W, H) {
 
 const WEAPON_PAL = {
   b: '#6b4226', p: '#e0b84a', y: '#e0b84a', H: '#f4f6ff', L: '#dfe2ee', S: '#9aa0b8', W: '#ffffff',
-  M: '#7d7f8f', G: '#c9a24a', B: '#b07a40', D: '#7a4f28',
+  M: '#7d7f8f', G: '#c9a24a', B: '#b07a40', D: '#7a4f28', C: '#45c3ee',
 };
 
 export const S = {};
@@ -273,6 +361,12 @@ export function buildSprites() {
   add('greatsword', blade({ handle: 7, len: 30, half: 2, guard: 3 }));
   add('hammer', hammer());
   add('bow', bow());
+  add('spear', spear());
+  add('scythe', scythe());
+  add('flail', flail());
+  add('flailBall', { rows: outlineGrid(flailBall().map(r => r.join(''))), px: 5, py: 5 });
+  add('glaive', glaive());
+  add('gauntlet', gauntlet());
 
   const enemy = (name, rows, pal) => {
     S[name] = makeSprite(rows, pal);
@@ -302,6 +396,8 @@ export function weaponIcon(key, crystalKey) {
     return c;
   }
   if (key === 'fist') return c;
+  if (key === 'gauntlets') { const gs = S.weapons.gauntlet.img; x.drawImage(gs, 6, 10, gs.width * 2, gs.height * 2); x.drawImage(gs, 18, 18, gs.width * 2, gs.height * 2); return c; }
+  if (key === 'glaive') { const gl = S.weapons.glaive.img; x.drawImage(gl, 20 - gl.width, 20 - gl.height, gl.width * 2, gl.height * 2); return c; }
   const w = S.weapons[key];
   x.translate(20, 20);
   x.rotate(-Math.PI / 4);
@@ -438,6 +534,8 @@ export const ARMOR_PAL = {
   A: '#8a5a34', a: '#5e3a22', N: '#b9844e',
   M: '#8d93a8', m: '#5d6378', H: '#c9cede',
   P: '#b8bfd2', p: '#7d859c', Q: '#eef1f8', r: '#4d546a',
+  V: '#5b3a8c', v: '#3a2560', w: '#26183f', Z: '#ffe9a8',   // mystic
+  U: '#a9b9e0', u: '#6f7fae', I: '#eef4ff', X: '#8fe3ff',   // moonsilver
 };
 
 // Helmets that replace the hood: a round head (shadowy face, glowing eyes) built per view.
@@ -456,15 +554,19 @@ function helmetHead(view, key) {
       if (y <= 6) g[y][x] = y === 6 ? 'a' : (y <= 2 && x < cx - 1) ? 'N' : 'A';
       else g[y][x] = x < cx - 3 ? 'K' : 'k';
       if (y >= 8 && y <= 9 && eyes.includes(x)) g[y][x] = 'e';
-    } else { // iron_helm: full steel helm with a visor slit
-      g[y][x] = y >= 11 ? 'p' : (x < cx - 3 && y < 7) ? 'Q' : 'P';
+    } else { // iron_helm / moon_helm: full helm with a visor slit
+      const moon = key === 'moon_helm', [P, p, Q, r] = moon ? ['U', 'u', 'I', 'u'] : ['P', 'p', 'Q', 'r'], E = moon ? 'X' : 'e';
+      g[y][x] = y >= 11 ? p : (x < cx - 3 && y < 7) ? Q : P;
       if (view !== 'back' && y >= 7 && y <= 8) {
         const lo = view === 'front' ? 3 : 8, hi = view === 'front' ? 12 : 14;
-        if (x >= lo && x <= hi) g[y][x] = eyes.includes(x) ? 'e' : 'k';
+        if (x >= lo && x <= hi) g[y][x] = eyes.includes(x) ? E : 'k';
       }
-      if (y === 10 && x % 3 === 1) g[y][x] = 'r'; // rivets
-      if (y >= 1 && y <= 5 && (view === 'side' ? x === 7 : x === 7 || x === 8)) g[y][x] = 'Q'; // crest ridge
-      if (view === 'back' && y === 8) g[y][x] = 'p';
+      if (y === 10 && x % 3 === 1) g[y][x] = r; // rivets
+      if (y >= 1 && y <= 5 && (view === 'side' ? x === 7 : x === 7 || x === 8)) g[y][x] = Q; // crest ridge
+      if (view === 'back' && y === 8) g[y][x] = p;
+      // moonsilver: glowing crescent on the brow
+      if (moon && view === 'front' && ((y === 4 && x >= 6 && x <= 9) || (y === 3 && (x === 5 || x === 10)))) g[y][x] = 'X';
+      if (moon && view === 'side' && ((y === 4 && x >= 10 && x <= 12) || (y === 3 && x === 13))) g[y][x] = 'X';
     }
   }
   // leather cap brim sticks out the front in profile
@@ -481,7 +583,16 @@ function applyHelmet(rows, view, key) {
     if (!cloak(ch)) continue;
     if (key === 'leather_cap') { if (y <= 4) g[y][x] = y === 4 ? 'a' : ch === 'L' ? 'N' : 'A'; }
     else if (key === 'chain_coif') g[y][x] = ch === 'L' ? 'H' : (x + y) % 2 ? 'M' : 'm';
+    else if (key === 'mystic_hood') g[y][x] = ch === 'L' ? 'V' : ch === 'C' ? 'v' : 'w';
     else if (key === 'iron_helm') { if (y <= 5) g[y][x] = y === 5 ? 'r' : ch === 'L' ? 'Q' : ch === 'c' ? 'p' : 'P'; }
+  }
+  if (key === 'mystic_hood') {
+    // gold trim around the face opening, and a little star on top
+    const face = (yy, xx) => g[yy] && (g[yy][xx] === 'k' || g[yy][xx] === 'e');
+    for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++)
+      if ('Vvw'.includes(g[y][x]) && (face(y + 1, x) || face(y - 1, x) || face(y, x + 1) || face(y, x - 1))) g[y][x] = 'y';
+    const sx = view === 'side' ? 7 : 8;
+    if (g[2] && 'Vvw'.includes(g[2][sx])) { g[2][sx] = 'Z'; if (view !== 'side') g[2][sx + 1] = 'Z'; }
   }
   if (key === 'leather_cap') for (let y = 1; y < 4; y++) if (g[y][8] === 'A') g[y][8] = 'a'; // stitched seam
   if (key === 'iron_helm') {
@@ -501,8 +612,13 @@ function applyChest(rows, view, key) {
     if (key === 'leather_vest') g[y][x] = y === 2 && ch !== 't' ? 'N' : ch === 't' ? 'A' : 'a';
     else if (key === 'chain_hauberk') g[y][x] = (x + y) % 2 ? 'M' : 'm';
     else if (key === 'plate_cuirass') g[y][x] = y === 2 ? 'Q' : ch === 't' ? 'P' : 'p';
+    else if (key === 'mystic_robe') g[y][x] = ch === 't' ? 'V' : 'v';
+    else if (key === 'moon_plate') g[y][x] = y === 2 ? 'I' : ch === 't' ? 'U' : 'u';
   }
   if (key === 'leather_vest' && view !== 'back') { if (g[4][6] === 'A') g[4][6] = 'N'; if (g[5][6] === 'A') g[5][6] = 'N'; } // laces
+  if (key === 'mystic_robe' && view !== 'back') for (let y = 2; y < g.length; y++) if (g[y][5] === 'V') g[y][5] = 'y'; // gold trim down the front
+  if (key === 'moon_plate' && view === 'front') { if (g[4][4] === 'U') g[4][4] = 'X'; if (g[4][5] === 'U') g[4][5] = 'X'; } // glowing moonstone
+  if (key === 'moon_plate' && view === 'side') { if (g[4][6] === 'U') g[4][6] = 'X'; }
   if (key === 'plate_cuirass' && view === 'front') for (let y = 4; y <= 5; y++) if (g[y][6] === 'P') g[y][6] = 'p'; // center seam
   return g.map(r => r.join(''));
 }
@@ -520,7 +636,7 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
   const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
   const out = {};
   for (const [v, [h, t]] of Object.entries(views)) {
-    const hood = helmKey !== 'leather_cap' && helmKey !== 'iron_helm';
+    const hood = !['leather_cap', 'iron_helm', 'moon_helm'].includes(helmKey);
     const head = makeSprite(hood ? applyHelmet(h, v, helmKey) : helmetHead(v, helmKey), pal), torso = makeSprite(applyChest(t, v, chestKey), pal);
     out[v] = {
       head, torso, hx: hood ? -9 : -8, hy: hood ? -26 : -25,
@@ -536,6 +652,8 @@ const BOOT_ICON = {
   leather_boots: ['#8a5a34', '#b9844e', '#5e3a22'],
   chain_greaves: ['#5d6378', '#c9cede', '#8d93a8'],
   iron_sabatons: ['#7d859c', '#eef1f8', '#b8bfd2'],
+  mystic_slippers: ['#5b3a8c', '#e0b84a', '#3a2560'],
+  moon_greaves: ['#6f7fae', '#eef4ff', '#a9b9e0'],
 };
 export function armorIcon(key, slot, crystalKey) {
   const c = document.createElement('canvas');
