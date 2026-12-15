@@ -3,7 +3,7 @@
 
 export const OUT = '#1b1626'; // shared dark outline color
 
-// The Geodling's crystal core. Swap with keys 1-6 in game. Later this is where elements plug in.
+// Cloak dyes (keys 1-6 in game). Later this is where elements plug in.
 export const CRYSTALS = {
   frost:    { name: 'FROST',    dark: '#1d6fa3', mid: '#45c3ee', light: '#c4f5ff', glow: '#5fd8ff' },
   ember:    { name: 'EMBER',    dark: '#a3301d', mid: '#f07a2a', light: '#ffd98a', glow: '#ff8a3d' },
@@ -14,7 +14,7 @@ export const CRYSTALS = {
 };
 export const CRYSTAL_ORDER = ['frost', 'ember', 'verdant', 'storm', 'amethyst', 'ruby'];
 
-// --- The Geodling (faces right). o outline, h/l/m/d rock shades, k eyes, W/C/c crystal shades.
+// --- The Geodling (faces right). Not used right now — kept so he can come back later.
 const GEODLING = [
   '.....oooooo.....',
   '...oohhllllmoo..',
@@ -217,25 +217,45 @@ function blade({ handle, len, half, guard }) {
   return { rows: outlineGrid(g.map(r => r.join(''))), px: 1 + Math.floor(handle / 2), py: mid + 1 };
 }
 
+
 function hammer() {
-  const handle = 13, headW = 6, H = 7, mid = 3, Wd = handle + headW;
+  const handle = 22, headW = 9, H = 11, mid = 5, Wd = handle + headW;
   const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
-  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'p' : 'b';
+  for (let x = 0; x < handle; x++) g[mid][x] = x === 0 ? 'p' : x % 6 === 3 ? 'D' : 'b';
   for (let y = 0; y < H; y++) for (let x = handle; x < Wd; x++) {
-    g[y][x] = y === 0 ? 'H' : y === H - 1 ? 'S' : x === handle ? 'S' : x === handle + 2 ? 'G' : 'M';
+    g[y][x] = y === 0 ? 'H' : y === H - 1 ? 'S' : x === handle ? 'S' : (x === handle + 3 || x === handle + 5) ? 'G' : 'M';
   }
-  return { rows: outlineGrid(g.map(r => r.join(''))), px: 4, py: mid + 1 };
+  return { rows: outlineGrid(g.map(r => r.join(''))), px: 6, py: mid + 1 };
 }
 
 function bow() {
-  const H = 17, mid = 8, Wd = 5;
+  const H = 27, mid = 13, Wd = 7;
   const g = Array.from({ length: H }, () => Array(Wd).fill('.'));
-  for (let dy = -8; dy <= 8; dy++) {
-    const x = Math.round(4 - 4 * (dy / 8) ** 2);
-    g[mid + dy][x] = Math.abs(dy) <= 1 ? 'b' : 'B';
-    if (Math.abs(dy) < 7 && x > 0) g[mid + dy][x - 1] = Math.abs(dy) <= 1 ? 'b' : 'D';
+  for (let dy = -13; dy <= 13; dy++) {
+    const x = Math.round(6 - 6 * (dy / 13) ** 2);
+    g[mid + dy][x] = Math.abs(dy) <= 2 ? 'b' : 'B';
+    if (Math.abs(dy) < 11 && x > 0) g[mid + dy][x - 1] = Math.abs(dy) <= 2 ? 'b' : 'D';
   }
   return { rows: outlineGrid(g.map(r => r.join(''))), px: 1, py: mid + 1 };
+}
+
+// Kite shield of any size: rim 'y', face 'r', highlight 'R', crystal emblem 'C'/'W'.
+function shieldRows(W, H) {
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  const cxm = (W - 1) / 2;
+  const inside = (x, y) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    const t = y / (H - 1), hw = t < 0.55 ? W / 2 : (W / 2) * (1 - (t - 0.55) / 0.45);
+    return Math.abs(x - cxm) <= hw - 0.4;
+  };
+  const ey = Math.round(H * 0.4), er = Math.max(2, Math.round(W / 5));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (!inside(x, y)) continue;
+    const edge = !inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1);
+    const d = Math.abs(x - cxm) + Math.abs(y - ey);
+    g[y][x] = edge ? 'y' : d < 0.8 ? 'W' : d <= er ? 'C' : x < cxm - W / 4 ? 'R' : 'r';
+  }
+  return outlineGrid(g.map(r => r.join('')));
 }
 
 const WEAPON_PAL = {
@@ -248,12 +268,11 @@ export const S = {};
 export function buildSprites() {
   S.weapons = {};
   const add = (key, { rows, px, py }) => (S.weapons[key] = { img: makeSprite(rows, WEAPON_PAL), px, py });
-  add('sword', blade({ handle: 3, len: 11, half: 0, guard: 1 }));
-  add('dagger', blade({ handle: 2, len: 6, half: 0, guard: 1 }));
-  add('greatsword', blade({ handle: 5, len: 20, half: 1, guard: 2 }));
+  add('sword', blade({ handle: 4, len: 17, half: 1, guard: 2 }));
+  add('dagger', blade({ handle: 3, len: 9, half: 1, guard: 1 }));
+  add('greatsword', blade({ handle: 7, len: 30, half: 2, guard: 3 }));
   add('hammer', hammer());
   add('bow', bow());
-  S.sword = S.weapons.sword.img;
 
   const enemy = (name, rows, pal) => {
     S[name] = makeSprite(rows, pal);
@@ -271,35 +290,68 @@ export function buildSprites() {
   for (const [k, d] of Object.entries(DROPS)) S['drop_' + k] = makeSprite(d.rows, d.pal);
 }
 
-// 24x24 inventory icon for a weapon (blades drawn diagonally).
+// 40x40 inventory icon for a weapon (long weapons drawn diagonally).
 export function weaponIcon(key, crystalKey) {
   const c = document.createElement('canvas');
-  c.width = 24; c.height = 24;
+  c.width = 40; c.height = 40;
   const x = c.getContext('2d');
   x.imageSmoothingEnabled = false;
   if (key === 'shield') {
     const sh = playerSprites(crystalKey).bigShield;
-    x.drawImage(sh, 12 - Math.floor(sh.width / 2), 12 - Math.floor(sh.height / 2));
+    x.drawImage(sh, 20 - Math.floor(sh.width / 2), 20 - Math.floor(sh.height / 2));
     return c;
   }
   if (key === 'fist') return c;
   const w = S.weapons[key];
-  x.translate(12, 12);
-  x.rotate(key === 'bow' ? -Math.PI / 4 + Math.PI : -Math.PI / 4);
+  x.translate(20, 20);
+  x.rotate(-Math.PI / 4);
   x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2));
   return c;
+}
+
+// --- The hooded adventurer (faces right). o outline, C/c/L cloak (dyed by keys 1-6), k hood shadow,
+// e glowing eyes, t tunic, b belt, y buckle. Boots and hands are drawn separately so they can move.
+const HOODED = [
+  '.......oooooo.......',
+  '.....ooLLLCCCoo.....',
+  '....oLLLCCCCCCCo....',
+  '...oLLCCCCCCCCCCo...',
+  '...oLCCCCCCCCCCCCo..',
+  '..oLCCCCCCCooooocCo.',
+  '..oLCCCCCCokkkkkkco.',
+  '..oCCCCCCCokekkekco.',
+  '..oCCCCCCCokkkkkkco.',
+  '..ocCCCCCCCokkkkcco.',
+  '..occCCCCCCCooooco..',
+  '..occCCCCCCCCCCcco..',
+  '.occCCCCCCCCCCCCcco.',
+  '.occCCCCCCCCCCCCcco.',
+  '.occCCCCttttCCCCcco.',
+  '.occbbbbbybbbbbbcco.',
+  '.occCCCttttttCCCcco.',
+  '.occCCCttttttCCCcco.',
+  '.occcCCttttttCCccco.',
+  '..occcCttttttCccco..',
+  '..oooooooooooooooo..',
+];
+
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
+  return '#' + [16, 8, 0].map(s => ch(s).toString(16).padStart(2, '0')).join('');
 }
 
 const pcache = {};
 export function playerSprites(key) {
   if (pcache[key]) return pcache[key];
   const c = CRYSTALS[key];
-  const body = makeSprite(GEODLING, {
-    d: '#3d3750', m: '#5d5671', l: '#857d97', h: '#aba3bb', k: '#0d0a12',
-    c: c.dark, C: c.mid, W: c.light,
+  const body = makeSprite(HOODED, {
+    L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
+    t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
   });
-  const shield = makeSprite(SHIELD, { y: '#c9a24a', r: '#56607e', C: c.mid, W: c.light });
-  const bigShield = makeSprite(BIG_SHIELD, { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light });
+  const shPal = { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light };
+  const shield = makeSprite(shieldRows(11, 14), shPal);
+  const bigShield = makeSprite(shieldRows(17, 21), shPal);
   return (pcache[key] = {
     body,
     white: silhouette(body, '#ffffff'),

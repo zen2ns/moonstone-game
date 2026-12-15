@@ -184,7 +184,7 @@ function render() {
 
   const p = G.player;
   // shadows
-  if (!p.dead) shadow(p.x, p.y, 6);
+  if (!p.dead) shadow(p.x, p.y, 9);
   for (const e of G.enemies) shadow(e.x, e.y, e.r + 1, e.kind === 'spitter' ? 0.2 : 0.35);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);

@@ -2,7 +2,7 @@
 
 import { G } from './state.js';
 import { weaponIcon } from './sprites.js';
-import { WEAPONS, itemById, equip, unequip, equipped, leftWeapon, rightAbility, ABILITY_NAMES } from './weapons.js';
+import { WEAPONS, itemById, equip, unequip, equipped, buttonMap, abilityOf, describe, ABILITY_NAMES } from './weapons.js';
 import { sfx } from './sfx.js';
 
 const $ = id => document.getElementById(id);
@@ -13,12 +13,13 @@ function iconURL(type) {
   return iconCache[k];
 }
 
+// 'main' = LEFT hand (left click), 'off' = RIGHT hand (right click)
 const SLOTS = [
   { id: 'helmet', label: 'Helmet', locked: true },
   { id: 'chest', label: 'Chestplate', locked: true },
   { id: 'boots', label: 'Boots', locked: true },
-  { id: 'main', label: 'Main hand' },
-  { id: 'off', label: 'Off hand' },
+  { id: 'main', label: 'Left hand' },
+  { id: 'off', label: 'Right hand' },
   { id: 'acc1', label: 'Accessory', locked: true },
   { id: 'acc2', label: 'Accessory', locked: true },
 ];
@@ -63,10 +64,11 @@ export function renderInventory() {
 }
 
 function renderLoadout() {
-  const L = leftWeapon(), R = rightAbility();
+  const B = buttonMap();
+  const line = s => (s ? `${s.w.name}: ${describe(s) ?? 'Punch'}` : '—');
   $('loadout').innerHTML =
-    `<div><b>LEFT CLICK</b> ${L.w.name}: ${L.w.info?.left ?? 'Punch'}</div>` +
-    `<div><b>RIGHT CLICK</b> ${R ? `${R.w.name}: ${R.w.info.right}` : '—'}</div>`;
+    `<div><b>LEFT CLICK</b> ${line(B.left)}</div>` +
+    `<div><b>RIGHT CLICK</b> ${line(B.right)}</div>`;
 }
 
 // ---- interactions
@@ -98,12 +100,11 @@ function showTip(el, e) {
   }
   const w = WEAPONS[it.type];
   const where = el.dataset.slot ? '<p class="hint">Click to unequip</p>' :
-    w.offOnly ? '<p class="hint">Click to equip (off hand)</p>' :
     w.hands === 2 ? '<p class="hint">Click to equip (uses both hands)</p>' :
-    '<p class="hint">Left click: main hand · Right click: off hand</p>';
-  tip.innerHTML = `<h4>${w.name}</h4><p class="hands">${w.offOnly ? 'Off hand only' : w.hands === 2 ? 'Two-handed' : 'One-handed'}</p>` +
-    (w.primary ? `<p><b>L</b> ${w.info.left}</p>` : '') +
-    `<p><b>R</b> ${w.info.right}</p>` + where;
+    '<p class="hint">Left click: left hand · Right click: right hand</p>';
+  tip.innerHTML = `<h4>${w.name}</h4><p class="hands">${w.hands === 2 ? 'Two-handed' : 'One-handed · either hand'}</p>` +
+    (w.info.primary ? `<p><b>Attack</b> ${w.info.primary}</p>` : '') +
+    (w.info.alt ? `<p><b>${w.hands === 2 ? 'R' : 'Special'}</b> ${w.info.alt}</p>` : '') + where;
   tip.classList.add('show');
 }
 function hideTip() { $('tooltip').classList.remove('show'); }
@@ -116,7 +117,7 @@ export function initUI() {
   $('inv-close').addEventListener('mousedown', e => { e.stopPropagation(); toggleInventory(false); });
 }
 
-// ---- Live preview of the Geodling with its gear
+// ---- Live preview of the hero with their gear
 export function drawPreview() {
   if (!G.invOpen) return;
   const c = $('preview'), ctx = c.getContext('2d');
@@ -124,35 +125,33 @@ export function drawPreview() {
   ctx.clearRect(0, 0, c.width, c.height);
   const p = G.player;
   const saved = { x: p.x, y: p.y, aim: p.aim, face: p.face, action: p.action, blocking: p.blocking, moving: p.moving, iframes: p.iframes, flash: p.flash, state: p.state };
-  // drawn at 2x so the gear is easy to see
-  Object.assign(p, { x: c.width / 4, y: c.height / 2 - 4, aim: -0.25, face: 1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, state: 'idle' });
-  ctx.save();
-  ctx.scale(2, 2);
+  Object.assign(p, { x: c.width / 2 - 4, y: c.height - 5, aim: -0.25, face: 1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, state: 'idle' });
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.beginPath(); ctx.ellipse(p.x, p.y, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
   p.draw(ctx);
-  ctx.restore();
   Object.assign(p, saved);
 }
 
 // ---- Corner HUD showing what each mouse button does
 let hudKey = '';
 export function updateWeaponHUD() {
-  const L = leftWeapon(), R = rightAbility();
-  const k = [L.w.key, R?.w.key, R?.ab.type, G.crystal].join();
+  const B = buttonMap(), L = B.left, R = B.right;
+  const name = s => { const ab = abilityOf(s); return ab ? ABILITY_NAMES[ab.type] : ''; };
+  const k = [L?.w.key, L?.mode, R?.w.key, R?.mode, G.crystal].join();
   if (k !== hudKey) {
     hudKey = k;
-    const icon = w => w && w.key !== 'fist' ? `<img src="${iconURL(w.key)}" alt="">` : '<span class="none">—</span>';
+    const icon = s => s && s.w.key !== 'fist' ? `<img src="${iconURL(s.w.key)}" alt="">` : '<span class="none">—</span>';
     $('weapons').innerHTML =
-      `<div class="wbox"><span class="btn">L</span>${icon(L.w)}</div>` +
-      `<div class="wbox" id="rbox"><span class="btn">R</span>${icon(R?.w)}<em>${R ? ABILITY_NAMES[R.ab.type] : ''}</em><i id="rcd"></i></div>` +
+      `<div class="wbox"><span class="btn">L</span>${icon(L)}<em>${name(L)}</em><i id="lcd"></i></div>` +
+      `<div class="wbox"><span class="btn">R</span>${icon(R)}<em>${name(R)}</em><i id="rcd"></i></div>` +
       `<span class="invhint">I: INVENTORY</span>`;
   }
   // cooldown overlay for spin / lunge
-  const p = G.player, cdEl = $('rcd');
-  if (cdEl) {
-    const left = R ? p.cds[R.w.key + ':' + R.slot] || 0 : 0;
-    const max = R?.ab.cd || 1;
-    cdEl.style.height = (100 * left / max) + '%';
+  const p = G.player;
+  for (const [s, id] of [[L, 'lcd'], [R, 'rcd']]) {
+    const el = $(id); if (!el) continue;
+    const ab = abilityOf(s);
+    const left = s && ab?.cd ? p.cds[s.w.key + ':' + s.slot + ':' + s.mode] || 0 : 0;
+    el.style.height = (100 * left / (ab?.cd || 1)) + '%';
   }
 }
