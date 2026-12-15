@@ -74,11 +74,12 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 Every room has a **forge** (top left). Walk up to it and press **F**. The game pauses while the menu is open.
 
 - **Craft**: forge new weapons, armor and runes (cost in red = not enough).
-- **Upgrade**: pick an item, pick **one material** for the anvil, press **Forge**, then choose 1 of 3 upgrades.
+- **Upgrade**: pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
   - The material's **type** decides what kind of upgrade you get. A ★ next to a material means it has an upgrade made just for that item.
   - The material's **quality** decides how strong it is: white = Common, blue = Rare, purple = Epic (e.g. Iron → Steel → Moonsteel).
   - Each upgrade on an item costs more than the last.
   - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
+- Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow.
 - **Scrap**: break gear down for a small part of its recipe back.
 
 Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (top right of every room) gives a pile of everything.

@@ -11,7 +11,7 @@ import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory } from './weapons.js';
-import { updateSpells, drawSpells, spellLights } from './skills.js';
+import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
 
 const canvas = document.getElementById('game');
@@ -242,6 +242,7 @@ function drawLighting(sx, sy) {
   for (const t of TORCHES) lights.push([t.x, t.y, 120 + flick, 0.95, '#ff8a3d', 0.22]);
   lights.push([W / 2, H / 2 + 20, 320, 0.5]);
   if (!p.dead) lights.push([p.x, p.cy, 80, 0.9, c.glow, 0.2]);
+  if (!p.dead) for (const [el, n] of Object.entries(p.weaponElementLevels())) lights.push([p.x, p.cy, 26 + n * 7, 0.8, ELEMENTS[el].mid, 0.12 + n * 0.03]); // glow from element upgrades
   for (const e of G.enemies) {
     if (e.kind === 'brute') lights.push([e.x, e.y - 10, 34, 0.7, '#ff6a1f', 0.25]);
     if (e.kind === 'spitter') lights.push([e.x, e.y - e.z - 6, e.state === 'charge' ? 34 : 22, 0.6, '#b77bff', 0.25]);

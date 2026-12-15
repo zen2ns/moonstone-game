@@ -174,3 +174,23 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .card p { color: #cfc6e0; margin-top: calc(var(--s) * 2px); }
 #forge-hint { min-height: calc(var(--s) * 4px); color: #ffe066; text-align: center; }
 .mat i.ess { background: conic-gradient(#f07a2a, #45c3ee, #f2d43a, #a9a2ff, #86e3d2, #86d84a, #a8865c, #f07a2a); }
+/* upgrade tab: item on top, anvil row, materials below */
+.fcenter.up { align-items: stretch; text-align: left; gap: calc(var(--s) * 3px); }
+.uphead { display: flex; gap: calc(var(--s) * 4px); align-items: center; }
+.uphead .big { width: calc(var(--s) * 26px); height: calc(var(--s) * 26px); flex: none; }
+.uphead .big img { width: calc(var(--s) * 20px); }
+.upinfo { display: flex; flex-direction: column; gap: calc(var(--s) * 1.5px); min-width: 0; }
+.upinfo .ups { justify-content: flex-start; }
+.uprow { display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: calc(var(--s) * 2px); background: #1b1626; border: calc(var(--s) * 1px) solid #3d3750; }
+.uprow .anvil { width: calc(var(--s) * 22px); height: calc(var(--s) * 14px); gap: calc(var(--s) * 1px); color: #e9e4f5; }
+.uprow .anvil img { width: calc(var(--s) * 9px); image-rendering: pixelated; }
+.uprow .anvil.empty { font-size: calc(var(--s) * 5px); }
+.uprow .mname { flex: 1; }
+.mpick { display: grid; grid-template-columns: repeat(auto-fill, calc(var(--s) * 17px)); grid-auto-rows: calc(var(--s) * 17px); gap: calc(var(--s) * 2px); flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; scrollbar-width: thin; scrollbar-color: #6b6480 #1b1626; }
+.mtile { position: relative; border: calc(var(--s) * 1px) solid; background: #241f31; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.mtile img { width: calc(var(--s) * 11px); image-rendering: pixelated; }
+.mtile span { position: absolute; right: calc(var(--s) * 0.5px); bottom: calc(var(--s) * -0.5px); font-size: calc(var(--s) * 2.4px); color: #fff; }
+.mtile .star { position: absolute; left: calc(var(--s) * 0.5px); top: calc(var(--s) * -0.5px); color: #ffe066; font-weight: normal; font-size: calc(var(--s) * 2.6px); }
+.mtile:hover { background: #3d3750; }
+.mtile.sel { background: #4f4769; box-shadow: 0 0 0 calc(var(--s) * 0.7px) #fff; }
+.mtile.dim { opacity: .3; cursor: default; }

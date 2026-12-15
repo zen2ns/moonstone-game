@@ -262,6 +262,7 @@ function matsPanel() {
 
 function render() {
   for (const t of document.querySelectorAll('#forge .tabs span')) t.classList.toggle('on', t.dataset.tab === F.tab);
+  $('forge-mats').style.display = F.tab === 'upgrade' ? 'none' : '';
   $('forge-mats').innerHTML = matsPanel();
   $('forge-main').innerHTML = F.tab === 'craft' ? renderCraft() : F.tab === 'upgrade' ? renderUpgrade() : renderScrap();
   $('forge-hint').textContent = F.msg;
@@ -286,14 +287,22 @@ function renderUpgrade() {
   let d = '<div class="big empty"></div>';
   if (it) {
     const full = (it.upgrades?.length || 0) >= slotsOf(it);
-    const anvil = full ? '' : F.mat
-      ? `<div class="anvil"><span class="chip" style="border-color:${TIER_COLOR[Number(F.mat.split('#')[1])]}" title="${matName(F.mat)}"><img src="${matIconURL(F.mat)}" alt="">${upgradeCost(it, F.mat.split('#')[0])}</span></div>`
-      : `<div class="anvil empty">+</div>`;
-    d = `${bigIcon(it.type)}<h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
-      `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}">${u.name}</span>`).join('')}</div>` +
-      anvil + (full ? '' : `<button class="fbtn" data-act="roll" ${F.mat ? '' : 'disabled'}>FORGE</button>`);
+    // every material you own, big enough to click; dimmed when you can't afford the next upgrade with it
+    const tiles = MAT_TYPES.flatMap(t => [0, 1, 2].map(q => ({ t, q, k: matKey(t, q) }))).filter(m => have(m.k) > 0).map(m => {
+      const cost = upgradeCost(it, m.t), can = have(m.k) >= cost;
+      return `<div class="mtile ${can ? '' : 'dim'} ${F.mat === m.k ? 'sel' : ''}" style="border-color:${TIER_COLOR[m.q]}" data-mat="${can ? m.k : ''}" title="${matName(m.k)}">` +
+        `<img src="${matIconURL(m.t)}" alt="">${hasSpecial(it, m.t) ? '<b class="star">★</b>' : ''}<span>${have(m.k)}</span></div>`;
+    }).join('');
+    const q = F.mat ? Number(F.mat.split('#')[1]) : 0;
+    const anvil = F.mat
+      ? `<div class="anvil" style="border-color:${TIER_COLOR[q]}"><img src="${matIconURL(F.mat)}" alt=""><span>×${upgradeCost(it, F.mat.split('#')[0])}</span></div><span class="mname" style="color:${TIER_COLOR[q]}">${matName(F.mat)}</span>`
+      : `<div class="anvil empty">?</div><span class="mname muted">▼ pick a material</span>`;
+    d = `<div class="uphead">${bigIcon(it.type)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
+      `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}">${u.name}</span>`).join('')}</div></div></div>` +
+      (full ? '<div class="uprow"><span class="mname muted">no free slots</span></div>'
+        : `<div class="uprow">${anvil}<button class="fbtn" data-act="roll" ${F.mat ? '' : 'disabled'}>FORGE</button></div><div class="mpick">${tiles}</div>`);
   }
-  return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
+  return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter ${it ? 'up' : ''}">${d}</div>`;
 }
 
 function renderScrap() {

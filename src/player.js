@@ -7,7 +7,9 @@ import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
-import { castRune, weaponElements, retaliate } from './skills.js';
+import { castRune, weaponElements, retaliate, ELEMENTS } from './skills.js';
+// which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
+const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone' };
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -601,6 +603,7 @@ export class Player {
       },
       draw(ctx) {
         const spr = S.weapons.glaive;
+        P.elementAura(ctx, this.x, this.y - this.z, 0, 0, 5, this.y);
         ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.spin);
         ctx.drawImage(spr.img, -spr.px, -spr.py); ctx.restore();
       },
@@ -758,6 +761,46 @@ export class Player {
     ctx.fillStyle = GLOVE; ctx.fillRect(x - 1, y - 1, 2, 2);
   }
 
+  // Element upgrades on your weapon: level per element = sum of (rarity + 1) of its upgrades. Common 1, Rare 2, Epic 3.
+  weaponElementLevels() {
+    const it = itemOf('main'), out = {};
+    for (const u of it?.upgrades || []) for (const k of Object.keys(u.stats)) { const el = EL_OF_STAT[k]; if (el) out[el] = (out[el] || 0) + u.rarity + 1; }
+    return out;
+  }
+  // Show element upgrades on the weapon: flames, frost, sparks... More and bigger with stronger upgrades.
+  // (x, sy) = screen point of the hand, ang/len = along the weapon, gy = ground y for particles.
+  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y) {
+    if (G.paused || G.invOpen || G.forgeOpen || G.state === 'title') return;
+    for (const [el, n] of Object.entries(this.weaponElementLevels())) {
+      const c = ELEMENTS[el], sz = n >= 5 ? 3 : n >= 3 ? 2 : 1;
+      if (el === 'storm' && Math.random() < 0.12 * n) { // little lightning crackles along the weapon
+        const t0 = rand(0.2, 0.7), t1 = Math.min(1, t0 + rand(0.2, 0.4));
+        ctx.strokeStyle = Math.random() < 0.5 ? c.light : c.mid; ctx.lineWidth = sz > 1 ? 2 : 1; ctx.beginPath();
+        for (let i = 0; i <= 4; i++) {
+          const t = t0 + (t1 - t0) * i / 4, j = i % 4 ? rand(-2 - sz, 2 + sz) : 0;
+          const px = x + Math.cos(ang) * len * t - Math.sin(ang) * j + (len ? 0 : rand(-spread, spread)), py = sy + Math.sin(ang) * len * t + Math.cos(ang) * j;
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }
+        ctx.stroke();
+      }
+      for (let k = 0.3 + n * 0.25; k > 0; k--) {
+        if (Math.random() > k) continue;
+        const t = rand(0.3, 1), px = x + Math.cos(ang) * len * t + rand(-spread, spread), py = sy + Math.sin(ang) * len * t + rand(-spread, spread);
+        const P = { x: px, y: gy, z: gy - py, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.4, max: 0.4, color: c.mid, size: sz };
+        const pick = (...cs) => cs[Math.floor(Math.random() * cs.length)];
+        if (el === 'ember') Object.assign(P, { vz: rand(18, 34) + n * 4, grav: -30, vx: rand(-8, 8), life: rand(0.25, 0.4 + n * 0.04), color: pick(c.light, c.mid, c.mid, c.dark), size: Math.max(1, sz - (Math.random() < 0.4 ? 1 : 0)) });
+        else if (el === 'frost') Object.assign(P, { vz: rand(-6, 4), grav: 15, vx: rand(-5, 5), life: 0.6, color: pick(c.light, c.mid, '#ffffff'), size: Math.random() < 0.6 ? 1 : sz });
+        else if (el === 'storm') Object.assign(P, { vx: rand(-50, 50), vy: rand(-20, 20), vz: rand(-30, 30), life: 0.12, color: pick(c.light, c.mid), size: 1 });
+        else if (el === 'moon') Object.assign(P, { vz: rand(4, 12), grav: -3, vx: rand(-6, 6), life: 0.8, color: pick(c.light, c.mid, c.mid), size: Math.random() < 0.5 ? 1 : sz });
+        else if (el === 'gale') Object.assign(P, { vx: rand(-45, 45), vy: rand(-12, 12), vz: rand(-8, 8), life: 0.25, color: pick(c.light, c.mid), size: 1 });
+        else if (el === 'venom') Object.assign(P, { grav: 90, life: 0.45, color: pick(c.mid, c.dark, c.light), size: Math.random() < 0.5 ? 1 : sz });
+        else if (el === 'stone') Object.assign(P, { vz: rand(5, 20), grav: 150, vx: rand(-10, 10), life: 0.5, color: pick(c.mid, c.dark, c.light), size: Math.random() < 0.5 ? 1 : sz });
+        P.max = P.life;
+        G.particles.push(P);
+      }
+    }
+  }
+
   drawWeapon(ctx, w, pose) {
     const spr = S.weapons[w.sprite];
     if (!spr) return;
@@ -769,6 +812,7 @@ export class Player {
       for (const [col, lw] of [[OUT, 3], ['#9aa0b8', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pose.hx, pose.hy); ctx.lineTo(bx, by); ctx.stroke(); }
       const ball = S.weapons.flailBall;
       ctx.drawImage(ball.img, bx - ball.px, by - ball.py);
+      this.elementAura(ctx, bx, by, 0, 0, 4);
       this.drawGlove(ctx, pose.hx, pose.hy);
       return;
     }
@@ -778,6 +822,7 @@ export class Player {
     ctx.drawImage(spr.img, -spr.px, -spr.py);
     if (w.key === 'bow') this.drawBowString(ctx);
     ctx.restore();
+    this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.key === 'bow' ? 6 : 2);
     if (w.key === 'gauntlets') return; // the gauntlet IS the hand
     this.drawGlove(ctx, pose.hx, pose.hy);
     if (w.hands === 2 && !w.dual && w.key !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
@@ -807,6 +852,7 @@ export class Player {
   }
 
   drawShield(ctx, sp, slot, bob) {
+    this.elementAura(ctx, this.x + this.face * 9, this.y - 9, 0, 0, 5);
     const bashing = this.action && this.action.kind === 'lunge' && this.action.w.key === 'shield';
     if ((this.blocking && this.blockSlot === slot) || bashing) {
       // Big shield held up in front, with a "pop" when raised. Glows white during the parry window.
