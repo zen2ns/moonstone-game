@@ -36,7 +36,7 @@ export class Player {
     });
   }
   get cx() { return this.x; }
-  get cy() { return this.y - 11; }
+  get cy() { return this.y - 14; }
 
   // Runs every frame, even during hit-stop, so button presses are never lost.
   bufferInput() {
@@ -579,41 +579,32 @@ export class Player {
     }
     for (const h of held) if (h.behind) h.draw();
 
-    // boots
-    const walking = this.moving && this.state !== 'dash' && !a;
-    const fo = walking ? (Math.sin(this.walkT * 11) > 0 ? 1 : 0) : 0;
-    const dashing = this.state === 'dash';
-    for (const [fx, off] of [[-5, fo], [1, 1 - fo]]) {
-      const bx = x + fx + (dashing ? -this.face * 2 : 0);
-      ctx.fillStyle = OUT; ctx.fillRect(bx, y - 4 - off, 4, 4);
-      ctx.fillStyle = '#3a2a22'; ctx.fillRect(bx + 1, y - 3 - off, 2, 2);
-      ctx.fillStyle = '#5a4434'; ctx.fillRect(bx + 1, y - 3 - off, 2, 1);
-    }
-
-    // body (squash & stretch)
-    const fullCharge = a && a.kind === 'charge' && a.full && Math.floor(G.t * 16) % 2 === 0;
-    const img = this.flash > 0 || fullCharge || this.dashFlash > 0 ? sp.white : sp.body;
+    // body (squash & stretch), drawn facing right then mirrored
+    const a2 = a;
+    const fullCharge = a2 && a2.kind === 'charge' && a2.full && Math.floor(G.t * 16) % 2 === 0;
+    const white = this.flash > 0 || fullCharge || this.dashFlash > 0;
     ctx.save();
-    ctx.translate(x, y - 2 + bob);
+    ctx.translate(x, y);
     if (this.face < 0) ctx.scale(-1, 1);
     let sx = 1, sy = 1;
-    if (this.state === 'dash' || (a && a.kind === 'lunge')) { sx = 1.3; sy = 0.78; ctx.rotate(0.18); } // stretched, leaning in
+    const dashing = this.state === 'dash' || (a2 && a2.kind === 'lunge');
+    if (dashing) { sx = 1.25; sy = 0.82; }
     else if (this.landT > 0) { const k = this.landT / 0.12; sx = 1 + 0.15 * k; sy = 1 - 0.15 * k; }
-    else if (a && a.kind === 'swing') {
-      const d = a.def, m = d.big ? 1.6 : 1;
-      if (a.t < d.wind) { const k = a.t / d.wind; sx = 1 + 0.06 * k * m; sy = 1 - 0.05 * k * m; }
-      else if (a.t < d.wind + d.active + 0.06) { sx = 0.96; sy = 1.05; }
-    } else if (a && a.kind === 'charge') { const k = Math.min(1, a.t / a.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
+    else if (a2 && a2.kind === 'swing') {
+      const d = a2.def, m = d.big ? 1.6 : 1;
+      if (a2.t < d.wind) { const k = a2.t / d.wind; sx = 1 + 0.06 * k * m; sy = 1 - 0.05 * k * m; }
+      else if (a2.t < d.wind + d.active + 0.06) { sx = 0.96; sy = 1.05; }
+    } else if (a2 && a2.kind === 'charge') { const k = Math.min(1, a2.t / a2.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
     ctx.scale(sx, sy);
-    ctx.drawImage(img, -8, -17);
+    this.drawBody(ctx, sp, { white, bob, dashing, walking: this.moving && !dashing && !a2 });
     ctx.restore();
 
     for (const h of held) if (!h.behind) h.draw();
 
     // charge / draw meter
     if (a && (a.kind === 'charge' || a.kind === 'load')) {
-      const k = a.kind === 'load' ? Math.min(1, a.t / a.dur) : Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 26;
+      const k = a.kind === 'load' ? Math.min(1, a.t / a.dur) : Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
       ctx.globalAlpha = 1;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 4);
       ctx.fillStyle = '#2a2438'; ctx.fillRect(bx, by, w, 2);
@@ -622,15 +613,51 @@ export class Player {
     ctx.restore();
   }
 
+  // The hero, in local space: feet at (0,0), facing right.
+  //   legs (y -6..0) -> scarf tail (behind) -> torso (y -12..-6) -> big hood head (y -26..-12)
+  drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false } = {}) {
+    const t = G.t;
+    const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
+
+    // legs: two little legs that step when walking and kick back when dashing
+    const ph = Math.sin(this.walkT * 11);
+    for (const [lx, sgn] of [[-4, 1], [0, -1]]) {
+      let ox = 0, lift = 0;
+      if (walking) { ox = Math.round(ph * sgn * 1.4); lift = ph * sgn > 0.3 ? 1 : 0; }
+      if (dashing) ox = sgn > 0 ? -2 : 1;
+      const X = lx + ox, Y = -6 - lift;
+      ctx.fillStyle = OUT; ctx.fillRect(X, Y, 4, 6);
+      ctx.fillStyle = col('#2b2536'); ctx.fillRect(X + 1, Y, 2, 3);
+      ctx.fillStyle = col('#5a4434'); ctx.fillRect(X + 1, Y + 3, 2, 2);
+      if (!white && !tint) { ctx.fillStyle = '#7a5e48'; ctx.fillRect(X + 1, Y + 3, 2, 1); }
+    }
+
+    // scarf tail flapping behind
+    const n = dashing ? 11 : walking ? 8 : 6, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
+    const pts = [];
+    for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n))]);
+    ctx.fillStyle = OUT;
+    for (const [px, py] of pts) ctx.fillRect(px - 1, py - 1, 2, 4);
+    ctx.fillStyle = col('#e8d9b0');
+    for (const [px, py] of pts) ctx.fillRect(px, py, 1, 2);
+    ctx.fillStyle = col('#b9a77e');
+    for (const [px, py] of pts) ctx.fillRect(px, py + 1, 1, 1);
+
+    const torso = white ? sp.torsoW : tint ? sp.torsoT : sp.torso;
+    const head = white ? sp.headW : tint ? sp.headT : sp.head;
+    ctx.drawImage(torso, -5, -12 + bob);
+    ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
+  }
+
   drawAfterimages(ctx) {
     const sp = playerSprites(G.crystal);
     for (const a of G.afterimages) {
       ctx.save();
-      ctx.globalAlpha = (a.life / 0.22) * 0.6;
-      ctx.translate(Math.round(a.x), Math.round(a.y) - 2);
+      ctx.globalAlpha = (a.life / 0.22) * 0.55;
+      ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.face < 0) ctx.scale(-1, 1);
       ctx.scale(1.2, 0.85);
-      ctx.drawImage(sp.tint, -8, -17);
+      this.drawBody(ctx, sp, { tint: true, dashing: true });
       ctx.restore();
     }
   }

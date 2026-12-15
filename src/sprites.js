@@ -309,26 +309,35 @@ export function weaponIcon(key, crystalKey) {
   return c;
 }
 
-// --- The hooded adventurer (faces right): big hood for a head, small slim body (chibi proportions).
-// o outline, C/c/L cloak (dyed by keys 1-6), k face shadow, e glowing eyes, t tunic, b belt, y buckle. Boots and hands are drawn separately.
-const HOODED = [
-  ".....oooooo.....",
-  "...ooLLLLCCoo...",
-  "..oLLLCCCCCCCo..",
-  ".oLLCCCCCCCCCCo.",
-  ".oLCCCCCCCCCCCo.",
-  "oLCCCCCCCckkkkco",
-  "oLCCCCCCckekkeko",
-  "oCCCCCCCckekkeko",
-  "oCCCCCCCckkkkkko",
-  "ocCCCCCCCckkkkco",
-  ".ocCCCCCCCcccco.",
-  "..occccccccccoo.",
-  "....oCcttcCo....",
-  "....obbbybbo....",
-  "....oCcttcCo....",
-  ".....octtco.....",
-  ".....oooooo.....",
+// --- The hooded adventurer, built from parts so legs and scarf can move (chibi proportions:
+// a big hood for a head on a small, slim body). Faces right.
+// o outline, L/C/c cloak light/mid/dark (dyed by keys 1-6), k face shadow, e glowing eyes,
+// S scarf, t tunic, b belt, y buckle.
+const HOOD = [
+  '......oooooo......',
+  '....ooLLLLCCoo....',
+  '...oLLLCCCCCCCo...',
+  '..oLLCCCCCCCCCCo..',
+  '.oLLCCCCCCCCCCCCo.',
+  '.oLCCCCCCCCooooCo.',
+  'oLCCCCCCCCokkkkkco',
+  'oLCCCCCCCokkkkkkko',
+  'oCCCCCCCCokekkkeko',
+  'oCCCCCCCCokekkkeko',
+  'ocCCCCCCCokkkkkkko',
+  'occCCCCCCCokkkkkco',
+  '.occCCCCCCCooooco.',
+  '..occcCCCCCCccco..',
+  '...oooooooooooo...',
+];
+const TORSO = [
+  '..oooooo..',
+  '.oSSSSSSo.',
+  'oCcttttcCo',
+  'oCbbbybbCo',
+  '.octtttco.',
+  '.otttttto.',
+  '..oooooo..',
 ];
 
 function shade(hex, f) {
@@ -341,17 +350,18 @@ const pcache = {};
 export function playerSprites(key) {
   if (pcache[key]) return pcache[key];
   const c = CRYSTALS[key];
-  const body = makeSprite(HOODED, {
+  const pal = {
     L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
-    t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
-  });
+    S: '#e8d9b0', t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
+  };
+  const head = makeSprite(HOOD, pal), torso = makeSprite(TORSO, pal);
   const shPal = { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light };
   const shield = makeSprite(shieldRows(11, 14), shPal);
   const bigShield = makeSprite(shieldRows(17, 21), shPal);
   return (pcache[key] = {
-    body,
-    white: silhouette(body, '#ffffff'),
-    tint: silhouette(body, c.mid),
+    head, torso,
+    headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
+    headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
     shield,
     bigShield,
     bigShieldWhite: silhouette(bigShield, '#ffffff'),
