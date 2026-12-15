@@ -82,6 +82,10 @@ export const sfx = {
   boom: () => { tone(110, 40, 0.35, 'sine', 0.45); noise(0.3, 1200, 120, 0.45, 0.7); },
   bubble: () => { tone(300, 600, 0.1, 'sine', 0.1); tone(250, 500, 0.1, 'sine', 0.08, 0.08); },
   rumble: () => { tone(70, 40, 0.3, 'sawtooth', 0.15); noise(0.25, 400, 100, 0.35, 0.8); },
+  // rune weight: a low thud under each cast, deeper and longer at higher tiers
+  runeCast: t => { tone(150 - t * 22, 38, 0.14 + t * 0.06, 'sine', 0.22 + t * 0.08); if (t >= 2) noise(0.12 + t * 0.05, 700, 90, 0.15 + t * 0.06, 0.7); },
+  // rune impact: a short punchy low hit (throttled so big multi-hits don't pile up)
+  runeHit: t => { const now = performance.now(); if (now - (sfx._rh || 0) < 70) return; sfx._rh = now; tone(120 - t * 15, 34, 0.1 + t * 0.04, 'sine', 0.18 + t * 0.07); noise(0.06, 1400, 300, 0.12 + t * 0.04, 1); },
   fizzle: () => noise(0.08, 2000, 800, 0.12, 1),
   door: () => { tone(120, 90, 0.5, 'square', 0.05); noise(0.5, 300, 150, 0.15, 1); },
 };

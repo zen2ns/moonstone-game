@@ -28,9 +28,36 @@ function strike(e, dmg, ax, ay, kb, big, stun = 0) {
   if (x) { stun += x.stun || 0; kb *= 1 + (x.kb || 0); }
   const n = Math.max(1, Math.round(dmg * active.mul));
   e.hurt(n, ax / d, ay / d, kb, big, stun);
+  if (active.rune) runeHitFX(e, ax / d, ay / d, big);
   if (active.siphon) siphon(n * active.siphon);
   if (x) { if (x.burn) burn(e, x.burn); if (x.chill) chill(e, x.chill); if (x.poison) poison(e, x.poison); }
 }
+// ---- Rune impact feel (visual only, no numbers): every rune hit gets a punchy flash, sparks along the
+// hit direction, a short freeze and a camera bump. Everything scales with the rune's tier.
+function runeHitFX(e, ux, uy, big) {
+  const t = active.tier, c = ELEMENTS[active.el], hx = e.x, hy = e.y - e.z - e.h / 2;
+  if (big) { hitstop(0.035 + 0.015 * t); shake(0.8 + 0.5 * t); sfx.runeHit(t); }
+  G.kickX += ux * (0.6 + 0.4 * t); G.kickY += uy * (0.4 + 0.3 * t);
+  const n = big ? 4 + t * 3 : 2 + t;
+  for (let i = 0; i < n; i++) {
+    const a = Math.atan2(uy, ux) + rand(-0.6, 0.6), s = rand(90, 170) + t * 30;
+    G.particles.push({ x: e.x, y: e.y, z: e.z + e.h / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(10, 50), grav: 260, life: 0.22, max: 0.22, color: i % 3 ? c.mid : '#ffffff', size: i % 4 || t < 2 ? 1 : 2 });
+  }
+  spell({ x: hx, y: hy, a: Math.atan2(uy, ux), R: (big ? 4 : 3) + t, life: 0.12, ctx: PLAIN,
+    update() { return this.t < this.life; },
+    draw(ctx) {
+      const k = this.t / this.life, ca = Math.cos(this.a), sa = Math.sin(this.a), L = this.R * 2.6 * (0.6 + 0.4 * (1 - k)), W = this.R * 0.45 * (1 - k);
+      ctx.fillStyle = c.mid; ctx.globalAlpha = 0.85 * (1 - k); // element streak along the hit
+      ctx.beginPath(); ctx.moveTo(this.x + ca * L / 2, this.y + sa * L / 2); ctx.lineTo(this.x - sa * (W + 1.5), this.y + ca * (W + 1.5));
+      ctx.lineTo(this.x - ca * L / 2, this.y - sa * L / 2); ctx.lineTo(this.x + sa * (W + 1.5), this.y - ca * (W + 1.5)); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 1 - k; // white-hot core
+      ctx.beginPath(); ctx.arc(this.x, this.y, this.R * (1 - k), 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+    } });
+}
+// A quick full-screen tint in the element's color (kept faint).
+function screenFlash(color, a) { if (!G.flash || G.flash.a < a) G.flash = { color, a, max: a }; }
+
 // Damage over time: no knockback, no stagger.
 function tick(e, n, color) {
   if (e.dead) return;
@@ -64,8 +91,26 @@ function blast(x, y, r, dmg, el, o = {}) {
   }
   ring(x, y, c.mid, 2, r, 0.3); ring(x, y, c.light, 2, r * 0.6, 0.22);
   spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
-  shake(o.shake ?? 1.5);
-  if (hit) hitstop(o.hitstop ?? 0.05);
+  const t = active.rune ? active.tier : 0;
+  shake((o.shake ?? 1.5) * (t ? 1 + 0.35 * t : 1));
+  if (hit) hitstop((o.hitstop ?? 0.05) + t * 0.012);
+  if (t) { // rune blast: a fast white shockwave, a bright core, flying debris and a scorch mark left on the floor
+    ring(x, y, '#ffffff', r * 0.3, r * 1.15, 0.16);
+    dust(x, y, 4 + t * 3, c.dark);
+    for (let i = 0; i < 4 + t * 3; i++) { const a = rand(0, TAU), s = rand(60, 140); G.particles.push({ x, y, z: 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(60, 120), grav: 380, life: 0.5, max: 0.5, color: i % 2 ? c.dark : c.mid, size: 2 }); }
+    if (t >= 2) screenFlash(c.light, 0.04 * t);
+    spell({ layer: 'ground', x, y, r, life: 1.2 + t * 0.4, ctx: PLAIN,
+      update() { return this.t < this.life; },
+      draw(ctx) {
+        const k = this.t / this.life;
+        if (this.t < 0.09) { ctx.globalAlpha = 1 - this.t / 0.09; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.55, this.r * 0.28, 0, 0, TAU); ctx.fill(); }
+        ctx.globalAlpha = 0.35 * (1 - k); ctx.fillStyle = '#0b0910';
+        ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.6, this.r * 0.3, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.3 * (1 - k); ctx.fillStyle = c.dark;
+        ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.35, this.r * 0.17, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+      } });
+  }
   return hit;
 }
 function spell(o) { const s = Object.assign({ t: 0, layer: 'air', ctx: active }, o); G.spells.push(s); return s; }
@@ -661,13 +706,21 @@ export function castRune(p, slot) {
   if (Math.abs(Math.cos(p.aim)) > 0.1) p.face = Math.cos(p.aim) > 0 ? 1 : -1;
   p.castT = 0.2; p.castColor = c.mid;
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
+  { // cast punch: recoil kick away from the aim, a burst at your hand, a tiny freeze (all bigger at higher tiers)
+    const t = r.tier, hx = p.cx + Math.cos(p.aim) * 9, hy = p.cy + Math.sin(p.aim) * 6;
+    G.kickX -= Math.cos(p.aim) * (1.5 + t); G.kickY -= Math.sin(p.aim) * (1 + t * 0.7);
+    shake(0.6 + 0.5 * t); hitstop(0.012 + 0.012 * t); sfx.runeCast(t);
+    ring(hx, hy, '#ffffff', 2, 8 + t * 5, 0.14); if (t >= 2) ring(p.x, p.y, c.mid, 4, 18 + t * 6, 0.25);
+    for (let i = 0; i < 5 + t * 3; i++) { const a = p.aim + rand(-0.9, 0.9), s = rand(60, 140); G.particles.push({ x: hx, y: hy + 12, z: 12, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(-20, 30), grav: 120, life: 0.2, max: 0.2, color: i % 2 ? c.light : '#ffffff', size: 1 }); }
+    screenFlash(c.light, 0.03 + 0.03 * t);
+  }
   // forge upgrades on this rune + armor attuned to its element
   const u = upgradeStats(itemOf(slot)), st = armorStats(), ti = r.tier - 1;
   T = r.tier;
   active = {
     mul: (1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0)) * TIER_MUL[ti], area: (1 + (u.area || 0)) * TIER_AREA[ti],
     extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0) + (u.stagger || 0), kb: u.extra_gale },
-    siphon: u.siphon || 0,
+    siphon: u.siphon || 0, rune: true, tier: r.tier, el: r.el,
   };
   const override = r.cast(p);
   if (u.twin && Math.random() < u.twin) { // Twin Cast: the rune fires a second time

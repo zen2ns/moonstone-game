@@ -125,6 +125,7 @@ function step(dt) {
   G.shake *= Math.exp(-dt * 12);
   G.kickX *= Math.exp(-dt * 18); G.kickY *= Math.exp(-dt * 18);
   G.vignette = Math.max(0, G.vignette - dt * 2.5);
+  if (G.flash) { G.flash.a -= dt * G.flash.max * 7; if (G.flash.a <= 0) G.flash = null; }
   if (G.hitstop > 0) { G.hitstop -= dt; return; }
   G.t += dt;
 
@@ -231,6 +232,7 @@ function render() {
     g.addColorStop(1, `rgba(255,40,60,${0.45 * G.vignette})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
+  if (G.flash) { ctx.globalAlpha = G.flash.a; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // rune cast flash
   if (G.fade > 0) { ctx.fillStyle = `rgba(5,4,10,${G.fade})`; ctx.fillRect(0, 0, W, H); }
   drawCursor();
 }
