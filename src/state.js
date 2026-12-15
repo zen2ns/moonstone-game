@@ -13,7 +13,7 @@ export const G = {
   paused: false,
   player: null,
   enemies: [], projectiles: [], particles: [], drops: [], texts: [], glyphs: [], afterimages: [], rings: [],
-  slashes: [], impacts: [],
+  slashes: [], impacts: [], spells: [],
   shake: 0, hitstop: 0, vignette: 0, kickX: 0, kickY: 0,
   room: 1, wave: 0, waves: [], waveDelay: 0, roomCleared: false, doorOpen: 0, chest: null,
   hpMul: 1, dmgMul: 1, spdMul: 1,

@@ -8,6 +8,7 @@ import { startRoom, updateRoom, drawGlyph, drawChest, drawDoor, drawTorch, TORCH
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory } from './weapons.js';
+import { updateSpells, drawSpells, spellLights } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
 
 const canvas = document.getElementById('game');
@@ -132,6 +133,7 @@ function step(dt) {
   p.update(sim);
   for (const e of G.enemies) e.update(sim);
   separate();
+  updateSpells(sim);
   updateProjectiles(sim);
   updateDrops(sim);
   updateFx(sim);
@@ -181,6 +183,7 @@ function render() {
 
   for (const g of G.glyphs) drawGlyph(ctx, g);
   for (const e of G.enemies) e.drawGround(ctx);
+  drawSpells(ctx, 'ground');
 
   const p = G.player;
   // shadows
@@ -199,6 +202,7 @@ function render() {
   if (G.chest) list.push({ y: G.chest.y, draw: c => drawChest(c, G.chest) });
   list.sort((a, b) => a.y - b.y);
   for (const o of list) o.draw(ctx);
+  drawSpells(ctx, 'air');
 
   drawParticles(ctx);
   drawRings(ctx);
@@ -231,6 +235,7 @@ function drawLighting(sx, sy) {
   }
   for (const b of G.projectiles) lights.push([b.x, b.y - b.z, 22, 0.7, b.color, 0.3]);
   for (const d of G.drops) lights.push([d.x, d.y - 2, 12, 0.5]);
+  lights.push(...spellLights());
   if (G.doorOpen > 0) lights.push([240, 40, 60 * G.doorOpen, 0.8, '#78d2ff', 0.2]);
   if (G.chest && !G.chest.opened) lights.push([G.chest.x, G.chest.y - 5, 40, 0.8, '#ffe066', 0.2]);
 

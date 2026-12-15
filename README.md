@@ -9,7 +9,7 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 |---|---|
 | WASD | Move |
 | Left click | **Tap**: your weapon's attack. **Hold**: its charged special (shield: block) |
-| Right click | Magic (coming soon) |
+| Right click / E | Cast your rune skills |
 | Space | Dash (you can't be hit while dashing) |
 | I / Tab | Inventory: click a weapon or armor piece to equip it |
 | 1–6 | Change your cloak color |
@@ -38,6 +38,24 @@ Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks 
 
 Two accessory slots are placeholders for now.
 
+## Rune skills
+Rune stones give you magic skills. Equip one in the **Right-click** slot and one in the **E** slot (inventory: click a rune for the right-click slot, right-click it for the E slot). Each skill has a cooldown shown in the corner HUD. For now you start with every rune; later they're found and forged (and upgraded at the forge).
+
+| Rune | Element | Cooldown | What it does |
+|---|---|---|---|
+| Ember Nova | Ember | 7s | Ring of fire around you; burns |
+| Firebolt | Ember | 3s | Fireball that explodes and burns |
+| Frost Lance | Frost | 4s | Piercing ice spear; chills (slows) |
+| Glacial Burst | Frost | 10s | Freezes nearby enemies in ice |
+| Chain Lightning | Storm | 5s | Jumps through up to 5 enemies |
+| Thunderstorm | Storm | 11s | 6 lightning strikes on nearby enemies |
+| Moonblink | Moon | 5s | Blink toward the cursor, cutting through enemies |
+| Starfall | Moon | 9s | Falling star at the cursor; huge hit, stuns |
+| Lunar Blades | Moon | 13s | Three blades orbit you for 6s |
+| Gale Burst | Gale | 5s | Wind cone: throws enemies back, reflects projectiles |
+| Venom Cloud | Venom | 11s | Poison cloud that slows, 5s |
+| Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
+
 ## What's in this demo
 - One arena per room, with 3 waves of enemies. Each new room adds more enemies and makes them tougher.
 - Enemies: **Slag Mite** (lunges at you), **Voidglass Spitter** (shoots shards at range), **Slag Brute** (a ground slam that breaks your guard; parry it or dash out).
@@ -48,6 +66,7 @@ Two accessory slots are placeholders for now.
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI, projectiles, material drops.
 - `src/armor.js`: armor pieces, protection and speed.
+- `src/skills.js`: rune skills, spell effects and enemy statuses (burn, chill, freeze).
 - `src/ui.js`: inventory screen and weapon HUD.
 - `src/room.js`: room art, waves, chest and door.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).

@@ -5,12 +5,13 @@ import { weaponIcon, armorIcon } from './sprites.js';
 import { ARMOR, TIER_NAME, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
+import { RUNES, ELEMENTS, runeIcon, runeIn } from './skills.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
 function iconURL(type) {
   const k = type + ':' + G.crystal;
-  if (!iconCache[k]) iconCache[k] = (ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
+  if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5)) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
 }
 
@@ -19,10 +20,12 @@ const SLOTS = [
   { id: 'chest', label: 'Chestplate' },
   { id: 'boots', label: 'Boots' },
   { id: 'main', label: 'Weapon' },
+  { id: 'rune1', label: 'Rune · R-click' },
+  { id: 'rune2', label: 'Rune · E' },
   { id: 'acc1', label: 'Accessory', locked: true },
   { id: 'acc2', label: 'Accessory', locked: true },
 ];
-const WEARABLE = ['main', 'helmet', 'chest', 'boots'];
+const WEARABLE = ['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'];
 
 export function isInventoryOpen() { return G.invOpen; }
 
@@ -45,13 +48,13 @@ function slotHTML(s) {
 export function renderInventory() {
   const bySlot = Object.fromEntries(SLOTS.map(s => [s.id, slotHTML(s)]));
   $('equip-left').innerHTML = bySlot.helmet + bySlot.chest + bySlot.boots;
-  $('equip-right').innerHTML = bySlot.main;
+  $('equip-right').innerHTML = bySlot.main + bySlot.rune1 + bySlot.rune2;
   $('equip-bottom').innerHTML = bySlot.acc1 + bySlot.acc2;
 
   const worn = new Set(WEARABLE.map(s => G.equip[s]));
   const bag = G.items.filter(i => !worn.has(i.id));
   let html = '';
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < Math.max(30, Math.ceil(bag.length / 6) * 6); i++) {
     const it = bag[i];
     html += it
       ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type)}" alt=""></div>`
@@ -66,12 +69,12 @@ function renderLoadout() {
   $('loadout').innerHTML =
     `<div><b>TAP</b> ${w.name}: ${w.info.primary}</div>` +
     `<div><b>HOLD</b> ${w.info.alt ?? '—'}</div>` +
-    `<div><b>RIGHT CLICK</b> Magic (coming soon)</div>` +
+    ['rune1', 'rune2'].map(s => { const r = runeIn(s); return `<div><b>${s === 'rune1' ? 'RIGHT CLICK' : 'E'}</b> ${r ? r.name : '— no rune —'}</div>`; }).join('') +
     `<div><b>ARMOR</b> blocks ${Math.round(st.def * 100)}% damage · speed ${Math.round(st.speed * 100)}%</div>`;
 }
 
 // ---- interactions
-function onClick(e) {
+function onClick(e, button) {
   const el = e.target.closest('.slot');
   if (!el || !G.invOpen) return;
   e.preventDefault();
@@ -81,7 +84,11 @@ function onClick(e) {
     if (id) { unequip(slot); sfx.pickup(); }
   } else if (id) {
     const it = itemById(id);
-    if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; sfx.block(); }
+    if (it.type.startsWith('rune_')) {
+      // Click: the right-click slot (or E if that's the empty one). Right-click: the E slot.
+      const slot = button === 2 ? 'rune2' : !G.equip.rune1 ? 'rune1' : !G.equip.rune2 ? 'rune2' : 'rune1';
+      G.equip[slot] = id; sfx.chime();
+    } else if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; sfx.block(); }
     else { equip(id); sfx.crystal(); }
   }
   G.player.action = null; G.player.blocking = false;
@@ -100,7 +107,12 @@ function showTip(el) {
   }
   const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
   const ar = ARMOR[it.type];
-  if (ar) {
+  if (it.type.startsWith('rune_')) {
+    const r = RUNES[it.type.slice(5)], el = ELEMENTS[r.el];
+    tip.innerHTML = `<h4>${r.name}</h4><p class="hands"><span style="color:${el.mid}">${el.name}</span> rune · ${r.cd}s cooldown</p>` +
+      `<p>${r.desc}</p>` +
+      `<p class="hint">${action === 'Click to take off' ? action : 'Click: Right-click slot · Right-click: E slot'}</p>`;
+  } else if (ar) {
     tip.innerHTML = `<h4>${ar.name}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
       `<p><b>Blocks</b> ${ar.def}% damage</p>` +
       (ar.speed ? `<p><b>Speed</b> ${ar.speed > 0 ? '+' : ''}${Math.round(ar.speed * 100)}%</p>` : '') +
@@ -118,7 +130,7 @@ function hideTip() { $('tooltip').classList.remove('show'); }
 
 export function initUI() {
   const inv = $('inventory');
-  inv.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0 || e.button === 2) onClick(e); });
+  inv.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0 || e.button === 2) onClick(e, e.button); });
   inv.addEventListener('contextmenu', e => e.preventDefault());
   inv.addEventListener('mouseover', e => { const el = e.target.closest('.slot'); if (el) showTip(el); else hideTip(); });
   $('inv-close').addEventListener('mousedown', e => { e.stopPropagation(); toggleInventory(false); });
@@ -138,16 +150,25 @@ export function drawPreview() {
   Object.assign(p, saved);
 }
 
-// ---- Corner HUD: your weapon on left click, magic on right click (coming soon)
+// ---- Corner HUD: weapon on left click, runes on right click and E (with cooldown shading)
 let hudKey = '';
 export function updateWeaponHUD() {
-  const w = weapon();
-  const k = [w.key, G.crystal].join();
-  if (k === hudKey) return;
-  hudKey = k;
-  const icon = w.key !== 'fist' ? `<img src="${iconURL(w.key)}" alt="">` : '<span class="none">—</span>';
-  $('weapons').innerHTML =
-    `<div class="wbox"><span class="btn">L</span>${icon}<em>Tap · Hold</em></div>` +
-    `<div class="wbox skill empty"><span class="btn">R</span><b>✦</b><em>Magic</em></div>` +
-    `<span class="invhint">I: INVENTORY</span>`;
+  const w = weapon(), p = G.player;
+  const k = [w.key, G.crystal, G.equip.rune1, G.equip.rune2].join();
+  if (k !== hudKey) {
+    hudKey = k;
+    const icon = w.key !== 'fist' ? `<img src="${iconURL(w.key)}" alt="">` : '<span class="none">—</span>';
+    const rune = (slot, btn) => {
+      const r = runeIn(slot);
+      return `<div class="wbox skill ${r ? '' : 'empty'}"><span class="btn">${btn}</span>` +
+        (r ? `<img src="${iconURL('rune_' + r.key)}" alt="">` : '<b>✦</b>') + `<em>${r ? r.name.split(' ')[0] : 'Rune'}</em><i id="cd-${slot}"></i></div>`;
+    };
+    $('weapons').innerHTML =
+      `<div class="wbox"><span class="btn">L</span>${icon}<em>Tap · Hold</em></div>` + rune('rune1', 'R') + rune('rune2', 'E') +
+      `<span class="invhint">I: INVENTORY</span>`;
+  }
+  for (const s of ['rune1', 'rune2']) {
+    const el = $('cd-' + s);
+    if (el) el.style.height = (p && p.runeCd[s] > 0 ? 100 * p.runeCd[s] / p.runeMax[s] : 0) + '%';
+  }
 }

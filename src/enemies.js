@@ -75,7 +75,7 @@ export class Enemy {
     if (this.kind === 'spitter') this.z = 8 + Math.sin(G.t * 3 + this.seed) * 2;
 
     if (this.stun > 0) this.stun -= dt;
-    else if (!G.player.dead) this[this.kind](dt);
+    else if (!G.player.dead) this[this.kind](this.chill > 0 ? dt * 0.45 : dt); // chilled = slowed
 
     this.x = clamp(this.x, ROOM.x0 + this.r, ROOM.x1 - this.r);
     this.y = clamp(this.y, ROOM.y0 + 2, ROOM.y1);

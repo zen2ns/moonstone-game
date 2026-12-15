@@ -6,6 +6,7 @@ import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
+import { castRune } from './skills.js';
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -42,6 +43,7 @@ export class Player {
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
       blocking: false, blockT: 0, blockSlot: 'main', guardBreak: 0,
+      runeCd: { rune1: 0, rune2: 0 }, runeMax: { rune1: 1, rune2: 1 }, eBuffer: 0, castT: 0, noRuneWarn: 0,
       walkT: 0, flash: 0, dead: false, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
     });
   }
@@ -52,6 +54,7 @@ export class Player {
   bufferInput() {
     if (input.lmbPressed) this.atkBuffer = 0.2;
     if (input.rmbPressed) this.rmbBuffer = 0.2;
+    if (input.pressed.has('KeyE')) this.eBuffer = 0.2;
     if (input.pressed.has('Space')) this.dashBuffer = 0.12;
   }
 
@@ -60,9 +63,10 @@ export class Player {
     const m = G.mouse;
     this.aim = Math.atan2(m.y - this.cy, m.x - this.cx);
 
-    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash'])
+    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash', 'eBuffer', 'castT', 'noRuneWarn'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
+    for (const k in this.runeCd) this.runeCd[k] = Math.max(0, this.runeCd[k] - dt);
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
     if (key('KeyD', 'ArrowRight')) mx += 1;
@@ -112,6 +116,11 @@ export class Player {
         dust(this.x, this.y, 4); sfx.skid();
       }
     } else {
+      // Rune skills: right click and E. Casting cancels whatever you were doing.
+      if (this.guardBreak <= 0) {
+        if (this.rmbBuffer > 0 && castRune(this, 'rune1')) this.rmbBuffer = 0;
+        if (this.eBuffer > 0 && castRune(this, 'rune2')) this.eBuffer = 0;
+      }
       if (this.action) this.updateAction(dt);
       if (!this.action && this.guardBreak <= 0) this.chooseAction(dt);
       else if (!this.action) this.blocking = false;

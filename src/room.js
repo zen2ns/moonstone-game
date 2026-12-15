@@ -22,7 +22,7 @@ export function startRoom() {
   const r = G.room;
   G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = [];
   G.wave = 0; G.waves = buildWaves(r); G.waveDelay = 1.3;
-  G.roomCleared = false; G.doorOpen = 0; G.chest = null;
+  G.spells = []; G.roomCleared = false; G.doorOpen = 0; G.chest = null;
   G.hpMul = 1 + 0.35 * (r - 1);
   G.dmgMul = 1 + 0.15 * (r - 1);
   G.spdMul = 1 + 0.05 * (r - 1);

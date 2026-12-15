@@ -1,0 +1,516 @@
+// Rune skills. Equip a rune stone in the Right-click slot or the E slot to cast its skill.
+// Each rune has an element, a cooldown and a cast() that spawns "spells" (short-lived effects
+// with their own update / draw). Enemies can also carry statuses: burn, chill (slow) and frozen.
+
+import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff } from './state.js';
+import { spark, ring, addText, dust } from './fx.js';
+import { sfx } from './sfx.js';
+
+export const ELEMENTS = {
+  ember: { name: 'Ember', dark: '#a3301d', mid: '#f07a2a', light: '#ffd98a' },
+  frost: { name: 'Frost', dark: '#1d6fa3', mid: '#45c3ee', light: '#c4f5ff' },
+  storm: { name: 'Storm', dark: '#a3861d', mid: '#f2d43a', light: '#fffbc2' },
+  moon:  { name: 'Moon',  dark: '#4b3f8f', mid: '#a9a2ff', light: '#f1efff' },
+  gale:  { name: 'Gale',  dark: '#2f7a73', mid: '#86e3d2', light: '#eafffa' },
+  venom: { name: 'Venom', dark: '#2f7a1f', mid: '#86d84a', light: '#e0ffc0' },
+  stone: { name: 'Stone', dark: '#5a4632', mid: '#a8865c', light: '#e6d0a6' },
+};
+
+// ---------------- helpers
+const alive = () => G.enemies.filter(e => !e.dead);
+const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.r);
+function strike(e, dmg, ax, ay, kb, big, stun = 0) {
+  const d = Math.hypot(ax, ay) || 1;
+  e.hurt(dmg, ax / d, ay / d, kb, big, stun);
+}
+// Damage over time: no knockback, no stagger.
+function tick(e, n, color) {
+  if (e.dead) return;
+  e.hp -= n; e.flash = Math.max(e.flash, 0.05);
+  addText(e.x, e.y - e.z - e.h - 6, n, color);
+  if (e.hp <= 0) e.die();
+}
+const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t); };
+const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t); };
+function freeze(e, t) {
+  if (!(e.frozen > 0)) spell({ layer: 'air', e, update() { return e.frozen > 0 && !e.dead; }, draw: ctx => drawIce(ctx, e), end() { spark(e.x, e.y, e.h / 2, '#c4f5ff', 10, 90); } });
+  e.frozen = Math.max(e.frozen || 0, t); e.stun = Math.max(e.stun, t); chill(e, t + 1.5);
+}
+function particle(x, y, z, color, o = {}) {
+  G.particles.push({ x, y, z, vx: o.vx ?? rand(-15, 15), vy: o.vy ?? rand(-8, 8), vz: o.vz ?? rand(10, 40), grav: o.grav ?? 40, life: o.life ?? 0.4, max: o.life ?? 0.4, color, size: o.size ?? 1 });
+}
+function blast(x, y, r, dmg, el, o = {}) {
+  const c = ELEMENTS[el];
+  let hit = 0;
+  for (const e of enemiesIn(x, y, r)) {
+    strike(e, dmg, e.x - x, e.y - y, o.kb ?? 220, true, o.stun || 0);
+    if (o.burn) burn(e, o.burn);
+    if (o.chill) chill(e, o.chill);
+    hit++;
+  }
+  ring(x, y, c.mid, 2, r, 0.3); ring(x, y, c.light, 2, r * 0.6, 0.22);
+  spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
+  shake(o.shake ?? 1.5);
+  if (hit) hitstop(o.hitstop ?? 0.05);
+  return hit;
+}
+function spell(o) { const s = Object.assign({ t: 0, layer: 'air' }, o); G.spells.push(s); return s; }
+
+// Ground position the mouse points at, kept inside the room.
+function target(p, max = 999) {
+  let tx = G.mouse.x, ty = G.mouse.y + 8;
+  const d = dist(p.x, p.y, tx, ty);
+  if (d > max) { tx = p.x + (tx - p.x) / d * max; ty = p.y + (ty - p.y) / d * max; }
+  return { x: clamp(tx, ROOM.x0 + 4, ROOM.x1 - 4), y: clamp(ty, ROOM.y0 + 4, ROOM.y1 - 2) };
+}
+
+// A spell projectile flying along the ground at height z.
+function missile(p, o) {
+  const a = p.aim;
+  return spell({
+    x: p.x + Math.cos(a) * 10, y: p.y + Math.sin(a) * 7, z: 12, ang: a,
+    vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, hit: new Set(), ...o,
+    update(dt) {
+      this.x += this.vx * dt; this.y += this.vy * dt;
+      if (Math.random() < 0.8) particle(this.x, this.y, this.z, ELEMENTS[this.el][Math.random() < 0.5 ? 'mid' : 'light'], { vz: 0, grav: 0, life: 0.25 });
+      const out = this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4;
+      if (this.t > this.life || out) { this.onEnd?.(); return false; }
+      for (const e of alive()) {
+        if (this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > this.r + e.r) continue;
+        this.hit.add(e);
+        if (this.onHit(e) === 'stop') { this.onEnd?.(); return false; }
+      }
+    },
+    light() { return [this.x, this.y - this.z, 26, 0.7, ELEMENTS[this.el].mid, 0.35]; },
+  });
+}
+
+// Jagged lightning between points.
+function drawBolt(ctx, pts, el, w = 1) {
+  const c = ELEMENTS[el];
+  const path = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.max(2, Math.round(dist(ax, ay, bx, by) / 9));
+    for (let k = 1; k < n; k++) path.push([ax + (bx - ax) * k / n + rand(-4, 4), ay + (by - ay) * k / n + rand(-4, 4)]);
+    path.push(pts[i]);
+  }
+  for (const [col, lw] of [[c.dark, 3 + w], [c.mid, 1 + w], ['#ffffff', 1]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    path.forEach(([x, y], i) => i ? ctx.lineTo(Math.round(x) + 0.5, Math.round(y) + 0.5) : ctx.moveTo(Math.round(x) + 0.5, Math.round(y) + 0.5));
+    ctx.stroke();
+  }
+}
+function drawIce(ctx, e) {
+  const w = e.r * 2 + 6, h = e.h + 7, x = Math.round(e.x - w / 2), y = Math.round(e.y - e.z - h + 2);
+  ctx.globalAlpha = 0.45; ctx.fillStyle = '#9fe6ff'; ctx.fillRect(x, y, w, h);
+  ctx.globalAlpha = 0.9; ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y + 2, 2, 4); ctx.fillRect(x + 4, y + 2, 1, 1);
+  ctx.globalAlpha = 1;
+}
+function drawCrescent(ctx, x, y, ang, R, el, alpha = 1) {
+  const c = ELEMENTS[el];
+  ctx.globalAlpha = alpha;
+  for (const [col, lw] of [[c.dark, 4], [c.mid, 2], [c.light, 1]]) {
+    ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
+    ctx.arc(x, y, R, ang - 1.1, ang + 1.1); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------------- the runes
+export const RUNES = {
+  ember_nova: {
+    name: 'Ember Nova', el: 'ember', cd: 7,
+    desc: 'Erupt in a ring of fire around you. Burns enemies.',
+    cast(p) {
+      sfx.fire();
+      blast(p.x, p.y, 54, 14, 'ember', { kb: 280, burn: 3, shake: 2.2, hitstop: 0.07 });
+      spell({ layer: 'ground', x: p.x, y: p.y, update() { return this.t < 0.35; },
+        draw(ctx) { const k = this.t / 0.35; ctx.globalAlpha = 0.45 * (1 - k); ctx.fillStyle = '#f07a2a'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 54 * Math.sqrt(k), 54 * Math.sqrt(k) * 0.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; },
+        light() { return [this.x, this.y, 140 * (1 - this.t / 0.35), 0.9, '#ff8a3d', 0.45]; } });
+    },
+  },
+  firebolt: {
+    name: 'Firebolt', el: 'ember', cd: 3,
+    desc: 'Hurl a fireball that explodes on impact and burns.',
+    cast(p) {
+      sfx.fire();
+      missile(p, { el: 'ember', speed: 290, life: 0.9, r: 4,
+        onHit() { return 'stop'; },
+        onEnd() { sfx.boom(); blast(this.x, this.y, 30, 12, 'ember', { burn: 2.5, kb: 200 }); },
+        draw(ctx) {
+          const x = Math.round(this.x), y = Math.round(this.y - this.z);
+          ctx.fillStyle = '#a3301d'; ctx.fillRect(x - 3, y - 2, 6, 5); ctx.fillRect(x - 2, y - 3, 4, 7);
+          ctx.fillStyle = '#f07a2a'; ctx.fillRect(x - 2, y - 2, 4, 4);
+          ctx.fillStyle = '#ffd98a'; ctx.fillRect(x - 1, y - 1, 2, 2);
+        } });
+    },
+  },
+  frost_lance: {
+    name: 'Frost Lance', el: 'frost', cd: 4,
+    desc: 'A spear of ice that pierces every enemy in a line and chills them (slowed).',
+    cast(p) {
+      sfx.ice();
+      missile(p, { el: 'frost', speed: 430, life: 0.65, r: 5,
+        onHit(e) { strike(e, 12, this.vx, this.vy, 150, true, 0.1); chill(e, 3); hitstop(0.03); spark(e.x, e.y, e.h / 2, '#c4f5ff', 6, 80); },
+        onEnd() { spark(this.x, this.y, this.z, '#c4f5ff', 8, 80); },
+        draw(ctx) {
+          ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.ang);
+          ctx.fillStyle = '#1d6fa3'; ctx.fillRect(-10, -2, 18, 4);
+          ctx.fillStyle = '#45c3ee'; ctx.fillRect(-9, -1, 15, 2);
+          ctx.fillStyle = '#c4f5ff'; ctx.fillRect(-6, -1, 12, 1); ctx.fillRect(6, -1, 3, 2);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(8, -1, 2, 2);
+          ctx.restore();
+        } });
+    },
+  },
+  frost_nova: {
+    name: 'Glacial Burst', el: 'frost', cd: 10,
+    desc: 'Flash-freeze every enemy close to you, locking them in ice.',
+    cast(p) {
+      sfx.ice();
+      const hits = enemiesIn(p.x, p.y, 62);
+      for (const e of hits) { strike(e, 6, e.x - p.x, e.y - p.y, 60, false); freeze(e, 1.8); }
+      ring(p.x, p.y, '#c4f5ff', 4, 62, 0.4); ring(p.x, p.y, '#45c3ee', 2, 44, 0.3);
+      for (let i = 0; i < 14; i++) {
+        const a = i / 14 * TAU;
+        particle(p.x, p.y, 4, i % 2 ? '#c4f5ff' : '#45c3ee', { vx: Math.cos(a) * 160, vy: Math.sin(a) * 90, vz: 30, grav: 80, life: 0.45, size: 2 });
+      }
+      shake(1.5); if (hits.length) hitstop(0.06);
+    },
+  },
+  chain_lightning: {
+    name: 'Chain Lightning', el: 'storm', cd: 5,
+    desc: 'Lightning jumps from your hand through up to 5 enemies.',
+    cast(p) {
+      const es = alive();
+      let first = null, best = 1e9;
+      for (const e of es) { // nearest to the cursor, within reach of you
+        const dm = dist(G.mouse.x, G.mouse.y + 8, e.x, e.y);
+        if (dist(p.x, p.y, e.x, e.y) < 170 && dm < best) { best = dm; first = e; }
+      }
+      if (!first) { sfx.fizzle(); spell({ pts: [[p.cx, p.cy], [p.cx + Math.cos(p.aim) * 40, p.cy + Math.sin(p.aim) * 40]], update() { return this.t < 0.1; }, draw(ctx) { drawBolt(ctx, this.pts, 'storm', 0); } }); return 0.6; }
+      sfx.zap();
+      const chain = [first];
+      while (chain.length < 5) {
+        const last = chain[chain.length - 1];
+        let nxt = null, nd = 90;
+        for (const e of es) if (!chain.includes(e) && dist(last.x, last.y, e.x, e.y) < nd) { nd = dist(last.x, last.y, e.x, e.y); nxt = e; }
+        if (!nxt) break;
+        chain.push(nxt);
+      }
+      let px = p.x, py = p.y;
+      for (const e of chain) { strike(e, 11, e.x - px, e.y - py, 120, true, 0.35); px = e.x; py = e.y; }
+      hitstop(0.05); shake(1.2);
+      const pts = [[p.cx + Math.cos(p.aim) * 6, p.cy + Math.sin(p.aim) * 4], ...chain.map(e => [e.x, e.y - e.z - e.h / 2])];
+      spell({ pts, update() { return this.t < 0.22; }, draw(ctx) { drawBolt(ctx, this.pts, 'storm'); },
+        light() { const [x, y] = this.pts[1]; return [x, y, 80, 0.8, '#ffe45c', 0.35]; } });
+    },
+  },
+  storm_call: {
+    name: 'Thunderstorm', el: 'storm', cd: 11,
+    desc: 'Call down 6 lightning strikes on nearby enemies over 2 seconds.',
+    cast(p) {
+      sfx.zap();
+      spell({ layer: 'ground', n: 0, next: 0, strikes: [],
+        update(dt) {
+          this.next -= dt;
+          if (this.n < 6 && this.next <= 0) {
+            this.next = 0.32; this.n++;
+            const es = alive().filter(e => dist(e.x, e.y, G.player.x, G.player.y) < 190);
+            const e = es.length ? es[Math.floor(rand(0, es.length))] : null;
+            const x = e ? e.x : G.player.x + rand(-60, 60), y = e ? e.y : G.player.y + rand(-40, 40);
+            this.strikes.push({ x, y, t: 0 });
+            sfx.zap();
+            blast(x, y, 20, 14, 'storm', { stun: 0.4, kb: 90, shake: 2 });
+          }
+          for (const s of this.strikes) s.t += dt;
+          return this.n < 6 || this.strikes.some(s => s.t < 0.18);
+        },
+        draw(ctx) { for (const s of this.strikes) if (s.t < 0.18) drawBolt(ctx, [[s.x + rand(-8, 8), 0], [s.x, s.y]], 'storm', 1); },
+        light() { const s = this.strikes[this.strikes.length - 1]; return s && s.t < 0.18 ? [s.x, s.y, 120, 0.9, '#ffe45c', 0.4] : [0, 0, 0, 0]; } });
+    },
+  },
+  moonblink: {
+    name: 'Moonblink', el: 'moon', cd: 5,
+    desc: 'Blink toward the cursor in a flash of moonlight, cutting through enemies in the way.',
+    cast(p) {
+      sfx.chime();
+      const t = target(p, 100), sx = p.x, sy = p.y;
+      const L = dist(sx, sy, t.x, t.y) || 1, ux = (t.x - sx) / L, uy = (t.y - sy) / L;
+      let hit = 0;
+      for (const e of alive()) { // anyone close to the line we cross
+        const k = clamp(((e.x - sx) * ux + (e.y - sy) * uy) / L, 0, 1);
+        if (dist(e.x, e.y, sx + ux * L * k, sy + uy * L * k) < e.r + 12) { strike(e, 13, ux, uy, 140, true, 0.3); hit++; }
+      }
+      for (let i = 0; i <= 6; i++) G.afterimages.push({ x: sx + (t.x - sx) * i / 6, y: sy + (t.y - sy) * i / 6, face: p.face, back: false, front: false, life: 0.12 + i * 0.03 });
+      p.x = t.x; p.y = t.y; p.iframes = Math.max(p.iframes, 0.25);
+      if (Math.abs(ux) > 0.1) p.face = ux > 0 ? 1 : -1;
+      spark(sx, sy, 10, '#a9a2ff', 10, 90); spark(t.x, t.y, 10, '#f1efff', 12, 110);
+      ring(t.x, t.y, '#a9a2ff', 2, 22, 0.25);
+      if (hit) { hitstop(0.06); shake(1.5); }
+      spell({ sx, sy: sy - 12, ex: t.x, ey: t.y - 12, update() { return this.t < 0.25; },
+        draw(ctx) {
+          const k = this.t / 0.25;
+          ctx.globalAlpha = 1 - k;
+          for (const [col, lw] of [['#4b3f8f', 5], ['#a9a2ff', 3], ['#ffffff', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw * (1 - k * 0.6); ctx.beginPath(); ctx.moveTo(this.sx, this.sy); ctx.lineTo(this.ex, this.ey); ctx.stroke(); }
+          ctx.globalAlpha = 1;
+        } });
+    },
+  },
+  starfall: {
+    name: 'Starfall', el: 'moon', cd: 9,
+    desc: 'A falling star crashes down at the cursor after a short delay. Huge damage, stuns.',
+    cast(p) {
+      sfx.chime();
+      const t = target(p, 170);
+      spell({ layer: 'ground', x: t.x, y: t.y, fell: false,
+        update() {
+          if (!this.fell && this.t >= 0.55) {
+            this.fell = true; sfx.boom();
+            blast(this.x, this.y, 40, 28, 'moon', { stun: 0.7, kb: 260, shake: 3.5, hitstop: 0.1 });
+            dust(this.x, this.y, 14, '#a9a2ff');
+          }
+          return this.t < 0.75;
+        },
+        draw(ctx) {
+          const k = Math.min(1, this.t / 0.55);
+          if (!this.fell) { // telegraph circle on the ground
+            ctx.strokeStyle = '#a9a2ff'; ctx.lineWidth = 1; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 30);
+            ctx.beginPath(); ctx.ellipse(this.x, this.y, 40, 18, 0, 0, TAU); ctx.stroke();
+            ctx.globalAlpha = 0.18; ctx.fillStyle = '#a9a2ff';
+            ctx.beginPath(); ctx.ellipse(this.x, this.y, 40 * k, 18 * k, 0, 0, TAU); ctx.fill();
+            ctx.globalAlpha = 1;
+            const sx = Math.round(this.x - 40 * (1 - k)), sy = Math.round(this.y - 170 * (1 - k * k));
+            ctx.fillStyle = '#4b3f8f'; ctx.fillRect(sx - 4, sy - 1, 9, 3); ctx.fillRect(sx - 1, sy - 4, 3, 9);
+            ctx.fillStyle = '#f1efff'; ctx.fillRect(sx - 3, sy, 7, 1); ctx.fillRect(sx, sy - 3, 1, 7);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 1, sy - 1, 3, 3);
+            particle(sx + 40 * (1 - k) * 0, sy, 0, Math.random() < 0.5 ? '#a9a2ff' : '#f1efff', { vz: 0, grav: 0, life: 0.3 });
+          }
+        },
+        light() { return this.fell ? [this.x, this.y, 150 * (1 - (this.t - 0.55) / 0.2), 0.9, '#b9b4ff', 0.45] : [this.x, this.y, 40 * this.t / 0.55, 0.6, '#a9a2ff', 0.3]; } });
+    },
+  },
+  lunar_blades: {
+    name: 'Lunar Blades', el: 'moon', cd: 13,
+    desc: 'Three moon blades circle you for 6 seconds, slicing anything they touch.',
+    cast(p) {
+      sfx.chime();
+      spell({ hits: new Map(),
+        update(dt) {
+          const P = G.player;
+          for (let i = 0; i < 3; i++) {
+            const a = this.t * 5.5 + i * TAU / 3, bx = P.x + Math.cos(a) * 26, by = P.y + Math.sin(a) * 16;
+            for (const e of alive()) {
+              const key = e, last = this.hits.get(key) ?? -1;
+              if (this.t - last < 0.4 || dist(bx, by, e.x, e.y) > e.r + 7) continue;
+              this.hits.set(key, this.t);
+              strike(e, 5, e.x - P.x, e.y - P.y, 140, false);
+              sfx.hit(false);
+            }
+          }
+          return this.t < 6 && !G.player.dead;
+        },
+        draw(ctx) {
+          const P = G.player, fade = this.t > 5.6 ? (6 - this.t) / 0.4 : 1;
+          for (let i = 0; i < 3; i++) {
+            const a = this.t * 5.5 + i * TAU / 3;
+            drawCrescent(ctx, P.x + Math.cos(a) * 26, P.y - 10 + Math.sin(a) * 16, a + Math.PI / 2, 6, 'moon', fade);
+          }
+        },
+        light() { return [G.player.x, G.player.y - 10, 60, 0.6, '#a9a2ff', 0.25]; } });
+    },
+  },
+  gale_burst: {
+    name: 'Gale Burst', el: 'gale', cd: 5,
+    desc: 'Blast a gust of wind ahead: throws enemies back and sends their projectiles flying back.',
+    cast(p) {
+      sfx.whoosh();
+      const a = p.aim;
+      let hit = 0;
+      for (const e of alive()) {
+        const d = dist(p.x, p.y, e.x, e.y);
+        if (d < 105 + e.r && Math.abs(angDiff(a, Math.atan2(e.y - p.y, e.x - p.x))) < 0.75) { strike(e, 7, Math.cos(a), Math.sin(a), 560, true, 0.5); hit++; }
+      }
+      for (const b of G.projectiles) {
+        if (b.owner !== 'enemy' || dist(p.x, p.y, b.x, b.y) > 110 || Math.abs(angDiff(a, Math.atan2(b.y - p.y, b.x - p.x))) > 0.9) continue;
+        const sp = Math.hypot(b.vx, b.vy) * 1.6;
+        b.owner = 'player'; b.vx = Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.dmg *= 2; b.color = '#86e3d2'; b.life = 2;
+      }
+      for (let i = 0; i < 22; i++) {
+        const aa = a + rand(-0.7, 0.7), s = rand(140, 300);
+        particle(p.x + Math.cos(aa) * 8, p.y + Math.sin(aa) * 6, rand(2, 16), i % 3 ? '#eafffa' : '#86e3d2', { vx: Math.cos(aa) * s, vy: Math.sin(aa) * s * 0.7, vz: 0, grav: 0, life: 0.35, size: i % 4 ? 1 : 2 });
+      }
+      G.kickX += Math.cos(a) * 2; G.kickY += Math.sin(a) * 2;
+      if (hit) { hitstop(0.05); shake(1.5); }
+      spell({ x: p.x, y: p.y - 10, a, update() { return this.t < 0.28; },
+        draw(ctx) {
+          const k = this.t / 0.28;
+          ctx.globalAlpha = 1 - k;
+          for (let i = 0; i < 3; i++) {
+            const r = 18 + k * 80 + i * 12;
+            ctx.strokeStyle = i === 1 ? '#86e3d2' : '#eafffa'; ctx.lineWidth = 2 - i * 0.5;
+            ctx.beginPath(); ctx.ellipse(this.x, this.y, r, r * 0.7, 0, this.a - 0.6, this.a + 0.6); ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        } });
+    },
+  },
+  venom_cloud: {
+    name: 'Venom Cloud', el: 'venom', cd: 11,
+    desc: 'Leave a toxic cloud at the cursor for 5 seconds. Poisons and slows anything inside.',
+    cast(p) {
+      sfx.bubble();
+      const t = target(p, 150);
+      spell({ layer: 'ground', x: t.x, y: t.y, r: 36, next: 0,
+        update(dt) {
+          this.next -= dt;
+          if (this.next <= 0) {
+            this.next = 0.4;
+            for (const e of enemiesIn(this.x, this.y, this.r)) { tick(e, 3, '#c9ff8a'); chill(e, 0.5); }
+          }
+          if (Math.random() < 0.5) particle(this.x + rand(-this.r, this.r), this.y + rand(-this.r, this.r) * 0.5, rand(0, 6), Math.random() < 0.5 ? '#86d84a' : '#e0ffc0', { vx: 0, vy: 0, vz: rand(8, 22), grav: 0, life: 0.6 });
+          return this.t < 5;
+        },
+        draw(ctx) {
+          const f = Math.min(1, this.t / 0.25, (5 - this.t) / 0.4);
+          for (let i = 0; i < 7; i++) {
+            const a = i / 7 * TAU + this.t * 0.6, rr = this.r * (i ? 0.55 : 0), bx = this.x + Math.cos(a) * rr, by = this.y + Math.sin(a) * rr * 0.5;
+            const s = (i ? 15 : 20) + Math.sin(this.t * 3 + i) * 2;
+            ctx.globalAlpha = 0.28 * f; ctx.fillStyle = i % 2 ? '#2f7a1f' : '#86d84a';
+            ctx.beginPath(); ctx.ellipse(bx, by - 4, s, s * 0.55, 0, 0, TAU); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        },
+        light() { return [this.x, this.y, 70, 0.5, '#86d84a', 0.2]; } });
+    },
+  },
+  stone_spikes: {
+    name: 'Earthsplitter', el: 'stone', cd: 6,
+    desc: 'A line of stone spikes bursts out of the ground toward the cursor.',
+    cast(p) {
+      sfx.rumble();
+      const a = p.aim, ux = Math.cos(a), uy = Math.sin(a) * 0.75, hit = new Set();
+      spell({ layer: 'ground', spikes: [], n: 0, x0: p.x, y0: p.y,
+        update(dt) {
+          while (this.n < 8 && this.t >= this.n * 0.045) {
+            const d = 18 + this.n * 15, x = this.x0 + ux * d, y = this.y0 + uy * d;
+            this.n++;
+            if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) { this.n = 8; break; }
+            this.spikes.push({ x, y, t: 0, big: this.n === 8 });
+            dust(x, y, 4, '#a8865c'); shake(0.8);
+            for (const e of enemiesIn(x, y, 13)) if (!hit.has(e)) { hit.add(e); strike(e, 11, ux, uy, 160, true, 0.35); hitstop(0.03); }
+          }
+          for (const s of this.spikes) s.t += dt;
+          return this.n < 8 || this.spikes.some(s => s.t < 0.55);
+        },
+        draw(ctx) {
+          for (const s of this.spikes) {
+            const k = s.t < 0.08 ? s.t / 0.08 : s.t > 0.4 ? Math.max(0, 1 - (s.t - 0.4) / 0.15) : 1;
+            const h = Math.round(16 * k), w = 5, x = Math.round(s.x), y = Math.round(s.y);
+            if (h <= 0) continue;
+            ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.moveTo(x - w - 1, y + 1); ctx.lineTo(x, y - h - 1); ctx.lineTo(x + w + 1, y + 1); ctx.fill();
+            ctx.fillStyle = '#a8865c'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x, y - h); ctx.lineTo(x + w, y); ctx.fill();
+            ctx.fillStyle = '#e6d0a6'; ctx.beginPath(); ctx.moveTo(x - 1, y); ctx.lineTo(x, y - h); ctx.lineTo(x - w + 1, y); ctx.fill();
+            ctx.fillStyle = '#5a4632'; ctx.fillRect(x - w, y - 1, w * 2, 1);
+          }
+        } });
+    },
+  },
+};
+for (const [k, r] of Object.entries(RUNES)) r.key = k;
+
+// ---------------- casting
+export const RUNE_SLOTS = { rune1: 'Right click', rune2: 'E' };
+export function runeIn(slot) {
+  const it = G.items.find(i => i.id === G.equip[slot]);
+  return it ? RUNES[it.type.slice(5)] || null : null;
+}
+
+// Try to cast the rune in `slot`. Returns true if something was cast.
+export function castRune(p, slot) {
+  const r = runeIn(slot);
+  if (!r) { if (!p.noRuneWarn) { addText(p.x, p.y - 34, 'NO RUNE', '#857d97'); p.noRuneWarn = 0.6; } return true; }
+  if (p.runeCd[slot] > 0) return false;
+  const c = ELEMENTS[r.el];
+  p.action = null; p.blocking = false;
+  p.lookAng = p.aim;
+  if (Math.abs(Math.cos(p.aim)) > 0.1) p.face = Math.cos(p.aim) > 0 ? 1 : -1;
+  p.castT = 0.2; p.castColor = c.mid;
+  ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
+  const override = r.cast(p);
+  p.runeCd[slot] = override ?? r.cd;
+  p.runeMax[slot] = override ?? r.cd;
+  return true;
+}
+
+// ---------------- per-frame
+export function updateSpells(dt) {
+  for (const s of G.spells) {
+    s.t += dt;
+    if (s.update(dt) === false) { s.dead = true; s.end?.(); }
+  }
+  G.spells = G.spells.filter(s => !s.dead);
+
+  // statuses on enemies
+  for (const e of G.enemies) {
+    if (e.dead) continue;
+    if (e.burn > 0) {
+      e.burn -= dt; e.burnTick = (e.burnTick ?? 0.5) - dt;
+      if (e.burnTick <= 0) { e.burnTick = 0.5; tick(e, 2, '#ffb36b'); }
+      if (Math.random() < 0.35) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#f07a2a' : '#ffd98a', { vz: rand(20, 40), grav: -10, life: 0.45 });
+    }
+    if (e.chill > 0) {
+      e.chill -= dt;
+      if (Math.random() < 0.15) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), '#c4f5ff', { vz: -10, grav: 20, life: 0.5 });
+    }
+    if (e.frozen > 0) e.frozen -= dt;
+  }
+}
+export function drawSpells(ctx, layer) {
+  for (const s of G.spells) if (s.layer === layer && s.draw) s.draw(ctx);
+}
+export function spellLights() {
+  const out = [];
+  for (const s of G.spells) if (s.light) { const l = s.light(); if (l[2] > 0) out.push(l); }
+  return out;
+}
+
+// ---------------- rune stone icons (40x40): a carved stone with the skill's glyph glowing on it
+const GLYPHS = {
+  ember_nova:      ['x...x...x', '.x..x..x.', '..xxxxx..', '..x...x..', 'xxx...xxx', '..x...x..', '..xxxxx..', '.x..x..x.', 'x...x...x'],
+  firebolt:        ['....x....', '...xx....', '...xxx...', '..xxx.x..', '..xx..x..', '.xx...xx.', '.x.....x.', '.xx...xx.', '..xxxxx..'],
+  frost_lance:     ['....x....', '...xxx...', '..x.x.x..', '....x....', '....x....', '..x.x.x..', '...xxx...', '....x....', '....x....'],
+  frost_nova:      ['....x....', '.x..x..x.', '..x.x.x..', '...xxx...', 'xxxxxxxxx', '...xxx...', '..x.x.x..', '.x..x..x.', '....x....'],
+  chain_lightning: ['.....xx..', '....xx...', '...xx....', '..xxxxxx.', '.....xx..', '....xx...', '...xx....', '..xx.....', '.xx......'],
+  storm_call:      ['..xxx....', '.x...xx..', 'x......x.', 'xxxxxxxxx', '....xx...', '...xx....', '..xxxx...', '....xx...', '...x.....'],
+  moonblink:       ['...xxx...', '.xx......', '.x.......', 'x....x...', 'x...xxxxx', 'x....x...', '.x.......', '.xx......', '...xxx...'],
+  starfall:        ['....x....', '....x....', '...xxx...', 'xxxxxxxxx', '.xxxxxxx.', '..xxxxx..', '..xx.xx..', '.xx...xx.', '.x.....x.'],
+  lunar_blades:    ['..xxx....', '.x...x...', '.....x.x.', 'x...x...x', 'x..x.x..x', 'x...x...x', '.x.x.....', '...x...x.', '....xxx..'],
+  gale_burst:      ['.....xx..', 'xxxxx..x.', '.......x.', 'xxxxxxx..', '.........', 'xxxxxxxx.', '........x', 'xxxx...x.', '....xxx..'],
+  venom_cloud:     ['....x....', '...xxx...', '..xx.xx..', '.xx...xx.', '.x.....x.', '.xx...xx.', '..xxxxx..', 'x.......x', '.x..x..x.'],
+  stone_spikes:    ['.........', '....x....', '....x....', '...xxx...', '.x.xxx.x.', '.x.xxx.x.', 'xxxxxxxxx', 'x.......x', 'xxxxxxxxx'],
+};
+const iconCache = {};
+export function runeIcon(key) {
+  if (iconCache[key]) return iconCache[key];
+  const c = document.createElement('canvas'); c.width = c.height = 40;
+  const x = c.getContext('2d'), el = ELEMENTS[RUNES[key].el];
+  // stone: a rounded, slightly uneven slab
+  const inStone = (px, py) => ((px - 19.5) / 14.5) ** 2 + ((py - 20) / 16.5) ** 2 <= 1 && !(py < 8 && px > 28) ;
+  for (let py = 0; py < 40; py++) for (let px = 0; px < 40; px++) {
+    if (!inStone(px, py)) {
+      if (inStone(px + 1, py) || inStone(px - 1, py) || inStone(px, py + 1) || inStone(px, py - 1)) { x.fillStyle = '#1b1626'; x.fillRect(px, py, 1, 1); }
+      continue;
+    }
+    const edge = !inStone(px + 2, py + 2), hi = !inStone(px - 2, py - 2);
+    x.fillStyle = hi ? '#a39db8' : edge ? '#3f3a4f' : (px * 7 + py * 13) % 23 === 0 ? '#5e5872' : '#6e6880';
+    x.fillRect(px, py, 1, 1);
+  }
+  // glyph, 2px per cell, with a dark carved edge and a glow
+  const g = GLYPHS[key], ox = 11, oy = 11;
+  x.fillStyle = el.dark;
+  g.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') x.fillRect(ox + i * 2 - 1, oy + j * 2 - 1, 4, 4); }));
+  g.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') { x.fillStyle = (i + j) % 3 ? el.mid : el.light; x.fillRect(ox + i * 2, oy + j * 2, 2, 2); } }));
+  return (iconCache[key] = c);
+}

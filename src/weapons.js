@@ -17,6 +17,7 @@
 //   `release` says what it is: 'swing', 'shot' (arrow) or 'lunge' (dash attack).
 
 import { G } from './state.js';
+import { RUNES } from './skills.js';
 
 const PI = Math.PI;
 
@@ -137,7 +138,10 @@ export function initInventory() {
   const sword = addItem('sword');
   for (const t of ['shield', 'dagger', 'greatsword', 'hammer', 'bow']) addItem(t);
   for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons']) addItem(t);
-  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null };
+  // Rune stones (skills). For now you start with all of them; later they're found and forged.
+  const runes = Object.keys(RUNES).map(k => addItem('rune_' + k));
+  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null,
+    rune1: runes.find(r => r.type === 'rune_firebolt').id, rune2: runes.find(r => r.type === 'rune_moonblink').id };
 }
 
 export const itemById = id => G.items.find(i => i.id === id) || null;

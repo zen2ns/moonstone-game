@@ -105,7 +105,7 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .inv-equip .col .slot, .inv-equip .row .slot { margin-bottom: calc(var(--s) * 3px); }
 .slot .lock { font-size: calc(var(--s) * 2.5px); color: #5d5671; }
 .inv-bag h4 { font-size: calc(var(--s) * 4px); color: #ffe066; margin-bottom: calc(var(--s) * 3px); }
-#bag { display: grid; grid-template-columns: repeat(5, calc(var(--s) * 20px)); gap: calc(var(--s) * 2px); }
+#bag { display: grid; grid-template-columns: repeat(6, calc(var(--s) * 20px)); gap: calc(var(--s) * 2px); }
 #loadout { margin-top: calc(var(--s) * 5px); font-size: calc(var(--s) * 2.8px); line-height: 1.8; color: #cfc6e0; max-width: calc(var(--s) * 90px); }
 #loadout b { color: #ffe066; font-weight: normal; }
 .inv-hint { margin-top: calc(var(--s) * 6px); font-size: calc(var(--s) * 2.6px); color: #857d97; text-align: center; }
