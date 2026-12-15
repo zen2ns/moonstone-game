@@ -616,9 +616,9 @@ export class Player {
 
     for (const h of held) if (!h.behind) h.draw();
 
-    // charge / draw meter
-    if (a && (a.kind === 'charge' || a.kind === 'load')) {
-      const k = a.kind === 'load' ? Math.min(1, a.t / a.dur) : Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
+    // charge meter (right-click charges only; quick shots have none)
+    if (a && a.kind === 'charge') {
+      const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
       ctx.globalAlpha = 1;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 4);
       ctx.fillStyle = '#2a2438'; ctx.fillRect(bx, by, w, 2);

@@ -88,7 +88,7 @@ export const WEAPONS = {
   bow: {
     name: 'Bow', hands: 2, sprite: 'bow',
     info: { primary: 'Load and fire an arrow (hold to keep firing)', alt: 'Hold to draw a power shot (pierces when full)' },
-    primary: { type: 'shoot', load: 0.45, recover: 0.1, dmg: 9, speed: 340, kb: 70 },
+    primary: { type: 'shoot', load: 0.22, recover: 0.1, dmg: 9, speed: 340, kb: 70 },
     alt: {
       type: 'charge', max: 0.9, release: 'shot',
       make: k => ({ dmg: Math.round(10 + 28 * k), speed: 320 + 260 * k, pierce: k >= 1 ? 4 : 1, kb: 110 + 160 * k, power: k >= 1 }),

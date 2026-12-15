@@ -25,7 +25,7 @@ Any one-handed item can go in either hand (e.g. Light Sword + Dagger). Two-hande
 | Shield | 1 | — | Block; raise it just in time to **parry** |
 | Greatsword | 2 | Heavy, wide sweeping slashes | Hold to charge a spinning slash |
 | Big Hammer | 2 | Overhead smash: area hit that stuns | Hold to charge a ground slam |
-| Bow | 2 | Load and fire an arrow (about half a second) | Hold to draw a power shot (pierces when full) |
+| Bow | 2 | Quick shot after a short draw (hold to keep firing) | Hold to draw a power shot (pierces when full) |
 
 Armor (helmet, chestplate, boots) and two accessory slots are shown in the inventory as placeholders.
 
