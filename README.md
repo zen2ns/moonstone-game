@@ -12,6 +12,7 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 | Right click / E | Cast your rune skills |
 | Space | Dash (you can't be hit while dashing) |
 | I / Tab | Inventory: click a weapon or armor piece to equip it |
+| F | Use a forge (craft, upgrade, scrap) |
 | 1–6 | Change your cloak color |
 | Esc | Pause / controls · M: mute |
 
@@ -69,6 +70,24 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 | Venom Cloud | Venom | 11s | Poison cloud that slows, 5s |
 | Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
 
+## Forging
+Every room has a **forge** (top left). Walk up to it and press **F**. The game pauses while the menu is open.
+
+- **Craft**: forge new weapons, armor and runes from a recipe list (cost shown; red = not enough).
+- **Upgrade**: pick an item, click materials to put 2-6 of them on the table, then **Forge Upgrade**. You're offered **3 upgrades** based on what you put in; pick one. More materials = better odds of **Rare** and **Epic** upgrades. Weapons hold 4 upgrades, armor and runes 3.
+- **Scrap**: break gear down for a small part of its recipe back.
+
+Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element (Fire, Ice, Lightning, Moon, Wind, Poison, Earth). For now, the **developer chest** (top right of every room, blue label) gives you a big pile of everything; enemies don't drop materials yet.
+
+| Material | On a weapon | On armor | On a rune |
+|---|---|---|---|
+| Metal | damage, knockback | protection | damage |
+| Wood | attack speed, reach | max HP | cooldown |
+| Stone | 3rd-hit damage | max HP + protection | area |
+| Leather | faster charge | protection + speed, dash cooldown | cooldown + damage |
+| String | charged damage, reach | speed, dash cooldown | damage + area |
+| Essence | that element on your hits (burn, chill, poison, chain lightning, moon burst, quake, wind) | **Ward** (resist it), **Shell** (burst back when hit) or **Attuned** (boost that element) | its own element: much stronger; another element: adds that effect |
+
 ## What's in this demo
 - One arena per room, with 3 waves of enemies. Each new room adds more enemies and makes them tougher.
 - Enemies: **Slag Mite** (lunges at you), **Voidglass Spitter** (shoots shards at range), **Slag Brute** (a ground slam that breaks your guard; parry it or dash out).
@@ -80,6 +99,8 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 - `src/enemies.js`: enemy AI, projectiles, material drops.
 - `src/armor.js`: armor pieces, protection and speed.
 - `src/skills.js`: rune skills, spell effects and enemy statuses (burn, chill, freeze).
+- `src/forge.js`: forge menu, recipes, upgrade pools and rolling, scrapping.
+- `src/materials.js`: forging materials and the developer chest loot.
 - `src/ui.js`: inventory screen and weapon HUD.
 - `src/room.js`: room art, waves, chest and door.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).

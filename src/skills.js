@@ -2,7 +2,7 @@
 // Each rune has an element, a cooldown and a cast() that spawns "spells" (short-lived effects
 // with their own update / draw). Enemies can also carry statuses: burn, chill (slow) and frozen.
 
-import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff } from './state.js';
+import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff, itemOf, upgradeStats } from './state.js';
 import { spark, ring, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
@@ -18,21 +18,28 @@ export const ELEMENTS = {
 };
 
 // ---------------- helpers
+// Rune upgrades (forge) for the spell being cast / updated: damage multiplier, area, and extra element effects.
+const PLAIN = { mul: 1, area: 1, extra: null };
+let active = PLAIN;
 const alive = () => G.enemies.filter(e => !e.dead);
 const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.r);
 function strike(e, dmg, ax, ay, kb, big, stun = 0) {
-  const d = Math.hypot(ax, ay) || 1;
-  e.hurt(dmg, ax / d, ay / d, kb, big, stun);
+  const d = Math.hypot(ax, ay) || 1, x = active.extra;
+  if (x) { stun += x.stun || 0; kb *= 1 + (x.kb || 0); }
+  e.hurt(Math.max(1, Math.round(dmg * active.mul)), ax / d, ay / d, kb, big, stun);
+  if (x) { if (x.burn) burn(e, x.burn); if (x.chill) chill(e, x.chill); if (x.poison) poison(e, x.poison); }
 }
 // Damage over time: no knockback, no stagger.
 function tick(e, n, color) {
   if (e.dead) return;
+  n = Math.max(1, Math.round(n * active.mul));
   e.hp -= n; e.flash = Math.max(e.flash, 0.05);
   addText(e.x, e.y - e.z - e.h - 6, n, color);
   if (e.hp <= 0) e.die();
 }
 const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t); };
 const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t); };
+const poison = (e, t) => { e.poison = Math.max(e.poison || 0, t); };
 function freeze(e, t) {
   if (!(e.frozen > 0)) spell({ layer: 'air', e, update() { return e.frozen > 0 && !e.dead; }, draw: ctx => drawIce(ctx, e), end() { spark(e.x, e.y, e.h / 2, '#c4f5ff', 10, 90); } });
   e.frozen = Math.max(e.frozen || 0, t); e.stun = Math.max(e.stun, t); chill(e, t + 1.5);
@@ -42,6 +49,7 @@ function particle(x, y, z, color, o = {}) {
 }
 function blast(x, y, r, dmg, el, o = {}) {
   const c = ELEMENTS[el];
+  r *= active.area;
   let hit = 0;
   for (const e of enemiesIn(x, y, r)) {
     strike(e, dmg, e.x - x, e.y - y, o.kb ?? 220, true, o.stun || 0);
@@ -55,7 +63,7 @@ function blast(x, y, r, dmg, el, o = {}) {
   if (hit) hitstop(o.hitstop ?? 0.05);
   return hit;
 }
-function spell(o) { const s = Object.assign({ t: 0, layer: 'air' }, o); G.spells.push(s); return s; }
+function spell(o) { const s = Object.assign({ t: 0, layer: 'air', ctx: active }, o); G.spells.push(s); return s; }
 
 // Ground position the mouse points at, kept inside the room.
 function target(p, max = 999) {
@@ -421,10 +429,46 @@ export const RUNES = {
 };
 for (const [k, r] of Object.entries(RUNES)) r.key = k;
 
+// ---------------- forge effects on weapons and armor
+// Lightning that jumps from enemy `e` to up to n others nearby.
+function zapFrom(e, n, dmg) {
+  const others = alive().filter(o => o !== e && dist(o.x, o.y, e.x, e.y) < 75).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y)).slice(0, n);
+  if (!others.length) return;
+  const pts = [[e.x, e.y - e.z - e.h / 2]];
+  for (const o of others) { strike(o, dmg, o.x - e.x, o.y - e.y, 60, false, 0.2); pts.push([o.x, o.y - o.z - o.h / 2]); }
+  sfx.zap();
+  spell({ pts, update() { return this.t < 0.16; }, draw(ctx) { drawBolt(ctx, this.pts, 'storm', 0); } });
+}
+// Called after each weapon hit with the weapon's upgrade stats. `big` = 3rd combo hit or charged attack.
+let staticCount = 0;
+export function weaponElements(e, s, big) {
+  const att = armorStats().attune, A = el => 1 + (att[el] || 0);
+  if (s.burn) burn(e, s.burn * A('ember'));
+  if (s.chill) chill(e, s.chill * A('frost'));
+  if (s.poison) poison(e, s.poison * A('venom'));
+  if (s.static && ++staticCount % 3 === 0) zapFrom(e, 2, Math.round(s.static * A('storm')));
+  if (big && s.lunar) blast(e.x, e.y, 26, Math.round(s.lunar * A('moon')), 'moon', { kb: 120, shake: 1, hitstop: 0.03 });
+  if (big && s.quake) { blast(e.x, e.y, 24, Math.round(s.quake * A('stone')), 'stone', { kb: 80, stun: 0.35, shake: 1.2, hitstop: 0.03 }); dust(e.x, e.y, 8, '#a8865c'); }
+}
+// Armor "Shell" upgrades: when you get hit, burst back at enemies near you.
+export function retaliate(p) {
+  const st = armorStats();
+  for (const [el, v0] of Object.entries(st.shell)) {
+    const v = Math.round(v0 * (1 + (st.attune[el] || 0))), c = ELEMENTS[el];
+    ring(p.x, p.y, c.mid, 4, 46, 0.3); spark(p.x, p.y, 10, c.light, 12, 110);
+    for (const e of enemiesIn(p.x, p.y, 46)) {
+      strike(e, el === 'storm' ? Math.round(v * 1.5) : v, e.x - p.x, e.y - p.y, el === 'gale' ? 450 : 140, false, el === 'stone' || el === 'moon' ? 0.6 : 0);
+      if (el === 'ember') burn(e, 2.5);
+      if (el === 'frost') chill(e, 3);
+      if (el === 'venom') poison(e, 3);
+    }
+  }
+}
+
 // ---------------- casting
 export const RUNE_SLOTS = { rune1: 'Right click', rune2: 'E' };
 export function runeIn(slot) {
-  const it = G.items.find(i => i.id === G.equip[slot]);
+  const it = itemOf(slot);
   return it ? RUNES[it.type.slice(5)] || null : null;
 }
 
@@ -439,8 +483,15 @@ export function castRune(p, slot) {
   if (Math.abs(Math.cos(p.aim)) > 0.1) p.face = Math.cos(p.aim) > 0 ? 1 : -1;
   p.castT = 0.2; p.castColor = c.mid;
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
+  // forge upgrades on this rune + armor attuned to its element
+  const u = upgradeStats(itemOf(slot)), st = armorStats();
+  active = {
+    mul: 1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0), area: 1 + (u.area || 0),
+    extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0), kb: u.extra_gale },
+  };
   const override = r.cast(p);
-  const cd = (override ?? r.cd) * (1 - armorStats().cdr); // mystic gear shortens cooldowns
+  active = PLAIN;
+  const cd = (override ?? r.cd) * (1 - st.cdr) * (1 - Math.min(0.5, u.cdr || 0)); // mystic gear / Quickened shorten cooldowns
   p.runeCd[slot] = cd; p.runeMax[slot] = cd;
   return true;
 }
@@ -449,8 +500,10 @@ export function castRune(p, slot) {
 export function updateSpells(dt) {
   for (const s of G.spells) {
     s.t += dt;
+    active = s.ctx || PLAIN;
     if (s.update(dt) === false) { s.dead = true; s.end?.(); }
   }
+  active = PLAIN;
   G.spells = G.spells.filter(s => !s.dead);
 
   // statuses on enemies
@@ -466,6 +519,11 @@ export function updateSpells(dt) {
       if (Math.random() < 0.15) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), '#c4f5ff', { vz: -10, grav: 20, life: 0.5 });
     }
     if (e.frozen > 0) e.frozen -= dt;
+    if (e.poison > 0) {
+      e.poison -= dt; e.poisonTick = (e.poisonTick ?? 0.5) - dt;
+      if (e.poisonTick <= 0) { e.poisonTick = 0.5; tick(e, 2, '#c9ff8a'); }
+      if (Math.random() < 0.25) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#86d84a' : '#2f7a1f', { vz: rand(5, 15), grav: -5, life: 0.5 });
+    }
   }
 }
 export function drawSpells(ctx, layer) {

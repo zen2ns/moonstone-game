@@ -1,12 +1,13 @@
 // The hooded adventurer: movement, dash, and whatever weapons are equipped (see weapons.js for each weapon's moves).
 
+import { upgradeStats, itemOf } from './state.js';
 import { G, input, key, ROOM, DOOR, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
 import { playerSprites, heroSprites, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
-import { castRune } from './skills.js';
+import { castRune, weaponElements, retaliate } from './skills.js';
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -68,6 +69,7 @@ export class Player {
     for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash', 'eBuffer', 'castT', 'noRuneWarn'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
+    this.refreshStats();
     for (const k in this.runeCd) this.runeCd[k] = Math.max(0, this.runeCd[k] - dt);
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
@@ -84,7 +86,7 @@ export class Player {
       const dx = ml ? mx : Math.cos(this.lookAng), dy = ml ? my : Math.sin(this.lookAng);
       this.dashDir = { x: dx, y: dy };
       this.state = 'dash'; this.action = null; this.blocking = false;
-      this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown;
+      this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown * (1 - Math.min(0.5, armorStats().dashCd));
       this.iframes = Math.max(this.iframes, TUNING.dashIframes);
       this.ivx = this.ivy = 0;
       this.dashFlash = 0.05; this.afterT = 0;
@@ -226,7 +228,38 @@ export class Player {
     this.startSwing(ab.swings[step], s, 'primary', btn, step, ab.swings.length);
   }
 
+  // ---- forge upgrades on the equipped weapon
+  wm() { return upgradeStats(itemOf('main')); }
+  // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
+  hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
+    const s = this.wm();
+    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1);
+    e.hurt(Math.max(1, Math.round(d)), dx, dy, kb * (1 + (s.kb || 0) + (s.gust || 0)), big, stun);
+    if (!e.dead || s.static) weaponElements(e, s, big);
+  }
+  // Charged attacks: Taut upgrades add damage.
+  charged(o) {
+    const m = 1 + (this.wm().chargeDmg || 0);
+    if (m === 1) return o;
+    const r = { ...o, dmg: Math.round(o.dmg * m) };
+    if (o.wave) r.wave = { ...o.wave, dmg: Math.round(o.wave.dmg * m) };
+    return r;
+  }
+  // Attack speed and reach upgrades.
+  scaleSwing(def) {
+    const s = this.wm(), sp = 1 + (s.speed || 0), rg = 1 + (s.range || 0);
+    if (sp === 1 && rg === 1) return def;
+    return { ...def, wind: def.wind / sp, active: def.active / sp, recover: def.recover / sp, range: def.range * rg, fx: def.fx * rg,
+      reach: def.reach && def.reach * rg, aoe: def.aoe && def.aoe * rg };
+  }
+  // Max HP from armor upgrades.
+  refreshStats() {
+    const m = TUNING.maxHp + Math.round(armorStats().maxHp);
+    if (m !== this.maxHp) { this.hp = Math.max(1, Math.min(m, this.hp + Math.max(0, m - this.maxHp))); this.maxHp = m; }
+  }
+
   startSwing(def, s, src, btn, step = 0, n = 1) {
+    def = this.scaleSwing(def);
     const dir = def.pose === 'smash' ? (Math.cos(this.aim) >= 0 ? 1 : -1) : def.dir;
     this.action = { kind: 'swing', def, w: s.w, slot: s.slot, spec: s, src, btn, step, n, t: 0, angle: this.aim, dir, hit: new Set(), active: false, landed: false, smashed: false };
     this.blocking = false;
@@ -262,7 +295,7 @@ export class Player {
           if (e.dead || a.hit.has(e)) continue;
           if (dist(this.cx, this.cy, e.x, e.y - e.z - e.h / 2) < e.r + 14) {
             a.hit.add(e);
-            e.hurt(a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true, a.ab.stun || 0);
+            G.player.hitEnemy(e, a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true, a.ab.stun || 0);
             G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.angle + 1.2, t: 0, life: 0.12, big: false });
             hitstop(a.ab.big ? 0.09 : 0.05); shake(a.ab.big ? 1.8 : 0.8); sfx.hit(!!a.ab.big);
           }
@@ -284,7 +317,7 @@ export class Player {
         }
         return;
       case 'charge': {
-        const k = Math.min(1, a.t / a.ab.max);
+        const k = Math.min(1, a.t / (a.ab.max * (1 - Math.min(0.6, this.wm().charge || 0))));
         const c = CRYSTALS[G.crystal];
         if (k >= 1 && !a.full) {
           a.full = true;
@@ -299,11 +332,11 @@ export class Player {
         if (!input[BTN[a.btn].held]) {
           const kk = Math.max(0.25, k);
           this.action = null;
-          if (a.ab.release === 'swing') this.startSwing(a.ab.make(kk), { w: a.w, slot: a.slot }, 'alt', a.btn);
-          else if (a.ab.release === 'lunge') this.startLunge(a.ab.make(kk), a.w, true);
-          else if (a.ab.release === 'throw') this.action = { kind: 'throw', t: 0, dur: 0.09, ab: a.ab.make(kk), w: a.w, slot: 'main' };
+          if (a.ab.release === 'swing') this.startSwing(this.charged(a.ab.make(kk)), { w: a.w, slot: a.slot }, 'alt', a.btn);
+          else if (a.ab.release === 'lunge') this.startLunge(this.charged(a.ab.make(kk)), a.w, true);
+          else if (a.ab.release === 'throw') this.action = { kind: 'throw', t: 0, dur: 0.09, ab: this.charged(a.ab.make(kk)), w: a.w, slot: 'main' };
           else {
-            this.fireArrow(a.ab.make(kk));
+            this.fireArrow(this.charged(a.ab.make(kk)));
             this.action = { kind: 'recover', t: 0, dur: 0.2, w: a.w, slot: a.slot };
           }
         }
@@ -326,7 +359,7 @@ export class Player {
           if (e.dead || a.t - (a.hits.get(e) ?? -9) < al.every || dist(bx, by, e.x, e.y) > e.r + 9) continue;
           a.hits.set(e, a.t);
           const nx = e.x - this.x, ny = e.y - this.y, l = Math.hypot(nx, ny) || 1;
-          e.hurt(al.dmg, nx / l, ny / l, al.kb, false, 0.1);
+          G.player.hitEnemy(e, al.dmg, nx / l, ny / l, al.kb, false, 0.1);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.ang + 1.5, t: 0, life: 0.1, big: false });
           hitstop(0.03); shake(0.6); sfx.hit(false);
         }
@@ -394,7 +427,7 @@ export class Player {
       const ang = Math.atan2(ey - py, ex - px);
       if (!d.spin && dd > e.r + 6 && Math.abs(angDiff(a.angle, ang)) > d.arc) continue;
       a.hit.add(e);
-      e.hurt(d.dmg, Math.cos(ang), Math.sin(ang), d.kb, d.big, d.stun);
+      G.player.hitEnemy(e, d.dmg, Math.cos(ang), Math.sin(ang), d.kb, d.big, d.stun);
       G.impacts.push({ x: ex, y: ey, ang: ang + a.dir * 1.2, t: 0, life: d.big ? 0.16 : 0.11, big: !!d.big });
       landed = true;
     }
@@ -432,7 +465,7 @@ export class Player {
       if (ex * ex + ey * ey > 1) continue;
       let nx = e.x - cx, ny = e.y - cy, l = Math.hypot(nx, ny);
       if (l < 2) { nx = Math.cos(a.angle); ny = Math.sin(a.angle); l = 1; }
-      e.hurt(d.dmg, nx / l, ny / l, d.kb, true, d.stun);
+      G.player.hitEnemy(e, d.dmg, nx / l, ny / l, d.kb, true, d.stun);
       landed = true;
     }
     for (const b of G.projectiles) {
@@ -454,7 +487,7 @@ export class Player {
         for (const e of G.enemies) {
           if (e.dead || this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 12) continue;
           this.hit.add(e);
-          e.hurt(wv.dmg, cs, sn, wv.kb, true, 0.2);
+          G.player.hitEnemy(e, wv.dmg, cs, sn, wv.kb, true, 0.2);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: ang + 1.2, t: 0, life: 0.12, big: !!wv.big });
           hitstop(0.04); shake(0.8);
         }
@@ -481,7 +514,7 @@ export class Player {
       recall() { if (this.state !== 'back') { this.state = 'back'; this.hits.clear(); this.bt = 0; } },
       hitE(e, dx, dy) {
         const l = Math.hypot(dx, dy) || 1, hover = this.state === 'hover';
-        e.hurt(hover ? 5 : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
+        G.player.hitEnemy(e, hover ? 5 : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
         G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: this.spin, t: 0, life: 0.1, big: false });
         hitstop(0.03); shake(0.5); sfx.hit(false);
       },
@@ -550,7 +583,7 @@ export class Player {
       kind: 'arrow', x: this.x + Math.cos(a) * 12, y: this.y + Math.sin(a) * 8, z: 13,
       vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, r: o.power ? 5 : 4,
       dmg: o.dmg, kb: o.kb, owner: 'player', life: 1.4, color: o.power ? c.light : '#e8dcc0',
-      pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power,
+      pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power, weapon: true,
     });
     this.bowSnap = 0.12;
     this.ivx -= Math.cos(a) * (o.power ? 60 : 15);
@@ -592,7 +625,8 @@ export class Player {
     }
 
     // armor soaks a share of the hit; Bulwark halves what's left
-    dmg = Math.max(1, Math.round(dmg * (1 - armorStats().def)));
+    const st = armorStats();
+    dmg = Math.max(1, Math.round(dmg * (1 - st.def) * (1 - Math.min(0.8, (st.ward[opts.el] || 0) / 100))));
     this.hp -= dmg;
     this.iframes = TUNING.hurtIframes;
     this.flash = 0.1;
@@ -603,6 +637,7 @@ export class Player {
     addText(this.cx, this.cy - 18, dmg, '#ff5c6c');
     spark(this.cx, this.y, 12, CRYSTALS[G.crystal].mid, 8, 100);
     if (this.hp <= 0) this.die();
+    else retaliate(this); // Shell upgrades on armor
     return 'hit';
   }
 

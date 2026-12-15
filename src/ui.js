@@ -9,7 +9,7 @@ import { RUNES, ELEMENTS, runeIcon, runeIn } from './skills.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
-function iconURL(type) {
+export function iconURL(type) {
   const k = type + ':' + G.crystal;
   if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5)) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
@@ -92,6 +92,7 @@ function onClick(e, button) {
     else { equip(id); sfx.crystal(); }
   }
   G.player.action = null; G.player.blocking = false;
+  G.player.refreshStats();
   renderInventory();
   showTip(el, e);
 }
@@ -107,20 +108,22 @@ function showTip(el) {
   }
   const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
   const ar = ARMOR[it.type];
+  const ups = (it.upgrades || []).map(u => `<p style="color:${['#e9e4f5', '#5fb8ff', '#c77dff'][u.rarity]}">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
+  const plus = it.upgrades?.length ? ' +' + it.upgrades.length : '';
   if (it.type.startsWith('rune_')) {
     const r = RUNES[it.type.slice(5)], el = ELEMENTS[r.el];
-    tip.innerHTML = `<h4>${r.name}</h4><p class="hands"><span style="color:${el.mid}">${el.name}</span> rune · ${r.cd}s cooldown</p>` +
-      `<p>${r.desc}</p>` +
+    tip.innerHTML = `<h4>${r.name}${plus}</h4><p class="hands"><span style="color:${el.mid}">${el.name}</span> rune · ${r.cd}s cooldown</p>` +
+      `<p>${r.desc}</p>` + ups +
       `<p class="hint">${action === 'Click to take off' ? action : 'Click: Right-click slot · Right-click: E slot'}</p>`;
   } else if (ar) {
-    tip.innerHTML = `<h4>${ar.name}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
+    tip.innerHTML = `<h4>${ar.name}${plus}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
       `<p><b>Blocks</b> ${ar.def}% damage</p>` +
-      (ar.cdr ? `<p><b>Rune cooldowns</b> -${ar.cdr}%</p>` : '') +
+      ups + (ar.cdr ? `<p><b>Rune cooldowns</b> -${ar.cdr}%</p>` : '') +
       (ar.speed ? `<p><b>Speed</b> ${ar.speed > 0 ? '+' : ''}${Math.round(ar.speed * 100)}%</p>` : '') +
       `<p class="hint">${action}</p>`;
   } else {
     const w = WEAPONS[it.type];
-    tip.innerHTML = `<h4>${w.name}</h4>` +
+    tip.innerHTML = `<h4>${w.name}${plus}</h4>` + ups +
       `<p><b>Tap</b> ${w.info.primary}</p>` +
       (w.info.alt ? `<p><b>Hold</b> ${w.info.alt}</p>` : '') +
       `<p class="hint">${action}</p>`;

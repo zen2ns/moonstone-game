@@ -7,7 +7,7 @@
 // `def` is the % of incoming damage each piece blocks. `speed` changes move speed (dash is unaffected).
 // With no helmet you wear your hood. A helmet replaces the hood (the chain coif is a chainmail hood).
 
-import { G } from './state.js';
+import { G, upgradeStats } from './state.js';
 
 export const ARMOR = {
   // ---- light: leather
@@ -40,9 +40,20 @@ export const armorDef = slot => {
   return it ? ARMOR[it.type] || null : null;
 };
 
-// Total protection (0..1) and move-speed multiplier from everything worn.
+// Everything your armor gives you, including forge upgrades:
+//   def (0..1 damage blocked), speed (multiplier), cdr (0..1 rune cooldown cut), maxHp, dashCd (0..1),
+//   ward / shell / attune: per element (see forge.js).
 export function armorStats() {
-  let def = 0, speed = 0, cdr = 0;
-  for (const s of ['helmet', 'chest', 'boots']) { const a = armorDef(s); if (a) { def += a.def; speed += a.speed; cdr += a.cdr || 0; } }
-  return { def: def / 100, speed: 1 + speed, cdr: cdr / 100 };
+  const o = { def: 0, speed: 0, cdr: 0, maxHp: 0, dashCd: 0, ward: {}, shell: {}, attune: {} };
+  for (const s of ['helmet', 'chest', 'boots']) {
+    const it = G.items.find(i => i.id === G.equip[s]), a = it && ARMOR[it.type];
+    if (!a) continue;
+    o.def += a.def; o.speed += a.speed; o.cdr += a.cdr || 0;
+    for (const [k, v] of Object.entries(upgradeStats(it))) {
+      const [base, el] = k.split('_');
+      if (el) o[base][el] = (o[base][el] || 0) + v;
+      else o[k] = (o[k] || 0) + v;
+    }
+  }
+  return { ...o, def: Math.min(0.75, o.def / 100), speed: 1 + o.speed, cdr: Math.min(0.6, o.cdr / 100) };
 }

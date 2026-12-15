@@ -5,6 +5,7 @@ import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop } from './enemies.js';
 import { spark, ring, banner, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
+import { devChestLoot, BASE_MATS } from './materials.js';
 
 export const TORCHES = [{ x: 120, y: 26 }, { x: 360, y: 26 }];
 
@@ -23,6 +24,8 @@ export function startRoom() {
   G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = [];
   G.wave = 0; G.waves = buildWaves(r); G.waveDelay = 1.3;
   G.spells = []; G.roomCleared = false; G.doorOpen = 0; G.chest = null;
+  G.forge = { x: 84, y: 96 };
+  G.devChest = { x: 396, y: 96, opened: false, t: 1, dev: true }; // DEVELOPER CHEST: remove later
   G.hpMul = 1 + 0.35 * (r - 1);
   G.dmgMul = 1 + 0.15 * (r - 1);
   G.spdMul = 1 + 0.05 * (r - 1);
@@ -97,9 +100,21 @@ export function updateRoom(dt) {
       spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
       ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
       const n = 3 + G.room;
-      for (let i = 0; i < n; i++) spawnDrop(['slag', 'voidglass', 'slag'][i % 3], c.x, c.y - 2);
-      if (G.room % 2 === 0) spawnDrop('core', c.x, c.y - 2);
+      for (let i = 0; i < n; i++) spawnDrop(BASE_MATS[randi(0, BASE_MATS.length - 1)], c.x, c.y - 2);
       p.heal(25);
+    }
+  }
+
+  // DEVELOPER CHEST (temporary): walk into it for a big pile of every material.
+  const dc = G.devChest;
+  if (dc) {
+    dc.t += dt;
+    if (!dc.opened && dist(dc.x, dc.y, p.x, p.y) < 14) {
+      dc.opened = true; dc.t = 0;
+      devChestLoot();
+      sfx.chest();
+      spark(dc.x, dc.y, 8, '#7fd6f0', 24, 130, 0.7);
+      addText(dc.x, dc.y - 24, '+ MATERIALS', '#7fd6f0', true);
     }
   }
 
@@ -123,10 +138,36 @@ export function drawGlyph(ctx, g) {
   ctx.globalAlpha = 1;
 }
 
+// The forge: a stone furnace with a glowing mouth, and an anvil.
+export function drawForge(ctx, f) {
+  const x = Math.round(f.x), y = Math.round(f.y), fl = Math.floor(G.t * 8) % 3;
+  // furnace
+  ctx.fillStyle = OUT; ctx.fillRect(x - 15, y - 25, 18, 26);
+  ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 14, y - 24, 16, 24);
+  ctx.fillStyle = '#8f89a3'; ctx.fillRect(x - 14, y - 24, 16, 2);
+  for (let by = y - 20; by < y; by += 4) { ctx.fillStyle = '#4a4558'; ctx.fillRect(x - 14, by, 16, 1); ctx.fillRect(x - 10 + ((by / 4) % 2) * 4, by - 3, 1, 3); }
+  ctx.fillStyle = OUT; ctx.fillRect(x - 11, y - 13, 10, 10);
+  ctx.fillStyle = '#a3301d'; ctx.fillRect(x - 10, y - 12, 8, 8);
+  ctx.fillStyle = '#f07a2a'; ctx.fillRect(x - 9, y - 10 + (fl === 1 ? 1 : 0), 6, 6);
+  ctx.fillStyle = '#ffd98a'; ctx.fillRect(x - 8 + fl, y - 7, 3, 3);
+  ctx.fillStyle = OUT; ctx.fillRect(x - 12, y - 31, 6, 7);                      // chimney
+  ctx.fillStyle = '#4a4558'; ctx.fillRect(x - 11, y - 30, 4, 6);
+  if (Math.random() < 0.08) G.particles.push({ x: x - 9, y: y - 2, z: 30, vx: 0, vy: 0, vz: 18, grav: -5, life: 0.8, max: 0.8, color: '#6b6480', size: 2 });
+  // anvil
+  ctx.fillStyle = OUT; ctx.fillRect(x + 4, y - 10, 15, 5); ctx.fillRect(x + 8, y - 6, 7, 7);
+  ctx.fillStyle = '#7d859c'; ctx.fillRect(x + 5, y - 9, 13, 3); ctx.fillRect(x + 9, y - 6, 5, 6);
+  ctx.fillStyle = '#b8bfd2'; ctx.fillRect(x + 5, y - 9, 13, 1);
+}
+
 export function drawChest(ctx, c) {
   const img = c.opened ? S.chestOpen : S.chest;
   const pop = c.t < 0.2 ? Math.round((1 - c.t / 0.2) * -6) : 0;
   ctx.drawImage(img, Math.round(c.x - img.width / 2), Math.round(c.y - img.height + pop));
+  if (c.dev) { // label the developer chest
+    ctx.fillStyle = '#7fd6f0'; ctx.fillRect(Math.round(c.x) - 6, Math.round(c.y) - img.height - 7, 13, 5);
+    ctx.fillStyle = '#13101b'; ctx.fillRect(Math.round(c.x) - 5, Math.round(c.y) - img.height - 6, 11, 3);
+    ctx.fillStyle = '#7fd6f0'; for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(c.x) - 4 + i * 4, Math.round(c.y) - img.height - 5, 2, 1);
+  }
   if (!c.opened && Math.floor(G.t * 4) % 3 === 0) {
     ctx.fillStyle = '#fff3b0';
     ctx.fillRect(Math.round(c.x + rand(-6, 6)), Math.round(c.y - rand(4, 12)), 1, 1);

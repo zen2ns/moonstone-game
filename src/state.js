@@ -17,7 +17,7 @@ export const G = {
   shake: 0, hitstop: 0, vignette: 0, kickX: 0, kickY: 0,
   room: 1, wave: 0, waves: [], waveDelay: 0, roomCleared: false, doorOpen: 0, chest: null,
   hpMul: 1, dmgMul: 1, spdMul: 1,
-  materials: { slag: 0, voidglass: 0, core: 0 },
+  materials: {}, forgeOpen: false, forge: null, devChest: null,
   items: [], equip: {}, invOpen: false,
   crystal: 'frost',
   mouse: { x: W / 2, y: H / 2 },
@@ -31,6 +31,14 @@ export const input = {
 };
 export function consumePressed() { input.pressed.clear(); input.lmbPressed = false; input.rmbPressed = false; }
 export const key = (...codes) => codes.some(c => input.keys.has(c));
+
+// Upgrades on an item, added together: { dmg: 0.16, burn: 1.2, ... } (see forge.js).
+export const itemOf = slot => G.items.find(i => i.id === G.equip[slot]) || null;
+export function upgradeStats(it) {
+  const s = {};
+  for (const u of it?.upgrades || []) for (const [k, v] of Object.entries(u.stats)) s[k] = (s[k] || 0) + v;
+  return s;
+}
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;

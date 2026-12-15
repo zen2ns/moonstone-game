@@ -4,19 +4,16 @@ import { G, ROOM, clamp, dist, rand, randi, shake, hitstop, TAU } from './state.
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
+import { MATERIALS } from './materials.js';
 
 // Base stats. Rooms scale hp / damage up (see room.js).
 export const ENEMY_DEFS = {
-  mite:    { hp: 24,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['slag', 1, 2]] },
-  spitter: { hp: 30,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['voidglass', 1, 2]] },
-  brute:   { hp: 140, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['slag', 2, 3], ['core', 1, 1]] },
+  mite:    { hp: 24,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [] },
+  spitter: { hp: 30,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [] },
+  brute:   { hp: 140, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [] },
 };
 
-export const MATERIALS = {
-  slag:      { name: 'Slag',       color: '#f08a3c' },
-  voidglass: { name: 'Voidglass',  color: '#b77bff' },
-  core:      { name: 'Magma Core', color: '#ff5a2a' },
-};
+// Material drops are off for now (see the developer chest in room.js) until there are more monsters.
 
 export class Enemy {
   constructor(kind, x, y) {
@@ -278,7 +275,8 @@ export function updateProjectiles(dt) {
         if (e.dead || b.hitSet.has(e)) continue;
         if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
           b.hitSet.add(e);
-          e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
+          if (b.weapon) G.player.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power);
+          else e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: Math.atan2(b.vy, b.vx), t: 0, life: 0.1, big: !!b.power });
           hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4);
           b.pierce = (b.pierce ?? 1) - 1;

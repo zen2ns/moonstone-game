@@ -3,8 +3,11 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER } from './sprites.js';
 import { Player } from './player.js';
-import { updateProjectiles, drawProjectile, updateDrops, drawDrop, MATERIALS } from './enemies.js';
-import { startRoom, updateRoom, drawGlyph, drawChest, drawDoor, drawTorch, TORCHES } from './room.js';
+import { updateProjectiles, drawProjectile, updateDrops, drawDrop } from './enemies.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials } from './materials.js';
+import { initForge, openForge, closeForge, nearForge } from './forge.js';
+import { startRoom, updateRoom, drawGlyph, drawChest, drawForge, drawDoor, drawTorch, TORCHES } from './room.js';
+import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory } from './weapons.js';
@@ -22,8 +25,11 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
+buildMaterialSprites();
+startMaterials();
 initInventory();
 initUI();
+initForge();
 G.player = new Player(240, 230);
 G.floor = null;
 
@@ -79,6 +85,8 @@ function onKey(code, repeat) {
   const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(code);
   if (idx >= 0 && G.state === 'play') setCrystal(CRYSTAL_ORDER[idx]);
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
+  if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
     toggleInventory();
     input.lmb = input.rmb = false;
@@ -192,6 +200,8 @@ function render() {
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
   if (G.chest) shadow(G.chest.x, G.chest.y, 8);
+  if (G.devChest) shadow(G.devChest.x, G.devChest.y, 8);
+  if (G.forge) shadow(G.forge.x + 2, G.forge.y, 18);
 
   p.drawAfterimages(ctx);
 
@@ -200,6 +210,8 @@ function render() {
   for (const d of G.drops) list.push({ y: d.y, draw: c => drawDrop(c, d) });
   for (const b of G.projectiles) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
   if (G.chest) list.push({ y: G.chest.y, draw: c => drawChest(c, G.chest) });
+  if (G.devChest) list.push({ y: G.devChest.y, draw: c => drawChest(c, G.devChest) });
+  if (G.forge) list.push({ y: G.forge.y, draw: c => drawForge(c, G.forge) });
   list.sort((a, b) => a.y - b.y);
   for (const o of list) o.draw(ctx);
   drawSpells(ctx, 'air');
@@ -210,6 +222,7 @@ function render() {
   drawSlashes(ctx, CRYSTALS[G.crystal]);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawTexts(ctx);
+  if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (G.vignette > 0) {
@@ -238,6 +251,8 @@ function drawLighting(sx, sy) {
   lights.push(...spellLights());
   if (G.doorOpen > 0) lights.push([240, 40, 60 * G.doorOpen, 0.8, '#78d2ff', 0.2]);
   if (G.chest && !G.chest.opened) lights.push([G.chest.x, G.chest.y - 5, 40, 0.8, '#ffe066', 0.2]);
+  if (G.forge) lights.push([G.forge.x - 6, G.forge.y - 8, 70 + flick, 0.9, '#ff8a3d', 0.3]);
+  if (G.devChest && !G.devChest.opened) lights.push([G.devChest.x, G.devChest.y - 5, 40, 0.8, '#7fd6f0', 0.2]);
 
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, light.width, light.height);
@@ -293,8 +308,9 @@ function updateHUD() {
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
   $('roominfo').textContent = 'ROOM ' + G.room;
   $('waveinfo').textContent = G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
-  const mats = Object.entries(MATERIALS).map(([k, m]) =>
-    `<div class="mat"><i style="background:${m.color}"></i>${G.materials[k]}</div>`).join('');
+  const ess = ESSENCES.reduce((a, k) => a + (G.materials[k] || 0), 0);
+  const mats = BASE_MATS.map(k => `<div class="mat"><i style="background:${MATERIALS[k].color}"></i>${G.materials[k]}</div>`).join('') +
+    `<div class="mat" title="essences"><i class="ess"></i>${ess}</div>`;
   if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
   $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
   document.body.classList.toggle('playing', G.state !== 'title');
@@ -305,8 +321,8 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
-  if (G.state !== 'title' && !G.paused && !G.invOpen) step(dt);
-  else if (G.invOpen) G.t += dt; // keep the preview breathing
+  if (G.state !== 'title' && !G.paused && !G.invOpen && !G.forgeOpen) step(dt);
+  else if (G.invOpen || G.forgeOpen) G.t += dt; // keep the preview breathing
   render();
   updateHUD();
   updateWeaponHUD();
