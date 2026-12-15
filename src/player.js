@@ -58,7 +58,11 @@ export class Player {
 
   // Runs every frame, even during hit-stop, so button presses are never lost.
   bufferInput() {
-    if (input.lmbPressed) this.atkBuffer = 0.2;
+    if (input.lmbPressed) {
+      this.atkBuffer = 0.2;
+      const w = weapon(); // every new press can become a hold (also mid-combo)
+      if (w.alt && w.alt.type !== 'block' && w.key !== 'glaive') this.holdFrom = { w, t: 0 };
+    }
     if (input.rmbPressed) this.rmbBuffer = 0.2;
     if (input.pressed.has('KeyE')) this.eBuffer = 0.2;
     if (input.pressed.has('Space')) this.dashBuffer = 0.12;
@@ -88,7 +92,7 @@ export class Player {
       this.dashBuffer = 0;
       const dx = ml ? mx : Math.cos(this.lookAng), dy = ml ? my : Math.sin(this.lookAng);
       this.dashDir = { x: dx, y: dy };
-      this.state = 'dash'; this.action = null; this.blocking = false;
+      this.state = 'dash'; this.action = null; this.blocking = false; this.holdFrom = null;
       const ast = armorStats();
       this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown * (1 - Math.min(0.5, ast.dashCd));
       this.dashMul = 1 + (ast.dashDist || 0); this.dashHit = ast.dashHit || 0; this.dashHits = new Set();
@@ -135,6 +139,13 @@ export class Player {
         if (this.eBuffer > 0 && castRune(this, 'rune2')) this.eBuffer = 0;
       }
       if (this.action) this.updateAction(dt);
+      // Holding after an instant attack: once it's clearly a hold, switch into the special (charge / flail whirl).
+      const hf = this.holdFrom;
+      if (hf) {
+        const a = this.action;
+        if (!input.lmb || this.state === 'dash' || (a && !['swing', 'load', 'lunge', 'recover'].includes(a.kind))) this.holdFrom = null;
+        else if ((hf.t += dt) >= HOLD_TIME) { this.holdFrom = null; this.comboTimer = 0; this.startSpecial(hf.w); }
+      }
       if (!this.action && this.guardBreak <= 0) this.chooseAction(dt);
       else if (!this.action) this.blocking = false;
 
@@ -189,13 +200,29 @@ export class Player {
     const w = weapon();
     if (this.glaive && !G.spells.includes(this.glaive)) this.glaive = null;
     if (w.key === 'glaive' && this.glaive) { this.glaive.recall(); return; } // tap while it's flying = call it back
+    if (w.alt && input.lmb && w.alt.type !== 'block' && w.key !== 'glaive') {
+      // Attack right away (no waiting for the button to come back up). If you keep holding, it turns into the special.
+      this.startPrimary(w);
+      this.holdFrom ??= { w, t: 0 };
+      return;
+    }
     if (w.alt && input.lmb) {
-      // Still holding: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
+      // Shield and glaive: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
       this.action = { kind: 'press', t: 0, w, slot: 'main' };
       if (w.alt.type === 'block') { this.blocking = true; this.blockT = 0; this.blockSlot = 'main'; }
       return;
     }
     this.startPrimary(w);
+  }
+
+  // The hold special: charge up (most weapons) or spin the flail.
+  startSpecial(w) {
+    this.blocking = false;
+    if (w.alt.type === 'charge') this.action = { kind: 'charge', t: 0, ab: w.alt, w, slot: 'main', btn: 'left', full: false };
+    else if (w.alt.type === 'whirl') {
+      const s = this.wm(), al = w.alt;
+      this.action = { kind: 'whirl', t: 0, w: { ...w, alt: { ...al, radius: al.radius * (1 + (s.whirlRadius || 0)), dmg: Math.round(al.dmg * (1 + (s.whirlDmg || 0))) } }, slot: 'main', ang: this.aim, hits: new Map() };
+    }
   }
 
   startPrimary(w) {
@@ -305,11 +332,7 @@ export class Player {
           if (a.t < HOLD_TIME) this.startPrimary(a.w); // it was a tap
           return;
         }
-        if (a.t >= HOLD_TIME && a.w.alt.type === 'charge') this.action = { kind: 'charge', t: 0, ab: a.w.alt, w: a.w, slot: 'main', btn: 'left', full: false };
-        if (a.t >= HOLD_TIME && a.w.alt.type === 'whirl') {
-          const s = this.wm(), al = a.w.alt;
-          this.action = { kind: 'whirl', t: 0, w: { ...a.w, alt: { ...al, radius: al.radius * (1 + (s.whirlRadius || 0)), dmg: Math.round(al.dmg * (1 + (s.whirlDmg || 0))) } }, slot: 'main', ang: this.aim, hits: new Map() };
-        }
+        if (a.t >= HOLD_TIME) this.startSpecial(a.w);
         return;
       }
       case 'lunge': {
