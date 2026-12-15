@@ -38,11 +38,17 @@ function goldSil(img) {
   if (!GOLD.has(img)) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffd34a'; x.fillRect(0, 0, c.width, c.height); GOLD.set(img, c); }
   return GOLD.get(img);
 }
+// Every knight (multiplayer) or just you. Area attacks use hitAll so they hit everyone in range.
+const party = () => (G.knights && G.knights.length ? G.knights : [G.player]);
+function hitAll(test, fn) {
+  for (const k of party()) if (!k.dead && test(k)) (G.ctxRun ? G.ctxRun(k, () => fn(k)) : fn(k));
+}
+let NID = 0;
 export class Enemy {
   constructor(kind, x, y) {
     const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul);
     Object.assign(this, {
-      kind, x, y, z: 0, ivx: 0, ivy: 0, r: d.r, h: d.h, kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
+      nid: ++NID, kind, x, y, z: 0, ivx: 0, ivy: 0, r: d.r, h: d.h, kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
       hp, maxHp: hp,
       state: 'chase', t: 0, cd: rand(0.6, 1.4), flash: 0, stun: 0, face: 1, alpha: 1,
       dead: false, superArmor: !!d.boss, seed: rand(0, TAU), strafe: Math.random() < 0.5 ? -1 : 1,
@@ -457,7 +463,7 @@ export class Enemy {
           this.z = 0; this.setState('land'); sfx.slam(); shake(7); hitstop(0.06);
           ring(this.x, this.y, '#9fe0ff', 6, 56, 0.4); ring(this.x, this.y, '#ffffff', 4, 36, 0.25); dust(this.x, this.y, 22, '#5a6a7a');
           for (let i = 0; i < 16; i++) { const a = rand(0, TAU); G.particles.push({ x: this.x + Math.cos(a) * 20, y: this.y + Math.sin(a) * 12, z: 1, vx: Math.cos(a) * 90, vy: Math.sin(a) * 50, vz: rand(40, 90), grav: 300, life: 0.5, max: 0.5, color: i % 2 ? '#3f6f8a' : '#9fe0ff', size: 1 }); } // splash
-          if (dist(this.x, this.y, p.x, p.y) < 52) p.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 10, { heavy: true });
+          hitAll(k => dist(this.x, this.y, k.x, k.y) < 52, k => k.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 10, { heavy: true }));
           if (this.phase === 2) this.boneRing(10, 0);
         }
         break;
@@ -570,7 +576,7 @@ export class Enemy {
         if (k >= 1) {
           this.z = 0; this.setState('land'); sfx.slam(); shake(5); hitstop(0.04);
           ring(this.x, this.y, this.phase === 2 ? '#ff6a4a' : '#7fe8ff', 5, 44, 0.35); dust(this.x, this.y, 16, '#5a6a7a');
-          if (dist(this.x, this.y, p.x, p.y) < 36) p.hurt(Math.round(16 * G.dmgMul), this.x, this.y - 8, { heavy: true });
+          hitAll(k => dist(this.x, this.y, k.x, k.y) < 36, k => k.hurt(Math.round(16 * G.dmgMul), this.x, this.y - 8, { heavy: true }));
           if (this.phase === 2) this.boneRing(8, rand(0, 1));
         }
         break;
@@ -723,7 +729,7 @@ export class Enemy {
       if (!r.done && r.t >= r.fall) {
         r.done = true; shake(2); dust(r.x, r.y, 8, '#6a6478'); spark(r.x, r.y, 4, '#8a84a0', 8, 90);
         if (Math.random() < 0.5) sfx.slam();
-        if (!p.dead && dist(r.x, r.y, p.x, p.y) < 15) p.hurt(Math.round(12 * G.dmgMul), r.x, r.y - 10, { heavy: true });
+        hitAll(k => dist(r.x, r.y, k.x, k.y) < 15, k => k.hurt(Math.round(12 * G.dmgMul), r.x, r.y - 10, { heavy: true }));
         for (const e of G.enemies) if (!e.dead && !e.boss && e.kind !== 'pylon' && dist(r.x, r.y, e.x, e.y) < 15) e.hurt(20, 0, 0, 0, true);
       }
     }
@@ -731,8 +737,8 @@ export class Enemy {
     for (const q of this.quakes) {
       if (q.delay > 0) { q.delay -= dt; continue; }
       q.R += 150 * dt;
-      const pd = Math.hypot(p.x - q.x, (p.y - q.y) * 1.6);
-      if (!q.hit && !p.dead && Math.abs(pd - q.R) < 7) { const res = p.hurt(Math.round(13 * G.dmgMul), q.x, q.y); if (res !== 'miss') q.hit = true; }
+      q.hitK = q.hitK || [];
+      hitAll(k => !q.hitK.includes(k.kid ?? 0) && Math.abs(Math.hypot(k.x - q.x, (k.y - q.y) * 1.6) - q.R) < 7, k => { if (k.hurt(Math.round(13 * G.dmgMul), q.x, q.y) !== 'miss') q.hitK.push(k.kid ?? 0); });
       if (Math.random() < 0.5) { const a = rand(0, TAU); G.particles.push({ x: q.x + Math.cos(a) * q.R, y: q.y + Math.sin(a) * q.R / 1.6, z: 0, vx: 0, vy: 0, vz: rand(30, 60), grav: 200, life: 0.3, max: 0.3, color: '#8a84a0', size: 1 }); }
     }
     this.quakes = this.quakes.filter(q => q.R < 190);
@@ -1015,9 +1021,9 @@ function shoot(x, y, z, a, sp, r, dmg, color, kind) {
 }
 
 export function updateProjectiles(dt) {
-  const p = G.player;
   for (const b of G.projectiles) {
     if (b.dead) continue;
+    const p = b.owner === 'enemy' ? (party().filter(k => !k.dead).sort((a, c) => dist(a.x, a.y, b.x, b.y) - dist(c.x, c.y, b.x, b.y))[0] || G.player) : G.player;
     if (b.homing && b.owner === 'enemy' && !p.dead) { // slowly turns toward you
       const sp = Math.hypot(b.vx, b.vy), a = Math.atan2(b.vy, b.vx), want = Math.atan2(p.y - b.y, p.x - b.x);
       const na = a + clamp(angDiff(a, want), -b.homing * dt, b.homing * dt);
@@ -1029,23 +1035,25 @@ export function updateProjectiles(dt) {
       b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60); continue;
     }
     const len = Math.hypot(b.vx, b.vy) || 1;
+    if (b.ghost) continue; // another player's arrow: their own browser handles what it hits
     if (b.owner === 'enemy') {
-      if (!p.dead && dist(b.x, b.y, p.x, p.y) < b.r + p.r) {
-        const res = p.hurt(b.dmg, b.x - (b.vx / len) * 12, b.y - b.z - (b.vy / len) * 12);
+      hitAll(k => !b.dead && b.owner === 'enemy' && dist(b.x, b.y, k.x, k.y) < b.r + k.r, k => {
+        const res = k.hurt(b.dmg, b.x - (b.vx / len) * 12, b.y - b.z - (b.vy / len) * 12);
         if (res === 'parry') {
           const sp = len * 1.9;
-          b.owner = 'player'; b.homing = 0;
-          b.vx = Math.cos(p.aim) * sp; b.vy = Math.sin(p.aim) * sp;
+          b.owner = 'player'; b.homing = 0; b.kid = k.kid;
+          b.vx = Math.cos(k.aim) * sp; b.vy = Math.sin(k.aim) * sp;
           b.dmg = Math.round(b.dmg * 2.4); b.color = CRYSTALS[G.crystal].light; b.life = 3;
         } else if (res !== 'miss') b.dead = true;
-      }
+      });
     } else {
       b.hitSet = b.hitSet || new Set();
       for (const e of G.enemies) {
         if (e.dead || b.hitSet.has(e)) continue;
         if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
           b.hitSet.add(e);
-          if (b.weapon) G.player.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power);
+          const hk = b.kid != null && G.knightByKid ? G.knightByKid(b.kid) || G.player : G.player;
+          if (b.weapon) (G.ctxRun ? G.ctxRun(hk, () => hk.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power), { diff: true }) : hk.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power));
           else e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: Math.atan2(b.vy, b.vx), t: 0, life: 0.1, big: !!b.power });
           hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4);
@@ -1098,8 +1106,8 @@ export function spawnDrop(type, x, y) {
 }
 
 export function updateDrops(dt) {
-  const p = G.player;
   for (const d of G.drops) {
+    const p = party().filter(k => !k.dead).sort((a, c) => dist(a.x, a.y, d.x, d.y) - dist(c.x, c.y, d.x, d.y))[0] || G.player;
     d.t += dt;
     d.z += d.vz * dt; d.vz -= 260 * dt;
     if (d.z < 0) { d.z = 0; d.vz *= -0.4; d.vx *= 0.5; d.vy *= 0.5; }
@@ -1113,19 +1121,22 @@ export function updateDrops(dt) {
     const ox = d.x, oy = d.y;
     d.x += d.vx * dt; d.y += d.vy * dt;
     if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx *= -0.5; d.vy *= -0.5; }
-    if (!p.dead && d.t > 0.5 && pd < 14) {
+    if (!p.dead && d.t > 0.5 && pd < 14) (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p));
+  }
+  G.drops = G.drops.filter(d => !d.dead);
+}
+function pickUp(d, p) {
+  {
       d.dead = true;
-      if (d.type === 'heal') { p.heal(8); sfx.pickup(); addText(p.x, p.y - 22, '+8', '#7dff9a'); continue; }
+      if (d.type === 'heal') { p.heal(8); sfx.pickup(); addText(p.x, p.y - 22, '+8', '#7dff9a'); return; }
       if (d.type === 'gold') {
         G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
-        G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.pickup(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); continue;
+        G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.pickup(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
       }
       G.materials[d.type] = (G.materials[d.type] || 0) + 1;
       sfx.pickup();
       addText(p.x, p.y - 22, '+1', matColor(d.type));
-    }
   }
-  G.drops = G.drops.filter(d => !d.dead);
 }
 
 export function drawDrop(ctx, d) {

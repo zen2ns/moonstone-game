@@ -14,11 +14,7 @@
     <canvas id="game" width="480" height="270"></canvas>
 
     <div id="hud">
-      <div id="hud-left">
-        <div id="hpbar"><div id="hpfill"></div><span id="hptext">100/100</span></div>
-        <div id="dashpip">DASH</div>
-      </div>
-      <div id="hud-top"><span id="roominfo">ROOM 1</span><span id="waveinfo"></span></div>
+          <div id="hud-top"><span id="roominfo">ROOM 1</span><span id="waveinfo"></span></div>
       <div id="hud-right"><div id="mats"></div><div id="gold"></div><div id="crystal"></div><div id="bless"></div></div>
       <div id="weapons"></div>
       <div id="mute"></div>
@@ -69,16 +65,40 @@
 
     <div id="dead">
       <div class="panel">
-        <h2>SHATTERED</h2>
-        <p>Your materials are safe. Your gold is lost.</p>
-        <p class="start">Press R to reform</p>
+        <h2>THE PARTY HAS FALLEN</h2>
+        <p>Every knight is down. Back to the Workshop for a fresh start.</p>
+        <p class="start" id="dead-hint">Returning...</p>
       </div>
     </div>
 
-    <div id="overlay" class="show">
+    <div id="menu" class="show">
       <div class="panel">
         <h1>MOONSTONE</h1>
-        <p class="sub">combat demo</p>
+        <p class="sub">a co-op crypt crawl for up to 4 knights</p>
+        <div class="m-row"><label for="m-name">NAME</label><input id="m-name" maxlength="10" placeholder="KNIGHT" autocomplete="off" spellcheck="false"></div>
+        <div class="m-row"><label>COLOR</label><div id="m-colors"></div><span id="m-cname"></span></div>
+        <div class="m-row m-buttons">
+          <button id="m-host">HOST GAME</button>
+          <span class="m-or">or</span>
+          <input id="m-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
+          <button id="m-join">JOIN</button>
+        </div>
+        <p id="m-status">Host a game and give your friends the 4-letter code.</p>
+        <table class="controls">
+          <tr><td>WASD</td><td>Move</td></tr>
+          <tr><td>Left click</td><td>Attack · Hold: charged special (shield: block)</td></tr>
+          <tr><td>Right click / E</td><td>Cast your runes</td></tr>
+          <tr><td>Space</td><td>Dash</td></tr>
+          <tr><td>F</td><td>Use: forge, chests, shops... · Ready up at portals</td></tr>
+          <tr><td>I / Tab</td><td>Inventory</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div id="overlay">
+      <div class="panel">
+        <h1>PAUSED</h1>
+        <p class="sub">solo games pause; multiplayer games keep going</p>
         <table class="controls">
           <tr><td>WASD</td><td>Move</td></tr>
           <tr><td>Left click</td><td>Tap: attack · Hold: charged special (shield: block)</td></tr>
@@ -89,10 +109,12 @@
           <tr><td>1 – 6</td><td>Change your cloak color</td></tr>
           <tr><td>Esc</td><td>Pause / controls &nbsp;·&nbsp; M: mute</td></tr>
         </table>
-        <p class="start" id="start">Click to start</p>
+        <p class="start" id="start">Click to resume</p>
       </div>
     </div>
   </div>
+  <!-- PeerJS: connects players' browsers directly (WebRTC) for multiplayer -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

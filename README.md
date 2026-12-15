@@ -4,6 +4,21 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 
 **Play:** https://zen2ns.github.io/moonstone-game/
 
+## Multiplayer (up to 4 knights)
+The game opens on a **main menu**: type your name (it floats over your knight), pick your cloak color, then:
+- **Host Game:** starts a lobby and shows a **4-letter code** at the top of the screen. Send it to your friends.
+- **Join:** type a friend's code and press Join.
+
+There are **no servers to set up**. The players' browsers connect straight to each other (WebRTC, through the free [PeerJS](https://peerjs.com) service, which only helps them find each other). The host's browser runs the monsters and rooms, so the host should have the steadiest internet. If the host closes the game, the lobby ends. Hosting with nobody joining is just a solo game (and only solo games can pause).
+
+- **Fresh start every run:** everyone begins in the Workshop with bare fists and a few materials, enough to forge **one basic weapon of your choice** (sword, dagger, shield, spear, gauntlets, glaive or scythe). Nothing is saved between runs.
+- **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
+- **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.
+- **Falling:** a knight who runs out of health becomes a gravestone and comes back with half health when the room is cleared. If **every** knight falls, the run is over and the party goes back to the Workshop.
+- **Loot:** everyone has their own gold, materials and gear. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **4 blessings**: each knight takes one, first come, first served. The blood altar takes one sacrifice from each knight.
+- **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
+- **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
+
 ## Controls
 | Input | Action |
 |---|---|
@@ -12,9 +27,9 @@ A first playable slice of **Moonstone**, a forging-focused roguelike dungeon cra
 | Right click / E | Cast your rune skills |
 | Space | Dash (you can't be hit while dashing) |
 | I / Tab | Inventory: click a weapon or armor piece to equip it |
-| F | Use a forge (craft, upgrade, scrap) |
-| 1–6 | Change your cloak color |
-| Esc | Pause / controls · M: mute |
+| F | Use things: forges, chests, shops, altars... Ready up at portals |
+| 1–6 | Change your cloak color (in the Workshop) |
+| Esc | Pause (solo only) · M: mute |
 
 ## Weapons
 You carry one weapon, and everything is on left click. Every weapon has a 3-hit combo: keep tapping to go hit 1, 2, then a bigger 3rd hit. Stop tapping and it starts over.
@@ -71,7 +86,7 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 | Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
 
 ## Forging
-You start in the **Workshop** (the hub): a forge, the developer chest and a portal down into the dungeon. You start with only a basic sword; craft everything else at a forge or find it in treasure chests.
+You start in the **Workshop** (the hub): a forge and a portal down into the dungeon. You start with bare fists and enough materials for one basic weapon (a weapon you forge with empty hands is equipped right away); find everything else in the crypt.
 
 The Workshop and every dungeon **forge room** have a forge. Walk up to it and press **F**. The game pauses while the menu is open.
 
@@ -95,7 +110,7 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
 ## The dungeon: Flooded Crypt
-A run is **3 random floors**. Floors 1 and 2 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 3 ends in the **final boss**, the Moon-Eater Golem. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Use the Workshop portal to start a run.
+A run is **3 random floors**. Floors 1 and 2 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 3 ends in the **final boss**, the Moon-Eater Golem. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Ready up at the Workshop portal to start a run.
 
 Press **F** to use things: chests, the moon spring, portals and forges.
 - **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never the trap room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
@@ -106,19 +121,19 @@ Press **F** to use things: chests, the moon spring, portals and forges.
 - **Minimap** in the bottom right: the white room is where you are; each special room has its own colored icon, the boss is red.
 
 ### Gold
-Monsters, crates, urns, chests and cleared rooms drop **gold coins** (shown next to your materials). Spend it at shops and gambling shrines. **If you die you lose all your gold**; it stays with you otherwise. Elite monsters drop extra.
+Monsters, crates, urns, chests and cleared rooms drop **gold coins** (shown next to your materials). Each knight has their own gold. Spend it at shops and gambling shrines. Every run starts with none. Elite monsters drop extra.
 
 ### Special rooms
 Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 - **Shop:** a merchant sells two pieces of gear or armor and a healing potion for gold.
-- **Witch's hut:** the witch offers three runes. Take one for free; the other two vanish.
+- **Witch's hut:** the witch offers four runes. Each knight takes one for free; the rest vanish once everyone has chosen.
 - **Treasure room:** a chest with new gear. **Forge room** and **Moon spring** (full heal once) are here too.
 - **Gambling shrine:** feed the golden idol gold (10, then 15, 20, 25) and it spins: nothing, double gold, materials, essences, gear, or a free blessing.
 - **Cursed vault:** a chained chest. Opening it locks the doors and calls glowing **elite** guardians. Beat them for gear, gold and essences.
 - **Arena trial:** touch the obelisk and survive 30 seconds of monsters that never stop coming, then claim a reward chest.
 - **Statue duel:** challenge the champion statue and it comes alive as an elite. Beat it for a reward chest.
-- **Moon altar:** pick 1 of 3 **blessings** that last the whole run (more damage, speed, armor, lifesteal, regen, max HP, dodge, faster dash, faster runes, more gold).
-- **Blood altar:** give up 15 max HP for a strong dark blessing (Wrath, Vampire, Blood Haste, Dark Arcana, Iron Blood).
+- **Moon altar:** each knight picks 1 of 4 **blessings** that last the whole run (more damage, speed, armor, lifesteal, regen, max HP, dodge, faster dash, faster runes, more gold).
+- **Blood altar:** each knight may give up 15 max HP for a strong dark blessing (Wrath, Vampire, Blood Haste, Dark Arcana, Iron Blood).
 - **Lost adventurer:** asks for 3 of a material. Help them and a gift chest waits for you at the start of the next floor.
 - **Mimic:** looks exactly like a treasure room, until you open the chest and it bites back. Kill it for the real treasure.
 - **Secret room:** hidden behind a **cracked wall** in some room's north wall. Hit the crack to break it open and find a chest and a pile of gold.
@@ -132,6 +147,7 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. Special rooms live in `src/specials.js` (templates, the things in them, and the pool with how often each shows up); blessings are in `src/blessings.js`. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
+- `src/net.js`: multiplayer. Lobbies, the host's world snapshots, joined players' knights and hits, and running code "as" another knight (`ctxRun`).
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.

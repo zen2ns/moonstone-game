@@ -1,7 +1,7 @@
 // Visual feedback: particles, damage numbers, shockwave rings, banners, and a tiny pixel font.
 
 import { G, rand, TAU } from './state.js';
-import { OUT } from './sprites.js';
+import { OUT, CRYSTALS } from './sprites.js';
 
 export function spark(x, y, z, color, n, speed = 80, life = 0.4, grav = 220, size = 1) {
   for (let i = 0; i < n; i++) {
@@ -95,9 +95,11 @@ function crescent(ctx, cx, cy, R, from, to, a0, a1, w, color, alpha) {
   ctx.fill();
 }
 
-export function drawSlashes(ctx, crystal) {
+export function drawSlashes(ctx, cr) {
   for (const s of G.slashes) {
     const p = s.owner;
+    if (!p) continue;
+    const crystal = p !== G.player && p.p?.crystal ? CRYSTALS[p.p.crystal] || cr : cr; // another knight's swing: their color
     const cx = p.cx, cy = p.cy;
     const { from, to } = s;
     const k = Math.min(1, s.t / s.active);

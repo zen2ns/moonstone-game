@@ -115,7 +115,7 @@ function blast(x, y, r, dmg, el, o = {}) {
   }
   return hit;
 }
-function spell(o) { const s = Object.assign({ t: 0, layer: 'air', ctx: active }, o); G.spells.push(s); return s; }
+function spell(o) { const s = Object.assign({ t: 0, layer: 'air', ctx: active, kid: G.ctxKid }, o); G.spells.push(s); return s; }
 
 // Ground position the mouse points at, kept inside the room.
 function target(p, max = 999) {
@@ -818,8 +818,8 @@ export function castRune(p, slot) {
 export function updateSpells(dt) {
   for (const s of G.spells) {
     s.t += dt;
-    active = s.ctx || PLAIN;
-    if (s.update(dt) === false) { s.dead = true; s.end?.(); }
+    const run = () => { active = s.ctx || PLAIN; if (s.update(dt) === false) { s.dead = true; s.end?.(); } };
+    if (s.kid != null && G.ctxRun && G.knightByKid?.(s.kid)) G.ctxRun(s.kid, run, { origin: true, diff: true }); else run(); // another knight's rune
   }
   active = PLAIN;
   G.spells = G.spells.filter(s => !s.dead);

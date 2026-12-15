@@ -15,12 +15,13 @@
 import { G, W, H, ROOM, clamp, dist, rand, randi, TAU } from './state.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
-import { spark, ring, banner, addText, dust } from './fx.js';
+import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey } from './materials.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName } from './forge.js';
+import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -122,7 +123,6 @@ const TEMPLATES = {
     const f = a.thing({ kind: 'forge', x: (m.tx0 + 4) * TILE, y: (m.ty0 + 3) * TILE });
     a.block(m.tx0 + 3, m.ty0 + 2); a.block(m.tx0 + 4, m.ty0 + 2);
     G.forge = f;
-    a.thing({ kind: 'chest', dev: true, x: (m.tx1 - 3) * TILE + 8, y: (m.ty0 + 3) * TILE, opened: false, t: 1 });
     a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon' });
     for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
@@ -424,10 +424,14 @@ function setDifficulty() {
   G.hpMul = 1 + 0.35 * (d - 1);
   G.dmgMul = 1 + 0.15 * (d - 1);
   G.spdMul = 1 + 0.05 * (d - 1);
+  const n = Math.max(1, G.knights.length); // more knights: tougher monsters (and more of them, see buildWaves)
+  G.hpMul *= 1 + 0.5 * (n - 1);
+  G.dmgMul *= 1 + 0.1 * (n - 1);
 }
+export { setDifficulty };
 function resetWorld() {
   G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = []; G.spells = [];
-  G.forge = null; G.zone = null;
+  G.forge = null; G.zone = null; G.readyPortal = null;
 }
 function placeProps(L) {
   for (const [k, x, y] of L.props) G.enemies.push(new Enemy(k, x, y));
@@ -448,22 +452,34 @@ function breakSecretWall(sw) {
   dust(cx, cy, 16, '#6b6480'); sfx.boom(); G.shake = Math.max(G.shake || 0, 4);
   banner('A SECRET ROOM!', 'gold');
 }
-function putPlayer(m) {
+function putPlayer(m, y = m.dcy * TILE + 24) {
+  const ks = party();
+  ks.forEach((k, i) => {
+    k.x = m.dcx * TILE + 8 + (i - (ks.length - 1) / 2) * 18; k.y = y; k.ivx = k.ivy = k.vx = k.vy = 0; k.ready = false;
+  });
   const p = G.player;
-  p.x = m.dcx * TILE + 8; p.y = m.dcy * TILE + 24; p.ivx = p.ivy = p.vx = p.vy = 0;
   G.cam.x = p.x - W / 2; G.cam.y = p.y - H / 2;
 }
+const party = () => (G.knights.length ? G.knights : [G.player]);
+const finishLevel = L => { L.staticThings = L.things.filter(t => STATIC_THINGS.has(t.kind)); };
 
-// The Workshop: forge, developer chest and the portal down into the crypt.
-export function enterHub() {
+// The Workshop (the lobby): a forge and the portal down into the crypt.
+// Every visit is a fresh start: bare fists and a few materials (main.js: freshStart), no gold, no blessings.
+export function enterHub(opts = {}) {
   G.run = null;
   resetWorld(); G.depth = 0; setDifficulty();
   const r = mulberry32(7);
   const L = buildLevel([{ gx: 0, gy: 0, type: 'hub', tpl: 'hub', links: [] }], r, THEME_CRYPT);
   L.hub = true;
-  placeProps(L);
+  finishLevel(L);
   const m = L.rooms[0]; m.seen = m.visited = true;
-  putPlayer(m); G.player.y = m.py1 - 20;
+  if (!opts.client) {
+    placeProps(L);
+    for (const k of party()) { k.dead = false; k.ready = false; if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } }
+    G.onFreshStart?.();
+    for (const k of party()) k.hp = k.maxHp;
+    putPlayer(m, m.py1 - 20);
+  }
   banner('WORKSHOP');
 }
 // A fresh random floor of the crypt.
@@ -472,21 +488,37 @@ export const FLOORS = 3;
 const MINIBOSSES = ['warden', 'hound'];
 export const floorBoss = d => d >= FLOORS ? 'golem' : G.run ? G.run.order[d - 1] : 'warden';
 
-export function newFloor(depth) {
-  if (depth === 1 || !G.run) G.run = { order: MINIBOSSES.slice().sort(() => Math.random() - 0.5), start: G.t, kills: 0, items: 0, hits: 0 };
+// opts.client: a joined player's browser builds the same floor from the host's seed (the host sends monsters,
+// chests and everything else that changes).
+export function newFloor(depth, opts = {}) {
+  if (opts.client) G.run = opts.run;
+  else if (depth === 1 || !G.run) G.run = { order: MINIBOSSES.slice().sort(() => Math.random() - 0.5), start: G.t, kills: 0, items: 0, hits: 0 };
   resetWorld(); G.depth = depth; setDifficulty();
-  G.seed = (Math.random() * 1e9) | 0;
+  G.seed = opts.client ? opts.seed : (Math.random() * 1e9) | 0;
   const r = mulberry32(G.seed);
   const L = buildLevel(layoutFloor(r), r, THEME_CRYPT);
-  placeProps(L);
+  finishLevel(L);
   const start = L.rooms.find(m => m.type === 'start');
   start.seen = start.visited = true;
   for (const n of start.links) if (!n.secret) n.seen = true;
-  putPlayer(start);
-  placeGifts(start);
+  if (!opts.client) {
+    placeProps(L);
+    putPlayer(start);
+    placeGifts(start);
+  }
   banner(depth >= FLOORS ? 'FLOODED CRYPT  ' + depth + '/' + FLOORS + '  -  THE DEPTHS' : 'FLOODED CRYPT  ' + depth + '/' + FLOORS);
 }
 export function startRoom() { enterHub(); } // (called by main.js when the game starts)
+export function roomNetSetup() {
+  NET.lockRoom = (m, on) => lock(m, on);
+  NET.breakWall = sw => breakSecretWall(sw);
+  hostHandlers.use = (k, tid) => { // a joined player pressed F on something
+    const t = G.level?.things.find(o => o.tid === tid);
+    if (!t) return;
+    const it = ctxRun(k, () => computeInteract(k));
+    if (it && it.t === t) useThing(t, k);
+  };
+}
 
 // ---------------- waves
 // Point budget per wave; deeper floors and rooms farther from the start get more.
@@ -497,13 +529,14 @@ function buildWaves(m) {
   const n = m.waveRoom ? (m.w * m.h > 220 ? 3 : 2) : 1, waves = [];
   for (let i = 0; i < n; i++) {
     let budget = m.waveRoom ? 4 + G.depth * 1.5 + m.depth * 0.6 + i : 6 + G.depth * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
+    budget *= 1 + 0.45 * (Math.max(1, G.knights.length) - 1);
     const pool = POOL.filter(e => e[2] <= G.depth), list = [];
     while (budget > 0.9) {
       const opts = pool.filter(e => e[1] <= budget + 0.5);
       if (!opts.length) break;
       const [k, c] = opts[Math.floor(Math.random() * opts.length)];
       list.push(k); budget -= c;
-      if (list.length >= 10) break;
+      if (list.length >= 10 + 4 * (Math.max(1, G.knights.length) - 1)) break;
     }
     waves.push(list);
   }
@@ -542,25 +575,36 @@ function lock(m, on) {
 }
 
 // ---------------- per-frame
+const inRoom = (k, m) => k.x > m.px0 + 10 && k.x < m.px1 - 10 && k.y > m.py0 + 12 && k.y < m.py1 - 6;
+function teleport(k, x, y) { k.x = x; k.y = y; k.ivx = k.ivy = 0; if (k !== G.me && k.kid != null) sendTo(k.kid, ['tp', x, y]); }
+
 export function updateRoom(dt) {
   const L = G.level, p = G.player;
   if (!L) return;
   updateArena();
   const z = zoneAt(p.x, p.y);
   if (z) G.zone = z;
-  const m = z && !z.hall ? z : null;
-  if (m && !m.visited) { m.visited = m.seen = true; for (const n of m.links) if (!n.secret || L.secretWall?.broken) n.seen = true; }
-
-  // walking into an uncleared room shuts the doors
-  if (m && !m.cleared && !m.active && p.x > m.px0 + 10 && p.x < m.px1 - 10 && p.y > m.py0 + 12 && p.y < m.py1 - 6) {
-    m.active = true; lock(m, true);
-    if (m.type === 'boss') {
-      m.waves = [];
-      const kind = floorBoss(G.depth);
-      G.glyphs.push({ kind, x: m.dcx * TILE + 8, y: m.dcy * TILE - 10, t: -0.6, spawned: false, big: true });
-      banner(ENEMY_DEFS[kind].title, 'red'); sfx.bruteWind();
-    } else { m.waves = buildWaves(m); m.wave = 0; m.delay = m.waveRoom ? 0.9 : 0.5; if (m.waveRoom) banner('AMBUSH!  ' + m.waves.length + ' WAVES', 'red'); }
+  const knights = party(), occupied = new Set();
+  for (const k of knights) {
+    const kz = zoneAt(k.x, k.y), m = kz && !kz.hall ? kz : null;
+    if (!m) continue;
+    occupied.add(m);
+    if (!m.visited) { m.visited = m.seen = true; for (const n of m.links) if (!n.secret || L.secretWall?.broken) n.seen = true; }
+    // a knight walking into an uncleared room shuts the doors and pulls the rest of the party in with them
+    if (!k.dead && !m.cleared && !m.active && inRoom(k, m)) {
+      m.active = true; lock(m, true);
+      for (const o of knights) if (o !== k && !o.dead && !inRoom(o, m)) teleport(o, clamp(k.x + rand(-12, 12), m.px0 + 14, m.px1 - 14), clamp(k.y + rand(-6, 6), m.py0 + 16, m.py1 - 8));
+      if (m.type === 'boss') {
+        m.waves = [];
+        const kind = floorBoss(G.depth);
+        G.glyphs.push({ kind, x: m.dcx * TILE + 8, y: m.dcy * TILE - 10, t: -0.6, spawned: false, big: true });
+        banner(ENEMY_DEFS[kind].title, 'red'); sfx.bruteWind();
+      } else { m.waves = buildWaves(m); m.wave = 0; m.delay = m.waveRoom ? 0.9 : 0.5; if (m.waveRoom) banner('AMBUSH!  ' + m.waves.length + ' WAVES', 'red'); }
+    }
   }
+
+  // no fights in the Workshop: anyone who falls there gets back up after a moment
+  if (L.hub && knights.some(k => k.dead)) { G.hubRevive = (G.hubRevive || 0) + dt; if (G.hubRevive > 3) { G.hubRevive = 0; reviveAll(L.rooms[0]); } }
 
   // glyphs -> monsters
   for (const g of G.glyphs) {
@@ -580,7 +624,7 @@ export function updateRoom(dt) {
 
   // waves
   const am = L.rooms.find(r => r.active && !r.cleared);
-  if (am && !p.dead) {
+  if (am && knights.some(k => !k.dead)) {
     const busy = G.enemies.some(e => !e.prop) || G.glyphs.some(g => !g.spawned);
     if (!busy) {
       if (am.wave < am.waves.length) {
@@ -590,66 +634,97 @@ export function updateRoom(dt) {
     }
   }
 
-  // traps: only the ones in the room you're in
+  // traps: only in rooms with a knight in them
   for (const t of L.traps) {
-    if (t.room !== m) { t.state = 'down'; continue; }
+    if (!occupied.has(t.room)) { t.state = 'down'; continue; }
     const c = (G.t + t.ph) % 2.6, prev = t.state;
     t.state = c < 1.5 ? 'down' : c < 1.95 ? 'warn' : 'up';
     if (t.state === 'up' && prev !== 'up') { t.hit = new Set(); if (dist(p.x, p.y, t.tx * TILE + 8, t.ty * TILE + 8) < 120) sfx.block(); }
     if (t.state === 'up') {
       const inT = (x, y) => Math.floor(x / TILE) === t.tx && Math.floor(y / TILE) === t.ty;
-      if (!p.dead && !t.hit.has(p) && inT(p.x, p.y) && p.state !== 'dash') { t.hit.add(p); p.hurt(Math.round(8 * G.dmgMul), t.tx * TILE + 8, t.ty * TILE + 4); }
+      for (const k of knights) if (!k.dead && !t.hit.has(k) && inT(k.x, k.y) && k.state !== 'dash') { t.hit.add(k); ctxRun(k, () => k.hurt(Math.round(8 * G.dmgMul), t.tx * TILE + 8, t.ty * TILE + 4)); }
       for (const e of G.enemies) if (!e.prop && !e.fly && !e.dead && !t.hit.has(e) && inT(e.x, e.y) && e.z < 2) { t.hit.add(e); e.hurt(8, 0, -1, 60, false); }
     }
   }
 
-  // splashing through puddles
+  splashes(dt);
+
+  // things you use with F (chests, the spring, portals, shops...): G.interact = what F would use right now
+  updateSpecials(dt, occupied);
+  G.interact = computeInteract(p);
+  if (G.useKey) { G.useKey = false; if (G.interact) useThing(G.interact.t, p); }
+  for (const t of L.things) if (t.kind === 'chest' || t.kind === 'portal') t.t = (t.t || 0) + dt;
+  // everyone ready at the portal: through it together
+  const rp = G.readyPortal;
+  if (rp && G.fadeDir === 0 && knights.length && knights.every(k => k.ready)) {
+    G.readyPortal = null;
+    for (const k of knights) k.ready = false;
+    sfx.chime(); G.fadeDir = 1; broadcast(['fade']);
+    G.onFade = () => { if (rp.to === 'home') enterHub(); else newFloor(rp.to === 'dungeon' ? 1 : G.depth + 1); sendLevel(rp.to === 'home'); };
+  }
+}
+
+// Splashing through puddles and drips: just around you.
+export function splashes(dt) {
+  const L = G.level, p = G.player;
+  if (!L) return;
   if (p.moving && L.wet[Math.floor(p.y / TILE) * L.cols + Math.floor(p.x / TILE)] && Math.random() < 0.3)
-    G.particles.push({ x: p.x + rand(-4, 4), y: p.y, z: 0, vx: rand(-20, 20), vy: rand(-8, 8), vz: rand(20, 45), grav: 200, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? '#4f86a8' : '#9fd0ea', size: 1 });
+    G.particles.push({ x: p.x + rand(-4, 4), y: p.y, z: 0, vx: rand(-20, 20), vy: rand(-8, 8), vz: rand(20, 45), grav: 200, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? '#4f86a8' : '#9fd0ea', size: 1, _s: 1 });
   if (Math.random() < dt * 1.5 && L.puddles.length) { // drips
     const pd = L.puddles[Math.floor(Math.random() * L.puddles.length)];
-    if (Math.abs(pd.x - p.x) < W && Math.abs(pd.y - p.y) < H) ring(pd.x + rand(-pd.rx / 2, pd.rx / 2), pd.y + rand(-pd.ry / 2, pd.ry / 2), '#4f86a8', 1, 6, 0.6);
+    if (Math.abs(pd.x - p.x) < W && Math.abs(pd.y - p.y) < H) G.rings.push({ x: pd.x + rand(-pd.rx / 2, pd.rx / 2), y: pd.y + rand(-pd.ry / 2, pd.ry / 2), color: '#4f86a8', r0: 1, r1: 6, t: 0, life: 0.6, _s: 1 });
   }
+}
 
-  // things you use with F: chests, the spring, portals (G.interact = what F would use right now)
-  const use = G.useKey; G.useKey = false; G.interact = null;
-  updateSpecials(dt, m);
-  let best = 1e9;
-  const offer = (t, d, range, label) => { if (label && d < range && d < best) { best = d; G.interact = { t, label }; } };
+// What knight k would use with F right now (the closest thing in reach), or null.
+export function computeInteract(k) {
+  const L = G.level;
+  if (!L || !k || k.dead) return null;
+  const kz = zoneAt(k.x, k.y), km = kz && !kz.hall ? kz : null;
+  let best = 1e9, out = null;
+  const offer = (t, d, range, label) => { if (label && d < range && d < best) { best = d; out = { t, label }; } };
   for (const t of L.things) {
-    if (p.dead) break;
-    const d = dist(t.x, t.y, p.x, p.y), sp = SPECIAL[t.kind];
+    const d = dist(t.x, t.y, k.x, k.y), sp = SPECIAL[t.kind];
     if (t.kind === 'chest' && !t.opened) offer(t, d, 24, 'OPEN');
     else if (t.kind === 'fountain' && !t.used) offer(t, d, 32, 'DRINK');
-    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 22, 'ENTER');
-    else if (sp && sp.use && t.room === m) offer(t, d, sp.range || 24, sp.label(t));
+    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : party().length > 1 ? 'READY' : 'ENTER');
+    else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
-  for (const t of L.things) {
-    const go = use && G.interact && G.interact.t === t;
-    if (t.kind === 'chest') {
-      t.t += dt;
-      if (go) openChest(t);
-    } else if (t.kind === 'fountain') {
-      if (go) {
-        t.used = true; p.heal(p.maxHp); sfx.chime(); sfx.crystal();
-        ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(p.x, p.y, 10, '#7dff9a', 20, 100);
-        addText(p.x, p.y - 30, 'FULLY HEALED', '#7dff9a', true);
-      }
-    } else if (go && SPECIAL[t.kind]) { SPECIAL[t.kind].use(t);
-    } else if (t.kind === 'portal') {
-      t.t = (t.t || 0) + dt;
-      if (go) {
-        sfx.chime(); G.fadeDir = 1;
-        G.onFade = () => t.to === 'home' ? enterHub() : newFloor(t.to === 'dungeon' ? 1 : G.depth + 1);
-      }
-    }
-  }
+  return out;
+}
+// Knight k uses thing t (host only; joined players' F presses arrive through net.js).
+export function useThing(t, k) {
+  ctxRun(k, () => {
+    if (t.kind === 'chest') openChest(t);
+    else if (t.kind === 'fountain') {
+      t.used = true; k.heal(k.maxHp); sfx.chime(); sfx.crystal();
+      ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(k.x, k.y, 10, '#7dff9a', 20, 100);
+      addText(k.x, k.y - 30, 'FULLY HEALED', '#7dff9a', true);
+    } else if (t.kind === 'portal') { // ready up: you stop moving until everyone is ready (or you un-ready)
+      k.ready = !k.ready; k.action = null; k.blocking = false; G.readyPortal = t; sfx.chime();
+      if (k.ready) { ring(k.x, k.y, '#b77bff', 3, 24, 0.4); k.x += (t.x - k.x) * 0.3; }
+    } else if (SPECIAL[t.kind]) SPECIAL[t.kind].use(t);
+  }, { diff: true });
+}
+
+// Everyone who fell comes back (half health) when the room they were in is cleared.
+export function reviveAll(m) {
+  const cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 16;
+  party().forEach((k, i) => {
+    if (!k.dead) return;
+    const x = cx + (i - 1.5) * 16, y = cy;
+    Object.assign(k, { dead: false, x, y, hp: Math.max(1, Math.round(k.maxHp * 0.5)), iframes: 1.5, action: null, state: 'idle' });
+    ring(x, y, '#7dff9a', 3, 30, 0.5); spark(x, y, 10, '#7dff9a', 16, 100);
+    addText(x, y - 30, (k.name || '').toUpperCase() + ' IS BACK', '#7dff9a', true);
+    if (k !== G.me && k.kid != null) sendTo(k.kid, ['respawn', x, y, k.hp]);
+  });
 }
 
 function roomCleared(m) {
   m.cleared = true; m.active = false; lock(m, false);
   G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
   sfx.clear();
+  reviveAll(m);
   const cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 8;
   if (m.type === 'boss' && G.depth >= FLOORS) { // the final boss: the run is won
     banner('CRYPT CLEARED', 'gold');
@@ -658,11 +733,9 @@ function roomCleared(m) {
     G.level.things.push({ kind: 'chest', x: cx + 24, y: cy + 26, opened: false, t: 0, item: true, room: m });
     ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
     const r = G.run || { start: G.t, kills: 0, items: 0 }, secs = Math.round(G.t - r.start);
-    setTimeout(() => {
-      document.getElementById('win-stats').innerHTML =
-        `Time: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}<br>Monsters slain: ${r.kills}<br>Gear found: ${r.items}<br>Bosses: ${r.order.map(k => ENEMY_DEFS[k].title.replace('THE ', '')).join(', ')}, MOON-EATER GOLEM`;
-      document.getElementById('win').classList.add('show');
-    }, 2200);
+    const html = `Time: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}<br>Monsters slain: ${r.kills}<br>Gear found: ${r.items}<br>Bosses: ${r.order.map(k => ENEMY_DEFS[k].title.replace('THE ', '')).join(', ')}, MOON-EATER GOLEM`;
+    broadcast(['win', html]);
+    G.onWin?.(html);
   } else if (m.type === 'boss') {
     banner('FLOOR CLEARED', 'gold');
     G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'next', room: m, t: 0 });
@@ -671,10 +744,10 @@ function roomCleared(m) {
   } else if (m.onClear) { const f = m.onClear; m.onClear = null; f(); }
   else {
     banner('ROOM CLEARED', 'gold');
-    const p = G.player, n = randi(1, 3);
-    for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), p.x, p.y - 6);
-    if (Math.random() < 0.3) spawnDrop('heal', p.x, p.y - 6);
-    for (let i = randi(1, 3); i > 0; i--) spawnDrop('gold', p.x, p.y - 6);
+    const n = randi(1, 3) + (party().length - 1); // loot drops in the middle of the room
+    for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), cx, cy);
+    if (Math.random() < 0.3) spawnDrop('heal', cx, cy);
+    for (let i = randi(1, 3) * party().length; i > 0; i--) spawnDrop('gold', cx, cy);
   }
 }
 
@@ -872,6 +945,7 @@ function drawThing(ctx, t) {
       ctx.fillStyle = 'rgba(20,6,40,0.8)'; ctx.beginPath(); ctx.ellipse(x, y - 14, 9 * k, 14 * k, 0, 0, TAU); ctx.fill();
       for (let i = 0; i < 6; i++) { const a = G.t * 3 + i * TAU / 6; ctx.fillStyle = i % 2 ? '#b77bff' : '#7fe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 8 * k), Math.round(y - 14 + Math.sin(a) * 12 * k), 1, 2); }
       if (Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
+      { const ks = party(), n = ks.filter(k => k.ready).length; if (ks.length > 1 && (t.t || 0) > 0.6) pixelText(ctx, 'READY ' + n + '/' + ks.length, x, y - 52, n ? '#7dff9a' : '#c4bfd6'); }
       break;
     }
     default: if (SPECIAL[t.kind]) SPECIAL[t.kind].draw(ctx, t);

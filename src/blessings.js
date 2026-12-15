@@ -30,14 +30,12 @@ export const blessingDef = k => BLESSINGS[k] || DARK_BLESSINGS[k];
 // Sum of every blessing this run (plus the max HP the blood altars took).
 export function blessStats() {
   const o = {};
-  if (!G.run) return o;
-  for (const k of G.run.bless || []) for (const [s, v] of Object.entries(blessingDef(k).stats)) o[s] = (o[s] || 0) + v;
-  if (G.run.sacrificed) o.maxHp = (o.maxHp || 0) - G.run.sacrificed;
+  for (const k of G.bless || []) for (const [s, v] of Object.entries(blessingDef(k).stats)) o[s] = (o[s] || 0) + v;
+  if (G.sacrificed) o.maxHp = (o.maxHp || 0) - G.sacrificed;
   return o;
 }
 export function addBlessing(k) {
-  if (!G.run) return;
-  (G.run.bless = G.run.bless || []).push(k);
+  (G.bless = G.bless || []).push(k);
   const b = blessingDef(k);
   if (b.stats.maxHp > 0 && G.player) G.player.hp += b.stats.maxHp; // Vigor also heals what it adds
 }

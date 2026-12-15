@@ -104,12 +104,7 @@ export class Player {
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
     this.refreshStats();
-    { // armor upgrades: Regrowth (heal over time) and Stoneskin (guard that refills when you're not getting hit)
-      const st = armorStats();
-      if (st.regen && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + st.regen * dt);
-      this.sinceHit = (this.sinceHit || 0) + dt;
-      if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
-    }
+    this.passive(dt);
     for (const k in this.runeCd) this.runeCd[k] = Math.max(0, this.runeCd[k] - dt);
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
@@ -133,7 +128,7 @@ export class Player {
       this.ivx = this.ivy = 0;
       this.dashFlash = 0.05; this.afterT = 0;
       this.iframes = Math.max(this.iframes, TUNING.dashIframes + (ast.dashIfr || 0));
-      dashEffects(this, 'start');
+      this.dashFx('start');
       this.lookAng = Math.atan2(dy, dx);
       if (Math.abs(dx) > 0.1) this.face = dx > 0 ? 1 : -1;
       // Burst: kick-off puff behind you, a ring at your feet, a tiny camera push.
@@ -152,12 +147,12 @@ export class Player {
       const spd = TUNING.dashSpeed * (this.dashMul || 1) * (1 - 0.55 * k * k);    // fast start, eases out (Fleetfoot boots: farther)
       if (this.dashHit) for (const e of G.enemies) { // Shoulder Charge boots
         if (e.dead || this.dashHits.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 9) continue;
-        this.dashHits.add(e); e.hurt(Math.round(this.dashHit), this.dashDir.x, this.dashDir.y, 220, false, 0.3); hitstop(0.03); shake(0.8); sfx.hit(false);
+        this.dashHits.add(e); this.hurtFoe(e, Math.round(this.dashHit), this.dashDir.x, this.dashDir.y, 220, false, 0.3); hitstop(0.03); shake(0.8); sfx.hit(false);
       }
       this.vx = this.dashDir.x * spd;
       this.vy = this.dashDir.y * spd;
       this.trail(dt);
-      dashEffects(this, 'tick');
+      this.dashFx('tick');
       // speed streaks
       if (Math.random() < 0.7) {
         const side = rand(-7, 7);
@@ -168,13 +163,13 @@ export class Player {
         this.landT = 0.12; // little skid / squash on landing
         dust(this.x, this.y, 4); sfx.skid();
         this.dashStrikeT = 0.8; // Quickdraw upgrade: attacks right after a dash hit harder
-        dashEffects(this, 'end');
+        this.dashFx('end');
       }
     } else {
       // Rune skills: right click and E. Casting cancels whatever you were doing.
       if (this.guardBreak <= 0) {
-        if (this.rmbBuffer > 0 && castRune(this, 'rune1')) this.rmbBuffer = 0;
-        if (this.eBuffer > 0 && castRune(this, 'rune2')) this.eBuffer = 0;
+        if (this.rmbBuffer > 0 && this.cast('rune1')) this.rmbBuffer = 0;
+        if (this.eBuffer > 0 && this.cast('rune2')) this.eBuffer = 0;
       }
       if (this.action) this.updateAction(dt);
       if (!this.action && this.guardBreak <= 0) this.chooseAction(dt);
@@ -681,7 +676,7 @@ export class Player {
       kind: 'arrow', x: this.x + Math.cos(a) * 12, y: this.y + Math.sin(a) * 8, z: 13,
       vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, r: o.power ? 5 : 4,
       dmg: o.dmg, kb: o.kb, owner: 'player', life: 1.4, color: o.power ? c.light : '#e8dcc0',
-      pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power, weapon: true,
+      pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power, weapon: true, mine: true, kid: this.kid,
     });
     this.bowSnap = 0.12;
     this.ivx -= Math.cos(a) * (o.power ? 60 : 15);
@@ -689,6 +684,20 @@ export class Player {
     sfx.bow(o.power);
     if (o.power) { shake(1.5); spark(this.cx + Math.cos(a) * 14, this.cy + Math.sin(a) * 10, 0, c.light, 10, 100); }
   }
+
+  // Armor upgrades that tick on their own: Regrowth (heal over time) and Stoneskin (guard that refills when you're
+  // not getting hit). In multiplayer the host runs this for every knight.
+  passive(dt) {
+    this.refreshStats();
+    const st = armorStats();
+    if (st.regen && this.hp < this.maxHp && !this.dead) this.hp = Math.min(this.maxHp, this.hp + st.regen * dt);
+    this.sinceHit = (this.sinceHit || 0) + dt;
+    if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
+  }
+  // Multiplayer hooks (see net.js): a joined player's dash effects, rune casts and direct hits also go to the host.
+  dashFx(phase) { dashEffects(this, phase); G.netHook?.('dash', this, phase); }
+  cast(slot) { const ok = castRune(this, slot); if (ok) G.netHook?.('cast', this, slot); return ok; }
+  hurtFoe(e, ...a) { if (G.netHook?.('ehurt', this, [e, a]) === 'sent') return; e.hurt(...a); }
 
   // Called by enemies. Returns 'miss' | 'parry' | 'block' | 'break' | 'hit'.
   hurt(dmg, sx, sy, opts = {}) {
@@ -757,12 +766,10 @@ export class Player {
     spark(this.x, this.y, 12, c.mid, 30, 170, 0.9);
     spark(this.x, this.y, 12, '#4a4458', 20, 140, 0.9);
     ring(this.x, this.y, c.light, 4, 50, 0.6);
-    shake(6); hitstop(0.25); sfx.death();
-    G.state = 'dead';
-    banner('DEFEATED', 'red');
-    if (G.gold > 0) addText(this.cx, this.cy - 30, '-' + G.gold + ' GOLD', '#ffd34a', true);
-    G.gold = 0; // gold is lost when you die (materials are safe)
-    setTimeout(() => document.getElementById('dead').classList.add('show'), 900);
+    shake(6); hitstop(0.15); sfx.death();
+    this.action = null; this.blocking = false; this.ready = false;
+    banner((this.name || 'YOU').toUpperCase() + ' FELL  -  BACK WHEN THE ROOM IS CLEARED', 'red');
+    G.onKnightDied?.(this); // the host checks whether the whole party is down
   }
 
   heal(n) {
@@ -975,7 +982,16 @@ export class Player {
   }
 
   draw(ctx) {
-    if (this.dead) return;
+    if (this.dead) { // a little gravestone (with a pulsing soul above it) until the room is cleared
+      const x = Math.round(this.x), y = Math.round(this.y), c = CRYSTALS[G.crystal];
+      ctx.fillStyle = OUT; ctx.fillRect(x - 6, y - 15, 12, 16); ctx.fillRect(x - 4, y - 17, 8, 2);
+      ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 5, y - 14, 10, 14); ctx.fillRect(x - 3, y - 16, 6, 2);
+      ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 5, y - 14, 2, 14);
+      ctx.fillStyle = '#3d3750'; ctx.fillRect(x - 1, y - 12, 2, 7); ctx.fillRect(x - 3, y - 10, 6, 2);
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(G.t * 4); ctx.fillStyle = c.light;
+      ctx.fillRect(x - 1, y - 24 + Math.round(Math.sin(G.t * 2) * 2), 3, 3); ctx.globalAlpha = 1;
+      return;
+    }
     const sp = playerSprites(G.crystal);
     const x = Math.round(this.x), y = Math.round(this.y), bob = this.bob();
     const a = this.action;

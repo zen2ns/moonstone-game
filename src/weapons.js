@@ -217,9 +217,9 @@ export function addItem(type) { const it = { id: nextId++, type }; G.items.push(
 
 export function initInventory() {
   G.items = [];
-  // You start with just a basic sword. Everything else is crafted at a forge or found in treasure chests.
-  const sword = addItem('sword');
-  G.equip = { main: sword.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null, rune1: null, rune2: null };
+  // Every run starts with bare fists. Forge your first weapon in the Workshop (see starterMaterials); everything
+  // else is found in the crypt.
+  G.equip = { main: null, helmet: null, chest: null, boots: null, acc1: null, acc2: null, rune1: null, rune2: null };
 }
 
 export const itemById = id => G.items.find(i => i.id === id) || null;

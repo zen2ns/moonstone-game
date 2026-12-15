@@ -1,22 +1,25 @@
 // Entry point: setup, input, main loop, rendering, lighting and HUD.
 
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
-import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT } from './sprites.js';
+import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
-import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType, matIconURL } from './materials.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
-import { FLOORS, startRoom, enterHub, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap } from './room.js';
+import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
+import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
+import { runeIcon } from './skills.js';
+import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
 import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
-import { initInventory } from './weapons.js';
+import { initInventory, weapon } from './weapons.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
-import { free, zoneAt } from './world.js';
+import { free, zoneAt, updateArena } from './world.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -35,8 +38,47 @@ startMaterials();
 initInventory();
 initUI();
 initForge();
-G.player = new Player(240, 230);
+function $(id) { return document.getElementById(id); }
+initNet();
+roomNetSetup();
+G.player = G.me = new Player(240, 230); G.knights = [];
 G.floor = null;
+
+// A fresh start (every visit to the Workshop): bare fists, a few materials, no gold or blessings.
+function freshStart() {
+  initInventory(); starterMaterials();
+  G.gold = 0; G.goldFrac = 0; G.bless = []; G.sacrificed = 0;
+  G.me.refreshStats(); G.me.hp = G.me.maxHp; G.me.dead = false; G.me.ready = false;
+}
+G.onFreshStart = freshStart;
+// The whole party is down: back to the Workshop for a fresh start.
+G.onKnightDied = () => {
+  if (isClient() || !G.knights.every(k => k.dead) || G.wiping) return;
+  G.wiping = true;
+  broadcast(['wipe']); showWipe();
+  setTimeout(() => {
+    G.wiping = false;
+    G.fadeDir = 1; broadcast(['fade']);
+    G.onFade = () => { enterHub(); sendLevel(true); $('dead').classList.remove('show'); };
+  }, 3500);
+};
+const showWipe = () => setTimeout(() => $('dead').classList.add('show'), 700);
+G.onWin = html => setTimeout(() => { $('win-stats').innerHTML = html; $('win').classList.add('show'); }, 2200);
+NET.onWipe = showWipe;
+NET.onWin = html => G.onWin(html);
+NET.onParty = () => setDifficulty();
+NET.onClosed = () => { $('dead').querySelector('h2').textContent = 'HOST LEFT'; $('dead').querySelector('p').textContent = 'The game has ended.'; $('dead-hint').textContent = 'Click to go back to the menu'; $('dead').classList.add('show'); G.hostGone = true; };
+// A joined player builds each level from the host's seed.
+NET.onLevel = info => {
+  if (info.fresh) freshStart();
+  if (info.hub) enterHub({ client: true }); else newFloor(info.depth, { client: true, seed: info.seed, run: info.run });
+  const pos = info.pos[NET.myKid];
+  if (pos) { G.me.x = pos[0]; G.me.y = pos[1]; }
+  G.me.ivx = G.me.ivy = 0; G.me.ready = false;
+  G.cam.x = G.me.x - W / 2; G.cam.y = G.me.y - H / 2;
+  if (G.waitLevel || G.fade > 0) { G.waitLevel = false; G.fade = 1; G.fadeDir = -1; }
+  $('dead').classList.remove('show');
+};
 
 // ---------------- sizing
 function resize() {
@@ -51,6 +93,7 @@ resize();
 // ---------------- input
 const BLOCKED = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return; // typing a name or lobby code
   if (BLOCKED.includes(e.code)) e.preventDefault();
   if (!e.repeat) input.pressed.add(e.code);
   input.keys.add(e.code);
@@ -80,16 +123,48 @@ const overlay = document.getElementById('overlay');
 overlay.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   e.stopPropagation();
-  initAudio();
   overlay.classList.remove('show');
-  if (G.state === 'title') { G.state = 'play'; startRoom(); }
   G.paused = false;
 });
+
+// ---------------- main menu: name, color, host or join
+const menu = $('menu');
+let pickColor = localStorage.getItem('moonstone-color') || 'frost';
+$('m-name').value = localStorage.getItem('moonstone-name') || '';
+function drawColors() {
+  $('m-colors').innerHTML = CRYSTAL_ORDER.map(k => `<span data-c="${k}" class="${k === pickColor ? 'on' : ''}" style="background:${CRYSTALS[k].mid};box-shadow:0 0 6px ${CRYSTALS[k].glow}" title="${CRYSTALS[k].name}"></span>`).join('');
+  $('m-cname').textContent = CRYSTALS[pickColor].name;
+}
+drawColors();
+$('m-colors').addEventListener('mousedown', e => { const c = e.target.dataset.c; if (c) { pickColor = c; drawColors(); } });
+const myName = () => ($('m-name').value.trim() || 'KNIGHT').toUpperCase().slice(0, 10);
+NET.onStatus = s => { $('m-status').textContent = s; };
+function begin() {
+  localStorage.setItem('moonstone-name', $('m-name').value.trim()); localStorage.setItem('moonstone-color', pickColor);
+  G.crystal = pickColor;
+  menu.classList.remove('show');
+  G.state = 'play';
+}
+$('m-host').addEventListener('mousedown', e => {
+  e.stopPropagation(); initAudio();
+  begin();
+  hostGame(myName(), pickColor);
+  freshStart(); setDifficulty();
+  startRoom();
+});
+const doJoin = () => {
+  const code = $('m-code').value.trim().toUpperCase();
+  if (code.length !== 4) { $('m-status').textContent = 'Type the 4-letter lobby code.'; return; }
+  initAudio();
+  joinGame(code, myName(), pickColor, () => { begin(); freshStart(); });
+};
+$('m-join').addEventListener('mousedown', e => { e.stopPropagation(); doJoin(); });
+$('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
 function onKey(code, repeat) {
   if (repeat) return;
   const idx = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].indexOf(code);
-  if (idx >= 0 && G.state === 'play') setCrystal(CRYSTAL_ORDER[idx]);
+  if (idx >= 0 && G.state === 'play' && !G.depth) setCrystal(CRYSTAL_ORDER[idx]); // cloak color: in the Workshop
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
@@ -100,12 +175,11 @@ function onKey(code, repeat) {
     return;
   }
   if (code === 'Escape' && G.invOpen) { toggleInventory(false); return; }
-  if ((code === 'Escape' || code === 'KeyP' || code === 'KeyH') && G.state === 'play') {
+  if ((code === 'Escape' || code === 'KeyP' || code === 'KeyH') && G.state === 'play' && !online()) { // (no pausing in multiplayer)
     G.paused = !G.paused;
     overlay.classList.toggle('show', G.paused);
     document.getElementById('start').textContent = 'Click to resume';
   }
-  if (code === 'KeyR' && G.state === 'dead') restart();
 }
 
 function setCrystal(k) {
@@ -119,51 +193,65 @@ function setCrystal(k) {
 
 document.getElementById('win').addEventListener('mousedown', e => { e.stopPropagation(); document.getElementById('win').classList.remove('show'); });
 
-function restart() {
-  document.getElementById('dead').classList.remove('show');
-  G.player = new Player(240, 230);
-  G.state = 'play';
-  enterHub(); // back to the Workshop
-}
+$('dead').addEventListener('mousedown', () => { if (G.hostGone) location.reload(); });
 
 // ---------------- simulation
+// The host (or a solo game) runs the whole world; a joined player runs only its own knight (see net.js).
 function step(dt) {
-  const p = G.player;
+  const p = G.me;
   p.bufferInput();
+  if (!G.level) return; // (a joined player waits for the host's level)
   G.shake *= Math.exp(-dt * 12);
   G.kickX *= Math.exp(-dt * 18); G.kickY *= Math.exp(-dt * 18);
   G.vignette = Math.max(0, G.vignette - dt * 2.5);
   if (G.flash) { G.flash.a -= dt * G.flash.max * 7; if (G.flash.a <= 0) G.flash = null; }
-  if (G.hitstop > 0) { G.hitstop -= dt; return; }
+  if (G.hitstop > 0) { G.hitstop -= dt; if (isClient()) clientNetTick(dt); return; }
   G.t += dt;
 
-  // Room transition fade
+  // Room transition fade (a joined player waits at black until the host's next level arrives)
   if (G.fadeDir !== 0) {
     G.fade += G.fadeDir * dt * 3;
-    if (G.fade >= 1) { G.fade = 1; G.fadeDir = -1; const f = G.onFade; G.onFade = null; if (f) f(); }
+    if (G.fade >= 1) { G.fade = 1; if (!G.waitLevel) { G.fadeDir = -1; const f = G.onFade; G.onFade = null; if (f) f(); } }
     if (G.fade <= 0) { G.fade = 0; G.fadeDir = 0; }
   }
 
-  // Death slow-motion
-  const sim = G.state === 'dead' ? dt * 0.3 : dt;
-
   updateCamera(dt);
-  p.update(sim);
-  for (const e of G.enemies) e.update(sim);
-  separate();
-  updateSpells(sim);
-  updateProjectiles(sim);
-  updateDrops(sim);
-  updateFx(sim);
-  updateSlashes(sim);
-  updateRoom(sim);
+  const busy = G.invOpen || G.forgeOpen;
+  if (!p.dead && !p.ready && !busy) p.update(dt);
+  else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
+
+  if (isClient()) {
+    separate([p]);
+    tagNew(NET.myKid, true); updateSpells(dt); tagNew(NET.myKid, false); // our rune visuals stay on our screen (the host's are the real ones)
+    const others = G.projectiles.filter(b => !b.mine);
+    G.projectiles = G.projectiles.filter(b => b.mine); updateProjectiles(dt); G.projectiles.push(...others);
+    updateFx(dt);
+    updateSlashes(dt);
+    const z = zoneAt(p.x, p.y); if (z) G.zone = z;
+    updateArena(); splashes(dt);
+    G.interact = computeInteract(p);
+    if (G.useKey) { G.useKey = false; if (G.interact) clientUse(G.interact.t); }
+    clientNetTick(dt);
+    return;
+  }
+  for (const k of G.knights) if (k !== p) ctxRun(k, () => k.passive(dt));
+  for (const e of G.enemies) { const k = nearestKnight(e.x, e.y); if (k) ctxRun(k, () => e.update(dt)); else e.update(dt); } // each monster goes after the closest knight
+  separate(G.knights.length ? G.knights : [p]);
+  updateSpells(dt);
+  updateProjectiles(dt);
+  updateDrops(dt);
+  updateFx(dt);
+  updateSlashes(dt);
+  updateRoom(dt);
+  hostNetTick(dt);
 }
 
-function separate() {
-  const p = G.player, es = G.enemies;
+// Bodies push each other apart. Only our own knight gets pushed on this screen (the others are moved by their own browsers).
+function separate(knights) {
+  const es = G.enemies, client = isClient();
   for (let i = 0; i < es.length; i++) {
     const a = es[i];
-    for (let j = i + 1; j < es.length; j++) {
+    if (!client) for (let j = i + 1; j < es.length; j++) {
       const b = es[j];
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + b.r;
       if (d < min) {
@@ -172,23 +260,25 @@ function separate() {
         nudge(a, -dx / d * push * sa, -dy / d * push * sa); nudge(b, dx / d * push * sb, dy / d * push * sb);
       }
     }
-    if (!p.dead && (p.state !== 'dash' || a.prop) && a.kind !== 'spitter' && !(a.fly && a.z > 6)) {
+    for (const p of knights) {
+      if (p.dead || !((p.state !== 'dash' || a.prop) && a.kind !== 'spitter' && !(a.fly && a.z > 6) && a.kind !== 'crack')) continue;
       const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + p.r - 2;
       if (d < min) {
-        const push = min - d, share = a.prop || a.boss ? 0 : a.kind === 'brute' ? 0.15 : 0.7;
+        const push = min - d, share = client ? 0 : a.prop || a.boss ? 0 : a.kind === 'brute' ? 0.15 : 0.7;
         nudge(a, dx / d * push * share, dy / d * push * share);
-        nudge(p, -dx / d * push * (1 - share), -dy / d * push * (1 - share));
+        if (p === G.me) nudge(p, -dx / d * push * (1 - share), -dy / d * push * (1 - share));
       }
     }
   }
 }
+
 
 // Push a body a little, but never into a wall.
 function nudge(e, mx, my) { if (free(e.x + mx, e.y + my, (e.r || 6) * 0.8, e.fly)) { e.x += mx; e.y += my; } }
 
 // ---------------- camera: follows you, leaning a little toward the mouse
 function updateCamera(dt) {
-  const p = G.player;
+  const p = G.me;
   let tx = p.x - W / 2 + (G.mouseS.x - W / 2) * 0.18, ty = p.y - 12 - H / 2 + (G.mouseS.y - H / 2) * 0.18;
   // Inside a room the camera locks onto it: a room that fits on screen is framed in the middle,
   // a bigger one scrolls only as far as its walls. In hallways it follows you freely.
@@ -232,7 +322,7 @@ function render() {
 
   const p = G.player;
   // shadows
-  if (!p.dead) shadow(p.x, p.y, 9);
+  for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && vis(k.x, k.y)) shadow(k.x, k.y, 9);
   for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack') shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
@@ -240,7 +330,7 @@ function render() {
   p.drawAfterimages(ctx);
 
   // depth-sorted draw
-  const list = [p, ...G.enemies.filter(e => vis(e.x, e.y)), ...thingsToDraw(cam)];
+  const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y)), ...thingsToDraw(cam)];
   for (const d of G.drops) list.push({ y: d.y, draw: c => drawDrop(c, d) });
   for (const b of G.projectiles) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
   list.sort((a, b) => a.y - b.y);
@@ -252,6 +342,7 @@ function render() {
   drawLighting(sx, sy, cam);
   drawSlashes(ctx, CRYSTALS[G.crystal]);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
+  drawNameTags();
   drawTexts(ctx);
   if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26), '#ffe066');
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
@@ -266,15 +357,75 @@ function render() {
   if (G.flash) { ctx.globalAlpha = G.flash.a; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // rune cast flash
   drawMinimap(ctx);
   drawBossBar();
+  drawParty();
   if (G.fade > 0) { ctx.fillStyle = `rgba(5,4,10,${G.fade})`; ctx.fillRect(0, 0, W, H); }
   drawCursor();
+}
+
+// Names over the knights (multiplayer), and READY when they're waiting at a portal.
+function drawNameTags() {
+  if (G.knights.length < 2) return;
+  for (const k of G.knights) {
+    if (!vis(k.x, k.y)) continue;
+    const c = CRYSTALS[kColor(k)];
+    pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 40), k === G.me ? '#e6dfc8' : c.light);
+    if (k.ready) pixelText(ctx, 'READY', k.x, k.y - 47, '#7dff9a');
+  }
+}
+
+// The party along the bottom of the screen: portrait, name, health and the two equipped runes for each knight.
+const portraits = new Map();
+function portrait(k) {
+  const p = k === G.me ? { crystal: G.crystal, items: G.items, equip: G.equip } : k.p || {};
+  const find = slot => (p.items || []).find(i => i.id === p.equip?.[slot])?.type || null;
+  const key = [p.crystal, find('helmet'), find('chest')].join('|');
+  if (!portraits.has(key)) {
+    const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+    const x = c.getContext('2d'), hs = heroSprites(p.crystal || 'frost', find('helmet'), find('chest')).front;
+    x.fillStyle = '#13101b'; x.fillRect(0, 0, 16, 16);
+    if (hs.torso) x.drawImage(hs.torso, 8 - Math.floor(hs.torso.width / 2), 11);
+    if (hs.head) x.drawImage(hs.head, 8 - Math.floor(hs.head.width / 2), 13 - hs.head.height);
+    portraits.set(key, c);
+  }
+  return { img: portraits.get(key), runes: ['rune1', 'rune2'].map(s => (p.items || []).find(i => i.id === p.equip?.[s]) || null) };
+}
+const runeIcons = new Map();
+function drawParty() {
+  const ks = G.knights.length ? G.knights : [G.player];
+  const pw = 62, x0 = Math.round(W / 2 + 24 - (ks.length * pw) / 2), y0 = H - 23; // (between the weapon slots and the minimap)
+  ks.forEach((k, i) => {
+    const x = x0 + i * pw, c = CRYSTALS[kColor(k)], { img, runes } = portrait(k);
+    ctx.fillStyle = OUT; ctx.fillRect(x - 1, y0 - 1, 18, 18);
+    ctx.fillStyle = k === G.me ? c.light : c.dark; ctx.fillRect(x - 1, y0 - 1, 18, 1); ctx.fillRect(x - 1, y0 + 16, 18, 1);
+    ctx.drawImage(img, x, y0);
+    if (k.dead) { ctx.globalAlpha = 0.65; ctx.fillStyle = '#13101b'; ctx.fillRect(x, y0, 16, 16); ctx.globalAlpha = 1; pixelText(ctx, 'X', x + 8, y0 + 5, '#ff5c6c'); }
+    pixelText(ctx, (k.name || 'YOU').slice(0, 10), x + 19 + 20, y0 - 1, k === G.me ? '#ffffff' : c.light);
+    const bw = 40, f = Math.max(0, k.hp / (k.maxHp || 1));
+    ctx.fillStyle = OUT; ctx.fillRect(x + 18, y0 + 5, bw + 2, 5);
+    ctx.fillStyle = '#3a1520'; ctx.fillRect(x + 19, y0 + 6, bw, 3);
+    ctx.fillStyle = f > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 1);
+    if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(x + 19, y0 + 9, Math.ceil(bw * Math.min(1, k.guard / 30)), 1); }
+    runes.forEach((it, j) => {
+      const rx = x + 19 + j * 11, ry = y0 + 11;
+      ctx.fillStyle = OUT; ctx.fillRect(rx - 1, ry - 1, 10, 10);
+      ctx.fillStyle = '#1b1626'; ctx.fillRect(rx, ry, 8, 8);
+      if (!it) return;
+      const key = it.type + (it.tier || 1);
+      if (!runeIcons.has(key)) runeIcons.set(key, runeIcon(it.type.slice(5), it.tier || 1));
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(runeIcons.get(key), rx, ry, 8, 8);
+      const slot = 'rune' + (j + 1), cd = k.runeCd?.[slot] || 0, mx = k.runeMax?.[slot] || 1;
+      if (cd > 0) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#0b0910'; ctx.fillRect(rx, ry, 8, Math.ceil(8 * Math.min(1, cd / mx))); ctx.globalAlpha = 1; }
+    });
+    if (k.ready) pixelText(ctx, 'READY', x + 50, y0 + 12, '#7dff9a');
+  });
 }
 
 // Big health bar for the miniboss.
 function drawBossBar() {
   const b = G.enemies.find(e => e.boss && !e.dead);
   if (!b) return;
-  const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = H - 22;
+  const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = 30; // (top of the screen: the party's health bars are at the bottom)
   const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2;
   pixelText(ctx, ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, b.shield ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
   ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, y0 - 2, w + 4, 8);
@@ -291,6 +442,7 @@ function drawLighting(sx, sy, cam) {
   lights.push(...levelLights(cam, flick));
   const z = G.zone;
   if (z && !z.hall) lights.push([(z.px0 + z.px1) / 2, (z.py0 + z.py1) / 2, Math.max(z.pw, z.ph) * 0.85, 0.45]); // the room you're in is dimly lit
+  for (const k of G.knights) if (k !== p && !k.dead) { lights.push([k.x, k.y - 14, 120, 0.4]); lights.push([k.x, k.y - 14, 70, 0.8, CRYSTALS[kColor(k)].glow, 0.2]); }
   if (!p.dead) lights.push([p.x, p.cy, 150, 0.45]);
   if (!p.dead) lights.push([p.x, p.cy, 80, 0.9, c.glow, 0.2]);
   if (!p.dead) for (const [el, n] of Object.entries(p.weaponElementLevels())) lights.push([p.x, p.cy, 18 + Math.min(n, 9) * 2.5, 0.8, ELEMENTS[el].mid, 0.07 + Math.min(n, 9) * 0.012]); // glow from weapon element upgrades
@@ -356,15 +508,11 @@ function drawCursor() {
 }
 
 // ---------------- HUD
-const $ = id => document.getElementById(id);
 function updateHUD() {
-  const p = G.player, c = CRYSTALS[G.crystal];
-  $('hpfill').style.width = (100 * p.hp / p.maxHp) + '%';
-  $('hptext').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
-  $('dashpip').classList.toggle('ready', p.dashCd <= 0);
+  const c = CRYSTALS[G.crystal];
   $('roominfo').textContent = G.depth ? `CRYPT ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
-  $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
+  $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
   const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +
@@ -372,7 +520,7 @@ function updateHUD() {
   if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
   const gold = `<i></i>${G.gold}`;
   if ($('gold').innerHTML !== gold) $('gold').innerHTML = gold;
-  const bl = (G.run?.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
+  const bl = (G.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
   if ($('bless').innerHTML !== bl) $('bless').innerHTML = bl;
   $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
   document.body.classList.toggle('playing', G.state !== 'title');
@@ -383,7 +531,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
-  if (G.state !== 'title' && !G.paused && !G.invOpen && !G.forgeOpen) step(dt);
+  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen))) step(dt);
   else if (G.invOpen || G.forgeOpen) G.t += dt; // keep the preview breathing
   render();
   updateHUD();
@@ -393,6 +541,17 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// A hidden (or covered) tab gets no animation frames. Online, the game must keep going anyway (the host runs everyone's world),
+// so a tiny background worker ticks the simulation 30 times a second while the tab is hidden.
+const ticker = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' })));
+ticker.onmessage = () => {
+  const now = performance.now();
+  if (!online() || now - last < 100) return; // the normal frames are running
+  let left = Math.min(0.25, (now - last) / 1000); // the browser may tick us late: catch up in small steps
+  last = now;
+  while (left > 0.001 && G.state !== 'title' && !G.paused) { const dt = Math.min(1 / 30, left); left -= dt; step(dt); }
+  consumePressed();
+};
 
 // Handy for tweaking in the browser console: window.G
 window.G = G;

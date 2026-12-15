@@ -123,6 +123,12 @@ export function startMaterials() {
   G.materials = {};
   for (const t of MAT_TYPES) for (const q of [0, 1, 2]) G.materials[matKey(t, q)] = 0;
 }
+// What a new knight starts with: enough for exactly one basic weapon of your choice
+// (sword, dagger, shield, spear, gauntlets, glaive or scythe). A bow needs more string: find one in the crypt.
+export function starterMaterials() {
+  startMaterials();
+  Object.assign(G.materials, { [matKey('metal')]: 3, [matKey('wood')]: 3, [matKey('leather')]: 2, [matKey('string')]: 1 });
+}
 // DEVELOPER CHEST (temporary, until there are enough monsters to drop materials): a big pile of everything.
 export function devChestLoot() {
   for (const t of BASE_MATS) { G.materials[matKey(t, 0)] += 25; G.materials[matKey(t, 1)] += 10; G.materials[matKey(t, 2)] += 4; }

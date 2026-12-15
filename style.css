@@ -53,6 +53,25 @@ body.playing #hud { opacity: 1; }
 }
 
 /* ---------- Overlays ---------- */
+#lobby-code { position: absolute; left: calc(var(--s) * 20px); top: calc(var(--s) * 1.5px); color: #7dff9a; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; }
+#menu { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #1a1428 0%, #07060b 75%); z-index: 5; }
+#menu.show { display: flex; }
+#menu .sub { margin-bottom: calc(var(--s) * 8px); }
+.m-row { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 4px) 0; font-size: calc(var(--s) * 5px); }
+.m-row label { color: #ffe066; width: calc(var(--s) * 30px); text-align: right; }
+#menu input { font: inherit; font-size: calc(var(--s) * 5px); background: #0b0910; color: #fff; border: calc(var(--s) * 1px) solid #4f4769; padding: calc(var(--s) * 2px) calc(var(--s) * 3px); text-transform: uppercase; outline: none; }
+#menu input:focus { border-color: #c4f5ff; }
+#m-name { width: calc(var(--s) * 70px); }
+#m-code { width: calc(var(--s) * 30px); text-align: center; letter-spacing: calc(var(--s) * 1px); }
+#m-colors { display: flex; gap: calc(var(--s) * 3px); }
+#m-colors span { width: calc(var(--s) * 8px); height: calc(var(--s) * 8px); border: calc(var(--s) * 1px) solid #1b1626; cursor: pointer; transform: rotate(45deg); }
+#m-colors span.on { outline: calc(var(--s) * 1px) solid #fff; outline-offset: calc(var(--s) * 1px); }
+#m-cname { width: calc(var(--s) * 30px); color: #c4bfd6; font-size: calc(var(--s) * 4px); }
+#menu button { font: inherit; font-size: calc(var(--s) * 5px); background: #2a2440; color: #fff; border: calc(var(--s) * 1px) solid #8a83a0; padding: calc(var(--s) * 3px) calc(var(--s) * 5px); cursor: pointer; box-shadow: 0 calc(var(--s) * 1px) 0 #1b1626; }
+#menu button:hover { background: #3f3660; border-color: #c4f5ff; }
+#m-host { background: #1d6fa3; }
+.m-or { color: #857d97; font-size: calc(var(--s) * 4px); }
+#m-status { color: #7dff9a; min-height: calc(var(--s) * 8px); margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 4px); }
 #overlay, #dead, #win {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   background: rgba(7, 6, 11, 0.82);

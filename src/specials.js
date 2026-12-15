@@ -28,7 +28,7 @@ import { RECIPES, baseName } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { BLESSINGS, DARK_BLESSINGS, SACRIFICE_HP, addBlessing, blessingDef } from './blessings.js';
-import { startFight, lockRoom, POOL, FLOORS } from './room.js';
+import { startFight, lockRoom, POOL, FLOORS, reviveAll } from './room.js';
 
 // ---------------- the pool of special rooms (weights: how often each shows up)
 export const SPECIAL_POOL = [
@@ -53,7 +53,8 @@ const R = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h);
 const GEAR = () => Object.keys(RECIPES).filter(k => !k.startsWith('rune_'));
 const RUNE_TYPES = () => Object.keys(RUNES).map(k => 'rune_' + k);
 // n different picks, preferring things you don't own yet
-function freshPicks(list, n, r = Math.random) {
+function freshPicks(list, n) {
+  const r = Math.random;
   const owned = new Set(G.items.map(i => i.type)), fresh = list.filter(k => !owned.has(k));
   const pool = (fresh.length >= n ? fresh : list).slice(), out = [];
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
@@ -74,7 +75,10 @@ export function giveGear(type, x, y, verb = 'FOUND') {
 const coins = (n, x, y) => { for (let i = 0; i < n; i++) spawnDrop('gold', x, y); };
 const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? Math.min(2, q + 1) : q), x, y); };
 const roomOf = t => t.room;
+const me = () => G.player.kid ?? 0;
+const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
+  n += partySize() - 1; // more knights, more monsters
   const pool = POOL.filter(e => e[2] <= Math.max(1, G.depth) && e[0] !== 'mite'), out = [];
   const tough = pool.filter(e => e[0] !== 'bat');
   for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
@@ -93,7 +97,7 @@ export const SPECIAL_TEMPLATES = {
     const nx = m.dcx + 4;
     a.thing({ kind: 'npc', who: 'merchant', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
     for (let x = nx - 1; x <= nx + 1; x++) a.block(x, m.ty0 + 1);
-    const wares = freshPicks(GEAR(), 2, r);
+    const wares = freshPicks(GEAR(), 2);
     [m.dcx - 3, m.dcx].forEach((x, i) => a.thing({ kind: 'pedestal', item: wares[i], price: priceOf(wares[i]), x: x * TILE + 8, y: m.dcy * TILE + 10 }));
     a.thing({ kind: 'pedestal', potion: true, price: 10 + 4 * (Math.max(1, G.depth) - 1), x: (m.dcx + 3) * TILE + 8, y: m.dcy * TILE + 10 });
     a.crate(m.tx0 + 1, m.ty0 + 1); a.crate(m.tx0 + 2, m.ty0 + 1); a.urn(m.tx0 + 1, m.ty0 + 2);
@@ -105,8 +109,8 @@ export const SPECIAL_TEMPLATES = {
     a.thing({ kind: 'npc', who: 'witch', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
     a.thing({ kind: 'cauldron', x: (nx + 2) * TILE + 8, y: (m.ty0 + 2) * TILE + 4 });
     a.block(nx, m.ty0 + 1); a.block(nx + 2, m.ty0 + 1);
-    const runes = freshPicks(RUNE_TYPES(), 3, r);
-    [m.dcx - 3, m.dcx, m.dcx + 3].forEach((x, i) => a.thing({ kind: 'pedestal', item: runes[i], price: 0, group: 'witch' + m.id, x: x * TILE + 8, y: m.dcy * TILE + 10 }));
+    const runes = freshPicks(RUNE_TYPES(), 4);
+    runes.forEach((rk, i) => a.thing({ kind: 'pedestal', item: rk, price: 0, group: 'witch' + m.id, x: m.dcx * TILE + 8 + (i - 1.5) * 44, y: m.dcy * TILE + 10 }));
     a.puddle(m.px0 + 22, m.py1 - 14, 16, 7); a.urn(m.tx1 - 1, m.ty0 + 1); a.urn(m.tx1 - 2, m.ty0 + 1);
     a.moss = 0.7;
   } },
@@ -135,9 +139,9 @@ export const SPECIAL_TEMPLATES = {
   altar: { type: 'altar', size: [15, 15, 11, 11], build(m, a, r) {
     a.thing({ kind: 'moonaltar', x: m.dcx * TILE + 8, y: (m.dcy - 2) * TILE + 6 });
     for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 3);
-    const keys = Object.keys(BLESSINGS).filter(k => !(G.run?.bless || []).includes(k)), picks = [];
-    while (picks.length < 3 && keys.length) picks.push(keys.splice(Math.floor(r() * keys.length), 1)[0]);
-    [m.dcx - 3, m.dcx, m.dcx + 3].forEach((x, i) => picks[i] && a.thing({ kind: 'pedestal', bless: picks[i], price: 0, group: 'altar' + m.id, x: x * TILE + 8, y: (m.dcy + 1) * TILE + 10 }));
+    const keys = Object.keys(BLESSINGS), picks = [];
+    while (picks.length < 4 && keys.length) picks.push(keys.splice(Math.floor(Math.random() * keys.length), 1)[0]);
+    picks.forEach((bk, i) => a.thing({ kind: 'pedestal', bless: bk, price: 0, group: 'altar' + m.id, x: m.dcx * TILE + 8 + (i - 1.5) * 44, y: (m.dcy + 1) * TILE + 10 }));
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
   sacrifice: { type: 'sacrifice', size: [13, 13, 11, 11], build(m, a) {
@@ -188,14 +192,12 @@ export function placeGifts(start) {
 }
 
 // ---------------- per-frame (only the room you're in)
-export function updateSpecials(dt, m) {
-  const p = G.player;
+export function updateSpecials(dt, rooms) { // rooms: the rooms that have a knight in them
   for (const t of G.level.things) {
     const sp = SPECIAL[t.kind];
     if (!sp) continue;
     t.t = (t.t || 0) + dt;
-    t.near = t.room === m && !p.dead && dist(t.x, t.y, p.x, p.y) < (sp.talk || 44);
-    if (sp.update && t.room === m) sp.update(t, dt, m);
+    if (sp.update && rooms.has(t.room)) sp.update(t, dt, t.room);
   }
 }
 // Text for the top HUD while something special is going on (the trial countdown).
@@ -213,6 +215,8 @@ export const SPECIAL = {
     range: 20,
     label(t) {
       if (t.sold || t.gone) return null;
+      if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
+      if (t.bless && (G.bless || []).includes(t.bless)) return null;
       if (t.bless) return 'CHOOSE';
       return t.price ? 'BUY  ' + t.price + 'G' : 'TAKE';
     },
@@ -224,28 +228,30 @@ export const SPECIAL = {
       else if (t.bless) { addBlessing(t.bless); const b = blessingDef(t.bless); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); }
       else giveGear(t.item, t.x, t.y, t.price ? 'BOUGHT' : 'THE WITCH GIVES YOU');
       spark(t.x, t.y - 18, 4, '#ffe066', 16, 100);
-      if (t.group) for (const o of G.level.things) if (o !== t && o.group === t.group && !o.sold) { o.gone = true; o.t = 0; spark(o.x, o.y - 18, 4, '#b77bff', 12, 80); }
+      if (t.group) { const picked = [...(t.picked || []), me()]; for (const o of G.level.things) if (o.group === t.group) o.picked = picked;
+        if (picked.length >= partySize()) for (const o of G.level.things) if (o !== t && o.group === t.group && !o.sold) { o.gone = true; o.t = 0; spark(o.x, o.y - 18, 4, '#b77bff', 12, 80); } }
       if (t.group?.startsWith('witch')) { const w = G.level.things.find(o => o.who === 'witch' && o.room === t.room); if (w) w.say = 'USE IT WELL, DEARIE'; }
     },
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      const done = t.group && (t.picked || []).includes(G.player.kid ?? 0); // you already chose: the rest look faded to you
       // stone pedestal
       R(ctx, x - 7, y - 12, 14, 13, OUT); R(ctx, x - 6, y - 11, 12, 3, '#7a7393'); R(ctx, x - 6, y - 11, 12, 1, '#a39db8');
       R(ctx, x - 4, y - 8, 8, 6, '#5e5872'); R(ctx, x - 4, y - 8, 2, 6, '#6b6480'); R(ctx, x - 6, y - 2, 12, 2, '#4a4560');
       if (t.gone && t.t > 0.3) return;
       if (t.sold) return;
       const bob = Math.round(Math.sin(G.t * 3 + x) * 1.5), cy = y - 24 + bob;
-      ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : 1;
+      ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       // glow under the item
       ctx.globalAlpha *= 0.35; ctx.fillStyle = t.bless ? blessingDef(t.bless).color : t.potion ? '#ff5c6c' : t.item.startsWith('rune_') ? '#b77bff' : '#ffe066';
-      ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : 1;
+      ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.bless) drawBlessOrb(ctx, x, cy, blessingDef(t.bless).color);
       else if (t.potion) drawPotion(ctx, x, cy);
       else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) pixelText(ctx, t.price + 'G', x, y + 3, G.gold >= t.price ? '#ffd34a' : '#ff5c6c');
-      if (t.near && G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
+      if (G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
         const name = t.bless ? blessingDef(t.bless).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
         const desc = t.bless ? blessingDef(t.bless).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;
         pixelText(ctx, name, x, cy - 22, '#ffffff');
@@ -276,7 +282,7 @@ export const SPECIAL = {
     },
     draw(ctx, t) {
       if (t.who === 'merchant') drawMerchant(ctx, t); else if (t.who === 'witch') drawWitch(ctx, t); else drawAdventurer(ctx, t);
-      if (t.near && t.say) pixelText(ctx, t.say, t.x, t.y - (t.who === 'adventurer' ? 40 : 56), '#eafffa');
+      if (G.player && dist(t.x, t.y, G.player.x, G.player.y) < 60 && t.say) pixelText(ctx, t.say, t.x, t.y - (t.who === 'adventurer' ? 40 : 56), '#eafffa');
     },
     light: t => t.who === 'merchant' ? [t.x + 12, t.y - 26, 60, 0.8, '#ffb35c', 0.25] : null,
   },
@@ -312,7 +318,7 @@ export const SPECIAL = {
       else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }
       else if (r < 0.9) { t.result = 'ESSENCE!'; for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), x, y); sfx.crystal(); }
       else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(freshPicks(GEAR(), 1)[0], x, y, 'JACKPOT'); }
-      else { const ks = Object.keys(BLESSINGS).filter(k => !(G.run?.bless || []).includes(k)); const k = ks[randi(0, ks.length - 1)]; if (k) { addBlessing(k); t.result = 'BLESSED: ' + BLESSINGS[k].name.toUpperCase(); sfx.chime(); } }
+      else { const ks = Object.keys(BLESSINGS).filter(k => !(G.bless || []).includes(k)); const k = ks[randi(0, ks.length - 1)]; if (k) { addBlessing(k); t.result = 'BLESSED: ' + BLESSINGS[k].name.toUpperCase(); sfx.chime(); } }
       addText(t.x, t.y - 46, t.result, '#ffd34a', true);
       if (t.uses >= 4) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
       ring(t.x, t.y - 20, '#ffd34a', 3, 30, 0.4);
@@ -383,10 +389,10 @@ export const SPECIAL = {
       ring(t.x, t.y - 20, '#ff6a4a', 5, 70, 0.6);
     },
     update(t, dt, m) {
-      if (t.state !== 'running' || G.player.dead) return;
+      if (t.state !== 'running' || (G.knights?.length ? G.knights : [G.player]).every(k => k.dead)) return;
       t.time -= dt; t.spawnT -= dt;
       const alive = G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned).length;
-      if (t.spawnT <= 0 && alive < 8) {
+      if (t.spawnT <= 0 && alive < 8 + 3 * (partySize() - 1)) {
         t.spawnT = 3.4 - Math.min(1.2, (30 - t.time) * 0.04);
         for (const kind of foesFor(randi(2, 3), 0)) {
           let x = 0, y = 0;
@@ -400,7 +406,7 @@ export const SPECIAL = {
         G.glyphs = G.glyphs.filter(g => g.spawned);
         for (const e of G.enemies) if (!e.dead && !e.prop) e.die();
         G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
-        lockRoom(m, false); sfx.clear();
+        lockRoom(m, false); sfx.clear(); reviveAll(m);
         banner('TRIAL COMPLETE', 'gold');
         reward(t, t.x, t.y + 26, { gold: 12 });
       }
@@ -468,13 +474,13 @@ export const SPECIAL = {
   // Blood altar: pay max HP, get a dark blessing.
   bloodaltar: {
     range: 30,
-    label: t => t.used ? null : `SACRIFICE ${SACRIFICE_HP} MAX HP`,
+    label: t => (t.usedBy || []).includes(me()) ? null : `SACRIFICE ${SACRIFICE_HP} MAX HP`,
     use(t) {
-      const ks = Object.keys(DARK_BLESSINGS).filter(k => !(G.run?.bless || []).includes(k));
-      if (!ks.length || !G.run) { addText(t.x, t.y - 40, 'THE ALTAR IS SATED', '#ff5c6c', true); return; }
-      t.used = true; t.t = 0;
+      const ks = Object.keys(DARK_BLESSINGS).filter(k => !(G.bless || []).includes(k));
+      if (!ks.length) { addText(t.x, t.y - 40, 'THE ALTAR IS SATED', '#ff5c6c', true); return; }
+      (t.usedBy = t.usedBy || []).push(me()); t.used = t.usedBy.length >= partySize(); t.t = 0;
       const k = ks[randi(0, ks.length - 1)], b = DARK_BLESSINGS[k];
-      G.run.sacrificed = (G.run.sacrificed || 0) + SACRIFICE_HP;
+      G.sacrificed = (G.sacrificed || 0) + SACRIFICE_HP;
       addBlessing(k);
       banner(b.name.toUpperCase(), 'red'); addText(t.x, t.y - 46, b.desc.toUpperCase(), b.color, true);
       addText(G.player.x, G.player.y - 30, '-' + SACRIFICE_HP + ' MAX HP', '#ff5c6c', true);

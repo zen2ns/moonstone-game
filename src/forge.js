@@ -376,7 +376,8 @@ function onClick(e) {
   else if (d.item && !F.options) { F.item = Number(d.item); F.mat = null; }
   else if (d.mat) { F.mat = F.mat === d.mat ? null : d.mat; sfx.pickup(); }
   else if (d.act === 'craft' && F.sel && canAfford(RECIPES[F.sel])) {
-    pay(RECIPES[F.sel]); addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
+    pay(RECIPES[F.sel]); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
+    if (WEAPONS[F.sel] && !G.equip.main) { G.equip.main = it.id; G.player.refreshStats?.(); F.msg += ' (EQUIPPED)'; } // empty-handed: take it straight away
   } else if (d.act === 'roll' && F.item && F.mat) {
     const it = itemById(F.item), cost = upgradeCost(it, F.mat.split('#')[0]);
     if (have(F.mat) < cost) return;
