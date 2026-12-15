@@ -408,7 +408,7 @@ export function weaponIcon(key, crystalKey) {
 // --- The hooded adventurer, built from parts so legs and scarf can move (chibi proportions:
 // a big hood for a head on a small, slim body). Faces right.
 // o outline, L/C/c cloak light/mid/dark (dyed by keys 1-6), k face shadow, e glowing eyes,
-// S scarf, t tunic, b belt, y buckle.
+// t tunic, b belt, y buckle. (The scarf is NOT in the sprites: player.js draws it on top of any armor.)
 const HOOD = [
   '......oooooo......',
   '....ooLLLLCCoo....',
@@ -428,7 +428,7 @@ const HOOD = [
 ];
 const TORSO = [
   '..oooooo..',
-  '.oSSSSSso.',
+  '.otttttto.',
   'oCcttttcCo',
   'oCbbbybbCo',
   '.octtttco.',
@@ -456,7 +456,7 @@ const HOOD_BACK = [
 ];
 const TORSO_BACK = [
   '..oooooo..',
-  '.oSSSSSso.',
+  '.otttttto.',
   'oCcttttcCo',
   'oCbbbbbbCo',
   '.octtttco.',
@@ -464,7 +464,7 @@ const TORSO_BACK = [
   '..oooooo..',
 ];
 
-// Facing the camera (when aiming down): face centered in the hood, scarf ends hang down the chest.
+// Facing the camera (when aiming down): face centered in the hood.
 const HOOD_FRONT = [
   '......oooooo......',
   '....ooLLLLCCoo....',
@@ -484,10 +484,10 @@ const HOOD_FRONT = [
 ];
 const TORSO_FRONT = [
   '..oooooo..',
-  '.oSSSSSso.',
-  'oCcSsttcCo',
-  'oCbSsybbCo',
-  '.ocSsttco.',
+  '.otttttto.',
+  'oCcttttcCo',
+  'oCbbbybbCo',
+  '.octtttco.',
   '.otttttto.',
   '..oooooo..',
 ];

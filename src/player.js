@@ -781,11 +781,12 @@ export class Player {
   }
   // Show element upgrades on the weapon: flames, frost, sparks... More and bigger with stronger upgrades.
   // (x, sy) = screen point of the hand, ang/len = along the weapon, gy = ground y for particles.
-  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponElementLevels()) {
+  // soft = armor: just a faint hint (few, tiny particles), so the weapon stays the main show.
+  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponElementLevels(), soft = false) {
     if (G.paused || G.invOpen || G.forgeOpen || G.state === 'title') return;
     for (const [el, n] of Object.entries(levels)) {
-      const c = ELEMENTS[el], sz = n >= 5 ? 3 : n >= 3 ? 2 : 1;
-      if (el === 'storm' && Math.random() < 0.12 * n) { // little lightning crackles along the weapon
+      const c = ELEMENTS[el], sz = soft ? 1 : n >= 5 ? 3 : n >= 3 ? 2 : 1;
+      if (el === 'storm' && Math.random() < (soft ? 0.01 : 0.12) * n) { // little lightning crackles along the weapon
         const t0 = rand(0.2, 0.7), t1 = Math.min(1, t0 + rand(0.2, 0.4));
         ctx.strokeStyle = Math.random() < 0.5 ? c.light : c.mid; ctx.lineWidth = sz > 1 ? 2 : 1; ctx.beginPath();
         for (let i = 0; i <= 4; i++) {
@@ -795,7 +796,7 @@ export class Player {
         }
         ctx.stroke();
       }
-      for (let k = 0.3 + n * 0.25; k > 0; k--) {
+      for (let k = soft ? 0.03 + n * 0.02 : 0.3 + n * 0.25; k > 0; k--) {
         if (Math.random() > k) continue;
         const t = rand(0.3, 1), px = x + Math.cos(ang) * len * t + rand(-spread, spread), py = sy + Math.sin(ang) * len * t + rand(-spread, spread);
         const P = { x: px, y: gy, z: gy - py, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.4, max: 0.4, color: c.mid, size: sz };
@@ -945,7 +946,7 @@ export class Player {
     // element upgrades on armor show where that piece is: head, body, feet
     for (const [slot, oy, spr] of [['helmet', 20, 5], ['chest', 9, 4], ['boots', 2, 4]]) {
       const lv = this.armorElementLevels(slot);
-      if (Object.keys(lv).length) this.elementAura(ctx, this.x, this.y - oy + bob, 0, 0, spr, this.y, lv);
+      if (Object.keys(lv).length) this.elementAura(ctx, this.x, this.y - oy + bob, 0, 0, spr, this.y, lv, true);
     }
 
     for (const h of held) if (!h.behind) h.draw();
@@ -1021,6 +1022,17 @@ export class Player {
         ctx.fillStyle = col(moon ? '#a9b9e0' : '#b8bfd2'); ctx.fillRect(sx + 1, -11 + bob, 3, 2);
         if (!white && !tint) { ctx.fillStyle = moon ? '#eef4ff' : '#eef1f8'; ctx.fillRect(sx + 1, -11 + bob, 3, 1); }
       }
+    }
+    // scarf wrapped around the neck, always on top of any armor (shows who is who)
+    ctx.fillStyle = col(SCARF.mid); ctx.fillRect(-3, -11 + bob, 5, 1);
+    ctx.fillStyle = col(SCARF.stripe); ctx.fillRect(-1, -11 + bob, 1, 1);
+    ctx.fillStyle = col(SCARF.dark); ctx.fillRect(2, -11 + bob, 1, 1);
+    if (front) { // ends hanging down the chest
+      const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 0.6 : 0.3));
+      ctx.fillStyle = OUT; ctx.fillRect(-3 + sw, -10 + bob, 4, 4);
+      ctx.fillStyle = col(SCARF.mid); ctx.fillRect(-2 + sw, -10 + bob, 1, 3);
+      ctx.fillStyle = col(SCARF.dark); ctx.fillRect(-1 + sw, -10 + bob, 1, 3);
+      ctx.fillStyle = col(SCARF.stripe); ctx.fillRect(-2 + sw, -8 + bob, 1, 1);
     }
     // from behind, the two scarf ends hang down his back
     if (back) {

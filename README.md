@@ -81,7 +81,7 @@ Every room has a **forge** (top left). Walk up to it and press **F**. The game p
   - The material's **quality** decides how strong it is: white = Common, blue = Rare, purple = Epic (e.g. Iron → Steel → Moonsteel).
   - Each upgrade on an item costs more than the last.
   - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
-- Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show too: on your head, body or feet depending on the piece.
+- Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show as a faint hint on your head, body or feet.
 - **Scrap**: break gear down for a small part of its recipe back.
 
 Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (top right of every room) gives a pile of everything.
