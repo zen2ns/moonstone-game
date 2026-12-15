@@ -12,8 +12,8 @@
 // upgradeStats() (state.js) and used by player.js (weapons), armor.js (armor) and skills.js (runes).
 
 import { G } from './state.js';
-import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, matIconURL, matKey, matName, have } from './materials.js';
-import { WEAPONS, addItem, itemById } from './weapons.js';
+import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, QUALITIES, matIconURL, matKey, matName, have } from './materials.js';
+import { WEAPONS, FAMILY, addItem, itemById } from './weapons.js';
 import { ARMOR } from './armor.js';
 import { RUNES, RUNE_TIERS, TIER_MUL, runeTierName } from './skills.js';
 import { iconURL, renderInventory } from './ui.js';
@@ -28,9 +28,11 @@ export const itemName = it => kindOf(it.type) === 'rune' ? runeTierName(it.type.
 // Tier II costs Pure essence, Tier III costs Radiant essence.
 export const RUNE_TIER_COST = 3;
 export const runeTierKey = it => matKey('ess_' + RUNES[it.type.slice(5)].el, it.tier || 1);
-// Upgrade slots by item quality. Everything is basic for now; blueprints will bring better gear.
-export const QUALITY_SLOTS = { basic: 3, fine: 4, master: 5 };
-export const slotsOf = it => QUALITY_SLOTS[it.quality || 'basic'];
+// Rarity of a kind of gear: 0 Common, 1 Rare, 2 Epic, 3 Legendary. A rune's rarity is its tier.
+export const rarityOf = type => (kindOf(type) === 'rune' ? 0 : (WEAPONS[type] || ARMOR[type])?.rarity || 0);
+export const itemRarity = it => (kindOf(it.type) === 'rune' ? (it.tier || 1) - 1 : rarityOf(it.type));
+// Upgrade slots by rarity: Common 3, Rare 4, Epic 5, Legendary 6.
+export const slotsOf = it => 3 + rarityOf(it.type);
 // Amount of material the next upgrade costs (rises with each upgrade already on the item).
 export const upgradeCost = (it, type) => (type.startsWith('ess_') ? [1, 2, 3, 4, 5] : [2, 4, 6, 8, 10])[(it.upgrades || []).length] || 12;
 
@@ -48,9 +50,46 @@ export const RECIPES = {
   mystic_hood: { string: 3, leather: 1, ess_moon: 1 }, mystic_robe: { string: 5, leather: 1, ess_moon: 2 }, mystic_slippers: { string: 2, leather: 1, ess_moon: 1 },
   moon_helm: { metal: 4, ess_moon: 2 }, moon_plate: { metal: 6, ess_moon: 3 }, moon_greaves: { metal: 3, ess_moon: 2 },
 };
-const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud'];
+// Better weapons are REFORGED from the weapon one rarity below (its upgrades carry over), plus materials:
+// [main material, second material]. Rare: Rare-quality materials. Epic: Epic material + Pure essence.
+// Legendary: Legendary material + Radiant essence.
+const VARIANT_MATS = {
+  twin_blades: ['metal', 'leather'], frostbrand: ['metal', 'ess_frost'], ember_saber: ['metal', 'ess_ember'], moonblade: ['metal', 'ess_moon'],
+  fang_knives: ['metal', 'leather'], venom_kris: ['metal', 'ess_venom'], shadow_fangs: ['leather', 'ess_moon'],
+  tower_shield: ['metal', 'wood'], storm_aegis: ['metal', 'ess_storm'], sun_aegis: ['metal', 'ess_ember'],
+  claymore: ['metal', 'leather'], obsidian_cleaver: ['stone', 'ess_stone'], dragonfang: ['metal', 'ess_ember'],
+  iron_maul: ['metal', 'wood'], geode_crusher: ['stone', 'ess_stone'], thunder_hammer: ['metal', 'ess_storm'],
+  longbow: ['wood', 'string'], frost_bow: ['wood', 'ess_frost'], arbalest: ['wood', 'metal'], moonbow: ['string', 'ess_moon'], storm_repeater: ['metal', 'ess_storm'],
+  war_pike: ['wood', 'metal'], trident: ['metal', 'ess_frost'], halberd: ['metal', 'wood'], dragon_lance: ['metal', 'ess_ember'],
+  iron_knuckles: ['metal', 'leather'], magma_fists: ['stone', 'ess_ember'], storm_fists: ['metal', 'ess_storm'],
+  chakram: ['metal', 'string'], gale_disc: ['metal', 'ess_gale'], eclipse_disc: ['metal', 'ess_moon'],
+  bone_reaper: ['wood', 'metal'], shadow_scythe: ['metal', 'ess_moon'], twin_sickles: ['metal', 'ess_venom'], soul_harvester: ['wood', 'ess_gale'],
+  morning_star: ['metal', 'stone'], venom_flail: ['metal', 'ess_venom'], comet_flail: ['stone', 'ess_ember'],
+};
+export const RECIPE_FROM = {}; // type -> the item types it can be reforged from
+const tieredCost = (r, a, b) => ({ [matKey(a, r)]: [0, 3, 3, 2][r], [matKey(b, b.startsWith('ess_') ? r - 1 : r)]: b.startsWith('ess_') ? 3 : 2 });
+for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
+  const w = WEAPONS[k];
+  RECIPES[k] = tieredCost(w.rarity, a, b);
+  RECIPE_FROM[k] = [w.from, w.from2].filter(Boolean);
+}
+// Armor sets: [main material, second material] at the set's rarity (chestplates cost more).
+const SET_MATS = { ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
+for (const a of Object.values(ARMOR)) if (a.set) {
+  const [m1, m2] = SET_MATS[a.set], r = a.rarity, big = a.slot === 'chest';
+  RECIPES[a.key] = { [matKey(m1, r)]: big ? 4 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: big ? 3 : 2 };
+}
+const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud', 'blizzard', 'tornado', 'plague_burst', 'granite_shell'];
 for (const [k, r] of Object.entries(RUNES)) RECIPES['rune_' + k] = { stone: 2, ['ess_' + r.el]: BIG_RUNES.includes(k) ? 3 : 2 };
 
+// The item a reforge would use up: one you own of a type it's made from (a spare one before the one in your hand).
+export function reforgeSource(type) {
+  const from = RECIPE_FROM[type];
+  if (!from?.length) return null;
+  const owned = G.items.filter(i => from.includes(i.type));
+  return owned.find(i => i.id !== G.equip.main) || owned[0] || null;
+}
+const canCraft = type => canAfford(RECIPES[type]) && (!RECIPE_FROM[type]?.length || !!reforgeSource(type));
 const canAfford = cost => Object.entries(cost).every(([t, n]) => have(matKey(t)) >= n);
 const pay = cost => { for (const [t, n] of Object.entries(cost)) G.materials[matKey(t)] -= n; };
 
@@ -193,9 +232,12 @@ const SPECIAL = {
     metal: [['Thorns', r => ({ thorns: 0.3 * r })]],
   },
 };
-const gearKey = type => kindOf(type) === 'armor' ? ARMOR[type].slot : type;
+const gearKey = type => kindOf(type) === 'armor' ? ARMOR[type].slot : WEAPONS[type]?.base || type;
 // which materials have a special upgrade for this item (shown with a star in the menu)
 export const hasSpecial = (it, matType) => !!SPECIAL[gearKey(it.type)]?.[matType];
+
+// Effects a piece of gear has on its own (better weapons, armor sets), as stats.
+export const innateOf = type => (WEAPONS[type] || ARMOR[type])?.innate || null;
 
 // ---------------- describing stats in words
 const pct = v => R(v * 100) + '%';
@@ -247,7 +289,26 @@ export function describe(stats, kind) {
 }
 
 // ---------------- rolling upgrades
-export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5][i] }));
+export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5, 3.4][i] }));
+
+// Random gear for chests and shops. Rarer gear gets likelier deeper in the crypt (`boost` = extra depth).
+export function rollGear({ kinds = ['weapon', 'armor'], boost = 0, exclude = [] } = {}) {
+  const d = Math.max(1, G.depth || 1) + boost;
+  const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
+  let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
+  while (q < 3 && r >= weight[q]) r -= weight[q++];
+  const owned = new Set(G.items.map(i => i.type));
+  for (let tries = q; tries >= 0; tries--) { // fall back to a lower rarity if there's nothing of this one
+    const all = Object.keys(RECIPES).filter(t => kinds.includes(kindOf(t)) && rarityOf(t) === tries && !exclude.includes(t));
+    if (!all.length) continue;
+    // pick the kind first (weapon / armor / rune, evenly), so the long list of runes doesn't crowd out gear
+    const ks = [...new Set(all.map(kindOf))], k = ks[Math.floor(Math.random() * ks.length)];
+    const pool = all.filter(t => kindOf(t) === k);
+    const fresh = pool.filter(t => !owned.has(t)), from = fresh.length ? fresh : pool;
+    return from[Math.floor(Math.random() * from.length)];
+  }
+  return 'sword';
+}
 const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(v => v[1]);
 
 // Up to 3 upgrades from one material (key "type#quality"). At least one is gear-specific when that material has one.
@@ -283,7 +344,7 @@ export function closeForge() {
 const chips = (cost, check = true) => Object.entries(cost).map(([t, n]) =>
   `<span class="chip ${check && have(matKey(t)) < n ? 'short' : ''}" title="${matName(matKey(t))}"><img src="${matIconURL(t)}" alt="">${n}</span>`).join('');
 const worn = () => new Set(['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'].map(s => G.equip[s]));
-const cell = (it, sel) => `<div class="slot filled ${sel ? 'sel' : ''}" data-item="${it.id}" title="${itemName(it)}"><img src="${iconURL(it.type, it.tier)}" alt="">` +
+const cell = (it, sel) => `<div class="slot filled r${itemRarity(it)} ${sel ? 'sel' : ''}" style="--rar:${TIER_COLOR[itemRarity(it)]}" data-item="${it.id}" title="${itemName(it)}"><img src="${iconURL(it.type, it.tier)}" alt="">` +
   `${worn().has(it.id) ? '<i class="worn"></i>' : ''}${it.upgrades?.length ? `<b class="plus">+${it.upgrades.length}</b>` : ''}</div>`;
 const pips = it => kindOf(it.type) === 'rune'
   ? [1, 2, 3].map(t => `<i class="pip" ${t <= (it.tier || 1) ? `style="background:${TIER_COLOR[t - 1]}"` : ''}></i>`).join('')
@@ -296,7 +357,7 @@ function matsPanel() {
   const full = it && (it.upgrades?.length || 0) >= slotsOf(it);
   return MAT_TYPES.map(t => {
     const star = it && hasSpecial(it, t) ? '<b class="star" title="has a special upgrade for this item">★</b>' : '';
-    return `<div class="mrow"><span class="mtype" title="${MATERIALS[t].names[0]}"><img src="${matIconURL(t)}" alt="">${star}</span>` + [0, 1, 2].map(q => {
+    return `<div class="mrow"><span class="mtype" title="${MATERIALS[t].names[0]}"><img src="${matIconURL(t)}" alt="">${star}</span>` + QUALITIES.map(q => {
       const k = matKey(t, q), n = have(k), can = it && !full && n >= upgradeCost(it, t);
       return `<span class="mq ${n ? '' : 'none'} ${can ? 'pick' : ''} ${F.mat === k ? 'sel' : ''}" style="border-color:${TIER_COLOR[q]}" data-mat="${can ? k : ''}" title="${matName(k)}">${n}</span>`;
     }).join('') + '</div>';
@@ -313,10 +374,21 @@ function render() {
 
 function renderCraft() {
   const cats = ['weapon', 'armor', 'rune'].map(c => `<span class="cat ${F.cat === c ? 'on' : ''}" data-cat="${c}">${{ weapon: 'WEAPONS', armor: 'ARMOR', rune: 'RUNES' }[c]}</span>`).join('');
-  const grid = Object.keys(RECIPES).filter(t => kindOf(t) === F.cat).map(t =>
-    `<div class="slot filled ${F.sel === t ? 'sel' : ''} ${canAfford(RECIPES[t]) ? '' : 'dim'}" data-recipe="${t}" title="${baseName(t)}"><img src="${iconURL(t)}" alt=""></div>`).join('');
-  const d = F.sel ? `${bigIcon(F.sel)}<h4>${baseName(F.sel)}</h4><div class="chips">${chips(RECIPES[F.sel])}</div>` +
-    `<button class="fbtn" data-act="craft" ${canAfford(RECIPES[F.sel]) ? '' : 'disabled'}>FORGE</button>` : '<div class="big empty"></div>';
+  const types = Object.keys(RECIPES).filter(t => kindOf(t) === F.cat);
+  if (F.cat === 'weapon') types.sort((a, b) => Object.keys(FAMILY).indexOf(WEAPONS[a].base) - Object.keys(FAMILY).indexOf(WEAPONS[b].base) || WEAPONS[a].rarity - WEAPONS[b].rarity);
+  if (F.cat === 'armor') types.sort((a, b) => rarityOf(a) - rarityOf(b));
+  const grid = types.map(t =>
+    `<div class="slot filled r${rarityOf(t)} ${F.sel === t ? 'sel' : ''} ${canCraft(t) ? '' : 'dim'}" data-recipe="${t}" title="${baseName(t)}" style="--rar:${TIER_COLOR[rarityOf(t)]}"><img src="${iconURL(t)}" alt=""></div>`).join('');
+  let d = '<div class="big empty"></div>';
+  if (F.sel) {
+    const r = rarityOf(F.sel), from = RECIPE_FROM[F.sel] || [], src = reforgeSource(F.sel);
+    const fromChip = from.length ? `<span class="chip ${src ? '' : 'short'}" title="reforge: uses up your ${from.map(baseName).join(' or ')} (its upgrades carry over)"><img src="${iconURL(src?.type || from[0])}" alt="">${src ? baseName(src.type) : from.map(baseName).join(' / ')}</span>` : '';
+    const inn = innateOf(F.sel);
+    d = `${bigIcon(F.sel)}<h4 style="color:${TIER_COLOR[r]}">${baseName(F.sel)}</h4><p class="rar" style="color:${TIER_COLOR[r]}">${TIER_NAME[r]}${from.length ? ' · reforged' : ''}</p>` +
+      (inn ? `<p class="innate">${describe(inn, F.cat)}</p>` : '') +
+      `<div class="chips">${fromChip}${chips(RECIPES[F.sel])}</div>` +
+      `<button class="fbtn" data-act="craft" ${canCraft(F.sel) ? '' : 'disabled'}>${from.length ? 'REFORGE' : 'FORGE'}</button>`;
+  }
   return `<div class="fleft"><div class="cats">${cats}</div><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
 }
 
@@ -341,7 +413,7 @@ function renderUpgrade() {
   } else if (it) {
     const full = (it.upgrades?.length || 0) >= slotsOf(it);
     // every material you own, big enough to click; dimmed when you can't afford the next upgrade with it
-    const tiles = MAT_TYPES.flatMap(t => [0, 1, 2].map(q => ({ t, q, k: matKey(t, q) }))).filter(m => have(m.k) > 0).map(m => {
+    const tiles = MAT_TYPES.flatMap(t => QUALITIES.map(q => ({ t, q, k: matKey(t, q) }))).filter(m => have(m.k) > 0).map(m => {
       const cost = upgradeCost(it, m.t), can = have(m.k) >= cost;
       return `<div class="mtile ${can ? '' : 'dim'} ${F.mat === m.k ? 'sel' : ''}" style="border-color:${TIER_COLOR[m.q]}" data-mat="${can ? m.k : ''}" title="${matName(m.k)}">` +
         `<img src="${matIconURL(m.t)}" alt="">${hasSpecial(it, m.t) ? '<b class="star">★</b>' : ''}<span>${have(m.k)}</span></div>`;
@@ -375,9 +447,17 @@ function onClick(e) {
   else if (d.recipe) F.sel = d.recipe;
   else if (d.item && !F.options) { F.item = Number(d.item); F.mat = null; }
   else if (d.mat) { F.mat = F.mat === d.mat ? null : d.mat; sfx.pickup(); }
-  else if (d.act === 'craft' && F.sel && canAfford(RECIPES[F.sel])) {
+  else if (d.act === 'craft' && F.sel && canCraft(F.sel)) {
+    const src = reforgeSource(F.sel);
     pay(RECIPES[F.sel]); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
-    if (WEAPONS[F.sel] && !G.equip.main) { G.equip.main = it.id; G.player.refreshStats?.(); F.msg += ' (EQUIPPED)'; } // empty-handed: take it straight away
+    if (src) { // reforge: the old weapon is used up, its upgrades and its place in your hand move to the new one
+      it.upgrades = (src.upgrades || []).slice(0, slotsOf(it));
+      if (G.equip.main === src.id) G.equip.main = it.id;
+      G.items = G.items.filter(i => i !== src);
+      sfx.chargeFull();
+    }
+    if (WEAPONS[F.sel] && !G.equip.main) { G.equip.main = it.id; F.msg += ' (EQUIPPED)'; } // empty-handed: take it straight away
+    G.player.refreshStats?.();
   } else if (d.act === 'roll' && F.item && F.mat) {
     const it = itemById(F.item), cost = upgradeCost(it, F.mat.split('#')[0]);
     if (have(F.mat) < cost) return;
@@ -395,7 +475,7 @@ function onClick(e) {
   } else if (d.act === 'scrap' && F.item) {
     const it = itemById(F.item), back = scrapValue(it);
     for (const s of Object.keys(G.equip)) if (G.equip[s] === it.id) G.equip[s] = null;
-    for (const [m, n] of Object.entries(back)) G.materials[matKey(m)] += n;
+    for (const [m, n] of Object.entries(back)) G.materials[matKey(m)] = (G.materials[matKey(m)] || 0) + n;
     G.items = G.items.filter(i => i !== it); F.item = null; sfx.guardBreak();
     F.msg = `- ${itemName(it)}`;
     G.player.refreshStats?.();

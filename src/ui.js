@@ -3,15 +3,18 @@
 import { G } from './state.js';
 import { upgradeIconURL } from './upicons.js';
 import { weaponIcon, armorIcon } from './sprites.js';
-import { ARMOR, TIER_NAME, armorStats } from './armor.js';
+import { ARMOR, TIER_NAME, SETS, armorDef, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
 import { MAT_TYPES, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey } from './materials.js';
 import { requestDrop } from './net.js';
+import { itemRarity, innateOf, describe } from './forge.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
+// class + style that give a slot its rarity border
+const rarCls = it => 'r' + itemRarity(it), rarStyle = it => `style="--rar:${TIER_COLOR[itemRarity(it)]}"`;
 export function iconURL(type, tier = 1) { // tier: for runes (I-III)
   const k = type + ':' + G.crystal + ':' + tier;
   if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
@@ -52,8 +55,8 @@ function slotHTML(s) {
   let inner = '';
   if (it) inner = `<img src="${iconURL(it.type, it.tier)}" alt="">`;
   else if (s.locked) inner = '<span class="lock">SOON</span>';
-  const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled' : ''].join(' ');
-  return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}"` : ''}>${inner}<label>${s.label}</label></div>`;
+  const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled ' + rarCls(it) : ''].join(' ');
+  return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}" ${rarStyle(it)}` : ''}>${inner}<label>${s.label}</label></div>`;
 }
 
 export function renderInventory() {
@@ -70,7 +73,7 @@ export function renderInventory() {
     n = bag.length;
     for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
       const it = bag[i];
-      html += it ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
+      html += it ? `<div class="slot filled ${rarCls(it)}" ${rarStyle(it)} data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
     }
   } else { // materials: every kind you have, common to rare, with how many
     const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0)
@@ -135,7 +138,7 @@ function showTip(el) {
   }
   const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
   const ar = ARMOR[it.type];
-  const ups = (it.upgrades || []).map(u => `<p style="color:${['#e9e4f5', '#5fb8ff', '#c77dff'][u.rarity]}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
+  const ups = (it.upgrades || []).map(u => `<p style="color:${u.rarity ? TIER_COLOR[u.rarity] : '#e9e4f5'}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
   const plus = it.upgrades?.length ? ' +' + it.upgrades.length : '';
   if (it.type.startsWith('rune_')) {
     const r = RUNES[it.type.slice(5)], el = ELEMENTS[r.el];
@@ -145,14 +148,18 @@ function showTip(el) {
       `<p>${r.desc}</p>` + ups +
       `<p class="hint">${action === 'Click to take off' ? action : 'Click: Right-click slot · Right-click: E slot'}</p>`;
   } else if (ar) {
-    tip.innerHTML = `<h4>${ar.name}${plus}</h4><p class="hands">${TIER_NAME[ar.tier]}</p>` +
+    const r = itemRarity(it), inn = innateOf(it.type);
+    tip.innerHTML = `<h4 style="color:${r ? TIER_COLOR[r] : '#fff'}">${ar.name}${plus}</h4><p class="hands"><span style="color:${TIER_COLOR[r]}">${MAT_TIER[r]}</span> · ${TIER_NAME[ar.tier]}</p>` +
+      (ar.lore ? `<p class="lore">${ar.lore}</p>` : '') + (inn ? `<p class="innate">${describe(inn, 'armor')}</p>` : '') + setInfo(ar) +
       `<p><b>Blocks</b> ${ar.def}% damage</p>` +
       ups + (ar.cdr ? `<p><b>Rune cooldowns</b> -${ar.cdr}%</p>` : '') +
       (ar.speed ? `<p><b>Speed</b> ${ar.speed > 0 ? '+' : ''}${Math.round(ar.speed * 100)}%</p>` : '') +
       `<p class="hint">${action}</p>`;
   } else {
     const w = WEAPONS[it.type];
-    tip.innerHTML = `<h4>${w.name}${plus}</h4>` + ups +
+    const r = itemRarity(it), inn = innateOf(it.type);
+    tip.innerHTML = `<h4 style="color:${r ? TIER_COLOR[r] : '#fff'}">${w.name}${plus}</h4><p class="hands" style="color:${TIER_COLOR[r]}">${MAT_TIER[r]}${w.dual ? ' · dual wield' : w.crossbow ? ' · crossbow' : ''}</p>` +
+      (w.lore ? `<p class="lore">${w.lore}</p>` : '') + (inn ? `<p class="innate">${describe(inn, 'weapon')}</p>` : '') + ups +
       `<p><b>Tap</b> ${w.info.primary}</p>` +
       (w.info.alt ? `<p><b>Hold</b> ${w.info.alt}</p>` : '') +
       `<p class="hint">${action}</p>`;
@@ -161,6 +168,13 @@ function showTip(el) {
   tip.classList.add('show');
 }
 let hovered = null;
+// Armor sets: wearing every piece gives a bonus (see armor.js SETS).
+function setInfo(ar) {
+  const set = ar.set && SETS[ar.set];
+  if (!set) return '';
+  const n = set.pieces.filter(p => armorDef(ARMOR[p].slot)?.key === p).length;
+  return `<p class="setb ${n === set.pieces.length ? 'on' : ''}">${set.name} set (${n}/${set.pieces.length}): ${set.desc}</p>`;
+}
 function hideTip() { $('tooltip').classList.remove('show'); }
 
 export function initUI() {

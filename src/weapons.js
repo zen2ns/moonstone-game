@@ -20,6 +20,7 @@
 
 import { G } from './state.js';
 import { RUNES } from './skills.js';
+import { WEAPON_DEFS } from './sprites.js';
 
 const PI = Math.PI;
 
@@ -209,7 +210,297 @@ export const WEAPONS = {
     alt: null,
   },
 };
-for (const [k, w] of Object.entries(WEAPONS)) w.key = k;
+for (const [k, w] of Object.entries(WEAPONS)) { w.key = k; w.base = k; w.rarity = 0; }
+
+// ---------------- Better weapons: Rare (blue), Epic (purple) and Legendary (orange) versions of every weapon.
+// A variant starts from its base weapon's moves, hits harder (`mult`), and can change its moves:
+//   mod(swing, i) / altMod(attack, k)  tweak each combo step / the charged attack
+//   primary / alt                      replace them completely
+// `innate` = effects it always has, using the same stat keys as forge upgrades (see forge.js describe()).
+// `from` = the weapon you reforge into this one at the forge (its upgrades carry over).
+const MULT = [1, 1.25, 1.5, 1.8];
+const scaleAtk = (o, m) => {
+  if (!o) return o;
+  const r = { ...o };
+  if (r.dmg) r.dmg = Math.round(r.dmg * m);
+  if (r.wave) r.wave = { ...r.wave, dmg: Math.round(r.wave.dmg * m) };
+  return r;
+};
+function variant(baseKey, o) {
+  const b = WEAPONS[baseKey], { mult, mod, altMod, info, primary, alt, ...rest } = o, m = mult || MULT[o.rarity];
+  const prim = { ...b.primary };
+  for (const f of ['swings', 'steps', 'shots', 'throws']) if (prim[f]) prim[f] = prim[f].map((s, i) => (mod || (x => x))(scaleAtk(s, m), i));
+  let a = b.alt;
+  if (a?.make) { const mk = a.make, am = altMod || (x => x); a = { ...a, make: k => am(scaleAtk(mk(k), m), k) }; }
+  else if (a?.type === 'whirl') a = { ...a, dmg: Math.round(a.dmg * m) };
+  return { ...b, ...rest, info: { ...b.info, ...info }, primary: primary || prim, alt: alt !== undefined ? alt : a, base: baseKey };
+}
+const wave = (dmg, range, el, big = false) => ({ dmg, speed: 340, range, kb: 200, el, big });
+const onBig = extra => (s, i) => (s.big ? { ...s, ...extra } : s);
+
+const VARIANTS = {
+  // ---- sword
+  twin_blades: variant('sword', {
+    name: 'Twin Blades', rarity: 1, sprite: 'twin_blades', hands: 2, dual: true, from: 'sword',
+    lore: 'A matched pair of blue-steel sabers.',
+    info: { primary: '4-hit combo: slash, slash, slash, cross-slash with both blades', alt: 'Charge a spin with both blades' },
+    primary: { type: 'combo', swings: [
+      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
+      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: -1, hand: 'off' },
+      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
+      { wind: 0.08, active: 0.09, recover: 0.18, arc: 1.9, range: 40, dmg: 24, kb: 270, lunge: 50, hitstop: 0.07, shake: 1.4, kick: 1.8, fx: 30, fxW: 14, dir: -1, hand: 'both', big: true },
+    ] },
+    altMod: s => ({ ...s, hand: 'both' }),
+    innate: { speed: 0.08, crit: 0.06 },
+  }),
+  frostbrand: variant('sword', {
+    name: 'Frostbrand', rarity: 2, sprite: 'frostbrand', from: 'twin_blades', element: 'frost',
+    lore: 'A blade of never-melting ice.',
+    innate: { chill: 2.5, shatter: 0.3, icicles: 2 },
+  }),
+  ember_saber: variant('sword', {
+    name: 'Ember Saber', rarity: 2, sprite: 'ember_saber', from: 'twin_blades', element: 'ember',
+    lore: 'Its curved edge still glows from the forge.',
+    info: { primary: '3-hit combo: slash, backslash, a big slash that throws a fire wave' },
+    mod: onBig({ wave: wave(14, 140, 'ember') }),
+    innate: { burn: 2.5, firePatch: 1.5 },
+  }),
+  moonblade: variant('sword', {
+    name: 'Moonblade', rarity: 3, sprite: 'moonblade', from: 'frostbrand', from2: 'ember_saber', element: 'moon',
+    lore: 'Forged under a full moon. It sings when swung.',
+    info: { primary: '3-hit combo: slash, backslash, a big slash that throws a moon crescent', alt: 'Charge a spin slash that throws a moon crescent' },
+    mod: onBig({ wave: wave(18, 170, 'moon', true) }),
+    altMod: (s, k) => ({ ...s, wave: wave(Math.round(12 + 14 * k), 150 + 60 * k, 'moon', k >= 1) }),
+    innate: { lunar: 10, motes: 2, leech: 0.1 },
+  }),
+
+  // ---- twin daggers
+  fang_knives: variant('dagger', {
+    name: 'Fang Knives', rarity: 1, sprite: 'fang_knives', from: 'dagger',
+    lore: 'Serrated bone knives. Wounds don\'t close.',
+    innate: { bleed: 3, crit: 0.1 },
+  }),
+  venom_kris: variant('dagger', {
+    name: 'Venom Kris', rarity: 2, sprite: 'venom_kris', from: 'fang_knives', element: 'venom',
+    lore: 'Wavy blades that drip green.',
+    innate: { poison: 3, plague: 4, corrode: 0.25 },
+  }),
+  shadow_fangs: variant('dagger', {
+    name: 'Shadow Fangs', rarity: 3, sprite: 'shadow_fangs', from: 'venom_kris', element: 'moon',
+    lore: 'Daggers cut from the dark between stars.',
+    info: { alt: 'Charge a shadow dash that throws a fan of knives' },
+    innate: { crit: 0.25, knives: 3, lungeDist: 0.5, dashStrike: 0.6, execute: 0.4 },
+  }),
+
+  // ---- shield
+  tower_shield: variant('shield', {
+    name: 'Tower Shield', rarity: 1, sprite: 'tower_shield', from: 'shield',
+    lore: 'A wall you can carry.',
+    innate: { guardOnHit: 1, parryWin: 0.4, bashDmg: 0.3 },
+  }),
+  storm_aegis: variant('shield', {
+    name: 'Storm Aegis', rarity: 2, sprite: 'storm_aegis', from: 'tower_shield', element: 'storm',
+    lore: 'Lightning answers every blow it takes.',
+    info: { primary: '3-hit combo: shove, shove, a big slam that chains lightning' },
+    innate: { static: 6, chain: 3, parryWin: 0.5 },
+  }),
+  sun_aegis: variant('shield', {
+    name: 'Sun Aegis', rarity: 3, sprite: 'sun_aegis', from: 'storm_aegis', element: 'ember',
+    lore: 'A shield of sunfire. Anything that touches it burns.',
+    innate: { burn: 3, firePatch: 2, bashDmg: 1, parryWin: 0.6, pushRing: 10 },
+  }),
+
+  // ---- greatsword
+  claymore: variant('greatsword', {
+    name: 'Claymore', rarity: 1, sprite: 'claymore', from: 'greatsword',
+    lore: 'A highland blade, long as a man is tall.',
+    innate: { finisher: 0.2, kb: 0.3 },
+  }),
+  obsidian_cleaver: variant('greatsword', {
+    name: 'Obsidian Cleaver', rarity: 2, sprite: 'obsidian_cleaver', from: 'claymore', element: 'stone',
+    lore: 'Volcanic glass, sharper than any steel.',
+    innate: { quake: 10, bigStun: 0.4, execute: 0.3 },
+  }),
+  dragonfang: variant('greatsword', {
+    name: 'Dragonfang', rarity: 3, sprite: 'dragonfang', from: 'obsidian_cleaver', element: 'ember',
+    lore: 'Carved from a dragon\'s tooth. It remembers the fire.',
+    info: { primary: '3-hit combo: sweep, backsweep, a huge cleave that throws a fire wave', alt: 'Charge a spinning slash that sets the ground ablaze' },
+    mod: (s, i) => (i === 2 ? { ...s, wave: wave(22, 180, 'ember', true) } : s),
+    innate: { burn: 3, emberKill: 10, firePatch: 2 },
+  }),
+
+  // ---- hammer
+  iron_maul: variant('hammer', {
+    name: 'Iron Maul', rarity: 1, sprite: 'iron_maul', from: 'hammer',
+    lore: 'A block of iron on a stick. It works.',
+    innate: { kb: 0.3, bigStun: 0.3, stunAll: 0.15 },
+  }),
+  geode_crusher: variant('hammer', {
+    name: 'Geode Crusher', rarity: 2, sprite: 'geode_crusher', from: 'iron_maul', element: 'stone',
+    lore: 'Stone and crystal, ripped from the cave wall.',
+    innate: { quake: 10, fissure: 4, guardOnHit: 1 },
+  }),
+  thunder_hammer: variant('hammer', {
+    name: 'Thunder Hammer', rarity: 3, sprite: 'thunder_hammer', from: 'geode_crusher', element: 'storm',
+    lore: 'Every smash is a thunderclap.',
+    info: { alt: 'Charge a ground slam that calls lightning' },
+    innate: { static: 8, chain: 3, thunderKill: 12 },
+  }),
+
+  // ---- bow (and its crossbow branch)
+  longbow: variant('bow', {
+    name: 'Longbow', rarity: 1, sprite: 'longbow', from: 'bow',
+    lore: 'Yew and silk. Arrows fly true and far.',
+    innate: { pierce: 1, arrowSpeed: 0.3 },
+  }),
+  frost_bow: variant('bow', {
+    name: 'Frost Bow', rarity: 2, sprite: 'frost_bow', from: 'longbow', element: 'frost',
+    lore: 'A bow carved from glacier ice.',
+    innate: { chill: 2.5, shatter: 0.3, deepFreeze: 0.5 },
+  }),
+  arbalest: variant('bow', {
+    name: 'Arbalest', rarity: 2, sprite: 'arbalest', from: 'longbow', crossbow: true,
+    lore: 'A heavy crossbow. Slow to load, and nothing stops its bolts.',
+    info: { primary: '3-shot combo: heavy bolt, heavy bolt, a volley of three', alt: 'Wind up a bolt that pierces everything' },
+    primary: { type: 'shoot', shots: [
+      { load: 0.3, recover: 0.12, dmg: 18, speed: 480, kb: 190, pierce: 2 },
+      { load: 0.3, recover: 0.12, dmg: 18, speed: 480, kb: 190, pierce: 2 },
+      { load: 0.38, recover: 0.2, dmg: 14, speed: 480, kb: 170, multi: 3, spread: 0.12, pierce: 2 },
+    ] },
+    alt: { type: 'charge', max: 1.0, release: 'shot', make: k => ({ dmg: Math.round(18 + 36 * k), speed: 420 + 260 * k, pierce: k >= 1 ? 8 : 2, kb: 200 + 200 * k, power: k >= 1 }) },
+    innate: { crit: 0.15 },
+  }),
+  moonbow: variant('bow', {
+    name: 'Moonbow', rarity: 3, sprite: 'moonbow', from: 'frost_bow', element: 'moon',
+    lore: 'Its string is a strand of moonlight.',
+    innate: { multi: 1, lunar: 8, motes: 2 },
+  }),
+  storm_repeater: variant('bow', {
+    name: 'Storm Repeater', rarity: 3, sprite: 'storm_repeater', from: 'arbalest', crossbow: true, element: 'storm',
+    lore: 'A crossbow that loads itself with lightning.',
+    info: { primary: '3-shot combo: rapid bolt, rapid bolt, a burst of five', alt: 'Wind up a thunder bolt' },
+    primary: { type: 'shoot', shots: [
+      { load: 0.08, recover: 0.05, dmg: 11, speed: 520, kb: 70 },
+      { load: 0.08, recover: 0.05, dmg: 11, speed: 520, kb: 70 },
+      { load: 0.14, recover: 0.14, dmg: 10, speed: 520, kb: 110, multi: 5, spread: 0.1 },
+    ] },
+    alt: { type: 'charge', max: 0.8, release: 'shot', make: k => ({ dmg: Math.round(20 + 34 * k), speed: 460 + 240 * k, pierce: k >= 1 ? 6 : 2, kb: 180 + 160 * k, power: k >= 1 }) },
+    innate: { static: 6, chain: 2 },
+  }),
+
+  // ---- spear (and its halberd branch)
+  war_pike: variant('spear', {
+    name: 'War Pike', rarity: 1, sprite: 'war_pike', from: 'spear',
+    lore: 'Extra long. Keep them at a distance.',
+    innate: { thrustRange: 0.25, range: 0.1 },
+  }),
+  trident: variant('spear', {
+    name: 'Trident', rarity: 2, sprite: 'trident', from: 'war_pike', element: 'frost',
+    lore: 'Three prongs, cold as the deep sea.',
+    info: { primary: '3-hit combo: wide thrust, wide thrust, a sweep that throws ice shards' },
+    mod: s => (s.pose === 'thrust' ? { ...s, arc: 0.6 } : s),
+    innate: { icicles: 3, chill: 2 },
+  }),
+  halberd: variant('spear', {
+    name: 'Halberd', rarity: 2, sprite: 'halberd', from: 'war_pike',
+    lore: 'Axe, hook and spike in one.',
+    info: { primary: '3-hit combo: thrust, thrust, a full spin with the axe that hooks enemies in' },
+    mod: (s, i) => (i === 2 ? { ...s, arc: PI, spin: true, active: 0.18, kb: -160 } : s),
+    innate: { bleed: 3, hook: 0.5, kb: 0.2 },
+  }),
+  dragon_lance: variant('spear', {
+    name: 'Dragon Lance', rarity: 3, sprite: 'dragon_lance', from: 'trident', from2: 'halberd', element: 'ember',
+    lore: 'Its head is a frozen flame.',
+    innate: { burn: 3, firePatch: 2, dashStrike: 0.5, thrustRange: 0.15 },
+  }),
+
+  // ---- gauntlets
+  iron_knuckles: variant('gauntlets', {
+    name: 'Iron Knuckles', rarity: 1, sprite: 'iron_knuckles', from: 'gauntlets',
+    lore: 'Spiked knuckles. Every jab draws blood.',
+    innate: { crit: 0.1, bleed: 2 },
+  }),
+  magma_fists: variant('gauntlets', {
+    name: 'Magma Fists', rarity: 2, sprite: 'magma_fists', from: 'iron_knuckles', element: 'ember',
+    lore: 'Cooled lava, still hot inside.',
+    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'ember' } }),
+    innate: { burn: 2.5, emberKill: 8, waveBoost: 0.3 },
+  }),
+  storm_fists: variant('gauntlets', {
+    name: 'Storm Fists', rarity: 3, sprite: 'storm_fists', from: 'magma_fists', element: 'storm',
+    lore: 'Punch faster than lightning. Then the lightning arrives.',
+    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'storm' } }),
+    innate: { static: 8, chain: 2, haste: 0.2, comboSpeed: 0.2 },
+  }),
+
+  // ---- glaive
+  chakram: variant('glaive', {
+    name: 'Chakram', rarity: 1, sprite: 'chakram', from: 'glaive',
+    lore: 'A war ring. It always finds another target.',
+    innate: { bounces: 1, crit: 0.1 },
+  }),
+  gale_disc: variant('glaive', {
+    name: 'Gale Disc', rarity: 2, sprite: 'gale_disc', from: 'chakram', element: 'gale',
+    lore: 'It rides the wind and drags the wind along.',
+    innate: { gust: 0.4, cyclone: 4, bounces: 1, hoverBoost: 0.3 },
+  }),
+  eclipse_disc: variant('glaive', {
+    name: 'Eclipse Disc', rarity: 3, sprite: 'eclipse_disc', from: 'gale_disc', element: 'moon',
+    lore: 'A sliver of eclipse, ringed with moonlight.',
+    innate: { lunar: 8, motes: 2, leech: 0.12, bounces: 2 },
+  }),
+
+  // ---- scythe (and its twin sickles branch)
+  bone_reaper: variant('scythe', {
+    name: 'Bone Reaper', rarity: 1, sprite: 'bone_reaper', from: 'scythe',
+    lore: 'A scythe with a skull for a collar.',
+    innate: { lifeOnKill: 2, execute: 0.25 },
+  }),
+  shadow_scythe: variant('scythe', {
+    name: 'Shadow Scythe', rarity: 2, sprite: 'shadow_scythe', from: 'bone_reaper', element: 'moon',
+    lore: 'Its blade is made of shadow. It drinks what it cuts.',
+    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'moon' } }),
+    innate: { leech: 0.15, lunar: 6, waveBoost: 0.3 },
+  }),
+  twin_sickles: variant('scythe', {
+    name: 'Venom Sickles', rarity: 2, sprite: 'twin_sickles', hands: 2, dual: true, from: 'bone_reaper', element: 'venom',
+    lore: 'Two poisoned sickles. Fast and nasty.',
+    info: { primary: '3-hit combo: hook, hook, a spinning reap with both that pulls enemies in', alt: 'Charge a double reap that throws a toxic crescent' },
+    mod: (s, i) => ({ ...s, wind: s.wind * 0.6, recover: s.recover * 0.7, range: s.range - 10, fx: 30, hand: i === 2 ? 'both' : i === 0 ? 'main' : 'off' }),
+    altMod: s => ({ ...s, hand: 'both', range: s.range - 10, fx: 30, wave: s.wave && { ...s.wave, el: 'venom' } }),
+    innate: { poison: 2.5, corrode: 0.2, speed: 0.1 },
+  }),
+  soul_harvester: variant('scythe', {
+    name: 'Soul Harvester', rarity: 3, sprite: 'soul_harvester', from: 'shadow_scythe', from2: 'twin_sickles', element: 'gale',
+    lore: 'A double-bladed scythe that reaps souls from the air.',
+    info: { primary: '3-hit combo: reap, reap, a spinning reap that pulls enemies in and throws a crescent' },
+    mod: (s, i) => (i === 2 ? { ...s, wave: wave(16, 170, 'gale', true) } : s),
+    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'gale' } }),
+    innate: { lifeOnKill: 4, motes: 2, leech: 0.1, waveBoost: 0.5 },
+  }),
+
+  // ---- flail
+  morning_star: variant('flail', {
+    name: 'Morning Star', rarity: 1, sprite: 'morning_star', from: 'flail',
+    lore: 'Longer spikes, heavier ball.',
+    innate: { bleed: 3, whirlDmg: 0.3 },
+  }),
+  venom_flail: variant('flail', {
+    name: 'Venom Flail', rarity: 2, sprite: 'venom_flail', from: 'morning_star', element: 'venom',
+    lore: 'A ball of hardened poison that cracks on impact.',
+    innate: { poison: 3, plague: 4, whirlRadius: 0.2 },
+  }),
+  comet_flail: variant('flail', {
+    name: 'Comet Flail', rarity: 3, sprite: 'comet_flail', from: 'venom_flail', element: 'ember',
+    lore: 'A burning star on a chain.',
+    innate: { burn: 3, quake: 10, firePatch: 1.5, whirlDmg: 0.6 },
+  }),
+};
+for (const [k, w] of Object.entries(VARIANTS)) { w.key = k; WEAPONS[k] = w; }
+// Weapon families (base type -> every version of it, common first) for the forge and loot.
+export const FAMILY = {};
+for (const w of Object.values(WEAPONS)) if (w.key !== 'fist') (FAMILY[w.base] = FAMILY[w.base] || []).push(w.key);
+Object.assign(WEAPON_DEFS, WEAPONS); // so sprites.js can draw icons without importing this file
 
 // ---- Items you own and what's equipped.
 let nextId = 1;

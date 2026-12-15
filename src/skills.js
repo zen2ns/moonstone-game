@@ -195,6 +195,15 @@ export const RUNE_TIERS = {
   gale_burst:      [['Gale Burst'], ['Tempest Gust', 'longer, wider gust'], ['Hurricane', 'huge gust that leaves a whirlwind']],
   venom_cloud:     [['Venom Cloud'], ['Toxic Fog', 'bigger cloud, lasts longer'], ['Plague Mist', 'huge cloud, lasts much longer']],
   stone_spikes:    [['Earthsplitter'], ['Rift', 'longer line of spikes'], ['Worldbreaker', 'even longer line, ends in a quake']],
+  flame_wall:      [['Flame Wall'], ['Blazing Wall', 'a longer wall that burns longer'], ['Wall of Inferno', 'a huge wall that explodes as it dies down']],
+  blizzard:        [['Blizzard'], ['Whiteout', 'freezes every enemy caught in it once'], ['Eternal Winter', 'frozen enemies inside keep shattering for big damage']],
+  bolt_step:       [['Thunder Step'], ['Storm Step', 'farther; lightning arcs to nearby enemies when you land'], ['Skybreaker Step', 'even farther; lightning strikes around where you land']],
+  tornado:         [['Tornado'], ['Twister', 'lasts longer and pulls harder'], ['Maelstrom', 'two tornadoes']],
+  wind_blades:     [['Wind Blades'], ['Gale Blades', '5 blades'], ['Tempest Blades', '7 blades']],
+  toxic_darts:     [['Toxic Darts'], ['Venom Volley', '5 darts'], ['Plague Volley', 'darts leave poison puddles']],
+  plague_burst:    [['Plague Burst'], ['Pandemic', 'bigger bursts'], ['Blight', 'enemies poisoned by a burst burst too']],
+  boulder:         [['Boulder'], ['Landslide', 'a bigger boulder'], ['Avalanche', 'three boulders']],
+  granite_shell:   [['Granite Shell'], ['Granite Fortress', 'more guard, 4 rocks, lasts longer'], ['Mountain Heart', 'the most guard, 6 rocks']],
 };
 let T = 1; // tier of the rune being cast right now (1-3)
 
@@ -522,6 +531,217 @@ export const RUNES = {
         } });
     },
   },
+  // ======== more runes: every element has three ========
+  flame_wall: {
+    name: 'Flame Wall', el: 'ember', cd: 8,
+    desc: 'Raise a wall of fire at the cursor. Anything that crosses it burns.',
+    cast(p) {
+      sfx.fire();
+      const t = target(p, 130), a = p.aim, px = -Math.sin(a), py = Math.cos(a) * 0.7, N = [5, 7, 9][T - 1], dur = [4, 5, 6][T - 1], big = T >= 3, R = 11 * active.area;
+      const pts = [];
+      for (let i = 0; i < N; i++) { const o = (i - (N - 1) / 2) * 12 * active.area; pts.push([clamp(t.x + px * o, ROOM.x0 + 4, ROOM.x1 - 4), clamp(t.y + py * o, ROOM.y0 + 4, ROOM.y1 - 2)]); }
+      blast(t.x, t.y, 24, 8, 'ember', { burn: 3, kb: 150, shake: 1.2 });
+      pts.forEach(([x, y], i) => spell({ update() { if (this.t < Math.abs(i - (N - 1) / 2) * 0.05) return true; hazard(x, y, R, 'ember', dur, 4); dust(x, y, 2, '#a3301d'); return false; } }));
+      if (big) spell({ update() { if (this.t < dur - 0.2) return true; sfx.boom(); for (const [x, y] of pts) blast(x, y, 16, 9, 'ember', { burn: 3, kb: 200, shake: 0.6, hitstop: 0.01 }); return false; } });
+    },
+  },
+  blizzard: {
+    name: 'Blizzard', el: 'frost', cd: 12,
+    desc: 'Call a snowstorm at the cursor. It chills and hurts everything inside and pelts it with ice.',
+    cast(p) {
+      sfx.ice();
+      const t = target(p, 150), tier = T, life = [4, 4.5, 5][T - 1];
+      spell({ layer: 'air', x: t.x, y: t.y, r: [44, 52, 62][T - 1] * active.area, next: 0, shard: 0, life, froze: new Set(),
+        flakes: Array.from({ length: 46 }, () => ({ x: rand(-1, 1), y: rand(-1, 1), z: rand(0, 40), s: rand(30, 60) })),
+        update(dt) {
+          if ((this.next -= dt) <= 0) {
+            this.next = 0.5;
+            for (const e of enemiesIn(this.x, this.y, this.r)) {
+              tick(e, 3, '#c4f5ff'); chill(e, 1.5);
+              if (tier >= 2 && !this.froze.has(e)) { this.froze.add(e); freeze(e, 1.5); }
+              else if (tier >= 3 && e.frozen > 0) strike(e, 9, e.x - this.x, e.y - this.y, 40, true);
+            }
+          }
+          if ((this.shard -= dt) <= 0) { // an ice shard falls on someone
+            this.shard = 0.3;
+            const es = enemiesIn(this.x, this.y, this.r);
+            if (es.length) { const e = es[Math.floor(Math.random() * es.length)]; strike(e, 5, 0, 1, 30, false); spark(e.x, e.y, e.h, '#c4f5ff', 6, 70); }
+          }
+          for (const f of this.flakes) { f.z -= f.s * dt; if (f.z < 0) { f.z = 40; f.x = rand(-1, 1); f.y = rand(-1, 1); } }
+          return this.t < this.life;
+        },
+        draw(ctx) {
+          const fade = Math.min(1, this.t / 0.3, (this.life - this.t) / 0.4);
+          ctx.globalAlpha = 0.2 * fade; ctx.fillStyle = '#c4f5ff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r, this.r * 0.5, 0, 0, TAU); ctx.fill();
+          ctx.globalAlpha = 0.5 * fade; ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1;
+          for (let i = 0; i < 3; i++) { const s = this.t * 3 + i * 2.1; ctx.beginPath(); ctx.ellipse(this.x, this.y - 8 - i * 7, this.r * (0.45 + i * 0.15), this.r * 0.18, 0, s, s + 2.2); ctx.stroke(); }
+          ctx.globalAlpha = fade;
+          for (const f of this.flakes) {
+            const x = Math.round(this.x + f.x * this.r * 0.9 + Math.sin(this.t * 4 + f.s) * 3), y = Math.round(this.y + f.y * this.r * 0.45 - f.z), big = f.s > 52;
+            ctx.fillStyle = f.s > 45 ? '#ffffff' : '#9fe6ff'; ctx.fillRect(x, y, big ? 2 : 1, big ? 2 : 1);
+          }
+          ctx.globalAlpha = 1;
+        },
+        light() { return [this.x, this.y, 90, 0.45, '#5fd8ff', 0.2]; } });
+    },
+  },
+  bolt_step: {
+    name: 'Thunder Step', el: 'storm', cd: 5,
+    desc: 'Turn into lightning and strike to the cursor, shocking every enemy you pass through.',
+    cast(p) {
+      sfx.zap();
+      const t = target(p, [95, 120, 145][T - 1]), sx = p.x, sy = p.y, tier = T;
+      const L = dist(sx, sy, t.x, t.y) || 1, ux = (t.x - sx) / L, uy = (t.y - sy) / L;
+      let hit = 0;
+      for (const e of alive()) { // anyone close to the line we cross
+        const k = clamp(((e.x - sx) * ux + (e.y - sy) * uy) / L, 0, 1);
+        if (dist(e.x, e.y, sx + ux * L * k, sy + uy * L * k) < e.r + 12) { strike(e, 12, ux, uy, 120, true, 0.5); hit++; }
+      }
+      for (let i = 0; i <= 4; i++) G.afterimages.push({ x: sx + (t.x - sx) * i / 4, y: sy + (t.y - sy) * i / 4, face: p.face, back: false, front: false, life: 0.08 + i * 0.03 });
+      p.x = t.x; p.y = t.y; p.iframes = Math.max(p.iframes, 0.25);
+      if (Math.abs(ux) > 0.1) p.face = ux > 0 ? 1 : -1;
+      blast(t.x, t.y, 22, 6, 'storm', { kb: 140, stun: 0.3, shake: 1 });
+      if (tier >= 2) { const near = foes().filter(e => dist(e.x, e.y, t.x, t.y) < 90).sort((a, b) => dist(a.x, a.y, t.x, t.y) - dist(b.x, b.y, t.x, t.y)); if (near.length) { strike(near[0], 6, near[0].x - t.x, near[0].y - t.y, 60, false, 0.2); zapFrom(near[0], 3, 8); } }
+      if (tier >= 3) for (let i = 0; i < 3; i++) { const a = i / 3 * TAU + 0.5; spell({ update() { if (this.t < 0.15 + i * 0.12) return true; skyBolt(clamp(t.x + Math.cos(a) * 32, ROOM.x0 + 6, ROOM.x1 - 6), clamp(t.y + Math.sin(a) * 22, ROOM.y0 + 6, ROOM.y1 - 4), 12); return false; } }); }
+      if (hit) { hitstop(0.05); shake(1.4); }
+      const pts = [[sx, sy - 12], [t.x, t.y - 12]];
+      spell({ update() { return this.t < 0.22; }, draw(ctx) { ctx.globalAlpha = 1 - this.t / 0.22; drawBolt(ctx, pts, 'storm', 2); ctx.globalAlpha = 1; },
+        light() { return [t.x, t.y - 12, 80, 0.8, '#ffe45c', 0.4]; } });
+    },
+  },
+  tornado: {
+    name: 'Tornado', el: 'gale', cd: 9,
+    desc: 'Send a slow tornado toward the cursor. It drags enemies in, batters them, and eats their shots.',
+    cast(p) {
+      sfx.whoosh();
+      const n = T >= 3 ? 2 : 1, life = [3, 4, 4.5][T - 1], pull = [2, 3, 3][T - 1], sc = 1.2 * active.area;
+      for (let i = 0; i < n; i++) {
+        const a = p.aim + (n > 1 ? (i ? 0.4 : -0.4) : 0);
+        spell({ layer: 'ground', x: p.x + Math.cos(a) * 16, y: p.y + Math.sin(a) * 12, vx: Math.cos(a) * 55, vy: Math.sin(a) * 44, every: 0, life,
+          update(dt) {
+            this.x = clamp(this.x + this.vx * dt, ROOM.x0 + 8, ROOM.x1 - 8); this.y = clamp(this.y + this.vy * dt, ROOM.y0 + 8, ROOM.y1 - 4);
+            for (const e of enemiesIn(this.x, this.y, 60 * sc)) { e.x += (this.x - e.x) * dt * pull; e.y += (this.y - e.y) * dt * pull; }
+            if ((this.every -= dt) <= 0) { this.every = 0.3; for (const e of enemiesIn(this.x, this.y, 20 * sc)) strike(e, 5, e.x - this.x, e.y - this.y, 40, false, 0.2); }
+            for (const b of G.projectiles) if (b.owner === 'enemy' && dist(this.x, this.y, b.x, b.y) < 18 * sc) { b.dead = true; spark(b.x, b.y, b.z, '#eafffa', 4, 60); }
+            if (Math.random() < 0.6) particle(this.x + rand(-10, 10), this.y + rand(-4, 4), rand(0, 30), Math.random() < 0.5 ? '#86e3d2' : '#eafffa', { vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 40), grav: 0, life: 0.3 });
+            return this.t < this.life;
+          },
+          draw(ctx) { drawTwister(ctx, this.x, this.y, this.t, Math.min(1, (this.life - this.t) / 0.3, this.t / 0.15), sc); } });
+      }
+    },
+  },
+  wind_blades: {
+    name: 'Wind Blades', el: 'gale', cd: 4,
+    desc: 'Throw a fan of wind blades that slice through enemies and shove them back.',
+    cast(p) {
+      sfx.whoosh();
+      const n = [3, 5, 7][T - 1], R = 7 * active.area;
+      for (let i = 0; i < n; i++) {
+        const a = p.aim + (i - (n - 1) / 2) * 0.2;
+        const m = missile(p, { el: 'gale', speed: 330, life: 0.55, r: 6,
+          onHit(e) { strike(e, 7, this.vx, this.vy, 300, false, 0.15); },
+          draw(ctx) { drawCrescent(ctx, this.x - Math.cos(this.ang) * 4, this.y - this.z - Math.sin(this.ang) * 3, this.ang, R, 'gale', Math.min(1, (this.life - this.t) / 0.15)); } });
+        m.ang = a; m.vx = Math.cos(a) * 330; m.vy = Math.sin(a) * 330;
+      }
+    },
+  },
+  toxic_darts: {
+    name: 'Toxic Darts', el: 'venom', cd: 3,
+    desc: 'Spit a volley of poison darts. Each one poisons what it hits.',
+    cast(p) {
+      sfx.bubble();
+      const n = [3, 5, 5][T - 1], tier = T;
+      for (let i = 0; i < n; i++) {
+        const a = p.aim + (i - (n - 1) / 2) * 0.12 + rand(-0.03, 0.03), sp = rand(330, 380);
+        const m = missile(p, { el: 'venom', speed: sp, life: 0.7, r: 3,
+          onHit(e) { strike(e, 5, this.vx, this.vy, 60, false); poison(e, 4); return 'stop'; },
+          onEnd() { if (tier >= 3) hazard(this.x, this.y, 14, 'venom', 2.5, 2); spark(this.x, this.y, this.z, '#86d84a', 4, 50); },
+          draw(ctx) {
+            ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.ang);
+            ctx.fillStyle = '#1b1626'; ctx.fillRect(-5, -2, 11, 3);
+            ctx.fillStyle = '#2f7a1f'; ctx.fillRect(-3, -1, 5, 1); ctx.fillStyle = '#86d84a'; ctx.fillRect(2, -1, 2, 1); ctx.fillStyle = '#e0ffc0'; ctx.fillRect(4, -1, 1, 1);
+            ctx.fillStyle = '#c9ff8a'; ctx.fillRect(-5, -2, 2, 1); ctx.fillRect(-5, 0, 2, 1);
+            ctx.restore();
+          } });
+        m.ang = a; m.vx = Math.cos(a) * sp; m.vy = Math.sin(a) * sp;
+      }
+    },
+  },
+  plague_burst: {
+    name: 'Plague Burst', el: 'venom', cd: 8,
+    desc: 'Every poisoned enemy near you bursts, hurting and poisoning those around it. More poison, bigger burst. (Nothing poisoned? You let out a small toxic puff instead.)',
+    cast(p) {
+      sfx.bubble();
+      const tier = T, R = [40, 50, 58][T - 1];
+      const first = alive().filter(e => e.poison > 0 && dist(p.x, p.y, e.x, e.y) < 170);
+      if (!first.length) { blast(p.x, p.y, 36, 5, 'venom', { kb: 140 }); for (const e of enemiesIn(p.x, p.y, 36 * active.area)) poison(e, 4); return 2; }
+      const done = new Set();
+      const burst = e => {
+        if (done.has(e) || e.dead) return;
+        done.add(e);
+        const dmg = 8 + Math.round(Math.min(6, e.poison) * 3);
+        e.poison = 0;
+        blast(e.x, e.y, R * 0.6, dmg, 'venom', { kb: 160, shake: 0.8 });
+        for (const o of enemiesIn(e.x, e.y, R * active.area)) if (o !== e) poison(o, 4);
+        hazard(e.x, e.y, 16, 'venom', 1.5, 2);
+        for (let i = 0; i < 10; i++) particle(e.x, e.y, e.h / 2, i % 2 ? '#86d84a' : '#e0ffc0', { vx: rand(-90, 90), vy: rand(-50, 50), vz: rand(20, 70), grav: 140, life: 0.5, size: 2 });
+      };
+      first.forEach((e, i) => spell({ update() { if (this.t < i * 0.07) return true; burst(e); return false; } }));
+      if (tier >= 3) spell({ update() { // the newly poisoned burst too
+        if (this.t < 0.35 + first.length * 0.07) return true;
+        alive().filter(o => o.poison > 0 && !done.has(o) && dist(p.x, p.y, o.x, o.y) < 230).forEach((o, i) => spell({ update() { if (this.t < i * 0.07) return true; burst(o); return false; } }));
+        return false;
+      } });
+    },
+  },
+  boulder: {
+    name: 'Boulder', el: 'stone', cd: 7,
+    desc: 'Roll a huge boulder forward. It flattens everything in its path and shatters against the wall.',
+    cast(p) {
+      sfx.rumble();
+      const n = T >= 3 ? 3 : 1, R = (T >= 2 ? 11 : 9) * active.area;
+      for (let i = 0; i < n; i++) {
+        const a = p.aim + (i - (n - 1) / 2) * 0.3;
+        spell({ layer: 'air', x: p.x + Math.cos(a) * 14, y: p.y + Math.sin(a) * 10, vx: Math.cos(a) * 210, vy: Math.sin(a) * 160, rot: 0, hit: new Set(),
+          update(dt) {
+            this.x += this.vx * dt; this.y += this.vy * dt; this.rot += dt * 9 * (this.vx < 0 ? -1 : 1);
+            if (Math.random() < 0.4) dust(this.x, this.y + 2, 1, '#a8865c');
+            for (const e of alive()) if (!this.hit.has(e) && dist(this.x, this.y, e.x, e.y) < R + e.r) { this.hit.add(e); strike(e, 16, this.vx, this.vy, 380, true, 0.5); hitstop(0.03); shake(1); }
+            const wall = solidAt(this.x + Math.sign(this.vx) * R, this.y) || solidAt(this.x, this.y + Math.sign(this.vy) * R * 0.6) || this.x < ROOM.x0 || this.x > ROOM.x1 || this.y < ROOM.y0 || this.y > ROOM.y1;
+            if (wall || this.t > 1.6) { sfx.boom(); blast(this.x, this.y, 30, 14, 'stone', { kb: 220, stun: 0.6, shake: 2.2 }); dust(this.x, this.y, 10, '#a8865c'); return false; }
+          },
+          draw(ctx) { drawBoulder(ctx, this.x, this.y, R, this.rot); } });
+      }
+    },
+  },
+  granite_shell: {
+    name: 'Granite Shell', el: 'stone', cd: 14,
+    desc: 'Encase yourself in stone: gain guard that soaks up hits, stun enemies around you, and send rocks circling you.',
+    cast(p) {
+      sfx.rumble();
+      const n = [3, 4, 6][T - 1], life = [4, 5, 6][T - 1];
+      p.guard = Math.max(p.guard || 0, [15, 22, 30][T - 1]);
+      blast(p.x, p.y, 40, 8, 'stone', { kb: 240, stun: 0.8, shake: 2 });
+      dust(p.x, p.y, 12, '#a8865c');
+      const rock = (s, i) => { const a = s.ang + i / n * TAU; return [p.x + Math.cos(a) * 24, p.y + Math.sin(a) * 15]; };
+      spell({ layer: 'air', life, hits: new Map(), ang: 0,
+        update(dt) {
+          if (p.dead) return false;
+          this.ang += dt * 5;
+          for (let i = 0; i < n; i++) {
+            const [rx, ry] = rock(this, i);
+            for (const e of enemiesIn(rx, ry, 7)) { if (this.t - (this.hits.get(e) ?? -9) < 0.4) continue; this.hits.set(e, this.t); strike(e, 7, e.x - p.x, e.y - p.y, 200, false, 0.25); }
+            for (const b of G.projectiles) if (b.owner === 'enemy' && dist(rx, ry, b.x, b.y) < 8) { b.dead = true; spark(b.x, b.y, b.z, '#e6d0a6', 4, 60); }
+          }
+          return this.t < this.life;
+        },
+        draw(ctx) {
+          ctx.globalAlpha = Math.min(1, (this.life - this.t) / 0.3);
+          for (let i = 0; i < n; i++) { const [x, y] = rock(this, i); drawRock(ctx, x, y - 10); }
+          ctx.globalAlpha = 1;
+        } });
+    },
+  },
 };
 for (const [k, r] of Object.entries(RUNES)) r.key = k;
 
@@ -690,6 +910,42 @@ function cyclone(x, y, dmg) {
       }
       ctx.globalAlpha = 1;
     } });
+}
+// A bigger whirlwind for the Tornado rune (same look as cyclone(), scaled).
+function drawTwister(ctx, x, y, t, a, sc) {
+  const c = ELEMENTS.gale;
+  ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#5a6a6a'; ctx.beginPath(); ctx.ellipse(x, y, 16 * sc, 6 * sc, 0, 0, TAU); ctx.fill();
+  for (let i = 0; i < 8; i++) {
+    const R = (4 + i * 2.6) * sc, cy = y - 2 - i * 4.2 * sc, sway = Math.sin(t * 6 + i * 0.6) * i * 0.6, s = t * (14 - i);
+    ctx.globalAlpha = (0.55 + i * 0.05) * a; ctx.lineWidth = 2; ctx.strokeStyle = '#3f8a7c';
+    ctx.beginPath(); ctx.ellipse(x + sway, cy, R, R * 0.35, 0, s, s + 3.6); ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = i % 2 ? c.mid : c.light;
+    ctx.beginPath(); ctx.ellipse(x + sway, cy, R, R * 0.35, 0, s + 0.4, s + 3.2); ctx.stroke();
+  }
+  ctx.globalAlpha = a;
+  for (let i = 0; i < 8; i++) {
+    const an = t * 9 + i * 0.8, hgt = (4 + (i * 5) % 30) * sc, R = 5 + hgt * 0.55;
+    ctx.fillStyle = i % 2 ? '#8c7f78' : '#eafffa'; ctx.fillRect(Math.round(x + Math.cos(an) * R), Math.round(y - hgt + Math.sin(an) * R * 0.3), i % 3 ? 1 : 2, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+// A rolling boulder (cracks turn as it rolls) and a little rock (Granite Shell).
+function drawBoulder(ctx, x, y, R, rot) {
+  const cx = Math.round(x), cy = Math.round(y - R);
+  ctx.globalAlpha = 0.35; ctx.fillStyle = '#0b0910'; ctx.beginPath(); ctx.ellipse(cx, Math.round(y), R, R * 0.4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#7a6448'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#a8865c'; ctx.beginPath(); ctx.arc(cx - 1, cy - 1, R - 2, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#e6d0a6'; ctx.beginPath(); ctx.arc(cx - R * 0.35, cy - R * 0.4, R * 0.28, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#5a4632'; ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++) { const a = rot + i * 2.1; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * R * 0.2, cy + Math.sin(a) * R * 0.2); ctx.lineTo(cx + Math.cos(a + 0.3) * R * 0.85, cy + Math.sin(a + 0.3) * R * 0.85); ctx.stroke(); }
+}
+function drawRock(ctx, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 3, 7, 6);
+  ctx.fillStyle = '#7a6448'; ctx.fillRect(x - 2, y - 2, 5, 4);
+  ctx.fillStyle = '#a8865c'; ctx.fillRect(x - 2, y - 2, 4, 2);
+  ctx.fillStyle = '#e6d0a6'; ctx.fillRect(x - 2, y - 2, 1, 1);
 }
 // A crack that runs along the ground, bursting under enemies.
 function fissure(p, ang, n, dmg) {
@@ -872,6 +1128,15 @@ const GLYPHS = {
   gale_burst:      ['.....xx..', 'xxxxx..x.', '.......x.', 'xxxxxxx..', '.........', 'xxxxxxxx.', '........x', 'xxxx...x.', '....xxx..'],
   venom_cloud:     ['....x....', '...xxx...', '..xx.xx..', '.xx...xx.', '.x.....x.', '.xx...xx.', '..xxxxx..', 'x.......x', '.x..x..x.'],
   stone_spikes:    ['.........', '....x....', '....x....', '...xxx...', '.x.xxx.x.', '.x.xxx.x.', 'xxxxxxxxx', 'x.......x', 'xxxxxxxxx'],
+  flame_wall:      ['.x...x...', '.x..xx..x', 'xx..x.x.x', 'x.xx..xxx', 'x..x...x.', '.xx.x.xx.', '.........', 'xxxxxxxxx', 'x.x.x.x.x'],
+  blizzard:        ['x.......x', '..x.x.x..', '.x.xxx.x.', '..xx.xx..', '.xx...xx.', '..xx.xx..', '.x.xxx.x.', '..x.x.x..', 'x.......x'],
+  bolt_step:       ['......x..', '.....xx..', 'xxx.xxxxx', '...xxxx..', '..xxxx...', 'xxxxx.x..', '....x....', '...x.....', '..x......'],
+  tornado:         ['xxxxxxxxx', '.xxxxxxx.', '..xxxxx..', '...xxxx..', '...xxx...', '....xxx..', '....xx...', '.....x...', '....x....'],
+  wind_blades:     ['.xx...xx.', '...x....x', '....x...x', '.xx.x.xx.', '...xx...x', '....x...x', '.xx.x.xx.', '...x....x', '.xx...xx.'],
+  toxic_darts:     ['.....xx..', '......xx.', '.xx..xxxx', '..xx.....', '.xxxx.xx.', '.......xx', '.xx...xxx', '..xx.....', '.xxxx....'],
+  plague_burst:    ['x...x...x', '.x.xxx.x.', '..xx.xx..', '.xx...xx.', 'xx.x.x.xx', '.xx...xx.', '..xx.xx..', '.x.xxx.x.', 'x...x...x'],
+  boulder:         ['...xxxx..', '..x....x.', 'xx.x....x', '..x.x...x', 'xx...x..x', '..x...x.x', '..x.....x', '...x...x.', '....xxx..'],
+  granite_shell:   ['xxxxxxxxx', 'x...x...x', 'x.x.x.x.x', 'x...x...x', 'xxxxxxxxx', '.x..x..x.', '.x.x.x.x.', '..x...x..', '...xxx...'],
 };
 const iconCache = {};
 // Tier I: plain grey stone. Tier II: element-tinted stone in a silver band with two gems, brighter glyph.

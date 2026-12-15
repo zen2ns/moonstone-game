@@ -2,11 +2,11 @@
 
 import { upgradeStats, itemOf } from './state.js';
 import { G, input, key, ROOM, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
-import { playerSprites, heroSprites, S, OUT, CRYSTALS } from './sprites.js';
+import { playerSprites, heroSprites, shieldSet, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { slide, solidAt } from './world.js';
 import { sfx } from './sfx.js';
-import { weapon, HOLD_TIME } from './weapons.js';
+import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
 import { blessStats } from './blessings.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
@@ -39,6 +39,12 @@ const LEG_STYLE = {
   iron_sabatons: { pants: ['#b8bfd2'], boot: '#7d859c', hi: '#eef1f8', bootH: 3, knee: '#eef1f8' },
   mystic_slippers: { pants: ['#3a2560'], boot: '#5b3a8c', hi: '#e0b84a', bootH: 2 },
   moon_greaves:  { pants: ['#a9b9e0', '#6f7fae'], boot: '#6f7fae', hi: '#eef4ff', bootH: 3, knee: '#8fe3ff' },
+  ranger_boots:  { pants: ['#3f7a2a'], boot: '#5e3a22', hi: '#8a5a34', bootH: 4, cuff: '#5fa83a' },
+  gladiator_greaves: { pants: ['#c8843a', '#8a5424'], boot: '#8a5424', hi: '#f0b860', bootH: 3, knee: '#f0b860' },
+  shadow_treads: { pants: ['#241d33'], boot: '#16111f', hi: '#5a2a99', bootH: 3, cuff: '#a35cf0' },
+  frost_greaves: { pants: ['#cfeaf8', '#7fa8c8'], boot: '#7fa8c8', hi: '#ffffff', bootH: 3, knee: '#5fd8ff' },
+  flame_sabatons: { pants: ['#7a2020'], boot: '#4a1414', hi: '#e0b84a', bootH: 3, knee: '#f07a2a', cuff: '#e0b84a' },
+  storm_boots:   { pants: ['#4a5274', '#2c3148'], boot: '#2c3148', hi: '#f2d43a', bootH: 3, knee: '#f2d43a' },
 };
 // The scarf is your character's color (the one picked with 1-6), so players can tell each other apart.
 const scarfColors = () => { const c = CRYSTALS[G.crystal]; return { mid: c.mid, dark: c.dark, stripe: c.light }; };
@@ -224,7 +230,7 @@ export class Player {
     this.atkBuffer = 0;
     const w = weapon();
     if (this.glaive && !G.spells.includes(this.glaive)) this.glaive = null;
-    if (w.key === 'glaive' && this.glaive) { this.glaive.recall(); return; } // tap while it's flying = call it back
+    if (w.base === 'glaive' && this.glaive) { this.glaive.recall(); return; } // tap while it's flying = call it back
     if (w.alt && input.lmb) {
       // Still holding: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
       this.action = { kind: 'press', t: 0, w, slot: 'main' };
@@ -262,7 +268,7 @@ export class Player {
     this.blocking = false;
     const s = this.wm();
     if (s.lungeDist) ab = { ...ab, dur: ab.dur * (1 + s.lungeDist) };
-    if (s.bashDmg && w.key === 'shield') ab = { ...ab, dmg: Math.round(ab.dmg * (1 + s.bashDmg)) };
+    if (s.bashDmg && w.base === 'shield') ab = { ...ab, dmg: Math.round(ab.dmg * (1 + s.bashDmg)) };
     if (iframes && s.knives) for (let i = 0; i < s.knives; i++) this.fireArrow({ dmg: 6, speed: 420, kb: 80, angOff: (i - (s.knives - 1) / 2) * 0.25 });
     this.action = { kind: 'lunge', t: 0, ab, w, slot: 'main', btn: 'left', angle: this.aim, hit: new Set(), combo };
     if (iframes) this.iframes = Math.max(this.iframes, ab.dur);
@@ -278,7 +284,11 @@ export class Player {
   }
 
   // ---- forge upgrades on the equipped weapon
-  wm() { return upgradeStats(itemOf('main')); }
+  wm() {
+    const it = itemOf('main'), s = upgradeStats(it), inn = it && WEAPONS[it.type]?.innate;
+    if (inn) for (const [k, v] of Object.entries(inn)) s[k] = (s[k] || 0) + v;
+    return s;
+  }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
   hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
     const s = this.wm();
@@ -389,7 +399,7 @@ export class Player {
         if (a.t >= a.dur) {
           const ab = a.ab;
           const n = (ab.multi || 1) + (this.wm().multi || 0);
-          for (let i = 0; i < n; i++) this.fireArrow({ dmg: ab.dmg, speed: ab.speed, kb: ab.kb, pierce: 1, angOff: (i - (n - 1) / 2) * (ab.spread || 0.15) });
+          for (let i = 0; i < n; i++) this.fireArrow({ dmg: ab.dmg, speed: ab.speed, kb: ab.kb, pierce: ab.pierce || 1, angOff: (i - (n - 1) / 2) * (ab.spread || 0.15) });
           this.action = { kind: 'recover', t: 0, dur: ab.recover, slot: a.slot, w: a.w };
           if (a.combo) this.comboTimer = TUNING.comboWindow + 0.1;
         }
@@ -565,7 +575,7 @@ export class Player {
   launchWave(ang, wv) {
     const wb = this.wm().waveBoost || 0;
     if (wb) wv = { ...wv, dmg: Math.round(wv.dmg * (1 + wb)), range: wv.range * (1 + wb), big: true };
-    const c = CRYSTALS[G.crystal], cs = Math.cos(ang), sn = Math.sin(ang);
+    const c = wv.el ? { ...ELEMENTS[wv.el], glow: ELEMENTS[wv.el].mid } : CRYSTALS[G.crystal], cs = Math.cos(ang), sn = Math.sin(ang);
     sfx.swing(true);
     G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
       update(dt) {
@@ -600,7 +610,7 @@ export class Player {
     sfx.swing(!!ab.big);
     const g = { layer: 'air', t: 0, x: this.x + Math.cos(a0) * 10, y: this.y + Math.sin(a0) * 7, z: 12,
       vx: Math.cos(a0) * ab.speed, vy: Math.sin(a0) * ab.speed * 0.85, state: 'out', went: 0, hits: new Map(), done: new Set(),
-      bounces: ab.bounces || 0, target: null, spin: 0, ht: 0, bt: 0,
+      bounces: ab.bounces || 0, target: null, spin: 0, ht: 0, bt: 0, sprite: weapon().sprite,
       recall() { if (this.state !== 'back') { this.state = 'back'; this.hits.clear(); this.bt = 0; } },
       hitE(e, dx, dy) {
         const l = Math.hypot(dx, dy) || 1, hover = this.state === 'hover';
@@ -658,7 +668,7 @@ export class Player {
         if (Math.random() < 0.5) G.particles.push({ x: this.x, y: this.y, z: this.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.18, max: 0.18, color: c.light, size: 1 });
       },
       draw(ctx) {
-        const spr = S.weapons.glaive;
+        const spr = S.weapons[this.sprite] || S.weapons.glaive;
         P.elementAura(ctx, this.x, this.y - this.z, 0, 0, 5, this.y);
         ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.spin);
         P.elDraw(ctx, spr.img, -spr.px, -spr.py); ctx.restore();
@@ -812,22 +822,22 @@ export class Player {
       return { ang, hx: this.cx + Math.cos(ang) * 6, hy: this.cy + Math.sin(ang) * 4, behind: Math.sin(ang) < -0.5 };
     }
     if (mine && a.kind === 'lunge') { const o = slot === 'off' ? 3 : 0; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
-    if (mine && a.kind === 'charge' && (w.key === 'spear' || w.key === 'gauntlets' || w.key === 'glaive')) {
+    if (mine && a.kind === 'charge' && (w.base === 'spear' || w.base === 'gauntlets' || w.base === 'glaive')) {
       const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim, sd = w.dual ? (slot === 'off' ? -3 : 3) : 0;
       return { ang, hx: this.cx - Math.cos(ang) * 6 + jit - Math.sin(ang) * sd, hy: this.cy + 2 - Math.sin(ang) * 4 + Math.cos(ang) * sd, behind: Math.sin(ang) < -0.5 };
     }
     if (mine && a.kind === 'charge' && w.dual) { const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + (slot === 'off' ? 0.5 : -0.3); return { ang, hx: this.cx - Math.cos(this.aim) * 4 + jit + (slot === 'off' ? -this.face * 3 : 0), hy: this.cy + 3, behind: Math.sin(ang) < -0.5 }; }
-    if (mine && a.kind === 'charge' && w.key === 'hammer') {
+    if (mine && a.kind === 'charge' && w.base === 'hammer') {
       const k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
       return { ang: -Math.PI / 2 - f * (0.3 + 0.3 * k), hx: this.x + f * 3 + jit, hy: this.y - 28, behind: true };
     }
-    if (mine && a.kind === 'charge' && (w.key === 'greatsword' || w.key === 'scythe')) {
+    if (mine && a.kind === 'charge' && (w.base === 'greatsword' || (w.base === 'scythe' && !w.dual))) {
       const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + Math.PI - f * 0.6;
       return { ang, hx: this.cx - Math.cos(this.aim) * 3 + jit, hy: this.cy + 2, behind: Math.sin(ang) < -0.3 };
     }
-    if (w.key === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
-    if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.key === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
-    if (w.key === 'flail') return { ang: this.fwd(1.2), hx: this.x + f * 8, hy: this.y - 11 + bob };
+    if (w.base === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
+    if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.base === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
+    if (w.base === 'flail') return { ang: this.fwd(1.2), hx: this.x + f * 8, hy: this.y - 11 + bob };
     if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
     return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
   }
@@ -855,10 +865,18 @@ export class Player {
     for (const u of it?.upgrades || []) for (const k of Object.keys(u.stats)) { const el = EL_OF_STAT[k]; if (el) out[el] = (out[el] || 0) + u.rarity + 1; }
     return out;
   }
+  // For the particles around the weapon: upgrades plus the weapon's own element (frost bow, ember saber...).
+  weaponAuraLevels() {
+    const out = this.weaponElementLevels(), it = itemOf('main'), w = it && WEAPONS[it.type];
+    if (w?.element) out[w.element] = (out[w.element] || 0) + 2 + w.rarity;
+    return out;
+  }
   // Element upgrades (Ward / Shell / Attuned) on one armor piece, same scale as weapons.
   armorElementLevels(slot) {
     const it = itemOf(slot), out = {};
     for (const u of it?.upgrades || []) for (const k of Object.keys(u.stats)) { const el = k.split('_')[1]; if (ELEMENTS[el]) out[el] = (out[el] || 0) + u.rarity + 1; }
+    const el = it && armorDef(slot)?.element; // legendary sets glow with their element
+    if (el) out[el] = (out[el] || 0) + 3;
     return out;
   }
   allElementLevels() {
@@ -869,7 +887,7 @@ export class Player {
   // Show element upgrades on the weapon: flames, frost, sparks... More and bigger with stronger upgrades.
   // (x, sy) = screen point of the hand, ang/len = along the weapon, gy = ground y for particles.
   // soft = armor: just a faint hint (few, tiny particles), so the weapon stays the main show.
-  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponElementLevels(), soft = false) {
+  elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponAuraLevels(), soft = false) {
     if (G.paused || G.invOpen || G.forgeOpen || G.state === 'title') return;
     for (const [el, n] of Object.entries(levels)) {
       const c = ELEMENTS[el], sz = soft || n < 6 ? 1 : 2;
@@ -910,7 +928,7 @@ export class Player {
       ctx.globalAlpha = 0.25; ctx.strokeStyle = c.light; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, al.radius, al.radius * 0.6, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       for (const [col, lw] of [[OUT, 3], ['#9aa0b8', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pose.hx, pose.hy); ctx.lineTo(bx, by); ctx.stroke(); }
-      const ball = S.weapons.flailBall;
+      const ball = S.weapons[w.sprite + 'Ball'] || S.weapons.flailBall;
       this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);
       this.drawGlove(ctx, pose.hx, pose.hy);
@@ -919,24 +937,25 @@ export class Player {
     ctx.save();
     ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
     ctx.rotate(pose.ang);
+    if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
     this.elDraw(ctx, spr.img, -spr.px, -spr.py);
-    if (w.key === 'bow') this.drawBowString(ctx);
+    if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string);
     ctx.restore();
-    this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.key === 'bow' ? 6 : 2);
-    if (w.key === 'gauntlets') return; // the gauntlet IS the hand
+    this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.base === 'bow' ? 6 : 2);
+    if (w.base === 'gauntlets') return; // the gauntlet IS the hand
     this.drawGlove(ctx, pose.hx, pose.hy);
-    if (w.hands === 2 && !w.dual && w.key !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
+    if (w.hands === 2 && !w.dual && w.base !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
   }
 
-  drawBowString(ctx) {
+  drawBowString(ctx, half = 13, color = '#efe6d2') {
     const a = this.action;
     let k = 0;
     if (a && a.kind === 'load') k = Math.min(1, a.t / a.dur) * 0.7;
     if (a && a.kind === 'charge') k = Math.min(1, a.t / a.ab.max);
     const drawing = k > 0;
     const pull = drawing ? 1 + k * 8 : 0;
-    ctx.strokeStyle = '#efe6d2'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0.5, -12.5); ctx.lineTo(0.5 - pull, 0.5); ctx.lineTo(0.5, 13.5); ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0.5, 0.5 - half); ctx.lineTo(0.5 - pull, 0.5); ctx.lineTo(0.5, half + 0.5); ctx.stroke();
     if (drawing || this.bowSnap <= 0) { // nocked arrow
       const x0 = Math.round(-pull);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, -1, 20, 3);
@@ -953,7 +972,8 @@ export class Player {
 
   drawShield(ctx, sp, slot, bob) {
     this.elementAura(ctx, this.x + this.face * 9, this.y - 9, 0, 0, 5);
-    const bashing = this.action && this.action.kind === 'lunge' && this.action.w.key === 'shield';
+    const bashing = this.action && this.action.kind === 'lunge' && this.action.w.base === 'shield';
+    sp = shieldSet(weapon().key, G.crystal);
     if ((this.blocking && this.blockSlot === slot) || bashing) {
       // Big shield held up in front, with a "pop" when raised. Glows white during the parry window.
       const ang = bashing ? this.action.angle : this.aim;
@@ -1008,13 +1028,13 @@ export class Player {
     // Held items with their poses, drawn back-to-front.
     const held = [];
     const w = weapon();
-    if (w.key === 'shield') {
+    if (w.base === 'shield') {
       const up = this.blocking || (a && a.kind === 'lunge');
       held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob) });
-    } else if (w.sprite && !(w.key === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
+    } else if (w.sprite && !(w.base === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.weaponPose(w, hand);
-        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.key !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
+        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.base !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
       }
     }
     for (const h of held) if (h.behind) h.draw();

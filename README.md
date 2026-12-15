@@ -50,6 +50,31 @@ You carry one weapon, and everything is on left click. Every weapon has a 3-hit 
 | Scythe | Reap, reap, a spinning reap that pulls enemies in | Charge a reap that sends a crescent wave flying |
 | Flail | Swing, swing, stunning overhead slam | Whirl the ball around you while you walk |
 
+## Rarity
+Gear and materials come in four rarities, shown by the color of their border and name:
+**Common** (gray), **Rare** (blue), **Epic** (purple) and **Legendary** (orange).
+Rarer gear hits harder, holds more upgrades (3 / 4 / 5 / 6 slots), and has its own built-in effects (shown in its tooltip).
+Chests, shops and bosses can drop rarer gear and materials; bosses and deeper floors drop better loot.
+
+### Weapon variants
+Every weapon above is Common. Each one has stronger versions you **reforge** at the forge:
+pick the variant in the Craft list, and it uses up the weapon it comes from (upgrades carry over).
+Some families branch: at Epic you choose a path, and the Legendary can be reached from either.
+
+| Family | Rare | Epic | Legendary |
+|---|---|---|---|
+| Sword | Twin Blades (dual-wield, 4-hit combo) | Frostbrand · Ember Saber (big swing throws a fire wave) | Moonblade (moon waves) |
+| Daggers | Fang Knives | Venom Kris | Shadow Fangs |
+| Shield | Tower Shield | Storm Aegis | Sun Aegis |
+| Greatsword | Claymore | Obsidian Cleaver | Dragonfang (fire waves) |
+| Hammer | Iron Maul | Geode Crusher | Thunder Hammer |
+| Bow | Longbow | Frost Bow · **Arbalest** (crossbow: heavy piercing bolts) | Moonbow · Storm Repeater (rapid-fire crossbow) |
+| Spear | War Pike | Trident (wide thrusts, icicles) · Halberd (3rd hit spins and pulls) | Dragon Lance |
+| Gauntlets | Iron Knuckles | Magma Fists | Storm Fists |
+| Glaive | Chakram | Gale Disc | Eclipse Disc |
+| Scythe | Bone Reaper | Shadow Scythe · Venom Sickles (dual) | Soul Harvester |
+| Flail | Morning Star | Venom Flail | Comet Flail |
+
 ## Armor
 Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). With no helmet you wear your hood; a helmet replaces it.
 
@@ -66,6 +91,19 @@ Two special sets:
 | Helmet | Mystic Hood: 2%, +2% speed, rune cooldowns -6% | Moonsilver Helm: 8%, -1% speed |
 | Chest | Mystic Robe: 4%, +2% speed, rune cooldowns -10% | Moonsilver Plate: 13%, -2% speed |
 | Boots | Mystic Slippers: 1%, +4% speed, rune cooldowns -4% | Moonsilver Greaves: 6% |
+
+Armor sets (wear all 3 pieces for the set bonus; each piece also has its own effect):
+
+| Set | Rarity | Pieces | Full-set bonus |
+|---|---|---|---|
+| Arcane | Rare | Mystic Hood / Robe / Slippers | Faster runes (no set bonus) |
+| Ranger | Rare | Ranger Hood / Jerkin / Boots | +8% speed, dash cooldown -15% |
+| Gladiator | Rare | Gladiator Helm / Harness / Greaves | +20 max HP, attackers take 30% back |
+| Lunar | Epic | Moonsilver Helm / Plate / Greaves | (no set bonus) |
+| Shadow | Epic | Shadow Cowl / Garb / Treads | +10% dodge, kills often reset your dash |
+| Frost Knight | Legendary | Frost Crown / Plate / Greaves | Frost effects +30%, refilling guard, frost burst when hit |
+| Fire King | Legendary | Flame Crown / Mail / Sabatons | Fire effects +35%, more healing, once per room survive a fatal hit |
+| Storm Lord | Legendary | Storm Helm / Mail / Boots | Storm effects +30%, rune cooldowns -10%, dash zaps |
 
 Two accessory slots are placeholders for now.
 
@@ -86,6 +124,15 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 | Gale Burst | Gale | 5s | Wind cone: throws enemies back, reflects projectiles |
 | Venom Cloud | Venom | 11s | Poison cloud that slows, 5s |
 | Earthsplitter | Stone | 6s | Line of stone spikes toward the cursor |
+| Flame Wall | Ember | 8s | Wall of fire at the cursor |
+| Blizzard | Frost | 12s | Snowstorm at the cursor: chills, hurts, pelts with ice |
+| Thunder Step | Storm | 5s | Lightning dash to the cursor, shocking what you pass |
+| Tornado | Gale | 9s | Slow tornado that drags enemies in and eats shots |
+| Wind Blades | Gale | 4s | Fan of piercing wind blades |
+| Toxic Darts | Venom | 3s | Volley of poison darts |
+| Plague Burst | Venom | 8s | Poisoned enemies nearby burst and spread poison |
+| Boulder | Stone | 7s | Rolling boulder that crushes and shatters on walls |
+| Granite Shell | Stone | 14s | Guard, a stun slam, and rocks circling you |
 
 ## Forging
 You start in the **Workshop** (the hub): a forge, the mirror shrine (your color and name) and a portal down into the dungeon. You start with bare fists and enough materials for one basic weapon (a weapon you forge with empty hands is equipped right away); find everything else in the crypt.
@@ -95,7 +142,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 - **Craft**: forge new weapons, armor and runes (cost in red = not enough).
 - **Upgrade**: pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
   - The material's **type** decides what kind of upgrade you get. A ★ next to a material means it has an upgrade made just for that item.
-  - The material's **quality** decides how strong it is: white = Common, blue = Rare, purple = Epic (e.g. Iron → Steel → Moonsteel).
+  - The material's **quality** decides how strong it is: gray = Common, blue = Rare, purple = Epic, orange = Legendary (e.g. Iron → Steel → Moonsteel → Sunsteel).
   - Each upgrade on an item costs more than the last.
   - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
 - Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show as a faint hint on your head, body or feet.
@@ -164,6 +211,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/room.js`: the dungeon generator, room templates, crypt art, traps, waves, minimap, the secret wall.
 - `src/specials.js`: the special rooms (shop, witch, gambling, cursed vault, trial, duel, altars, adventurer, mimic, secret room).
 - `src/blessings.js`: run blessings from the moon and blood altars.
+- `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.
 

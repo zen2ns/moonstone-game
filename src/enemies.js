@@ -810,6 +810,11 @@ export class Enemy {
     for (let i = 0; i < 10; i++) spawnDrop(matKey(['metal', 'stone', 'leather', 'string', 'wood'][i % 5], i < 3 ? 1 : 0), this.x, this.y);
     for (const e of ['ess_moon', 'ess_frost', 'ess_venom']) spawnDrop(matKey(e, 1), this.x, this.y);
     if (this.kind === 'golem') for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
+    // Epic and Legendary materials (for the best weapons and armor), more on deeper floors
+    const BM = ['metal', 'stone', 'leather', 'string', 'wood'], ES = ['ess_ember', 'ess_frost', 'ess_storm', 'ess_moon', 'ess_gale', 'ess_venom', 'ess_stone'];
+    for (let i = 0; i < 2 + G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
+    for (let i = 0; i < G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y);
+    for (let i = 0; i < 2; i++) spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
   }
 
   drawGround(ctx) {

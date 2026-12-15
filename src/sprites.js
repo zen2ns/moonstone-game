@@ -1,7 +1,11 @@
 // Pixel-art sprites, drawn from text grids. Each character is one pixel; '.' is transparent.
 // Edit the grids below to change the art — every row in a sprite should be the same length.
 
+import { variantArt, shieldArt, SHIELD_PAL, SHIELD_SIZE } from './weapon_art.js';
+
 export const OUT = '#1b1626'; // shared dark outline color
+// Weapon definitions, filled in by weapons.js (so this file can draw icons without importing it).
+export const WEAPON_DEFS = {};
 
 // Cloak dyes (keys 1-6 in game). Later this is where elements plug in.
 export const CRYSTALS = {
@@ -367,6 +371,15 @@ export function buildSprites() {
   add('flailBall', { rows: outlineGrid(flailBall().map(r => r.join(''))), px: 5, py: 5 });
   add('glaive', glaive());
   add('gauntlet', gauntlet());
+  // Rare / Epic / Legendary weapons (weapon_art.js), each with its own colors
+  for (const [k, a] of Object.entries(variantArt())) S.weapons[k] = { img: makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow };
+  // their shields, small (carried) and big (raised)
+  S.shields = {};
+  for (const k of Object.keys(SHIELD_PAL)) {
+    const [[w1, h1], [w2, h2]] = SHIELD_SIZE[k], pal = { ...WEAPON_PAL, ...SHIELD_PAL[k] };
+    const big = makeSprite(shieldArt(k, w2, h2), pal);
+    S.shields[k] = { shield: makeSprite(shieldArt(k, w1, h1), pal), bigShield: big, bigShieldWhite: silhouette(big, '#ffffff') };
+  }
 
   const enemy = (name, rows, pal) => {
     S[name] = makeSprite(rows, pal);
@@ -385,22 +398,38 @@ export function buildSprites() {
 }
 
 // 40x40 inventory icon for a weapon (long weapons drawn diagonally).
+// Shield sprites for the shield in your hand (the plain shield wears your color; better shields have their own).
+export const shieldSet = (key, crystalKey) => S.shields?.[key] || playerSprites(crystalKey);
 export function weaponIcon(key, crystalKey) {
   const c = document.createElement('canvas');
   c.width = 40; c.height = 40;
   const x = c.getContext('2d');
   x.imageSmoothingEnabled = false;
-  if (key === 'shield') {
-    const sh = playerSprites(crystalKey).bigShield;
+  const def = WEAPON_DEFS[key] || { base: key, sprite: key }, base = def.base;
+  if (base === 'shield') {
+    const sh = shieldSet(key, crystalKey).bigShield;
     x.drawImage(sh, 20 - Math.floor(sh.width / 2), 20 - Math.floor(sh.height / 2));
     return c;
   }
   if (key === 'fist') return c;
-  if (key === 'gauntlets') { const gs = S.weapons.gauntlet.img; x.drawImage(gs, 6, 10, gs.width * 2, gs.height * 2); x.drawImage(gs, 18, 18, gs.width * 2, gs.height * 2); return c; }
-  if (key === 'glaive') { const gl = S.weapons.glaive.img; x.drawImage(gl, 20 - gl.width, 20 - gl.height, gl.width * 2, gl.height * 2); return c; }
-  const w = S.weapons[key];
+  if (base === 'gauntlets') { const gs = S.weapons[def.sprite].img; x.drawImage(gs, 6, 10, gs.width * 2, gs.height * 2); x.drawImage(gs, 18, 18, gs.width * 2, gs.height * 2); return c; }
+  if (base === 'glaive') { const gl = S.weapons[def.sprite].img, k = gl.width > 18 ? 1.8 : 2; x.drawImage(gl, 20 - gl.width * k / 2, 20 - gl.height * k / 2, gl.width * k, gl.height * k); return c; }
+  const w = S.weapons[def.sprite];
+  const fit = Math.min(1, 52 / Math.hypot(w.img.width, w.img.height)); // very long weapons are shrunk a bit to fit
   x.translate(20, 20);
+  if (def.dual && def.base === 'scythe') { // two sickles side by side
+    for (const [ox, oy] of [[-6, -4], [5, 5]]) { x.save(); x.translate(ox, oy); x.rotate(-0.5); x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2)); x.restore(); }
+    return c;
+  }
+  if (def.dual) { // a crossed pair
+    for (const [ang, ox] of [[-Math.PI / 4, -4], [-Math.PI * 3 / 4, 4]]) {
+      x.save(); x.translate(ox, 2); x.rotate(ang); if (ang < -Math.PI / 2) x.scale(1, -1);
+      x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2)); x.restore();
+    }
+    return c;
+  }
   x.rotate(-Math.PI / 4);
+  x.scale(fit, fit);
   x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2));
   return c;
 }
@@ -574,6 +603,79 @@ function helmetHead(view, key) {
   return g.map(r => r.join(''));
 }
 
+// ---- New armor sets: each piece has its own colors (digits 1-9 + X), merged only into that piece's sprite.
+const PIECE_PAL = {
+  ranger_hood:       { 1: '#6fb84a', 2: '#3f7a2a', 3: '#2a5220', 4: '#d8463c', 5: '#ffffff' },
+  ranger_jerkin:     { 1: '#5fa83a', 2: '#3f7a2a', 6: '#8a5a34', 7: '#5e3a22' },
+  shadow_cowl:       { 1: '#3a2f4f', 2: '#241d33', 3: '#16111f', 6: '#4a3a60', 9: '#ff4d6d' },
+  shadow_garb:       { 1: '#3a2f4f', 2: '#241d33', 3: '#16111f', 6: '#5a2a99', 7: '#a35cf0' },
+  gladiator_helm:    { 1: '#c8843a', 2: '#f0b860', 3: '#8a5424', 4: '#e8435f', 5: '#8a1630' },
+  gladiator_harness: { 1: '#c8843a', 2: '#f0b860', 3: '#8a5424', 4: '#d8463c', 5: '#8a1630' },
+  frost_crown:       { 1: '#cfeaf8', 2: '#ffffff', 3: '#7fa8c8', 4: '#45c3ee', 5: '#8fe3ff', X: '#5fd8ff' },
+  frost_plate:       { 1: '#cfeaf8', 2: '#ffffff', 3: '#7fa8c8', 4: '#8fe3ff', X: '#5fd8ff' },
+  flame_crown:       { 1: '#7a2020', 2: '#a3392a', 3: '#4a1414', 6: '#e0b84a', 7: '#f07a2a', 8: '#ffd98a', X: '#ffb36b' },
+  flame_mail:        { 1: '#7a2020', 2: '#a3392a', 3: '#4a1414', 6: '#e0b84a', 7: '#f07a2a', 8: '#ffd98a' },
+  storm_helm:        { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 6: '#e0b84a', 8: '#fff3b0', X: '#f2d43a' },
+  storm_mail:        { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 6: '#e0b84a', X: '#f2d43a' },
+};
+// Outline any pixel next to empty space (without growing the grid), for crests / crowns / horns / feathers.
+function ringOutline(g) {
+  const H = g.length, W = g[0].length, solid = (y, x) => y >= 0 && x >= 0 && y < H && x < W && g[y][x] !== '.' && g[y][x] !== 'o';
+  const add = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === '.' && (solid(y - 1, x) || solid(y + 1, x) || solid(y, x - 1) || solid(y, x + 1))) add.push([y, x]);
+  for (const [y, x] of add) g[y][x] = 'o';
+}
+// Helmets with something on top: a gladiator crest, an ice crown, a crown of flames, storm horns.
+const FANCY_HELMS = ['gladiator_helm', 'frost_crown', 'flame_crown', 'storm_helm'];
+function fancyHelm(view, key) {
+  const top = { gladiator_helm: 5, frost_crown: 7, flame_crown: 8, storm_helm: 6 }[key], side = key === 'storm_helm' ? 3 : 1;
+  const W = 16 + side * 2, H = 14 + top, cx = 7.5, cy = 7, rx = 7.7, ry = 6.9;
+  const inside = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 14 && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  const g = Array.from({ length: H }, () => Array(W).fill('.'));
+  const P = (x, y, ch) => { const X = x + side, Y = y + top; if (Y >= 0 && Y < H && X >= 0 && X < W) g[Y][X] = ch; };
+  const ty = x => { for (let y = 0; y < 14; y++) if (inside(x, y)) return y; return 7; };
+  const eyes = view === 'front' ? [5, 10] : view === 'side' ? [10, 13] : [];
+  const glow = key === 'gladiator_helm' ? 'e' : 'X';
+  for (let y = 0; y < 14; y++) for (let x = 0; x < 16; x++) {
+    if (!inside(x, y)) continue;
+    if (!inside(x + 1, y) || !inside(x - 1, y) || !inside(x, y + 1) || !inside(x, y - 1)) { P(x, y, 'o'); continue; }
+    let ch = y >= 11 ? '3' : (x < cx - 3 && y < 7) ? '2' : '1';
+    if (key === 'flame_crown' && (y === 2 || y === 3)) ch = '6';                         // gold crown band
+    if (key === 'frost_crown' && y === 10 && x % 3 === 1) ch = '5';                        // ice studs
+    if (key === 'storm_helm' && y === 10 && x % 2 === 0) ch = '6';                         // gold trim
+    if (key === 'gladiator_helm') {                                                         // T-shaped face opening
+      if (view === 'front' && ((y >= 6 && y <= 7 && x >= 4 && x <= 11) || (x >= 7 && x <= 8 && y >= 6 && y <= 12))) ch = eyes.includes(x) && y === 7 ? 'e' : 'k';
+      if (view === 'side' && x >= 11 && y >= 6 && y <= 11 && !(x === 11 && y > 8)) ch = x === 13 && y === 7 ? 'e' : 'k';
+      if (view === 'back' && (x === 7 || x === 8) && y > 1) ch = '3';
+    } else if (view !== 'back' && y >= 7 && y <= 8) {                                      // visor slit with glowing eyes
+      const lo = view === 'front' ? 3 : 8, hi = view === 'front' ? 12 : 14;
+      if (x >= lo && x <= hi) ch = eyes.includes(x) ? glow : 'k';
+    }
+    P(x, y, ch);
+  }
+  const col = (x, h, chars) => { const t = ty(x); for (let k = 1; k <= h; k++) P(x, t - k, chars(k, h)); };
+  if (key === 'gladiator_helm') { // tall red crest, front to back
+    if (view === 'side') for (let x = 2; x <= 12; x++) col(x, Math.round(1 + 3.2 * Math.sin(Math.PI * (x - 1.5) / 11)), (k, h) => (k === 1 ? '5' : '4'));
+    else { for (const x of [7, 8]) col(x, 5, k => (k === 1 ? '5' : '4')); for (const x of [6, 9]) col(x, 2, k => (k === 1 ? '5' : '4')); }
+  }
+  if (key === 'frost_crown') { // ice spikes, tallest in the middle
+    const spikes = view === 'side' ? [[3, 3], [6, 5], [9, 6], [12, 3]] : [[2, 2], [4, 4], [7, 6], [8, 6], [11, 4], [13, 2]];
+    for (const [x, h] of spikes) col(x, h, (k, hh) => (k === hh ? '2' : k > hh / 2 ? '5' : '4'));
+  }
+  if (key === 'flame_crown') { // gold crown points, each burning
+    const pts = view === 'side' ? [4, 8, 12] : [3, 7, 8, 12];
+    for (const x of pts) col(x, 7, k => (k <= 3 ? '6' : k <= 5 ? '7' : '8'));
+    for (const x of view === 'side' ? [3, 5, 7, 9, 11, 13] : [2, 4, 6, 9, 11, 13]) col(x, 1, () => '6');
+  }
+  if (key === 'storm_helm') { // golden horns shaped like lightning
+    const horn = [[-1, 5], [-2, 4], [-2, 3], [-1, 2], [-1, 1], [-2, 0], [-3, -1], [-3, -2], [-2, -3]];
+    if (view === 'side') for (const [dx, y] of horn) P(6 + dx, y - 1, y < 1 ? '8' : '6');
+    else for (const [dx, y] of horn) { P(dx + 1, y, y < 1 ? '8' : '6'); P(14 - dx, y, y < 1 ? '8' : '6'); }
+  }
+  ringOutline(g);
+  return g.map(r => r.join(''));
+}
+
 function applyHelmet(rows, view, key) {
   if (!key) return rows;
   const g = rows.map(r => r.split(''));
@@ -585,6 +687,19 @@ function applyHelmet(rows, view, key) {
     else if (key === 'chain_coif') g[y][x] = ch === 'L' ? 'H' : (x + y) % 2 ? 'M' : 'm';
     else if (key === 'mystic_hood') g[y][x] = ch === 'L' ? 'V' : ch === 'C' ? 'v' : 'w';
     else if (key === 'iron_helm') { if (y <= 5) g[y][x] = y === 5 ? 'r' : ch === 'L' ? 'Q' : ch === 'c' ? 'p' : 'P'; }
+    else if (key === 'ranger_hood' || key === 'shadow_cowl') g[y][x] = ch === 'L' ? '1' : ch === 'C' ? '2' : '3';
+  }
+  if (key === 'shadow_cowl') { // a mask over the lower face, and red eyes
+    for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++) {
+      if (g[y][x] === 'e') g[y][x] = '9';
+      else if (g[y][x] === 'k' && y >= 10) g[y][x] = '6';
+    }
+  }
+  if (key === 'ranger_hood') { // a hawk feather tucked into the back of the hood
+    const w = g[0].length;
+    g.unshift(Array(w).fill('.'), Array(w).fill('.'), Array(w).fill('.'));
+    for (const [x, y, c] of [[6, 2, '4'], [5, 2, '5'], [5, 1, '4'], [4, 1, '4'], [3, 1, '5'], [4, 0, '4']]) g[y][x] = c;
+    ringOutline(g);
   }
   if (key === 'mystic_hood') {
     // gold trim around the face opening, and a little star on top
@@ -614,7 +729,22 @@ function applyChest(rows, view, key) {
     else if (key === 'plate_cuirass') g[y][x] = y === 2 ? 'Q' : ch === 't' ? 'P' : 'p';
     else if (key === 'mystic_robe') g[y][x] = ch === 't' ? 'V' : 'v';
     else if (key === 'moon_plate') g[y][x] = y === 2 ? 'I' : ch === 't' ? 'U' : 'u';
+    else if (key === 'ranger_jerkin') g[y][x] = ch === 't' ? (y === 1 ? '1' : '2') : (y === 2 ? '6' : '7');
+    else if (key === 'gladiator_harness') g[y][x] = y <= 2 ? (y === 1 ? '2' : '1') : y >= 4 ? (x % 2 ? '4' : '5') : '3';
+    else if (key === 'shadow_garb') g[y][x] = ch === 't' ? '2' : ch === 'C' ? '1' : '3';
+    else if (key === 'frost_plate') g[y][x] = y === 2 ? '2' : ch === 't' ? '1' : '3';
+    else if (key === 'flame_mail' || key === 'storm_mail') g[y][x] = ch === 'C' ? '6' : ch === 't' ? '1' : '3';
   }
+  // belts, sashes and emblems of the new sets
+  const BELT = { ranger_jerkin: ['7', 'y'], gladiator_harness: ['5', '2'], shadow_garb: ['6', '7'], frost_plate: ['3', 'X'], flame_mail: ['6', '8'], storm_mail: ['3', 'X'] }[key];
+  if (BELT) for (let x = 0; x < g[3].length; x++) { if (g[3][x] === 'b') g[3][x] = BELT[0]; else if (g[3][x] === 'y') g[3][x] = BELT[1]; }
+  const front = view === 'front', sideV = view === 'side', at = (x, y, c, only) => { if (g[y] && g[y][x] && g[y][x] !== 'o' && g[y][x] !== '.' && (!only || only.includes(g[y][x]))) g[y][x] = c; };
+  if (key === 'ranger_jerkin' && view !== 'back') for (let y = 1; y <= 5; y++) at(y + 2, y, '6', '12'); // quiver strap
+  if (key === 'ranger_jerkin' && view === 'back') for (let y = 1; y <= 5; y++) at(7 - y, y, '6', '12');
+  if (key === 'shadow_garb' && view !== 'back') for (let y = 4; y <= 5; y++) at(y, y, '1');                  // wraps
+  if (key === 'frost_plate') { if (front) { at(4, 4, 'X'); at(5, 4, 'X'); at(4, 5, '4'); at(5, 5, '4'); } if (sideV) at(6, 4, 'X'); }
+  if (key === 'flame_mail') { if (front) { at(4, 4, '7'); at(5, 4, '7'); at(4, 5, '8'); at(5, 5, '7'); } if (sideV) at(6, 4, '7'); }
+  if (key === 'storm_mail') { if (front) { at(3, 4, 'X'); at(4, 4, 'X'); at(5, 5, 'X'); at(6, 5, 'X'); } if (sideV) { at(5, 4, 'X'); at(6, 5, 'X'); } }
   if (key === 'leather_vest' && view !== 'back') { if (g[4][6] === 'A') g[4][6] = 'N'; if (g[5][6] === 'A') g[5][6] = 'N'; } // laces
   if (key === 'mystic_robe' && view !== 'back') for (let y = 2; y < g.length; y++) if (g[y][5] === 'V') g[y][5] = 'y'; // gold trim down the front
   if (key === 'moon_plate' && view === 'front') { if (g[4][4] === 'U') g[4][4] = 'X'; if (g[4][5] === 'U') g[4][5] = 'X'; } // glowing moonstone
@@ -636,10 +766,11 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
   const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
   const out = {};
   for (const [v, [h, t]] of Object.entries(views)) {
-    const hood = !['leather_cap', 'iron_helm', 'moon_helm'].includes(helmKey);
-    const head = makeSprite(hood ? applyHelmet(h, v, helmKey) : helmetHead(v, helmKey), pal), torso = makeSprite(applyChest(t, v, chestKey), pal);
+    const hood = !['leather_cap', 'iron_helm', 'moon_helm', ...FANCY_HELMS].includes(helmKey);
+    const headRows = hood ? applyHelmet(h, v, helmKey) : FANCY_HELMS.includes(helmKey) ? fancyHelm(v, helmKey) : helmetHead(v, helmKey);
+    const head = makeSprite(headRows, { ...pal, ...PIECE_PAL[helmKey] }), torso = makeSprite(applyChest(t, v, chestKey), { ...pal, ...PIECE_PAL[chestKey] });
     out[v] = {
-      head, torso, hx: hood ? -9 : -8, hy: hood ? -26 : -25,
+      head, torso, hx: -Math.floor(head.width / 2), hy: -11 - head.height,
       headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
       headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
     };
@@ -654,6 +785,12 @@ const BOOT_ICON = {
   iron_sabatons: ['#7d859c', '#eef1f8', '#b8bfd2'],
   mystic_slippers: ['#5b3a8c', '#e0b84a', '#3a2560'],
   moon_greaves: ['#6f7fae', '#eef4ff', '#a9b9e0'],
+  ranger_boots: ['#5e3a22', '#5fa83a', '#3f7a2a'],
+  gladiator_greaves: ['#8a5424', '#f0b860', '#c8843a'],
+  shadow_treads: ['#16111f', '#a35cf0', '#241d33'],
+  frost_greaves: ['#8fbcd8', '#ffffff', '#cfeaf8'],
+  flame_sabatons: ['#4a1414', '#e0b84a', '#7a2020'],
+  storm_boots: ['#2c3148', '#f2d43a', '#4a5274'],
 };
 export function armorIcon(key, slot, crystalKey) {
   const c = document.createElement('canvas');

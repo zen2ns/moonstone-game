@@ -17,10 +17,10 @@ import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
-import { devChestLoot, BASE_MATS, matKey } from './materials.js';
+import { devChestLoot, BASE_MATS, matKey, rollQuality } from './materials.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
-import { RECIPES, baseName } from './forge.js';
+import { RECIPES, baseName, rollGear } from './forge.js';
 import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
@@ -732,8 +732,8 @@ function roomCleared(m) {
   if (m.type === 'boss' && G.depth >= FLOORS) { // the final boss: the run is won
     banner('CRYPT CLEARED', 'gold');
     G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'home', room: m, t: 0 });
-    G.level.things.push({ kind: 'chest', x: cx - 24, y: cy + 26, opened: false, t: 0, item: true, room: m });
-    G.level.things.push({ kind: 'chest', x: cx + 24, y: cy + 26, opened: false, t: 0, item: true, room: m });
+    G.level.things.push({ kind: 'chest', x: cx - 24, y: cy + 26, opened: false, t: 0, item: true, room: m, boost: 2 });
+    G.level.things.push({ kind: 'chest', x: cx + 24, y: cy + 26, opened: false, t: 0, item: true, room: m, boost: 2 });
     ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
     const r = G.run || { start: G.t, kills: 0, items: 0 }, secs = Math.round(G.t - r.start);
     const html = `Time: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}<br>Monsters slain: ${r.kills}<br>Gear found: ${r.items}<br>Bosses: ${r.order.map(k => ENEMY_DEFS[k].title.replace('THE ', '')).join(', ')}, MOON-EATER GOLEM`;
@@ -742,13 +742,13 @@ function roomCleared(m) {
   } else if (m.type === 'boss') {
     banner('FLOOR CLEARED', 'gold');
     G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'next', room: m, t: 0 });
-    G.level.things.push({ kind: 'chest', x: cx, y: cy + 26, opened: false, t: 0, item: true, room: m });
+    G.level.things.push({ kind: 'chest', x: cx, y: cy + 26, opened: false, t: 0, item: true, room: m, boost: 1 });
     ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
   } else if (m.onClear) { const f = m.onClear; m.onClear = null; f(); }
   else {
     banner('ROOM CLEARED', 'gold');
     const n = randi(1, 3) + (party().length - 1); // loot drops in the middle of the room
-    for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), cx, cy);
+    for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(-0.5)), cx, cy);
     if (Math.random() < 0.3) spawnDrop('heal', cx, cy);
     for (let i = randi(1, 3) * party().length; i > 0; i--) spawnDrop('gold', cx, cy);
   }
@@ -761,12 +761,10 @@ function openChest(c) {
   spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
   ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
   if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
-  for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? 1 : 0), c.x, c.y - 2);
+  for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
   if (!c.dev) for (let i = 0; i < 4 + G.depth * 2; i++) spawnDrop('gold', c.x, c.y - 2);
-  if (c.item) { // a piece of gear you don't have yet (if there is any left)
-    const owned = new Set(G.items.map(i => i.type));
-    const fresh = Object.keys(RECIPES).filter(k => !owned.has(k));
-    const type = fresh.length ? fresh[randi(0, fresh.length - 1)] : Object.keys(RECIPES)[randi(0, Object.keys(RECIPES).length - 1)];
+  if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
+    const type = rollGear({ kinds: ['weapon', 'armor', 'rune'], boost: c.boost || 0 });
     addItem(type); if (G.run) G.run.items++;
     banner('FOUND: ' + baseName(type).toUpperCase(), 'gold');
     addText(c.x, c.y - 30, 'NEW GEAR! (I)', '#ffe066', true);

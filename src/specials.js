@@ -21,10 +21,10 @@ import { S, OUT, weaponIcon, armorIcon } from './sprites.js';
 import { Enemy, spawnDrop } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
-import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType } from './materials.js';
+import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType, rollQuality } from './materials.js';
 import { TILE } from './world.js';
 import { addItem } from './weapons.js';
-import { RECIPES, baseName } from './forge.js';
+import { RECIPES, baseName, rollGear, rarityOf } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { BLESSINGS, DARK_BLESSINGS, SACRIFICE_HP, addBlessing, blessingDef } from './blessings.js';
@@ -50,7 +50,6 @@ export const MAP_ICON = {
 
 // ---------------- helpers
 const R = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
-const GEAR = () => Object.keys(RECIPES).filter(k => !k.startsWith('rune_'));
 const RUNE_TYPES = () => Object.keys(RUNES).map(k => 'rune_' + k);
 // n different picks, preferring things you don't own yet
 function freshPicks(list, n) {
@@ -60,7 +59,7 @@ function freshPicks(list, n) {
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out;
 }
-const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + 5 * (Math.max(1, G.depth) - 1);
+const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + 5 * (Math.max(1, G.depth) - 1) + [0, 16, 36, 70][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
   if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal);
@@ -73,7 +72,7 @@ export function giveGear(type, x, y, verb = 'FOUND') {
   sfx.chest();
 }
 const coins = (n, x, y) => { for (let i = 0; i < n; i++) spawnDrop('gold', x, y); };
-const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? Math.min(2, q + 1) : q), x, y); };
+const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.max(q, rollQuality())), x, y); };
 const roomOf = t => t.room;
 const me = () => G.player.kid ?? 0;
 const partySize = () => Math.max(1, G.knights?.length || 1);
@@ -97,7 +96,7 @@ export const SPECIAL_TEMPLATES = {
     const nx = m.dcx + 4;
     a.thing({ kind: 'npc', who: 'merchant', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
     for (let x = nx - 1; x <= nx + 1; x++) a.block(x, m.ty0 + 1);
-    const wares = freshPicks(GEAR(), 2);
+    const first = rollGear({ boost: 0.5 }), wares = [first, rollGear({ boost: 0.5, exclude: [first] })];
     [m.dcx - 3, m.dcx].forEach((x, i) => a.thing({ kind: 'pedestal', item: wares[i], price: priceOf(wares[i]), x: x * TILE + 8, y: m.dcy * TILE + 10 }));
     a.thing({ kind: 'pedestal', potion: true, price: 10 + 4 * (Math.max(1, G.depth) - 1), x: (m.dcx + 3) * TILE + 8, y: m.dcy * TILE + 10 });
     a.crate(m.tx0 + 1, m.ty0 + 1); a.crate(m.tx0 + 2, m.ty0 + 1); a.urn(m.tx0 + 1, m.ty0 + 2);
@@ -317,7 +316,7 @@ export const SPECIAL = {
       else if (r < 0.57) { t.result = 'DOUBLE GOLD!'; coins(t.cost * 2, x, y); sfx.crystal(); }
       else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }
       else if (r < 0.9) { t.result = 'ESSENCE!'; for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), x, y); sfx.crystal(); }
-      else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(freshPicks(GEAR(), 1)[0], x, y, 'JACKPOT'); }
+      else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(rollGear({ boost: 1.5 }), x, y, 'JACKPOT'); }
       else { const ks = Object.keys(BLESSINGS).filter(k => !(G.bless || []).includes(k)); const k = ks[randi(0, ks.length - 1)]; if (k) { addBlessing(k); t.result = 'BLESSED: ' + BLESSINGS[k].name.toUpperCase(); sfx.chime(); } }
       addText(t.x, t.y - 46, t.result, '#ffd34a', true);
       if (t.uses >= 4) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
@@ -360,7 +359,7 @@ export const SPECIAL = {
       ring(t.x, t.y - 6, '#b05fd0', 5, 60, 0.6);
       startFight(t.room, [foesFor(2 + Math.min(2, G.depth - 1), 2)], () => {
         t.opened = true; t.t = 0; sfx.chest(); banner('THE CURSE IS BROKEN', 'gold');
-        giveGear(freshPicks(GEAR(), 1)[0], t.x, t.y);
+        giveGear(rollGear({ boost: 1 }), t.x, t.y);
         coins(14, t.x, t.y); for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), t.x, t.y);
         spark(t.x, t.y, 8, '#e0b0ff', 24, 130, 0.7);
       });
