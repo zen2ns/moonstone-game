@@ -10,9 +10,9 @@ import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD }
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
-export function iconURL(type) {
-  const k = type + ':' + G.crystal;
-  if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5)) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
+export function iconURL(type, tier = 1) { // tier: for runes (I-III)
+  const k = type + ':' + G.crystal + ':' + tier;
+  if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
 }
 
@@ -40,7 +40,7 @@ export function toggleInventory(force) {
 function slotHTML(s) {
   const it = itemById(G.equip[s.id]);
   let inner = '';
-  if (it) inner = `<img src="${iconURL(it.type)}" alt="">`;
+  if (it) inner = `<img src="${iconURL(it.type, it.tier)}" alt="">`;
   else if (s.locked) inner = '<span class="lock">SOON</span>';
   const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled' : ''].join(' ');
   return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}"` : ''}>${inner}<label>${s.label}</label></div>`;
@@ -58,7 +58,7 @@ export function renderInventory() {
   for (let i = 0; i < Math.max(30, Math.ceil(bag.length / 6) * 6); i++) {
     const it = bag[i];
     html += it
-      ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type)}" alt=""></div>`
+      ? `<div class="slot filled" data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>`
       : '<div class="slot empty"></div>';
   }
   $('bag').innerHTML = html;
@@ -161,14 +161,14 @@ export function drawPreview() {
 let hudKey = '';
 export function updateWeaponHUD() {
   const w = weapon(), p = G.player;
-  const k = [w.key, G.crystal, G.equip.rune1, G.equip.rune2].join();
+  const k = [w.key, G.crystal, G.equip.rune1, G.equip.rune2, runeIn('rune1')?.tier, runeIn('rune2')?.tier].join();
   if (k !== hudKey) {
     hudKey = k;
     const icon = w.key !== 'fist' ? `<img src="${iconURL(w.key)}" alt="">` : '<span class="none">—</span>';
     const rune = (slot, btn) => {
       const r = runeIn(slot);
       return `<div class="wbox skill ${r ? '' : 'empty'}"><span class="btn">${btn}</span>` +
-        (r ? `<img src="${iconURL('rune_' + r.key)}" alt="">` : '<b>✦</b>') + `<em>${r ? r.name.split(' ')[0] : 'Rune'}</em><i id="cd-${slot}"></i></div>`;
+        (r ? `<img src="${iconURL('rune_' + r.key, r.tier)}" alt="">` : '<b>✦</b>') + `<em>${r ? r.name.split(' ')[0] : 'Rune'}</em><i id="cd-${slot}"></i></div>`;
     };
     $('weapons').innerHTML =
       `<div class="wbox"><span class="btn">L</span>${icon}<em>Tap · Hold</em></div>` + rune('rune1', 'R') + rune('rune2', 'E') +

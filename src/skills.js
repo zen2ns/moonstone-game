@@ -742,25 +742,61 @@ const GLYPHS = {
   stone_spikes:    ['.........', '....x....', '....x....', '...xxx...', '.x.xxx.x.', '.x.xxx.x.', 'xxxxxxxxx', 'x.......x', 'xxxxxxxxx'],
 };
 const iconCache = {};
-export function runeIcon(key) {
-  if (iconCache[key]) return iconCache[key];
+// Tier I: plain grey stone. Tier II: element-tinted stone in a silver band with two gems, brighter glyph.
+// Tier III: dark polished stone in a gold crown setting, four gems, white-hot glyph with a halo and sparkles.
+const mixC = (a, b, t) => { const p = h => [16, 8, 0].map(s => (parseInt(h.slice(1), 16) >> s) & 255), A = p(a), B = p(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+export function runeIcon(key, tier = 1) {
+  const ck = key + ':' + tier;
+  if (iconCache[ck]) return iconCache[ck];
   const c = document.createElement('canvas'); c.width = c.height = 40;
   const x = c.getContext('2d'), el = ELEMENTS[RUNES[key].el];
-  // stone: a rounded, slightly uneven slab
-  const inStone = (px, py) => ((px - 19.5) / 14.5) ** 2 + ((py - 20) / 16.5) ** 2 <= 1 && !(py < 8 && px > 28) ;
+  const px1 = (px, py, col) => { x.fillStyle = col; x.fillRect(px, py, 1, 1); };
+  // stone colors per tier
+  const base = tier === 1 ? ['#a39db8', '#6e6880', '#5e5872', '#3f3a4f']
+    : tier === 2 ? [mixC('#b4aecb', el.light, 0.25), mixC('#6e6880', el.dark, 0.3), mixC('#5e5872', el.dark, 0.35), mixC('#3f3a4f', el.dark, 0.3)]
+    : [mixC('#5a5470', el.mid, 0.25), mixC('#2c2739', el.dark, 0.35), mixC('#241f31', el.dark, 0.4), '#15111d'];
+  const rim = tier === 2 ? ['#eef1f8', '#9aa2b8'] : tier === 3 ? ['#fff3b0', '#d8a93a'] : null;
+  // stone: a rounded, slightly uneven slab (tier III gets crown points on top)
+  const inStone = (px, py) => ((px - 19.5) / 14.5) ** 2 + ((py - 20) / 16.5) ** 2 <= 1 && !(tier === 1 && py < 8 && px > 28);
   for (let py = 0; py < 40; py++) for (let px = 0; px < 40; px++) {
     if (!inStone(px, py)) {
-      if (inStone(px + 1, py) || inStone(px - 1, py) || inStone(px, py + 1) || inStone(px, py - 1)) { x.fillStyle = '#1b1626'; x.fillRect(px, py, 1, 1); }
+      if (inStone(px + 1, py) || inStone(px - 1, py) || inStone(px, py + 1) || inStone(px, py - 1)) px1(px, py, '#1b1626');
       continue;
     }
     const edge = !inStone(px + 2, py + 2), hi = !inStone(px - 2, py - 2);
-    x.fillStyle = hi ? '#a39db8' : edge ? '#3f3a4f' : (px * 7 + py * 13) % 23 === 0 ? '#5e5872' : '#6e6880';
-    x.fillRect(px, py, 1, 1);
+    const ring = rim && (!inStone(px + 1, py) || !inStone(px - 1, py) || !inStone(px, py + 1) || !inStone(px, py - 1) || (tier === 3 && (!inStone(px + 2, py) || !inStone(px - 2, py) || !inStone(px, py + 2) || !inStone(px, py - 2))));
+    if (ring) { px1(px, py, hi || py < 20 ? rim[0] : rim[1]); continue; }
+    px1(px, py, hi ? base[0] : edge ? base[3] : (px * 7 + py * 13) % 23 === 0 ? base[2] : base[1]);
   }
-  // glyph, 2px per cell, with a dark carved edge and a glow
+  if (tier === 3) { // gold crown points on top
+    for (const [cx, h] of [[13, 4], [19.5, 6], [26, 4]]) {
+      const X = Math.round(cx);
+      for (let k = 0; k < h; k++) { const w = Math.max(0, Math.floor((h - k) / 2)); x.fillStyle = '#1b1626'; x.fillRect(X - w - 1, 3 - k, w * 2 + 3, 1); }
+      for (let k = 0; k < h; k++) { const w = Math.max(0, Math.floor((h - k) / 2) - 1); x.fillStyle = k > h - 2 ? '#fff3b0' : '#d8a93a'; x.fillRect(X - w, 3 - k, w * 2 + 1, 1); }
+    }
+  }
+  // gems set into the rim
+  const gem = (gx, gy) => { x.fillStyle = '#1b1626'; x.fillRect(gx - 2, gy - 2, 5, 5); x.fillStyle = el.dark; x.fillRect(gx - 1, gy - 1, 3, 3); x.fillStyle = el.mid; x.fillRect(gx - 1, gy - 1, 2, 2); px1(gx - 1, gy - 1, '#ffffff'); };
+  if (tier === 2) { gem(5, 20); gem(34, 20); }
+  if (tier === 3) { gem(5, 20); gem(34, 20); gem(19, 36); gem(19, 5); }
+  // glow behind the glyph
   const g = GLYPHS[key], ox = 11, oy = 11;
-  x.fillStyle = el.dark;
+  if (tier > 1) {
+    x.globalAlpha = tier === 3 ? 0.5 : 0.3; x.fillStyle = tier === 3 ? el.light : el.mid;
+    g.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') x.fillRect(ox + i * 2 - 2, oy + j * 2 - 2, 6, 6); }));
+    x.globalAlpha = 1;
+  }
+  // glyph, 2px per cell, with a dark carved edge
+  x.fillStyle = tier === 3 ? '#1b1626' : el.dark;
   g.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') x.fillRect(ox + i * 2 - 1, oy + j * 2 - 1, 4, 4); }));
-  g.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === 'x') { x.fillStyle = (i + j) % 3 ? el.mid : el.light; x.fillRect(ox + i * 2, oy + j * 2, 2, 2); } }));
-  return (iconCache[key] = c);
+  g.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (ch !== 'x') return;
+    x.fillStyle = tier === 3 ? ((i + j) % 3 ? el.light : '#ffffff') : tier === 2 ? ((i + j) % 2 ? el.mid : el.light) : (i + j) % 3 ? el.mid : el.light;
+    x.fillRect(ox + i * 2, oy + j * 2, 2, 2);
+  }));
+  if (tier === 3) for (const [sx, sy] of [[9, 9], [31, 12], [10, 30], [29, 30]]) { // sparkles
+    px1(sx, sy, '#ffffff'); px1(sx - 1, sy, el.light); px1(sx + 1, sy, el.light); px1(sx, sy - 1, el.light); px1(sx, sy + 1, el.light);
+  }
+  return (iconCache[ck] = c);
 }

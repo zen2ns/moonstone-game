@@ -283,12 +283,12 @@ export function closeForge() {
 const chips = (cost, check = true) => Object.entries(cost).map(([t, n]) =>
   `<span class="chip ${check && have(matKey(t)) < n ? 'short' : ''}" title="${matName(matKey(t))}"><img src="${matIconURL(t)}" alt="">${n}</span>`).join('');
 const worn = () => new Set(['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'].map(s => G.equip[s]));
-const cell = (it, sel) => `<div class="slot filled ${sel ? 'sel' : ''}" data-item="${it.id}" title="${itemName(it)}"><img src="${iconURL(it.type)}" alt="">` +
+const cell = (it, sel) => `<div class="slot filled ${sel ? 'sel' : ''}" data-item="${it.id}" title="${itemName(it)}"><img src="${iconURL(it.type, it.tier)}" alt="">` +
   `${worn().has(it.id) ? '<i class="worn"></i>' : ''}${it.upgrades?.length ? `<b class="plus">+${it.upgrades.length}</b>` : ''}</div>`;
 const pips = it => kindOf(it.type) === 'rune'
   ? [1, 2, 3].map(t => `<i class="pip" ${t <= (it.tier || 1) ? `style="background:${TIER_COLOR[t - 1]}"` : ''}></i>`).join('')
   : Array.from({ length: slotsOf(it) }, (_, i) => { const u = it.upgrades?.[i]; return `<i class="pip" ${u ? `style="background:${TIER_COLOR[u.rarity]}" title="${u.name}: ${u.desc}"` : ''}></i>`; }).join('');
-const bigIcon = type => `<div class="big"><img src="${iconURL(type)}" alt=""></div>`;
+const bigIcon = (type, tier) => `<div class="big"><img src="${iconURL(type, tier)}" alt=""></div>`;
 
 // Materials: one row per type, one cell per quality.
 function matsPanel() {
@@ -337,7 +337,7 @@ function renderUpgrade() {
         `<div class="uprow"><div class="anvil" style="border-color:${TIER_COLOR[tier]}"><img src="${matIconURL('ess_' + el)}" alt=""><span class="${ok ? '' : 'short'}">×${RUNE_TIER_COST}</span></div>` +
         `<span class="mname" style="color:${TIER_COLOR[tier]}">${matName(key)} <span class="muted">(${n})</span></span><button class="fbtn" data-act="tierup" ${ok ? '' : 'disabled'}>FORGE</button></div>`;
     }
-    d = `<div class="uphead">${bigIcon(it.type)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div><span class="muted">TIER ${['I', 'II', 'III'][tier - 1]}</span></div></div>` + next;
+    d = `<div class="uphead">${bigIcon(it.type, it.tier)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div><span class="muted">TIER ${['I', 'II', 'III'][tier - 1]}</span></div></div>` + next;
   } else if (it) {
     const full = (it.upgrades?.length || 0) >= slotsOf(it);
     // every material you own, big enough to click; dimmed when you can't afford the next upgrade with it
@@ -350,7 +350,7 @@ function renderUpgrade() {
     const anvil = F.mat
       ? `<div class="anvil" style="border-color:${TIER_COLOR[q]}"><img src="${matIconURL(F.mat)}" alt=""><span>×${upgradeCost(it, F.mat.split('#')[0])}</span></div><span class="mname" style="color:${TIER_COLOR[q]}">${matName(F.mat)}</span>`
       : `<div class="anvil empty">?</div><span class="mname muted">▼ pick a material</span>`;
-    d = `<div class="uphead">${bigIcon(it.type)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
+    d = `<div class="uphead">${bigIcon(it.type, it.tier)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
       `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}</span>`).join('')}</div></div></div>` +
       (full ? '<div class="uprow"><span class="mname muted">no free slots</span></div>'
         : `<div class="uprow">${anvil}<button class="fbtn" data-act="roll" ${F.mat ? '' : 'disabled'}>FORGE</button></div><div class="mpick">${tiles}</div>`);
@@ -361,7 +361,7 @@ function renderUpgrade() {
 function renderScrap() {
   const grid = G.items.map(i => cell(i, i.id === F.item)).join('');
   const it = itemById(F.item);
-  const d = it ? `${bigIcon(it.type)}<h4>${itemName(it)}</h4><div class="chips">→ ${chips(scrapValue(it), false)}</div><button class="fbtn danger" data-act="scrap">SCRAP</button>` : '<div class="big empty"></div>';
+  const d = it ? `${bigIcon(it.type, it.tier)}<h4>${itemName(it)}</h4><div class="chips">→ ${chips(scrapValue(it), false)}</div><button class="fbtn danger" data-act="scrap">SCRAP</button>` : '<div class="big empty"></div>';
   return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
 }
 
