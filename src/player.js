@@ -20,6 +20,7 @@ export const TUNING = {
 };
 
 const GLOVE = '#5e4636';
+const SCARF = { mid: '#d8463c', dark: '#8e2630', stripe: '#f2c46a' }; // red scarf with gold stripes
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
 
 export class Player {
@@ -638,10 +639,38 @@ export class Player {
       if (!white && !tint) { ctx.fillStyle = '#7a5e48'; ctx.fillRect(X + 1, Y + 3, 2, 1); }
     }
 
+    // Red striped scarf. Tail = list of [x, y, height] columns; the last column is a frayed fringe.
+    const scarf = pts => {
+      ctx.fillStyle = OUT;
+      pts.forEach(([px, py, h], i) => { if (i < pts.length - 1) ctx.fillRect(px - 1, py - 1, 3, h + 2); });
+      pts.forEach(([px, py, h], i) => {
+        if (i === pts.length - 1) { // fringe: loose threads
+          ctx.fillStyle = OUT; ctx.fillRect(px, py - 1, 1, h + 3);
+          ctx.fillStyle = col(SCARF.mid); ctx.fillRect(px, py, 1, 1); ctx.fillRect(px, py + 2, 1, 1); if (h > 2) ctx.fillRect(px, py + h, 1, 1);
+          return;
+        }
+        ctx.fillStyle = col(i % 3 === 2 ? SCARF.stripe : SCARF.mid); ctx.fillRect(px, py, 1, h);
+        ctx.fillStyle = col(SCARF.dark); ctx.fillRect(px, py + h - 1, 1, 1);
+      });
+    };
+
+    // scarf tail flapping out behind when seen from the side
+    if (!back) {
+      const n = dashing ? 12 : walking ? 9 : 7, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
+      const pts = [];
+      for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n)), 3]);
+      scarf(pts);
+    }
+
     const pick = (base, W, T) => (white ? W : tint ? T : base);
     const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : pick(sp.torso, sp.torsoW, sp.torsoT);
     const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : pick(sp.head, sp.headW, sp.headT);
     ctx.drawImage(torso, -5, -12 + bob);
+    // from behind, the two scarf ends hang down his back
+    if (back) {
+      const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 1 : 0.5));
+      scarf([[-2, -11 + bob, 4], [-1, -11 + bob, 5], [0, -11 + bob, 5], [1 + sw, -11 + bob, 4], [1 + sw, -11 + bob, 4]]);
+    }
     ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
   }
 

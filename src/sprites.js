@@ -332,7 +332,7 @@ const HOOD = [
 ];
 const TORSO = [
   '..oooooo..',
-  '.oSSSSSSo.',
+  '.oSSSSSso.',
   'oCcttttcCo',
   'oCbbbybbCo',
   '.octtttco.',
@@ -360,7 +360,7 @@ const HOOD_BACK = [
 ];
 const TORSO_BACK = [
   '..oooooo..',
-  '.oSSSSSSo.',
+  '.oSSSSSso.',
   'oCcttttcCo',
   'oCbbbbbbCo',
   '.octtttco.',
@@ -380,7 +380,7 @@ export function playerSprites(key) {
   const c = CRYSTALS[key];
   const pal = {
     L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
-    S: '#e8d9b0', t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
+    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a',
   };
   const head = makeSprite(HOOD, pal), torso = makeSprite(TORSO, pal);
   const headBack = makeSprite(HOOD_BACK, pal), torsoBack = makeSprite(TORSO_BACK, pal);
