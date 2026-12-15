@@ -10,12 +10,79 @@ import { ELEMENTS } from './skills.js';
 export const TIER_COLOR = ['#cfc6e0', '#5fb8ff', '#c77dff'];
 export const TIER_NAME = ['Common', 'Rare', 'Epic'];
 
+// Icons: '.' clear, 'o' outline, other letters from pal.
 const BASE = {
-  wood:    { names: ['Pine', 'Oak', 'Moonwood'],        color: '#b07a40', rows: ['.ooooo.', 'oDBBBDo', 'oBbBbBo', 'oDBBBDo', '.ooooo.'], pal: { B: '#b07a40', b: '#8a5a34', D: '#e0b07a' } },
-  stone:   { names: ['Rubble', 'Granite', 'Obsidian'],  color: '#8f89a3', rows: ['.ooo..', 'oSSSo.', 'oSsSSo', 'osSSso', '.oooo.'], pal: { S: '#8f89a3', s: '#5e5872' } },
-  metal:   { names: ['Iron', 'Steel', 'Moonsteel'],     color: '#b8bfd2', rows: ['..oooo.', '.oHHHHo', 'oMMMMMo', 'oMMMMSo', '.ooooo.'], pal: { H: '#eef1f8', M: '#b8bfd2', S: '#7d859c' } },
-  leather: { names: ['Hide', 'Leather', 'Drakeskin'],   color: '#b9844e', rows: ['.oo.oo.', 'oLLoLLo', 'oLlLLLo', '.oLLlo.', '..ooo..'], pal: { L: '#b9844e', l: '#8a5a34' } },
-  string:  { names: ['Twine', 'Silk', 'Moonsilk'],      color: '#efe6d2', rows: ['ooooo', 'oWwWo', '.oWo.', 'oWwWo', 'ooooo'], pal: { W: '#efe6d2', w: '#b8ae98' } },
+  // a cut log: end grain with rings on the left, bark along the side, a little twig
+  wood: { names: ['Pine', 'Oak', 'Moonwood'], color: '#b07a40', pal: { R: '#f0c98a', r: '#c58a4a', D: '#8a5a34', B: '#8a5a34', b: '#5e3a22', h: '#b07a40', g: '#5fa83a' },
+    rows: [
+      '..........o..o..',
+      '..........oggo..',
+      '..ooooooooohoo..',
+      '.oRRRoBBBBhBBBo.',
+      'oRrrrRobBBBBbBBo',
+      'oRrDDrRoBBbBBBbo',
+      'oRrDDrRohBBBBBBo',
+      'oRrrrRobBBBbBBbo',
+      '.oRRRoBBbBBBBBo.',
+      '..oooooooooooo..',
+    ] },
+  // a rough rock with facets and a crack
+  stone: { names: ['Rubble', 'Granite', 'Obsidian'], color: '#8f89a3', pal: { H: '#d6d1e2', S: '#8f89a3', s: '#5e5872', d: '#3d3750' },
+    rows: [
+      '.....oooo.....',
+      '...ooHHHSoo...',
+      '..oHHHHSSSSo..',
+      '.oHHHSSSSSSso.',
+      'oHHSSSdSSSsso.',
+      'oHSSSSSdSSssso',
+      'oSSSSSdSSSssso',
+      'oSSsSSSSSsssdo',
+      '.osssSSSssssdo',
+      '..oooooooooooo',
+    ] },
+  // an ingot: shiny top face, darker front with a stamped mark
+  metal: { names: ['Iron', 'Steel', 'Moonsteel'], color: '#b8bfd2', pal: { W: '#ffffff', H: '#e4e8f2', M: '#9aa2b8', S: '#6b7288', d: '#4b5163' },
+    rows: [
+      '...oooooooooo..',
+      '..oHWWHHHHHHHo.',
+      '.oHHHHHHHHHHHo.',
+      'oMMMMMMMMMMMMSo',
+      'oMWMMMddMMMMMSo',
+      'oMMMMdMMdMMMMSo',
+      'oMMMMMddMMMMMSo',
+      'oSSSSSSSSSSSSdo',
+      '.ooooooooooooo.',
+    ] },
+  // an animal hide, stretched out flat
+  leather: { names: ['Hide', 'Leather', 'Drakeskin'], color: '#b9844e', pal: { L: '#b9844e', l: '#8a5a34', H: '#dba86e' },
+    rows: [
+      '.o..........o.',
+      'oLo.oooooo.oLo',
+      'oLLoHHHHHHoLLo',
+      '.oLHHLLLLLLLo.',
+      '..oHLLLLLLlo..',
+      '..oLLLLLLLlo..',
+      '..oLLLLLLLlo..',
+      '.oLLLLLLLLllo.',
+      'oLLoLLLLLLoLlo',
+      'oLo.oLLLLo.olo',
+      '.o...oooo...o.',
+    ] },
+  // a spool of thread between two wooden discs, loose end hanging off
+  string: { names: ['Twine', 'Silk', 'Moonsilk'], color: '#efe6d2', pal: { W: '#c58a4a', w: '#8a5a34', T: '#efe6d2', t: '#b8ae98' },
+    rows: [
+      '.oooooooooo..',
+      'oWWWWWWWWWwo.',
+      '.ooooooooooo.',
+      '..oTTTTTTto..',
+      '..otTTtTTto..',
+      '..oTTTTTTtooo',
+      '..otTTtTTtTTo',
+      '..oTTTTTTtoTo',
+      '.ooooooooooTo',
+      'oWWWWWWWWWwoo',
+      '.oooooooooo..',
+    ] },
 };
 // Essence of each rune element (the element keys match skills.js).
 export const ESSENCE_NAME = { ember: 'Fire', frost: 'Ice', storm: 'Lightning', moon: 'Moon', gale: 'Wind', venom: 'Poison', stone: 'Earth' };
@@ -25,7 +92,20 @@ export const MATERIALS = { ...BASE };
 for (const [el, nm] of Object.entries(ESSENCE_NAME)) {
   const c = ELEMENTS[el];
   MATERIALS['ess_' + el] = { names: [`Faint ${nm} Essence`, `Pure ${nm} Essence`, `Radiant ${nm} Essence`], color: c.mid, el,
-    rows: ['.ooo.', 'oLMMo', 'oMMDo', 'oMDDo', '.ooo.'], pal: { L: c.light, M: c.mid, D: c.dark } };
+    // a corked glass vial of glowing essence
+    rows: [
+      '....ooo....',
+      '...oKKko...',
+      '....oGo....',
+      '...oGgGo...',
+      '..oGWLLGo..',
+      '.oGWLLMMGo.',
+      'oGLLMMMMDGo',
+      'oGLMMMMMDGo',
+      'oGMMMMMDDGo',
+      '.oGMMDDDGo.',
+      '..ooooooo..',
+    ], pal: { K: '#b07a40', k: '#6b4226', G: '#dfe8f5', g: '#9fb0c8', W: '#ffffff', L: c.light, M: c.mid, D: c.dark } };
 }
 export const BASE_MATS = Object.keys(BASE);
 export const ESSENCES = Object.keys(ESSENCE_NAME).map(e => 'ess_' + e);

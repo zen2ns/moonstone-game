@@ -86,6 +86,12 @@ Every room has a **forge** (top left). Walk up to it and press **F**. The game p
 
 Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (top right of every room) gives a pile of everything.
 
+**Some upgrades you can roll** (each material has 3-5 for weapons, 3-4 for armor and runes):
+- Weapons, normal: Serrated (bleed), Brutal / Precise (double-damage crits), Quickdraw (stronger right after a dash), Concussive (big hits stun), Impact Ring, Bloodthirst (kills heal), Hunter's Mark, Hook (big hits pull enemies in).
+- Weapons, elements: Fireburst (kills explode), Scorched Earth (burning ground), Shatter, Deep Freeze, Icicles, Chain Lightning, Thunderclap (kills call lightning), Lunar Leech, Star Seekers (homing stars), Cyclone, Windwalker (hits speed you up), Plague, Corrode, Fissure, Stonehide (hits give guard).
+- Armor: Barbed (thorns), Regrowth (heal over time), Stoneskin (guard that refills), Evasive (longer dash invulnerability), Lucky Charm (dodge), Fire / Frost / Venom Trail (dash leaves it behind), Static Dash, Lunar Step (kills reset your dash), Updraft, Rumble Step.
+- Runes: Echo (sometimes no cooldown), Staggering, Siphon (damage heals you), Twin Cast.
+
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
 ## What's in this demo

@@ -26,7 +26,9 @@ const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.
 function strike(e, dmg, ax, ay, kb, big, stun = 0) {
   const d = Math.hypot(ax, ay) || 1, x = active.extra;
   if (x) { stun += x.stun || 0; kb *= 1 + (x.kb || 0); }
-  e.hurt(Math.max(1, Math.round(dmg * active.mul)), ax / d, ay / d, kb, big, stun);
+  const n = Math.max(1, Math.round(dmg * active.mul));
+  e.hurt(n, ax / d, ay / d, kb, big, stun);
+  if (active.siphon) siphon(n * active.siphon);
   if (x) { if (x.burn) burn(e, x.burn); if (x.chill) chill(e, x.chill); if (x.poison) poison(e, x.poison); }
 }
 // Damage over time: no knockback, no stagger.
@@ -37,6 +39,9 @@ function tick(e, n, color) {
   addText(e.x, e.y - e.z - e.h - 6, n, color);
   if (e.hp <= 0) e.die();
 }
+// Siphon rune upgrade: rune damage slowly heals you.
+let siphonBank = 0;
+function siphon(v) { siphonBank += v; if (siphonBank >= 1) { const h = Math.floor(siphonBank); siphonBank -= h; G.player.heal(h); } }
 const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t); };
 const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t); };
 const poison = (e, t) => { e.poison = Math.max(e.poison || 0, t); };
@@ -448,8 +453,139 @@ export function weaponElements(e, s, big) {
   if (s.poison) poison(e, s.poison * A('venom'));
   if (s.static && ++staticCount % 3 === 0) zapFrom(e, 2, Math.round(s.static * A('storm')));
   if (big && s.lunar) blast(e.x, e.y, 26, Math.round(s.lunar * A('moon')), 'moon', { kb: 120, shake: 1, hitstop: 0.03 });
+  if (s.leech && Math.random() < s.leech) G.player.heal(3);
+  if (s.haste) { G.player.hasteT = 1.5; G.player.haste = s.haste; }
+  if (s.guardOnHit) G.player.addGuard(s.guardOnHit);
+  if (s.bleed) { e.bleed = 3; e.bleedDmg = Math.max(e.bleedDmg || 0, s.bleed); }
+  if (big) {
+    if (s.deepFreeze && e.chill > 0 && !e.dead) freeze(e, s.deepFreeze);
+    if (s.chain) zapFrom(e, Math.round(s.chain), Math.round(6 * A('storm')));
+    if (s.firePatch) hazard(e.x, e.y, 18, 'ember', s.firePatch, Math.round(3 * A('ember')));
+    if (s.icicles) iceShards(G.player, Math.round(s.icicles), Math.round(5 * A('frost')));
+    if (s.motes) motes(e.x, e.y - 6, Math.round(s.motes), Math.round(5 * A('moon')));
+    if (s.cyclone) cyclone(e.x, e.y, Math.round(s.cyclone * A('gale')));
+    if (s.fissure) fissure(G.player, G.player.aim, 5, Math.round(s.fissure * A('stone')));
+    if (s.pushRing) { ring(e.x, e.y, '#ffffff', 2, 34, 0.25); for (const o of enemiesIn(e.x, e.y, 34)) if (o !== e) o.hurt(Math.round(s.pushRing), o.x - e.x, o.y - e.y, 320, false); }
+  }
   if (big && s.quake) { blast(e.x, e.y, 24, Math.round(s.quake * A('stone')), 'stone', { kb: 80, stun: 0.35, shake: 1.2, hitstop: 0.03 }); dust(e.x, e.y, 8, '#a8865c'); }
 }
+// ---- bigger element effects from forge upgrades
+// A patch of element on the ground that hurts enemies standing in it (fire trail, venom cloud...).
+function hazard(x, y, r, el, dur, dmg) {
+  const c = ELEMENTS[el];
+  spell({ layer: 'ground', x, y, every: 0,
+    update(dt) {
+      if (this.t > dur) return false;
+      if ((this.every -= dt) <= 0) {
+        this.every = 0.4;
+        for (const e of enemiesIn(x, y, r)) {
+          if ((e['hz_' + el] || 0) > G.t) continue; // overlapping patches don't stack
+          e['hz_' + el] = G.t + 0.38;
+          tick(e, dmg, c.light); if (el === 'ember') burn(e, 1.5); if (el === 'frost') chill(e, 1.5); if (el === 'venom') poison(e, 2); }
+      }
+      if (Math.random() < 0.25) particle(x + rand(-r, r) * 0.7, y + rand(-r, r) * 0.35, 1, Math.random() < 0.5 ? c.mid : c.light, { vz: rand(8, 24), grav: el === 'ember' ? -20 : 10, life: 0.4 });
+    },
+    draw(ctx) { const a = Math.min(1, (dur - this.t) / 0.4); ctx.globalAlpha = 0.28 * a; ctx.fillStyle = c.mid; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.5 * a; ctx.fillStyle = c.light; ctx.beginPath(); ctx.ellipse(x, y, r * 0.45, r * 0.22, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; },
+    light() { return el === 'ember' ? [x, y, r * 2, 0.8, c.mid, 0.25] : null; } });
+}
+// Homing moon motes.
+function motes(x, y, n, dmg) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU);
+    spell({ x, y, z: 12, vx: Math.cos(a) * 90, vy: Math.sin(a) * 90,
+      update(dt) {
+        if (this.t > 2.5) return false;
+        let T = null, bd = 1e9;
+        for (const e of alive()) { const d = dist(this.x, this.y, e.x, e.y); if (d < bd) { bd = d; T = e; } }
+        if (T && this.t > 0.15) { const dx = T.x - this.x, dy = T.y - this.y, l = Math.hypot(dx, dy) || 1; this.vx += dx / l * 900 * dt; this.vy += dy / l * 900 * dt; }
+        const sp = Math.hypot(this.vx, this.vy); if (sp > 220) { this.vx *= 220 / sp; this.vy *= 220 / sp; }
+        this.x += this.vx * dt; this.y += this.vy * dt;
+        if (Math.random() < 0.6) particle(this.x, this.y, this.z, '#a9a2ff', { vz: 0, grav: 0, life: 0.25 });
+        if (T && bd < T.r + 4) { strike(T, dmg, this.vx, this.vy, 60, false); spark(this.x, this.y, this.z, '#f1efff', 6, 80); return false; }
+      },
+      draw(ctx) { ctx.fillStyle = '#f1efff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y - this.z) - 1, 3, 3); ctx.fillStyle = '#a9a2ff'; ctx.fillRect(Math.round(this.x), Math.round(this.y - this.z), 1, 1); },
+      light() { return [this.x, this.y - this.z, 18, 0.7, '#a9a2ff', 0.35]; } });
+  }
+}
+// A little whirlwind that pulls enemies in.
+function cyclone(x, y, dmg) {
+  const c = ELEMENTS.gale;
+  spell({ layer: 'ground', x, y, every: 0,
+    update(dt) {
+      if (this.t > 1.6) return false;
+      for (const e of enemiesIn(x, y, 55)) { e.x += (x - e.x) * dt * 2.2; e.y += (y - e.y) * dt * 2.2; }
+      if ((this.every -= dt) <= 0) { this.every = 0.35; for (const e of enemiesIn(x, y, 22)) strike(e, dmg, e.x - x, e.y - y, 0, false, 0.15); }
+      particle(x + rand(-14, 14), y + rand(-6, 6), rand(0, 20), Math.random() < 0.5 ? c.light : c.mid, { vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 40), grav: 0, life: 0.3 });
+    },
+    draw(ctx) {
+      const a = Math.min(1, (1.6 - this.t) / 0.3);
+      ctx.globalAlpha = 0.7 * a;
+      for (let i = 0; i < 4; i++) {
+        const R = 6 + i * 4, s = this.t * (10 - i);
+        ctx.strokeStyle = i % 2 ? c.mid : c.light; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(x, y - i * 5, R, R * 0.4, 0, s, s + 4); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    } });
+}
+// A crack that runs along the ground, bursting under enemies.
+function fissure(p, ang, n, dmg) {
+  spell({ layer: 'ground', k: 0,
+    update() {
+      while (this.k < n && this.t >= this.k * 0.06) {
+        this.k++;
+        const x = p.x + Math.cos(ang) * this.k * 18, y = p.y + Math.sin(ang) * this.k * 14;
+        if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) { this.k = n; break; }
+        blast(x, y, 13, dmg, 'stone', { kb: 140, stun: 0.4, shake: 0.5, hitstop: 0.02 }); dust(x, y, 4, '#a8865c');
+      }
+      return this.k < n;
+    } });
+}
+function iceShards(p, n, dmg) {
+  for (let i = 0; i < n; i++) {
+    const a = p.aim + (i - (n - 1) / 2) * 0.22;
+    const m = missile(p, { el: 'frost', speed: 320, r: 4, life: 0.55,
+      onHit(e) { strike(e, dmg, this.vx, this.vy, 100, false); chill(e, 2); return 'stop'; },
+      draw(ctx) { const l = 6, cs = Math.cos(this.ang), sn = Math.sin(this.ang), x = this.x, y = this.y - this.z;
+        for (const [col, w] of [['#1d6fa3', 3], ['#c4f5ff', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - cs * l, y - sn * l); ctx.lineTo(x + cs * l, y + sn * l); ctx.stroke(); } } });
+    m.ang = a; m.vx = Math.cos(a) * 320; m.vy = Math.sin(a) * 320;
+  }
+}
+function skyBolt(x, y, dmg) {
+  sfx.zap();
+  spell({ update() { return this.t < 0.18; }, draw(ctx) { drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
+  blast(x, y, 30, dmg, 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 });
+}
+
+// Things that happen when a weapon hit kills an enemy.
+export function weaponKill(e, s) {
+  const att = armorStats().attune, A = el => 1 + (att[el] || 0);
+  if (s.emberKill) { blast(e.x, e.y, 30, Math.round(s.emberKill * A('ember')), 'ember', { kb: 180, burn: 2.5, shake: 1.2, hitstop: 0.03 }); sfx.fire(); }
+  if (s.thunderKill) skyBolt(e.x, e.y, Math.round(s.thunderKill * A('storm')));
+  if (s.plague && e.poison > 0) {
+    hazard(e.x, e.y, 26, 'venom', 3, Math.max(1, Math.round(s.plague * A('venom'))));
+    for (const o of enemiesIn(e.x, e.y, 34)) poison(o, 4);
+    ring(e.x, e.y, '#86d84a', 2, 30, 0.35);
+  }
+}
+
+// Things that happen when you dash, from armor upgrades: element trails, bursts at the start or end.
+export function dashEffects(p, phase) {
+  const st = armorStats();
+  if (phase === 'tick') {
+    p.trailT = (p.trailT || 0) - 1 / 60;
+    if (p.trailT <= 0) { p.trailT = 0.045; for (const [el, v] of Object.entries(st.trail)) hazard(p.x, p.y, 10, el, 2.2, Math.max(1, Math.round(v))); }
+  }
+  if (phase === 'start' && st.dashGust) {
+    ring(p.x, p.y, '#86e3d2', 3, 40, 0.3);
+    for (const e of enemiesIn(p.x, p.y, 40)) strike(e, Math.round(st.dashGust), e.x - p.x, e.y - p.y, 420, false);
+  }
+  if (phase === 'end') {
+    if (st.dashZap) { zapFrom({ x: p.x, y: p.y, z: 0, h: 16 }, 3, Math.round(st.dashZap)); ring(p.x, p.y, '#f2d43a', 2, 20, 0.2); }
+    if (st.dashQuake) { blast(p.x, p.y, 34, Math.round(st.dashQuake), 'stone', { kb: 160, stun: 0.5, shake: 1.2, hitstop: 0.03 }); dust(p.x, p.y, 8, '#a8865c'); }
+  }
+}
+
 // Armor "Shell" upgrades: when you get hit, burst back at enemies near you.
 export function retaliate(p) {
   const st = armorStats();
@@ -487,12 +623,18 @@ export function castRune(p, slot) {
   const u = upgradeStats(itemOf(slot)), st = armorStats();
   active = {
     mul: 1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0), area: 1 + (u.area || 0),
-    extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0), kb: u.extra_gale },
+    extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0) + (u.stagger || 0), kb: u.extra_gale },
+    siphon: u.siphon || 0,
   };
   const override = r.cast(p);
+  if (u.twin && Math.random() < u.twin) { // Twin Cast: the rune fires a second time
+    const ctx2 = active;
+    spell({ update() { if (this.t < 0.25) return true; active = ctx2; r.cast(p); active = this.ctx; addText(p.x, p.y - 34, 'TWIN', ELEMENTS[r.el].light); return false; } });
+  }
   active = PLAIN;
   const cd = (override ?? r.cd) * (1 - st.cdr) * (1 - Math.min(0.5, u.cdr || 0)); // mystic gear / Quickened shorten cooldowns
   p.runeCd[slot] = cd; p.runeMax[slot] = cd;
+  if (u.refund && Math.random() < u.refund) { p.runeCd[slot] = 0.4; addText(p.x, p.y - 34, 'ECHO', c.light); } // Echo: sometimes no cooldown
   return true;
 }
 
@@ -519,6 +661,11 @@ export function updateSpells(dt) {
       if (Math.random() < 0.15) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), '#c4f5ff', { vz: -10, grav: 20, life: 0.5 });
     }
     if (e.frozen > 0) e.frozen -= dt;
+    if (e.bleed > 0) {
+      e.bleed -= dt; e.bleedTick = (e.bleedTick ?? 0.5) - dt;
+      if (e.bleedTick <= 0) { e.bleedTick = 0.5; tick(e, e.bleedDmg || 2, '#ff6b6b'); }
+      if (Math.random() < 0.25) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#d8463c' : '#8e2630', { vz: 0, grav: 60, life: 0.4 });
+    }
     if (e.poison > 0) {
       e.poison -= dt; e.poisonTick = (e.poisonTick ?? 0.5) - dt;
       if (e.poisonTick <= 0) { e.poisonTick = 0.5; tick(e, 2, '#c9ff8a'); }
@@ -531,7 +678,7 @@ export function drawSpells(ctx, layer) {
 }
 export function spellLights() {
   const out = [];
-  for (const s of G.spells) if (s.light) { const l = s.light(); if (l[2] > 0) out.push(l); }
+  for (const s of G.spells) if (s.light) { const l = s.light(); if (l && l[2] > 0) out.push(l); }
   return out;
 }
 

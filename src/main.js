@@ -4,7 +4,7 @@ import { G, W, H, input, consumePressed, rand, TAU, dist } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER } from './sprites.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop } from './enemies.js';
-import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType } from './materials.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType, matIconURL } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { startRoom, updateRoom, drawGlyph, drawChest, drawForge, drawDoor, drawTorch, TORCHES } from './room.js';
 import { pixelText } from './fx.js';
@@ -308,10 +308,10 @@ function updateHUD() {
   $('hptext').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
   $('roominfo').textContent = G.room ? 'ROOM ' + G.room : 'WORKSHOP';
-  $('waveinfo').textContent = !G.room ? 'EXIT NORTH WHEN READY' : G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
+  $('waveinfo').textContent = !G.room ? 'EXIT NORTH' : G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
-  const mats = BASE_MATS.map(k => `<div class="mat"><i style="background:${MATERIALS[k].color}"></i>${haveType(k)}</div>`).join('') +
-    `<div class="mat" title="essences"><i class="ess"></i>${ess}</div>`;
+  const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +
+    `<div class="mat" title="essences"><img src="${matIconURL('ess_moon')}" alt="">${ess}</div>`;
   if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
   $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
   document.body.classList.toggle('playing', G.state !== 'title');

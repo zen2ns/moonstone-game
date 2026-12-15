@@ -7,9 +7,12 @@ import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
-import { castRune, weaponElements, retaliate, ELEMENTS } from './skills.js';
+import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
-const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone' };
+const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone',
+  emberKill: 'ember', firePatch: 'ember', shatter: 'frost', deepFreeze: 'frost', icicles: 'frost', chain: 'storm', thunderKill: 'storm',
+  leech: 'moon', motes: 'moon', cyclone: 'gale', haste: 'gale', plague: 'venom', corrode: 'venom', fissure: 'stone', guardOnHit: 'stone' };
+const ARMOR_EL = { dashZap: 'storm', killReset: 'moon', dashGust: 'gale', dashQuake: 'stone' };
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -69,10 +72,16 @@ export class Player {
     const m = G.mouse;
     this.aim = Math.atan2(m.y - this.cy, m.x - this.cx);
 
-    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash', 'eBuffer', 'castT', 'noRuneWarn'])
+    for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash', 'eBuffer', 'castT', 'noRuneWarn', 'hasteT', 'dashStrikeT'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
     this.refreshStats();
+    { // armor upgrades: Regrowth (heal over time) and Stoneskin (guard that refills when you're not getting hit)
+      const st = armorStats();
+      if (st.regen && this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + st.regen * dt);
+      this.sinceHit = (this.sinceHit || 0) + dt;
+      if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
+    }
     for (const k in this.runeCd) this.runeCd[k] = Math.max(0, this.runeCd[k] - dt);
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
@@ -95,6 +104,8 @@ export class Player {
       this.iframes = Math.max(this.iframes, TUNING.dashIframes);
       this.ivx = this.ivy = 0;
       this.dashFlash = 0.05; this.afterT = 0;
+      this.iframes = Math.max(this.iframes, TUNING.dashIframes + (ast.dashIfr || 0));
+      dashEffects(this, 'start');
       this.lookAng = Math.atan2(dy, dx);
       if (Math.abs(dx) > 0.1) this.face = dx > 0 ? 1 : -1;
       // Burst: kick-off puff behind you, a ring at your feet, a tiny camera push.
@@ -118,6 +129,7 @@ export class Player {
       this.vx = this.dashDir.x * spd;
       this.vy = this.dashDir.y * spd;
       this.trail(dt);
+      dashEffects(this, 'tick');
       // speed streaks
       if (Math.random() < 0.7) {
         const side = rand(-7, 7);
@@ -127,6 +139,8 @@ export class Player {
         this.state = 'idle'; this.vx *= 0.25; this.vy *= 0.25;
         this.landT = 0.12; // little skid / squash on landing
         dust(this.x, this.y, 4); sfx.skid();
+        this.dashStrikeT = 0.8; // Quickdraw upgrade: attacks right after a dash hit harder
+        dashEffects(this, 'end');
       }
     } else {
       // Rune skills: right click and E. Casting cancels whatever you were doing.
@@ -143,7 +157,7 @@ export class Player {
         this.vx = Math.cos(a.angle) * a.ab.speed;
         this.vy = Math.sin(a.angle) * a.ab.speed;
       } else {
-        let spd = TUNING.moveSpeed * armorStats().speed;
+        let spd = TUNING.moveSpeed * armorStats().speed * (this.hasteT > 0 ? 1 + (this.haste || 0) : 1);
         if (this.blocking) spd *= TUNING.blockMoveMult;
         if (a && a.kind === 'whirl') spd *= a.w.alt.moveMult;              // you can walk while whirling the flail
         else if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
@@ -246,11 +260,25 @@ export class Player {
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
   hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
     const s = this.wm();
-    const weak = e.hp < e.maxHp * 0.4 ? 1 + (s.execute || 0) : 1, wasAlive = !e.dead;
-    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * weak;
-    e.hurt(Math.max(1, Math.round(d)), dx, dy, kb * (1 + (s.kb || 0) + (s.gust || 0)), big, stun + (s.stunAll || 0));
-    if (wasAlive && e.dead && s.lifeOnKill) this.heal(s.lifeOnKill);
-    if (!e.dead || s.static) weaponElements(e, s, big);
+    let m = e.hp < e.maxHp * 0.4 ? 1 + (s.execute || 0) : 1;
+    if (e.chill > 0 && s.shatter) m *= 1 + s.shatter;          // Shatter: more damage to chilled enemies
+    if (e.poison > 0 && s.corrode) m *= 1 + s.corrode;         // Corrode: more damage to poisoned enemies
+    if (this.dashStrikeT > 0 && s.dashStrike) m *= 1 + s.dashStrike; // Quickdraw
+    const crit = s.crit && Math.random() < s.crit;
+    if (crit) m *= 2;
+    const wasAlive = !e.dead;
+    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * m;
+    let k = kb * (1 + (s.kb || 0) + (s.gust || 0));
+    if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
+    e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
+    if (crit) { spark(e.x, e.y - e.z - e.h / 2, 0, '#ffe066', 8, 110); addText(e.x, e.y - e.z - e.h - 14, 'CRIT', '#ffe066'); }
+    if (wasAlive && e.dead) {
+      if (s.lifeOnKill) this.heal(s.lifeOnKill);
+      weaponKill(e, s);
+      const st = armorStats();
+      if (st.killReset && Math.random() < st.killReset) { this.dashCd = 0; ring(this.x, this.y, '#a9a2ff', 1, 14, 0.2); } // Lunar Step
+    }
+    weaponElements(e, s, big);
   }
   // Charged attacks: Taut upgrades add damage.
   charged(o) {
@@ -272,6 +300,8 @@ export class Player {
     return { ...def, wind: def.wind / sp, active: def.active / sp, recover: def.recover / sp, range: def.range * rg, fx: def.fx * rg,
       reach: def.reach && def.reach * rg, aoe: def.aoe && def.aoe * rg };
   }
+  // Guard: a grey shield bar that soaks damage before your HP (Stoneskin armor, Stonehide weapons).
+  addGuard(n) { this.guard = Math.min(Math.max(30, armorStats().guard || 0), (this.guard || 0) + n); }
   // Max HP from armor upgrades.
   refreshStats() {
     const m = TUNING.maxHp + Math.round(armorStats().maxHp);
@@ -633,6 +663,7 @@ export class Player {
   // Called by enemies. Returns 'miss' | 'parry' | 'block' | 'break' | 'hit'.
   hurt(dmg, sx, sy, opts = {}) {
     if (this.dead || this.iframes > 0 || this.state === 'dash') return 'miss';
+    { const dg = armorStats().dodge; if (dg && Math.random() < dg) { this.iframes = 0.3; addText(this.cx, this.cy - 20, 'DODGE', '#eafffa'); return 'miss'; } } // Lucky Charm
     const away = Math.atan2(this.cy - sy, this.cx - sx);
 
     if (this.blocking) {
@@ -665,6 +696,12 @@ export class Player {
     // armor soaks a share of the hit; Bulwark halves what's left
     const st = armorStats();
     dmg = Math.max(1, Math.round(dmg * (1 - st.def) * (1 - Math.min(0.8, (st.ward[opts.el] || 0) / 100))));
+    this.sinceHit = 0;
+    if (this.guard >= 1) { // guard soaks it first
+      const soak = Math.min(Math.floor(this.guard), dmg); this.guard -= soak; dmg -= soak;
+      spark(this.cx, this.cy, 0, '#cfc6e0', 8, 90);
+      if (dmg <= 0) { this.iframes = TUNING.hurtIframes * 0.6; addText(this.cx, this.cy - 18, 'GUARD', '#cfc6e0'); sfx.block?.(); return 'miss'; }
+    }
     this.hp -= dmg;
     this.iframes = TUNING.hurtIframes + (st.iframesUp || 0);
     this.flash = 0.1;
@@ -951,6 +988,10 @@ export class Player {
 
     for (const h of held) if (!h.behind) h.draw();
 
+    if (this.guard >= 1) { // guard bar
+      const w = Math.min(20, Math.ceil(this.guard / 2)), bx = x - Math.floor(w / 2), by = y - 33;
+      ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 3); ctx.fillStyle = '#cfc6e0'; ctx.fillRect(bx, by, w, 1);
+    }
     // charge meter (right-click charges only; quick shots have none)
     if (a && a.kind === 'charge') {
       const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;

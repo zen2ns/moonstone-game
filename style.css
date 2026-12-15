@@ -132,7 +132,7 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #forge-mats { display: flex; flex-direction: column; gap: calc(var(--s) * 1px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #6b6480 #1b1626; padding-right: calc(var(--s) * 2px); }
 .mrow { display: flex; align-items: center; gap: calc(var(--s) * 1.5px); }
 .mtype { position: relative; width: calc(var(--s) * 9px); display: flex; justify-content: center; }
-.mtype img { width: calc(var(--s) * 7px); image-rendering: pixelated; }
+.mtype img { width: calc(var(--s) * 9px); image-rendering: pixelated; }
 .mtype .star { position: absolute; right: calc(var(--s) * -2px); top: calc(var(--s) * -2px); color: #ffe066; font-weight: normal; font-size: calc(var(--s) * 3px); }
 .mq { width: calc(var(--s) * 11px); text-align: center; border: calc(var(--s) * 1px) solid; border-radius: calc(var(--s) * 1px); color: #e9e4f5; opacity: .45; padding: calc(var(--s) * 0.5px) 0; }
 .mq.none { opacity: .15; }
@@ -166,7 +166,8 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .fbtn:hover { background: #3d3750; }
 .fbtn[disabled] { color: #5d5671; border-color: #3d3750; cursor: default; }
 .fbtn.danger { color: #ff7a7a; border-color: #ff7a7a; }
-.cards { display: flex; gap: calc(var(--s) * 4px); width: 100%; align-items: stretch; margin-top: calc(var(--s) * 20px); }
+.cards { display: flex; gap: calc(var(--s) * 4px); width: 100%; align-items: flex-start; margin-top: calc(var(--s) * 30px); }
+.card { min-height: calc(var(--s) * 34px); }
 #forge-main { flex: 1; display: flex; gap: calc(var(--s) * 6px); min-width: 0; }
 .card { flex: 1; cursor: pointer; background: #1b1626; border: calc(var(--s) * 1px) solid; padding: calc(var(--s) * 4px) calc(var(--s) * 3px); line-height: 1.7; text-align: center; }
 .card:hover { background: #2c2739; transform: translateY(calc(var(--s) * -1px)); }
@@ -194,3 +195,4 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .mtile:hover { background: #3d3750; }
 .mtile.sel { background: #4f4769; box-shadow: 0 0 0 calc(var(--s) * 0.7px) #fff; }
 .mtile.dim { opacity: .3; cursor: default; }
+.mat img { height: calc(var(--s) * 6px); image-rendering: pixelated; vertical-align: middle; margin-right: calc(var(--s) * 0.5px); }

@@ -44,7 +44,7 @@ export const armorDef = slot => {
 //   def (0..1 damage blocked), speed (multiplier), cdr (0..1 rune cooldown cut), maxHp, dashCd (0..1),
 //   ward / shell / attune: per element (see forge.js).
 export function armorStats() {
-  const o = { def: 0, speed: 0, cdr: 0, maxHp: 0, dashCd: 0, ward: {}, shell: {}, attune: {} };
+  const o = { def: 0, speed: 0, cdr: 0, maxHp: 0, dashCd: 0, ward: {}, shell: {}, attune: {}, trail: {} };
   for (const s of ['helmet', 'chest', 'boots']) {
     const it = G.items.find(i => i.id === G.equip[s]), a = it && ARMOR[it.type];
     if (!a) continue;
