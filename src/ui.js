@@ -124,8 +124,8 @@ export function drawPreview() {
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, c.width, c.height);
   const p = G.player;
-  const saved = { x: p.x, y: p.y, aim: p.aim, face: p.face, action: p.action, blocking: p.blocking, moving: p.moving, iframes: p.iframes, flash: p.flash, state: p.state };
-  Object.assign(p, { x: c.width / 2 - 4, y: c.height - 5, aim: -0.25, face: 1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, state: 'idle' });
+  const saved = { x: p.x, y: p.y, aim: p.aim, lookAng: p.lookAng, face: p.face, action: p.action, blocking: p.blocking, moving: p.moving, iframes: p.iframes, flash: p.flash, state: p.state };
+  Object.assign(p, { x: c.width / 2 - 4, y: c.height - 5, aim: -0.25, lookAng: 0.3, face: 1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, state: 'idle' });
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
   p.draw(ctx);

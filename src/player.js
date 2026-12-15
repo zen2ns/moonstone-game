@@ -33,7 +33,7 @@ export class Player {
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
       blocking: false, blockT: 0, blockSlot: 'off', guardBreak: 0,
-      walkT: 0, flash: 0, dead: false, landT: 0, dashFlash: 0,
+      walkT: 0, flash: 0, dead: false, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
     });
   }
   get cx() { return this.x; }
@@ -67,13 +67,14 @@ export class Player {
     // --- Dash (cancels anything)
     if (this.dashBuffer > 0 && this.dashCd <= 0 && this.state !== 'dash' && this.guardBreak <= 0) {
       this.dashBuffer = 0;
-      const dx = ml ? mx : Math.cos(this.aim), dy = ml ? my : Math.sin(this.aim);
+      const dx = ml ? mx : Math.cos(this.lookAng), dy = ml ? my : Math.sin(this.lookAng);
       this.dashDir = { x: dx, y: dy };
       this.state = 'dash'; this.action = null; this.blocking = false;
       this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown;
       this.iframes = Math.max(this.iframes, TUNING.dashIframes);
       this.ivx = this.ivy = 0;
       this.dashFlash = 0.05; this.afterT = 0;
+      this.lookAng = Math.atan2(dy, dx);
       if (Math.abs(dx) > 0.1) this.face = dx > 0 ? 1 : -1;
       // Burst: kick-off puff behind you, a ring at your feet, a tiny camera push.
       sfx.dash();
@@ -120,10 +121,17 @@ export class Player {
         this.vx += (mx * spd - this.vx) * acc;
         this.vy += (my * spd - this.vy) * acc;
       }
-      const faceAng = a && a.kind === 'swing' ? a.angle : this.aim;
-      this.face = Math.cos(faceAng) >= 0 ? 1 : -1;
+      // Face whatever you did last: attacking/blocking faces the mouse, walking faces where you walk,
+      // and moving the mouse while standing still turns you toward it.
+      const mouseMoved = Math.hypot(m.x - this.lastMouse.x, m.y - this.lastMouse.y) > 1.5;
+      if (a && (a.kind === 'swing' || a.kind === 'lunge')) this.lookAng = a.angle;
+      else if (a || this.blocking) this.lookAng = this.aim;
+      else if (this.moving && this.guardBreak <= 0) this.lookAng = Math.atan2(my, mx);
+      else if (mouseMoved) this.lookAng = this.aim;
+      if (Math.abs(Math.cos(this.lookAng)) > 0.05) this.face = Math.cos(this.lookAng) >= 0 ? 1 : -1;
     }
 
+    this.lastMouse.x = m.x; this.lastMouse.y = m.y;
     if (this.moving && !this.action) this.walkT += dt;
     this.x += (this.vx + this.ivx) * dt;
     this.y += (this.vy + this.ivy) * dt;
@@ -138,7 +146,7 @@ export class Player {
 
   trail(dt) {
     this.afterT -= dt;
-    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, back: Math.sin(this.aim) < -0.45, front: Math.sin(this.aim) > 0.6, life: 0.22 }); }
+    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, back: Math.sin(this.lookAng) < -0.45, front: Math.sin(this.lookAng) > 0.6, life: 0.22 }); }
   }
 
   // ---------------- choosing what to do with the buttons
@@ -480,7 +488,7 @@ export class Player {
       const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + Math.PI - f * 0.6;
       return { ang, hx: this.cx - Math.cos(this.aim) * 3 + jit, hy: this.cy + 2, behind: Math.sin(ang) < -0.3 };
     }
-    if (w.key === 'bow') return { ang: this.aim, hx: this.cx + Math.cos(this.aim) * 9, hy: this.cy + Math.sin(this.aim) * 6 + 1, behind: Math.sin(this.aim) < -0.5 };
+    if (w.key === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
     if (w.hands === 2) return { ang: this.fwd(w.key === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
     if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
     return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
@@ -566,7 +574,7 @@ export class Player {
     if (blink) ctx.globalAlpha = 0.45;
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
-    const faceAng = a && (a.kind === 'swing' || a.kind === 'lunge') ? a.angle : this.aim;
+    const faceAng = this.lookAng;
     const back = Math.sin(faceAng) < -0.45, front = Math.sin(faceAng) > 0.6;
     const idleItem = slot => !(a && a.slot === slot && (a.kind === 'swing' || a.kind === 'lunge'));
 
