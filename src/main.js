@@ -14,7 +14,7 @@ import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory } from './weapons.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD } from './ui.js';
-import { free } from './world.js';
+import { free, zoneAt } from './world.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -184,8 +184,16 @@ function nudge(e, mx, my) { if (free(e.x + mx, e.y + my, (e.r || 6) * 0.8, e.fly
 // ---------------- camera: follows you, leaning a little toward the mouse
 function updateCamera(dt) {
   const p = G.player;
-  const tx = p.x - W / 2 + (G.mouseS.x - W / 2) * 0.18, ty = p.y - 12 - H / 2 + (G.mouseS.y - H / 2) * 0.18;
-  const k = 1 - Math.exp(-dt * 9);
+  let tx = p.x - W / 2 + (G.mouseS.x - W / 2) * 0.18, ty = p.y - 12 - H / 2 + (G.mouseS.y - H / 2) * 0.18;
+  // Inside a room the camera locks onto it: a room that fits on screen is framed in the middle,
+  // a bigger one scrolls only as far as its walls. In hallways it follows you freely.
+  const z = zoneAt(p.x, p.y);
+  if (z && !z.hall) {
+    const lock = (t, a, b, view) => b - a <= view ? (a + b) / 2 - view / 2 : clamp(t, a, b - view);
+    tx = lock(tx, z.px0 - 12, z.px1 + 12, W);
+    ty = lock(ty, z.py0 - 40, z.py1 + 14, H); // top edge includes the tall north wall
+  }
+  const k = 1 - Math.exp(-dt * (z && !z.hall ? 6 : 9)); // a slightly softer glide when it snaps onto a room
   G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k;
   G.mouse.x = G.mouseS.x + G.cam.x; G.mouse.y = G.mouseS.y + G.cam.y;
 }
