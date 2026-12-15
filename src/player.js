@@ -10,8 +10,8 @@ import { equipped, buttonMap, abilityOf } from './weapons.js';
 export const TUNING = {
   moveSpeed: 95,
   blockMoveMult: 0.3,      // move speed while blocking (attacking of any kind = no movement)
-  dashSpeed: 430,         // starting dash speed; it eases out over dashTime (~60px total)
-  dashTime: 0.17, dashCooldown: 0.45, dashIframes: 0.22,
+  dashSpeed: 500,         // starting dash speed; it eases out over dashTime (~75px total)
+  dashTime: 0.18, dashCooldown: 0.45, dashIframes: 0.22,
   parryWindow: 0.2,        // seconds after raising the shield that count as a parry
   blockAngle: 1.35,        // radians either side of aim that the shield covers
   comboWindow: 0.32,       // time after a swing to continue the combo
@@ -138,7 +138,7 @@ export class Player {
 
   trail(dt) {
     this.afterT -= dt;
-    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, back: Math.sin(this.aim) < -0.45, life: 0.22 }); }
+    if (this.afterT <= 0) { this.afterT = 0.018; G.afterimages.push({ x: this.x, y: this.y, face: this.face, back: Math.sin(this.aim) < -0.45, front: Math.sin(this.aim) > 0.6, life: 0.22 }); }
   }
 
   // ---------------- choosing what to do with the buttons
@@ -565,9 +565,9 @@ export class Player {
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
 
-    // Aiming up (away from the camera)? Show his back.
+    // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = a && (a.kind === 'swing' || a.kind === 'lunge') ? a.angle : this.aim;
-    const back = Math.sin(faceAng) < -0.45;
+    const back = Math.sin(faceAng) < -0.45, front = Math.sin(faceAng) > 0.6;
     const idleItem = slot => !(a && a.slot === slot && (a.kind === 'swing' || a.kind === 'lunge'));
 
     // Held items with their poses, drawn back-to-front.
@@ -603,7 +603,7 @@ export class Player {
     } else if (a2 && a2.kind === 'charge') { const k = Math.min(1, a2.t / a2.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
     ctx.scale(sx, sy);
-    this.drawBody(ctx, sp, { white, bob, dashing, back, walking: this.moving && !dashing && !a2 });
+    this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     ctx.restore();
 
     for (const h of held) if (!h.behind) h.draw();
@@ -621,8 +621,8 @@ export class Player {
 
   // The hero, in local space: feet at (0,0), facing right.
   //   legs (y -6..0) -> torso (y -12..-6) -> big hood head (y -26..-12)
-  //   back = seen from behind (when aiming up): no face.
-  drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false, back = false } = {}) {
+  //   back = seen from behind (aiming up): no face. front = facing the camera (aiming down).
+  drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false, back = false, front = false } = {}) {
     const t = G.t;
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
 
@@ -655,7 +655,7 @@ export class Player {
     };
 
     // scarf tail flapping out behind when seen from the side
-    if (!back) {
+    if (!back && !front) {
       const n = dashing ? 12 : walking ? 9 : 7, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
       const pts = [];
       for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n)), 3]);
@@ -663,8 +663,8 @@ export class Player {
     }
 
     const pick = (base, W, T) => (white ? W : tint ? T : base);
-    const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : pick(sp.torso, sp.torsoW, sp.torsoT);
-    const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : pick(sp.head, sp.headW, sp.headT);
+    const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : front ? pick(sp.torsoFront, sp.torsoFrontW, sp.torsoFrontT) : pick(sp.torso, sp.torsoW, sp.torsoT);
+    const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : front ? pick(sp.headFront, sp.headFrontW, sp.headFrontT) : pick(sp.head, sp.headW, sp.headT);
     ctx.drawImage(torso, -5, -12 + bob);
     // from behind, the two scarf ends hang down his back
     if (back) {
@@ -682,7 +682,7 @@ export class Player {
       ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.face < 0) ctx.scale(-1, 1);
       ctx.scale(1.2, 0.85);
-      this.drawBody(ctx, sp, { tint: true, dashing: true, back: !!a.back });
+      this.drawBody(ctx, sp, { tint: true, dashing: true, back: !!a.back, front: !!a.front });
       ctx.restore();
     }
   }

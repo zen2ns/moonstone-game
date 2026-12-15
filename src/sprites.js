@@ -368,6 +368,34 @@ const TORSO_BACK = [
   '..oooooo..',
 ];
 
+// Facing the camera (when aiming down): face centered in the hood, scarf ends hang down the chest.
+const HOOD_FRONT = [
+  '......oooooo......',
+  '....ooLLLLCCoo....',
+  '...oLLLCCCCCCCo...',
+  '..oLLCCCCCCCCCCo..',
+  '.oLLCCCCCCCCCCCco.',
+  '.oLCCCoooooooCCco.',
+  'oLCCokkkkkkkkkoCco',
+  'oLCokkkkkkkkkkkoco',
+  'oCCokkekkkkkekkoco',
+  'oCCokkekkkkkekkoco',
+  'ocCokkkkkkkkkkkoco',
+  'occCokkkkkkkkkocco',
+  '.occCooooooooocco.',
+  '..occcCCCCCCccco..',
+  '...oooooooooooo...',
+];
+const TORSO_FRONT = [
+  '..oooooo..',
+  '.oSSSSSso.',
+  'oCcSsttcCo',
+  'oCbSsybbCo',
+  '.ocSsttco.',
+  '.otttttto.',
+  '..oooooo..',
+];
+
 function shade(hex, f) {
   const n = parseInt(hex.slice(1), 16);
   const ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * f)));
@@ -384,6 +412,7 @@ export function playerSprites(key) {
   };
   const head = makeSprite(HOOD, pal), torso = makeSprite(TORSO, pal);
   const headBack = makeSprite(HOOD_BACK, pal), torsoBack = makeSprite(TORSO_BACK, pal);
+  const headFront = makeSprite(HOOD_FRONT, pal), torsoFront = makeSprite(TORSO_FRONT, pal);
   const shPal = { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light };
   const shield = makeSprite(shieldRows(11, 14), shPal);
   const bigShield = makeSprite(shieldRows(17, 21), shPal);
@@ -391,7 +420,9 @@ export function playerSprites(key) {
     head, torso,
     headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
     headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
-    headBack, torsoBack,
+    headBack, torsoBack, headFront, torsoFront,
+    headFrontW: silhouette(headFront, '#ffffff'), torsoFrontW: silhouette(torsoFront, '#ffffff'),
+    headFrontT: silhouette(headFront, c.mid), torsoFrontT: silhouette(torsoFront, c.mid),
     headBackW: silhouette(headBack, '#ffffff'), torsoBackW: silhouette(torsoBack, '#ffffff'),
     headBackT: silhouette(headBack, c.mid), torsoBackT: silhouette(torsoBack, c.mid),
     shield,
