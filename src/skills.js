@@ -33,10 +33,10 @@ function strike(e, dmg, ax, ay, kb, big, stun = 0) {
   if (x) { if (x.burn) burn(e, x.burn); if (x.chill) chill(e, x.chill); if (x.poison) poison(e, x.poison); }
 }
 // ---- Rune impact feel (visual only, no numbers): every rune hit gets a punchy flash, sparks along the
-// hit direction, a short freeze and a camera bump. Everything scales with the rune's tier.
+// hit direction, a camera bump. Everything scales with the rune's tier.
 function runeHitFX(e, ux, uy, big) {
   const t = active.tier, c = ELEMENTS[active.el], hx = e.x, hy = e.y - e.z - e.h / 2;
-  if (big) { hitstop(0.035 + 0.015 * t); shake(0.8 + 0.5 * t); sfx.runeHit(t); }
+  if (big) { shake(0.8 + 0.5 * t); sfx.runeHit(t); }
   G.kickX += ux * (0.6 + 0.4 * t); G.kickY += uy * (0.4 + 0.3 * t);
   const n = big ? 4 + t * 3 : 2 + t;
   for (let i = 0; i < n; i++) {
@@ -93,7 +93,7 @@ function blast(x, y, r, dmg, el, o = {}) {
   spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
   const t = active.rune ? active.tier : 0;
   shake((o.shake ?? 1.5) * (t ? 1 + 0.35 * t : 1));
-  if (hit) hitstop((o.hitstop ?? 0.05) + t * 0.012);
+  if (hit) hitstop(o.hitstop ?? 0.05);
   if (t) { // rune blast: a fast white shockwave, a bright core, flying debris and a scorch mark left on the floor
     ring(x, y, '#ffffff', r * 0.3, r * 1.15, 0.16);
     dust(x, y, 4 + t * 3, c.dark);
@@ -706,10 +706,10 @@ export function castRune(p, slot) {
   if (Math.abs(Math.cos(p.aim)) > 0.1) p.face = Math.cos(p.aim) > 0 ? 1 : -1;
   p.castT = 0.2; p.castColor = c.mid;
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
-  { // cast punch: recoil kick away from the aim, a burst at your hand, a tiny freeze (all bigger at higher tiers)
+  { // cast punch: recoil kick away from the aim, a burst at your hand, (all bigger at higher tiers)
     const t = r.tier, hx = p.cx + Math.cos(p.aim) * 9, hy = p.cy + Math.sin(p.aim) * 6;
     G.kickX -= Math.cos(p.aim) * (1.5 + t); G.kickY -= Math.sin(p.aim) * (1 + t * 0.7);
-    shake(0.6 + 0.5 * t); hitstop(0.012 + 0.012 * t); sfx.runeCast(t);
+    shake(0.6 + 0.5 * t); sfx.runeCast(t);
     ring(hx, hy, '#ffffff', 2, 8 + t * 5, 0.14); if (t >= 2) ring(p.x, p.y, c.mid, 4, 18 + t * 6, 0.25);
     for (let i = 0; i < 5 + t * 3; i++) { const a = p.aim + rand(-0.9, 0.9), s = rand(60, 140); G.particles.push({ x: hx, y: hy + 12, z: 12, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(-20, 30), grav: 120, life: 0.2, max: 0.2, color: i % 2 ? c.light : '#ffffff', size: 1 }); }
     screenFlash(c.light, 0.03 + 0.03 * t);
