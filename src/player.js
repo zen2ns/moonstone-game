@@ -42,6 +42,32 @@ const LEG_STYLE = {
 const scarfColors = () => { const c = CRYSTALS[G.crystal]; return { mid: c.mid, dark: c.dark, stripe: c.light }; };
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
 
+// ---- Element tint for weapons: the sprite is recolored toward its strongest element (more for stronger
+// upgrades), with a soft pulsing outline glow. Cached per image + element + level.
+const tintCache = new Map();
+const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function tinted(img, el, n) {
+  const key = img, sub = el + n;
+  let m = tintCache.get(key); if (!m) tintCache.set(key, m = {});
+  if (m[sub]) return m[sub];
+  const w = img.width, hgt = img.height, c = ELEMENTS[el];
+  const make = () => { const cv = document.createElement('canvas'); cv.width = w; cv.height = hgt; return cv; };
+  const t = make(), tx = t.getContext('2d'); tx.drawImage(img, 0, 0);
+  const d = tx.getImageData(0, 0, w, hgt), px = d.data, out = hexRGB(OUT);
+  const D = hexRGB(c.dark), M = hexRGB(c.mid), L = hexRGB(c.light), amt = Math.min(0.72, 0.22 + n * 0.07);
+  for (let i = 0; i < px.length; i += 4) {
+    if (!px[i + 3] || (px[i] === out[0] && px[i + 1] === out[1] && px[i + 2] === out[2])) continue;
+    const lum = (px[i] * 0.3 + px[i + 1] * 0.55 + px[i + 2] * 0.15) / 255;
+    const tg = lum < 0.45 ? D.map((v, j) => v + (M[j] - v) * lum / 0.45) : M.map((v, j) => v + (L[j] - v) * (lum - 0.45) / 0.55);
+    for (let j = 0; j < 3; j++) px[i + j] = Math.round(px[i + j] + (tg[j] - px[i + j]) * amt);
+  }
+  tx.putImageData(d, 0, 0);
+  const g = make(), gx = g.getContext('2d'); // solid silhouette for the glow
+  gx.drawImage(img, 0, 0); gx.globalCompositeOperation = 'source-in'; gx.fillStyle = c.light; gx.fillRect(0, 0, w, hgt);
+  return (m[sub] = { img: t, glow: g });
+}
+const strongest = lv => { let best = null, bn = 0; for (const [el, n] of Object.entries(lv)) if (n > bn) { bn = n; best = el; } return best ? [best, bn] : null; };
+
 export class Player {
   constructor(x, y) {
     Object.assign(this, {
@@ -636,7 +662,7 @@ export class Player {
         const spr = S.weapons.glaive;
         P.elementAura(ctx, this.x, this.y - this.z, 0, 0, 5, this.y);
         ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.spin);
-        ctx.drawImage(spr.img, -spr.px, -spr.py); ctx.restore();
+        P.elDraw(ctx, spr.img, -spr.px, -spr.py); ctx.restore();
       },
       light() { return [this.x, this.y - this.z, 30, 0.6, c.glow, 0.25]; } };
     this.glaive = g;
@@ -799,6 +825,17 @@ export class Player {
     ctx.fillStyle = GLOVE; ctx.fillRect(x - 1, y - 1, 2, 2);
   }
 
+  // Draw a weapon image with its element tint + glow (or plain if no element upgrades).
+  elDraw(ctx, img, x, y) {
+    const s = strongest(this.weaponElementLevels());
+    if (!s) { ctx.drawImage(img, x, y); return; }
+    const t = tinted(img, s[0], s[1]);
+    ctx.globalAlpha = Math.min(0.55, 0.18 + s[1] * 0.05) * (0.7 + 0.3 * Math.sin(G.t * 5));
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(t.glow, x + ox, y + oy);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(t.img, x, y);
+  }
+
   // Element upgrades on your weapon: level per element = sum of (rarity + 1) of its upgrades. Common 1, Rare 2, Epic 3.
   weaponElementLevels() {
     const it = itemOf('main'), out = {};
@@ -822,27 +859,27 @@ export class Player {
   elementAura(ctx, x, sy, ang, len, spread = 2, gy = this.y, levels = this.weaponElementLevels(), soft = false) {
     if (G.paused || G.invOpen || G.forgeOpen || G.state === 'title') return;
     for (const [el, n] of Object.entries(levels)) {
-      const c = ELEMENTS[el], sz = soft ? 1 : n >= 5 ? 3 : n >= 3 ? 2 : 1;
-      if (el === 'storm' && Math.random() < (soft ? 0.01 : 0.12) * n) { // little lightning crackles along the weapon
-        const t0 = rand(0.2, 0.7), t1 = Math.min(1, t0 + rand(0.2, 0.4));
-        ctx.strokeStyle = Math.random() < 0.5 ? c.light : c.mid; ctx.lineWidth = sz > 1 ? 2 : 1; ctx.beginPath();
+      const c = ELEMENTS[el], sz = soft || n < 6 ? 1 : 2;
+      if (el === 'storm' && Math.random() < (soft ? 0.01 : 0.025) * Math.min(n, 6)) { // little lightning crackles along the weapon
+        const t0 = rand(0.2, 0.7), t1 = Math.min(1, t0 + rand(0.15, 0.3));
+        ctx.strokeStyle = Math.random() < 0.5 ? c.light : c.mid; ctx.lineWidth = 1; ctx.beginPath();
         for (let i = 0; i <= 4; i++) {
-          const t = t0 + (t1 - t0) * i / 4, j = i % 4 ? rand(-2 - sz, 2 + sz) : 0;
+          const t = t0 + (t1 - t0) * i / 4, j = i % 4 ? rand(-2, 2) : 0;
           const px = x + Math.cos(ang) * len * t - Math.sin(ang) * j + (len ? 0 : rand(-spread, spread)), py = sy + Math.sin(ang) * len * t + Math.cos(ang) * j;
           i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
         }
         ctx.stroke();
       }
-      for (let k = soft ? 0.03 + n * 0.02 : 0.3 + n * 0.25; k > 0; k--) {
+      for (let k = soft ? 0.03 + n * 0.02 : 0.1 + Math.min(n, 9) * 0.035; k > 0; k--) {
         if (Math.random() > k) continue;
         const t = rand(0.3, 1), px = x + Math.cos(ang) * len * t + rand(-spread, spread), py = sy + Math.sin(ang) * len * t + rand(-spread, spread);
         const P = { x: px, y: gy, z: gy - py, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.4, max: 0.4, color: c.mid, size: sz };
         const pick = (...cs) => cs[Math.floor(Math.random() * cs.length)];
-        if (el === 'ember') Object.assign(P, { vz: rand(18, 34) + n * 4, grav: -30, vx: rand(-8, 8), life: rand(0.25, 0.4 + n * 0.04), color: pick(c.light, c.mid, c.mid, c.dark), size: Math.max(1, sz - (Math.random() < 0.4 ? 1 : 0)) });
+        if (el === 'ember') Object.assign(P, { vz: rand(10, 20), grav: -20, vx: rand(-4, 4), life: rand(0.2, 0.35), color: pick(c.light, c.mid, c.mid, c.dark), size: Math.max(1, sz - (Math.random() < 0.4 ? 1 : 0)) });
         else if (el === 'frost') Object.assign(P, { vz: rand(-6, 4), grav: 15, vx: rand(-5, 5), life: 0.6, color: pick(c.light, c.mid, '#ffffff'), size: Math.random() < 0.6 ? 1 : sz });
-        else if (el === 'storm') Object.assign(P, { vx: rand(-50, 50), vy: rand(-20, 20), vz: rand(-30, 30), life: 0.12, color: pick(c.light, c.mid), size: 1 });
-        else if (el === 'moon') Object.assign(P, { vz: rand(4, 12), grav: -3, vx: rand(-6, 6), life: 0.8, color: pick(c.light, c.mid, c.mid), size: Math.random() < 0.5 ? 1 : sz });
-        else if (el === 'gale') Object.assign(P, { vx: rand(-45, 45), vy: rand(-12, 12), vz: rand(-8, 8), life: 0.25, color: pick(c.light, c.mid), size: 1 });
+        else if (el === 'storm') Object.assign(P, { vx: rand(-20, 20), vy: rand(-8, 8), vz: rand(-12, 12), life: 0.1, color: pick(c.light, c.mid), size: 1 });
+        else if (el === 'moon') Object.assign(P, { vz: rand(3, 8), grav: -3, vx: rand(-4, 4), life: 0.5, color: pick(c.light, c.mid, c.mid), size: Math.random() < 0.5 ? 1 : sz });
+        else if (el === 'gale') Object.assign(P, { vx: rand(-22, 22), vy: rand(-6, 6), vz: rand(-4, 4), life: 0.2, color: pick(c.light, c.mid), size: 1 });
         else if (el === 'venom') Object.assign(P, { grav: 90, life: 0.45, color: pick(c.mid, c.dark, c.light), size: Math.random() < 0.5 ? 1 : sz });
         else if (el === 'stone') Object.assign(P, { vz: rand(5, 20), grav: 150, vx: rand(-10, 10), life: 0.5, color: pick(c.mid, c.dark, c.light), size: Math.random() < 0.5 ? 1 : sz });
         P.max = P.life;
@@ -861,7 +898,7 @@ export class Player {
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, al.radius, al.radius * 0.6, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       for (const [col, lw] of [[OUT, 3], ['#9aa0b8', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pose.hx, pose.hy); ctx.lineTo(bx, by); ctx.stroke(); }
       const ball = S.weapons.flailBall;
-      ctx.drawImage(ball.img, bx - ball.px, by - ball.py);
+      this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);
       this.drawGlove(ctx, pose.hx, pose.hy);
       return;
@@ -869,7 +906,7 @@ export class Player {
     ctx.save();
     ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
     ctx.rotate(pose.ang);
-    ctx.drawImage(spr.img, -spr.px, -spr.py);
+    this.elDraw(ctx, spr.img, -spr.px, -spr.py);
     if (w.key === 'bow') this.drawBowString(ctx);
     ctx.restore();
     this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.key === 'bow' ? 6 : 2);
@@ -917,7 +954,7 @@ export class Player {
       if (!bashing && this.blockT < TUNING.parryWindow * (1 + (this.wm().parryWin || 0))) {
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(sp.bigShieldWhite, -Math.floor(big.width / 2) + ox, -Math.floor(big.height / 2) + oy);
       }
-      ctx.drawImage(big, -Math.floor(big.width / 2), -Math.floor(big.height / 2));
+      this.elDraw(ctx, big, -Math.floor(big.width / 2), -Math.floor(big.height / 2));
       ctx.restore();
       return;
     }
@@ -927,7 +964,7 @@ export class Player {
     ctx.save();
     ctx.translate(Math.round(hx), Math.round(hy));
     if (this.guardBreak > 0) ctx.rotate(f * -0.8);
-    ctx.drawImage(sp.shield, -Math.floor(sp.shield.width / 2), -Math.floor(sp.shield.height / 2));
+    this.elDraw(ctx, sp.shield, -Math.floor(sp.shield.width / 2), -Math.floor(sp.shield.height / 2));
     ctx.restore();
   }
 
