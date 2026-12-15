@@ -1,10 +1,11 @@
 // The hooded adventurer: movement, dash, and whatever weapons are equipped (see weapons.js for each weapon's moves).
 
 import { G, input, key, ROOM, DOOR, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
-import { playerSprites, S, OUT, CRYSTALS } from './sprites.js';
+import { playerSprites, heroSprites, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { equipped, buttonMap, abilityOf } from './weapons.js';
+import { armorDef, armorStats, skillFor, SKILL_KEY } from './armor.js';
 
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
@@ -20,6 +21,14 @@ export const TUNING = {
 };
 
 const GLOVE = '#5e4636';
+
+// How legs look with each kind of boots: pants color(s), boot color, boot highlight, boot height.
+const LEG_STYLE = {
+  none:          { pants: ['#2b2536'], boot: '#5a4434', hi: '#7a5e48', bootH: 2 },
+  leather_boots: { pants: ['#2b2536'], boot: '#8a5a34', hi: '#b9844e', bootH: 3, cuff: '#5e3a22' },
+  chain_greaves: { pants: ['#8d93a8', '#5d6378'], boot: '#5d6378', hi: '#8d93a8', bootH: 2 },
+  iron_sabatons: { pants: ['#b8bfd2'], boot: '#7d859c', hi: '#eef1f8', bootH: 3, knee: '#eef1f8' },
+};
 const SCARF = { mid: '#d8463c', dark: '#8e2630', stripe: '#f2c46a' }; // red scarf with gold stripes
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
 
@@ -33,7 +42,7 @@ export class Player {
       atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, bowSnap: 0,
       dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 }, iframes: 0, afterT: 0,
       blocking: false, blockT: 0, blockSlot: 'off', guardBreak: 0,
-      walkT: 0, flash: 0, dead: false, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
+      walkT: 0, flash: 0, dead: false, skillCd: { helmet: 0, chest: 0, boots: 0 }, skillBuf: null, hasteT: 0, bulwarkT: 0, lookAng: 0, lastMouse: { x: 0, y: 0 }, landT: 0, dashFlash: 0,
     });
   }
   get cx() { return this.x; }
@@ -44,6 +53,7 @@ export class Player {
     if (input.lmbPressed) this.atkBuffer = 0.2;
     if (input.rmbPressed) this.rmbBuffer = 0.2;
     if (input.pressed.has('Space')) this.dashBuffer = 0.12;
+    for (const s of ['helmet', 'chest', 'boots']) if (input.pressed.has('Key' + SKILL_KEY[s])) this.skillBuf = { slot: s, t: 0.2 };
   }
 
   update(dt) {
@@ -54,6 +64,21 @@ export class Player {
     for (const k of ['iframes', 'dashCd', 'comboTimer', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'flash', 'guardBreak', 'bowSnap', 'landT', 'dashFlash'])
       this[k] = Math.max(0, this[k] - dt);
     for (const k in this.cds) this.cds[k] = Math.max(0, this.cds[k] - dt);
+    for (const k in this.skillCd) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt);
+    this.hasteT = Math.max(0, this.hasteT - dt);
+    this.bulwarkT = Math.max(0, this.bulwarkT - dt);
+
+    // Armor skills on Q / E / C
+    if (this.skillBuf) {
+      this.skillBuf.t -= dt;
+      const sk = skillFor(this.skillBuf.slot);
+      if (sk && this.skillCd[sk.slot] <= 0 && this.guardBreak <= 0) {
+        sk.use(this);
+        this.skillCd[sk.slot] = sk.cd;
+        this.skillBuf = null;
+      } else if (!sk || this.skillBuf.t <= 0) this.skillBuf = null;
+    }
+    if (this.hasteT > 0 && this.moving && Math.random() < 0.3) dust(this.x, this.y, 1);
 
     let mx = 0, my = 0;
     if (key('KeyA', 'ArrowLeft')) mx -= 1;
@@ -113,7 +138,7 @@ export class Player {
         this.vx = Math.cos(a.angle) * a.ab.speed;
         this.vy = Math.sin(a.angle) * a.ab.speed;
       } else {
-        let spd = TUNING.moveSpeed;
+        let spd = TUNING.moveSpeed * armorStats().speed * (this.hasteT > 0 ? 1.3 : 1);
         if (this.blocking) spd *= TUNING.blockMoveMult;
         if (a) spd = 0;                // no moving while attacking, charging or drawing the bow
         if (this.guardBreak > 0) spd = 0;
@@ -427,6 +452,9 @@ export class Player {
       }
     }
 
+    // armor soaks a share of the hit; Bulwark halves what's left
+    dmg = Math.max(1, Math.round(dmg * (1 - armorStats().def) * (this.bulwarkT > 0 ? 0.5 : 1)));
+    if (this.bulwarkT > 0) spark(this.cx, this.cy, 0, '#cfd6ea', 6, 90);
     this.hp -= dmg;
     this.iframes = TUNING.hurtIframes;
     this.flash = 0.1;
@@ -632,6 +660,7 @@ export class Player {
   //   back = seen from behind (aiming up): no face. front = facing the camera (aiming down).
   drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false, back = false, front = false } = {}) {
     const t = G.t;
+    const helm = armorDef('helmet')?.key, chest = armorDef('chest')?.key, boots = armorDef('boots')?.key || 'none';
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
 
     // legs: two little legs that step when walking and kick back when dashing
@@ -641,10 +670,12 @@ export class Player {
       if (walking) { ox = Math.round(ph * sgn * 1.4); lift = ph * sgn > 0.3 ? 1 : 0; }
       if (dashing) ox = sgn > 0 ? -2 : 1;
       const X = lx + ox, Y = -6 - lift;
+      const L = LEG_STYLE[boots] || LEG_STYLE.none, bh = L.bootH;
       ctx.fillStyle = OUT; ctx.fillRect(X, Y, 4, 6);
-      ctx.fillStyle = col('#2b2536'); ctx.fillRect(X + 1, Y, 2, 3);
-      ctx.fillStyle = col('#5a4434'); ctx.fillRect(X + 1, Y + 3, 2, 2);
-      if (!white && !tint) { ctx.fillStyle = '#7a5e48'; ctx.fillRect(X + 1, Y + 3, 2, 1); }
+      for (let r = 0; r < 5 - bh; r++) { ctx.fillStyle = col(L.pants[r % L.pants.length]); ctx.fillRect(X + 1, Y + r, 2, 1); }
+      if (L.knee && !white && !tint) { ctx.fillStyle = L.knee; ctx.fillRect(X + 1, Y, 1, 1); }
+      ctx.fillStyle = col(L.boot); ctx.fillRect(X + 1, Y + 5 - bh, 2, bh);
+      if (!white && !tint) { ctx.fillStyle = L.cuff || L.hi; ctx.fillRect(X + 1, Y + 5 - bh, 2, 1); }
     }
 
     // Red striped scarf. Tail = list of [x, y, height] columns; the last column is a frayed fringe.
@@ -670,10 +701,19 @@ export class Player {
       scarf(pts);
     }
 
-    const pick = (base, W, T) => (white ? W : tint ? T : base);
-    const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : front ? pick(sp.torsoFront, sp.torsoFrontW, sp.torsoFrontT) : pick(sp.torso, sp.torsoW, sp.torsoT);
-    const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : front ? pick(sp.headFront, sp.headFrontW, sp.headFrontT) : pick(sp.head, sp.headW, sp.headT);
+    const V = heroSprites(G.crystal, helm, chest)[back ? 'back' : front ? 'front' : 'side'];
+    const torso = white ? V.torsoW : tint ? V.torsoT : V.torso;
+    const head = white ? V.headW : tint ? V.headT : V.head;
     ctx.drawImage(torso, -5, -12 + bob);
+    // plate shoulder guards
+    if (chest === 'plate_cuirass') {
+      const sides = back || front ? [-7, 4] : [-6, 2];
+      for (const sx of sides) {
+        ctx.fillStyle = OUT; ctx.fillRect(sx, -12 + bob, 5, 4);
+        ctx.fillStyle = col('#b8bfd2'); ctx.fillRect(sx + 1, -11 + bob, 3, 2);
+        if (!white && !tint) { ctx.fillStyle = '#eef1f8'; ctx.fillRect(sx + 1, -11 + bob, 3, 1); }
+      }
+    }
     // from behind, the two scarf ends hang down his back
     if (back) {
       const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 1 : 0.5));

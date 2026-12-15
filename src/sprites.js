@@ -430,3 +430,95 @@ export function playerSprites(key) {
     bigShieldWhite: silhouette(bigShield, '#ffffff'),
   });
 }
+
+// ---------------- Armor on the hero
+// Armor re-skins the hood (helmet) and torso (chest) grids in every view. Boots are drawn in player.js (LEG_STYLE).
+// Extra palette letters: leather A/a/N, chain M/m/H, plate P/p/Q/r.
+export const ARMOR_PAL = {
+  A: '#8a5a34', a: '#5e3a22', N: '#b9844e',
+  M: '#8d93a8', m: '#5d6378', H: '#c9cede',
+  P: '#b8bfd2', p: '#7d859c', Q: '#eef1f8', r: '#4d546a',
+};
+
+function applyHelmet(rows, view, key) {
+  if (!key) return rows;
+  const g = rows.map(r => r.split(''));
+  const cloak = ch => ch === 'L' || ch === 'C' || ch === 'c';
+  for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++) {
+    const ch = g[y][x];
+    if (!cloak(ch)) continue;
+    if (key === 'leather_cap') { if (y <= 4) g[y][x] = y === 4 ? 'a' : ch === 'L' ? 'N' : 'A'; }
+    else if (key === 'chain_coif') g[y][x] = ch === 'L' ? 'H' : (x + y) % 2 ? 'M' : 'm';
+    else if (key === 'iron_helm') { if (y <= 5) g[y][x] = y === 5 ? 'r' : ch === 'L' ? 'Q' : ch === 'c' ? 'p' : 'P'; }
+  }
+  if (key === 'leather_cap') for (let y = 1; y < 4; y++) if (g[y][8] === 'A') g[y][8] = 'a'; // stitched seam
+  if (key === 'iron_helm') {
+    for (let y = 1; y < 5; y++) for (const x of [8, 9]) if (g[y][x] === 'P') g[y][x] = 'Q'; // crest ridge
+    if (view === 'front') for (let y = 5; y <= 8; y++) { g[y][8] = 'P'; g[y][9] = 'p'; } // nose guard
+    if (view === 'side') for (let y = 5; y <= 8; y++) { g[y][9] = 'P'; } // nose guard in profile
+  }
+  return g.map(r => r.join(''));
+}
+
+function applyChest(rows, view, key) {
+  if (!key) return rows;
+  const g = rows.map(r => r.split(''));
+  for (let y = 0; y < g.length; y++) for (let x = 0; x < g[y].length; x++) {
+    const ch = g[y][x];
+    if (ch !== 't' && ch !== 'C' && ch !== 'c') continue;
+    if (key === 'leather_vest') g[y][x] = y === 2 && ch !== 't' ? 'N' : ch === 't' ? 'A' : 'a';
+    else if (key === 'chain_hauberk') g[y][x] = (x + y) % 2 ? 'M' : 'm';
+    else if (key === 'plate_cuirass') g[y][x] = y === 2 ? 'Q' : ch === 't' ? 'P' : 'p';
+  }
+  if (key === 'leather_vest' && view !== 'back') { if (g[4][6] === 'A') g[4][6] = 'N'; if (g[5][6] === 'A') g[5][6] = 'N'; } // laces
+  if (key === 'plate_cuirass' && view === 'front') for (let y = 4; y <= 5; y++) if (g[y][6] === 'P') g[y][6] = 'p'; // center seam
+  return g.map(r => r.join(''));
+}
+
+// Head and torso sprites (plus white/tint versions) for every view, for one cloak color + helmet + chest.
+const hcache = {};
+export function heroSprites(crystalKey, helmKey, chestKey) {
+  const ck = crystalKey + '|' + helmKey + '|' + chestKey;
+  if (hcache[ck]) return hcache[ck];
+  const c = CRYSTALS[crystalKey];
+  const pal = {
+    L: c.mid, C: c.dark, c: shade(c.dark, 0.6), k: '#0d0a12', e: '#fff3c4',
+    S: '#d8463c', s: '#8e2630', t: '#4a4458', b: '#5e3a22', y: '#e0b84a', ...ARMOR_PAL,
+  };
+  const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
+  const out = {};
+  for (const [v, [h, t]] of Object.entries(views)) {
+    const head = makeSprite(applyHelmet(h, v, helmKey), pal), torso = makeSprite(applyChest(t, v, chestKey), pal);
+    out[v] = {
+      head, torso,
+      headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
+      headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
+    };
+  }
+  return (hcache[ck] = out);
+}
+
+// 40x40 inventory icon for an armor piece.
+const BOOT_ICON = {
+  leather_boots: ['#8a5a34', '#b9844e', '#5e3a22'],
+  chain_greaves: ['#5d6378', '#c9cede', '#8d93a8'],
+  iron_sabatons: ['#7d859c', '#eef1f8', '#b8bfd2'],
+};
+export function armorIcon(key, slot, crystalKey) {
+  const c = document.createElement('canvas');
+  c.width = 40; c.height = 40;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  if (slot === 'helmet') { const h = heroSprites(crystalKey, key, null).front.head; x.drawImage(h, 20 - 9, 20 - 8); }
+  else if (slot === 'chest') { const t = heroSprites(crystalKey, null, key).front.torso; x.drawImage(t, 0, 0, 10, 7, 10, 13, 20, 14); }
+  else {
+    const [boot, hi, leg] = BOOT_ICON[key];
+    for (const bx of [10, 22]) {
+      x.fillStyle = OUT; x.fillRect(bx, 10, 8, 20); x.fillRect(bx, 24, 12, 8);
+      x.fillStyle = leg; x.fillRect(bx + 2, 12, 4, 12);
+      x.fillStyle = boot; x.fillRect(bx + 2, 22, 4, 8); x.fillRect(bx + 2, 26, 8, 4);
+      x.fillStyle = hi; x.fillRect(bx + 2, 22, 4, 2);
+    }
+  }
+  return c;
+}

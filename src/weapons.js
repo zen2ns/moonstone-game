@@ -116,6 +116,7 @@ export function initInventory() {
   G.items = [];
   const sword = addItem('sword'), shield = addItem('shield');
   for (const t of ['dagger', 'dagger', 'greatsword', 'hammer', 'bow']) addItem(t);
+  for (const t of ['leather_cap', 'leather_vest', 'leather_boots', 'chain_coif', 'chain_hauberk', 'chain_greaves', 'iron_helm', 'plate_cuirass', 'iron_sabatons']) addItem(t);
   G.equip = { main: sword.id, off: shield.id, helmet: null, chest: null, boots: null, acc1: null, acc2: null };
 }
 

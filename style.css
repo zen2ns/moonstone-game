@@ -105,7 +105,7 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .inv-equip .col .slot, .inv-equip .row .slot { margin-bottom: calc(var(--s) * 3px); }
 .slot .lock { font-size: calc(var(--s) * 2.5px); color: #5d5671; }
 .inv-bag h4 { font-size: calc(var(--s) * 4px); color: #ffe066; margin-bottom: calc(var(--s) * 3px); }
-#bag { display: grid; grid-template-columns: repeat(4, calc(var(--s) * 20px)); gap: calc(var(--s) * 2px); }
+#bag { display: grid; grid-template-columns: repeat(5, calc(var(--s) * 20px)); gap: calc(var(--s) * 2px); }
 #loadout { margin-top: calc(var(--s) * 5px); font-size: calc(var(--s) * 2.8px); line-height: 1.8; color: #cfc6e0; max-width: calc(var(--s) * 90px); }
 #loadout b { color: #ffe066; font-weight: normal; }
 .inv-hint { margin-top: calc(var(--s) * 6px); font-size: calc(var(--s) * 2.6px); color: #857d97; text-align: center; }
@@ -115,3 +115,6 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #tooltip .hands { color: #857d97; }
 #tooltip b { color: #ffe066; font-weight: normal; }
 #tooltip .hint { color: #7fd6f0; margin-top: calc(var(--s) * 2px); }
+.wbox.skill b { font-size: calc(var(--s) * 5px); color: #e9e4f5; text-shadow: 1px 1px 0 #1b1626; }
+.wbox.skill.empty { opacity: .45; }
+#loadout div { margin-bottom: calc(var(--s) * 0.5px); }
