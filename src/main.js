@@ -4,10 +4,10 @@ import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { Player } from './player.js';
-import { updateProjectiles, drawProjectile, updateDrops, drawDrop } from './enemies.js';
+import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType, matIconURL } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
-import { startRoom, enterHub, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap } from './room.js';
+import { FLOORS, startRoom, enterHub, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap } from './room.js';
 import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
@@ -90,6 +90,7 @@ function onKey(code, repeat) {
   if (idx >= 0 && G.state === 'play') setCrystal(CRYSTAL_ORDER[idx]);
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
     toggleInventory();
@@ -113,6 +114,8 @@ function setCrystal(k) {
   spark(p.x, p.y, 10, c.mid, 16, 110);
   ring(p.x, p.y, c.light, 2, 20, 0.3);
 }
+
+document.getElementById('win').addEventListener('mousedown', e => { e.stopPropagation(); document.getElementById('win').classList.remove('show'); });
 
 function restart() {
   document.getElementById('dead').classList.remove('show');
@@ -248,7 +251,8 @@ function render() {
   drawSlashes(ctx, CRYSTALS[G.crystal]);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawTexts(ctx);
-  if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
+  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (G.interact.t.kind === 'portal' ? 44 : 26), '#ffe066');
+  else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (G.vignette > 0) {
@@ -269,10 +273,11 @@ function drawBossBar() {
   const b = G.enemies.find(e => e.boss && !e.dead);
   if (!b) return;
   const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = H - 22;
-  pixelText(ctx, 'THE DROWNED WARDEN', W / 2, y0 - 8, b.phase === 2 ? '#ff4d5e' : '#e6dfc8');
+  const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2;
+  pixelText(ctx, ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, b.shield ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
   ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, y0 - 2, w + 4, 8);
   ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, y0, w, 4);
-  ctx.fillStyle = b.phase === 2 ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
+  ctx.fillStyle = b.shield ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 1);
   for (const f of [1 / 3, 2 / 3]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
 }
@@ -290,6 +295,9 @@ function drawLighting(sx, sy, cam) {
   for (const e of G.enemies) {
     if (!vis(e.x, e.y)) continue;
     if (e.kind === 'ghost') lights.push([e.x, e.y - e.z - 6, 30, 0.5, '#9fe0ff', 0.2 * e.alpha]);
+    if (e.kind === 'hound') lights.push([e.x, e.y - e.z - 12, 50, 0.6, e.phase === 2 ? '#ff6a4a' : '#7fe8ff', 0.3]);
+    if (e.kind === 'golem') { lights.push([e.x, e.y - 22, 70, 0.7, e.phase === 3 ? '#ff9ae0' : '#9fe8ff', 0.3]); if (e.beamEnd) lights.push([e.beamEnd.x, e.beamEnd.y, 50, 0.9, '#ffffff', 0.35]); for (const r of e.rocks) if (!r.done && r.t > 0) lights.push([r.x, r.y, 22, 0.4, '#ff6a4a', 0.1]); }
+    if (e.kind === 'pylon') lights.push([e.x, e.y - 8, 40, 0.7, '#9fe8ff', 0.3]);
     if (e.kind === 'warden') lights.push([e.x, e.y - 30, 46, 0.6, '#7fe8ff', e.phase === 2 ? 0.35 : 0.2]);
     if (e.kind === 'brute') lights.push([e.x, e.y - 10, 34, 0.7, '#ff6a1f', 0.25]);
     if (e.kind === 'spitter') lights.push([e.x, e.y - e.z - 6, e.state === 'charge' ? 34 : 22, 0.6, '#b77bff', 0.25]);
@@ -352,9 +360,9 @@ function updateHUD() {
   $('hpfill').style.width = (100 * p.hp / p.maxHp) + '%';
   $('hptext').textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
-  $('roominfo').textContent = G.depth ? 'CRYPT ' + G.depth : 'WORKSHOP';
+  $('roominfo').textContent = G.depth ? `CRYPT ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
-  $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? 'DEFEAT THE WARDEN' : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
+  $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : z && !z.hall ? ({ treasure: 'TREASURE', forge: 'FORGE', heal: 'MOON SPRING', boss: 'PORTAL OPEN', start: 'EXPLORE' }[z.type] || '') : '';
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
   const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +

@@ -157,6 +157,89 @@ const WARDEN_HALF = [
   '.......aaaaaa.',
 ];
 
+// ---- Miniboss: the Crypt Hound. A huge skeletal dog with a mane of ghost-fire. Faces right; two running frames.
+const HOUND_TOP = [
+  '.........................F..F.....',
+  '........................FfFFfF....',
+  '.........................bBBBBb...',
+  '........................bBBBBBBB..',
+  '........................BBeBBBBBBb',
+  '..F........F.F.F.F.....bBBBBBBBBBB',
+  '.Ff.......FfFfFfFfF...bBBBBdoooooB',
+  '..fb.....bBBBBBBBBBbbbBBBBbBBBBBb.',
+  '...bBbbbBBdBdBdBdBBBBBBBb.B.B.B...',
+  '....bBBBBdBdBdBdBBBBBBBb..........',
+  '......bBBdBdBdBdBBBBBb............',
+  '......bBBBBBBBBBBBBBb.............',
+];
+const HOUND_RUN_A = [ // legs stretched out
+  '.....bBb.......bBBb...............',
+  '....bBb.........bBb...............',
+  '...bBb...........bBb..............',
+  '...Bb.............bBb.............',
+  '..bB...............bB.............',
+  '.bBB...............bBB............',
+];
+const HOUND_RUN_B = [ // legs gathered under
+  '.......bBb....bBBb................',
+  '.......bBb....bBb.................',
+  '........bBb..bBb..................',
+  '........bB...bB...................',
+  '.......bB....bB...................',
+  '......bBB...bBB...................',
+];
+
+// ---- Final boss: the Moon-Eater Golem. A hulk of crypt stone with moonstone crystals growing out of it,
+// one great eye, and a moonstone core in its chest. Left half; mirrored.
+const GOLEM_HALF = [
+  '...C................',
+  '..cCC.........rrrrrr',
+  '..cCC........rRRRRRR',
+  '.rrCCrr......rRlRRRR',
+  'rRRRRRRr.....rRRRRRR',
+  'rRlRRRRRr....rRroooE',
+  'rRRRRRRRr....rRRRRRR',
+  'rRRRMRRRRrrrrRRRRRRR',
+  'rRRMMRRRRRRRRRRRRRRR',
+  '.rRRRRRRrRRRRRRRRRRR',
+  '.rRRRRr.rRRRRRRRRRRR',
+  '.rRRRRr.rRRRRRRrcccc',
+  '.rRlRRr.rRRRRRRrcCCC',
+  '.rRRRRr.rRRRRRRrcCWW',
+  '.rRRRRr.rRRRRRRrcCWW',
+  '.rRRRRr.rRRRRRRrcCCC',
+  '.rRRRRr.rRRMRRRRrccc',
+  '.rRRRRr.rRRMMRRRRrrr',
+  '.rRRRRr.rRRRRRRRRRRR',
+  '.rRRRRr.rRRRRRRRRRRR',
+  '.rRRRRr..rRRRRRRRRRR',
+  'rRRRRRRr.rRRRlRRRRRR',
+  'rRlRRRRRr.rRRRRRRRRR',
+  'rRRRRRRRr.rrrRRRRRrr',
+  'rRRRRRRRr..rRRRRRr..',
+  '.rRRRRRr...rRRRRRr..',
+  '..rrrrr....rRRRRRr..',
+  '...........rRlRRRr..',
+  '..........rRRRRRRr..',
+  '..........rRRRRRRRr.',
+  '..........rrrrrrrrr.',
+];
+const PYLON = [
+  '...C...',
+  '..cCC..',
+  '..cCW..',
+  '.ccCCC.',
+  '.cCCWC.',
+  '.cCCWC.',
+  '.cCCCC.',
+  '.ccCCC.',
+  '..cCC..',
+  '..cCC..',
+  'rRRRRRr',
+  'rRlRRRr',
+  'rrrrrrr',
+];
+
 export function buildCryptSprites() {
   const add = (name, rows, pal, white = true) => {
     S[name] = makeSprite(outlineGrid(rows), pal);
@@ -173,5 +256,15 @@ export function buildCryptSprites() {
   add('crate', CRATE, { W: '#8a5a34', w: '#5e3a22', l: '#b07a48' });
   add('urn', URN, { C: '#7a6f9a', c: '#4f4769', L: '#a39db8', d: '#1b1626' });
   const warden = WARDEN_HALF.map(r => r + [...r].reverse().join(''));
+  // Crypt Hound: teal ghost-fire, then red when it frenzies
+  const houndPal = { ...BONE, F: '#7fe8ff', f: '#2f9fbf' }, houndRed = { ...BONE, e: '#ff4d5e', F: '#ff6a4a', f: '#b0302a' };
+  add('hound', [...HOUND_TOP, ...HOUND_RUN_A], houndPal); add('houndB', [...HOUND_TOP, ...HOUND_RUN_B], houndPal);
+  add('houndR', [...HOUND_TOP, ...HOUND_RUN_A], houndRed); add('houndBR', [...HOUND_TOP, ...HOUND_RUN_B], houndRed);
+  // Moon-Eater Golem
+  const golem = GOLEM_HALF.map(r => r + [...r].reverse().join(''));
+  const stone = { R: '#5a5470', r: '#3a3450', l: '#8a84a0', M: '#4f7a3a', C: '#9fe8ff', c: '#3f8fc0', W: '#f4fbff', E: '#c4f5ff' };
+  add('golem', golem, stone);
+  add('golemR', golem, { ...stone, C: '#ffd0f0', c: '#b05fd0', W: '#ffffff', E: '#ff9ae0' }); // last phase: the moonstone burns violet
+  add('pylon', PYLON, stone);
   add('warden', warden, { H: '#d8cfb0', A: '#4f5a6b', a: '#343c4a', L: '#8592a8', B: '#e6dfc8', b: '#aea48a', e: '#7fe8ff', C: '#2f5652', c: '#1d3634', M: '#5f9a52' });
 }

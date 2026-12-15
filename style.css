@@ -50,11 +50,13 @@ body.playing #hud { opacity: 1; }
 }
 
 /* ---------- Overlays ---------- */
-#overlay, #dead {
+#overlay, #dead, #win {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   background: rgba(7, 6, 11, 0.82);
 }
-#overlay.show, #dead.show { display: flex; }
+#overlay.show, #dead.show, #win.show { display: flex; }
+#win { cursor: pointer; }
+#win-stats { color: #ffe066; margin: calc(var(--s) * 4px) 0; }
 #overlay { cursor: pointer; }
 .panel { text-align: center; padding: calc(var(--s) * 10px); border: calc(var(--s) * 1px) solid #4f4769; background: #13101b; box-shadow: 0 0 0 calc(var(--s) * 1px) #1b1626, 0 0 calc(var(--s) * 30px) rgba(95, 216, 255, 0.15); }
 h1 { font-size: calc(var(--s) * 20px); color: #c4f5ff; text-shadow: 0 calc(var(--s) * 2px) 0 #1d6fa3, 0 0 calc(var(--s) * 12px) #45c3ee; letter-spacing: calc(var(--s) * 1px); }
