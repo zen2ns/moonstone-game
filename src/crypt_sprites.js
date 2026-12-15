@@ -158,71 +158,109 @@ const WARDEN_HALF = [
 ];
 
 // ---- Miniboss: the Crypt Hound. A huge skeletal dog with a mane of ghost-fire. Faces right; two running frames.
-const HOUND_TOP = [
-  '.........................F..F.....',
-  '........................FfFFfF....',
-  '.........................bBBBBb...',
-  '........................bBBBBBBB..',
-  '........................BBeBBBBBBb',
-  '..F........F.F.F.F.....bBBBBBBBBBB',
-  '.Ff.......FfFfFfFfF...bBBBBdoooooB',
-  '..fb.....bBBBBBBBBBbbbBBBBbBBBBBb.',
-  '...bBbbbBBdBdBdBdBBBBBBBb.B.B.B...',
-  '....bBBBBdBdBdBdBBBBBBBb..........',
-  '......bBBdBdBdBdBBBBBb............',
-  '......bBBBBBBBBBBBBBb.............',
+// Builds a grid by stamping parts onto a blank w x h canvas ('.' in a part is see-through).
+function compose(w, h, parts) {
+  const g = Array.from({ length: h }, () => Array(w).fill('.'));
+  for (const [x, y, rows] of parts) rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.' && g[y + j] && x + i < w) g[y + j][x + i] = ch; }));
+  return g.map(r => r.join(''));
+}
+// ---- Miniboss: the Crypt Hound. A huge skeletal dog with ghost-fire along its spine. Faces right.
+// B bone, b bone shade, d deep shadow, o socket, e eye glow, F/f ghost-fire, t teeth
+const H_HEAD = [
+  '....bBBBBb.......',
+  '..bBBBBBBBBb.....',
+  '.bBBooBBBBBBBb...',
+  '.bBBoeBBBBBBBBBb.',
+  'bBBBBBBBBBBBBBBBb',
+  'bBBBBBbdddddddddb',
+  '.bBbbdtdtdtdtdtd.',
+  '..bBBdddddddddb..',
+  '..bBBBtBtBtBtBb..',
+  '...bbBBBBBBBBb...',
+  '.....bbbbbbbb....',
 ];
-const HOUND_RUN_A = [ // legs stretched out
-  '.....bBb.......bBBb...............',
-  '....bBb.........bBb...............',
-  '...bBb...........bBb..............',
-  '...Bb.............bBb.............',
-  '..bB...............bB.............',
-  '.bBB...............bBB............',
+const H_FIRE = [
+  '..F.......F........F.....',
+  '.FfF..F..FfF..F...FfF..F.',
+  '.ffF.FfF.fFf.FfF..fFf.FfF',
+  '..f..ff...f..ff....f..ff.',
 ];
-const HOUND_RUN_B = [ // legs gathered under
-  '.......bBb....bBBb................',
-  '.......bBb....bBb.................',
-  '........bBb..bBb..................',
-  '........bB...bB...................',
-  '.......bB....bB...................',
-  '......bBB...bBB...................',
+const H_BODY = [
+  '.....bBb.bBb.bBb.bBb.bBb.bBb..',  // vertebrae
+  '...bBBBBBBBBBBBBBBBBBBBBBBBBBb',  // spine
+  '..bBBBbbBBbBBbBBbBBbBBbBBbBBb.',
+  '.bBddBb..BddBddBddBddBddBddb..',  // pelvis + ribs (curved bars with dark gaps)
+  '.bBdddBb.BddBddBddBddBddBdb...',
+  '..bBBBb...BdBddBddBddBddBb....',
+  '...bb......BdBddBddBddBdb.....',
+  '............bBBbBBbBBbBb......',  // sternum
 ];
+const H_NECK = ['...bB', '..bBB', '.bBBb', 'bBBb.', 'Bb...'];
+const H_TAIL = ['F.....', 'fF....', '.bB...', '..bB..', '...bBb', '....bB'];
+// legs: [back leg, front leg] for two run frames
+const LEG_A = { back: ['.bB.', 'bB..', 'Bb..', 'B...', 'Bb..', 'bB..', '.bB.', '.bBB'], front: ['bB..', '.bB.', '..bB', '..bB', '.bB.', 'bB..', 'Bb..', 'BBb.'] };
+const LEG_B = { back: ['.bB', '.bB', 'bB.', 'bB.', '.bB', '..B', '..B', '.BB'], front: ['.bB', '.bB', 'bB.', 'bB.', 'Bb.', 'Bb.', '.B.', 'BB.'] };
+function houndGrid(legs) {
+  return compose(48, 24, [
+    [5, 0, H_FIRE],
+    [0, 3, H_TAIL],
+    [4, 4, H_BODY],
+    [31, 2, H_NECK],
+    [31, 0, H_HEAD],
+    [7, 11, legs.back], [12, 11, legs.back.map(r => r.replace(/B/g, 'b'))],   // far legs in shade
+    [24, 12, legs.front], [29, 12, legs.front.map(r => r.replace(/B/g, 'b'))],
+  ]);
+}
 
-// ---- Final boss: the Moon-Eater Golem. A hulk of crypt stone with moonstone crystals growing out of it,
-// one great eye, and a moonstone core in its chest. Left half; mirrored.
+// ---- Final boss: the Moon-Eater Golem. Hunched stone giant: crystal-crowned shoulders, a head sunk between them
+// with one glowing eye, a moonstone core in its chest, huge fists down by the floor. Left half; mirrored.
+// l lit stone, R stone, r shaded, d deep shadow, k crack, M/g moss, C/c crystal, W white-hot, E eye
 const GOLEM_HALF = [
-  '...C................',
-  '..cCC.........rrrrrr',
-  '..cCC........rRRRRRR',
-  '.rrCCrr......rRlRRRR',
-  'rRRRRRRr.....rRRRRRR',
-  'rRlRRRRRr....rRroooE',
-  'rRRRRRRRr....rRRRRRR',
-  'rRRRMRRRRrrrrRRRRRRR',
-  'rRRMMRRRRRRRRRRRRRRR',
-  '.rRRRRRRrRRRRRRRRRRR',
-  '.rRRRRr.rRRRRRRRRRRR',
-  '.rRRRRr.rRRRRRRrcccc',
-  '.rRlRRr.rRRRRRRrcCCC',
-  '.rRRRRr.rRRRRRRrcCWW',
-  '.rRRRRr.rRRRRRRrcCWW',
-  '.rRRRRr.rRRRRRRrcCCC',
-  '.rRRRRr.rRRMRRRRrccc',
-  '.rRRRRr.rRRMMRRRRrrr',
-  '.rRRRRr.rRRRRRRRRRRR',
-  '.rRRRRr.rRRRRRRRRRRR',
-  '.rRRRRr..rRRRRRRRRRR',
-  'rRRRRRRr.rRRRlRRRRRR',
-  'rRlRRRRRr.rRRRRRRRRR',
-  'rRRRRRRRr.rrrRRRRRrr',
-  'rRRRRRRRr..rRRRRRr..',
-  '.rRRRRRr...rRRRRRr..',
-  '..rrrrr....rRRRRRr..',
-  '...........rRlRRRr..',
-  '..........rRRRRRRr..',
-  '..........rRRRRRRRr.',
-  '..........rrrrrrrrr.',
+  '.......C....................',
+  '......cC................C...',
+  '......cCC.....C........cC...',
+  '.....ccCC....cC........cCC..',
+  '.....cCCW....cCC......ccCW..',
+  '....ccCCC...ccCC......cCCC..',
+  '....cCCCC.ccCCCC...dllllllll',
+  '..ddcCCCCccCCCCdd.dlRRRRRRRR',
+  '.dlllcCCCcCCCllld.dlRRRRRRRR',
+  'dllRRRlllllllRRRrddrRRRRRRRR',
+  'dlRRRRRRRRRRRRRRRrdrrrrrrrrr',
+  'dlRRRRkRRRRRRRRRRrdrdddddEEE',
+  'dlRRRkRRRRRRRRRRRrdrddddddEE',
+  'dRRRRRkRRRRRRRRRrrdrRRRRRRRR',
+  'drRRRRRRRRRRRRRrrdrRRRrrRRRR',
+  '.drRRRRRRRRRRRrrdlRRRRRRRRRR',
+  '..drrRRRRRRRrrdlRRRRRRRRRRRR',
+  '..dRRrrrrrrrddlRRRRRRRRRRRRR',
+  '.dlRRRRRRRRd.dlRRRRRRRRRRRRR',
+  '.dlRRRRRRRRd.dRRRRRRRRRRdddd',
+  '.dlRRMMRRRRd.dRRRRRRRRRRdccc',
+  '.dRRRMgRRRRd.dRRRRRRRRRdcCCC',
+  '.dRRRRRRRRrd.dRRRkRRRRRdcCWW',
+  '.dRRRRRRRRrd.dRRRRkRRRRdcCWW',
+  '.drRRRRRRrrd.dRRRRRRRRRdcCWW',
+  '..dRRRRRRrd..dRRRRRRRRRdcCCC',
+  '..dlRRRRRRd..dRRRRRRRRRRdccc',
+  '.dlRRRRRRRRd.drRRRRRRRRRRddd',
+  'dlRRRRRRRRRRd.drRRRRMRRRRRRR',
+  'dlRRRRRRRRRRd.drRRRRMgRRRRRR',
+  'dRRRRkRRRRRRd..drRRRRRRRRRRR',
+  'dRRRRRkRRRRRd..drrRRRRRRRRRR',
+  'dRRRRRRRRRRrd...drrrrrrrrrrr',
+  'drRRRRRRRRRrd...dlRRRRRRRRRR',
+  'drRRRRRRRRrrd...dRRRRRRRRRRR',
+  '.drRRRRRRrrd....drRRRRRrrrrr',
+  'dlllRRRRRlllld..ddrRRRRd....',
+  'dlRRlRRRlRRRRd...dRRRRRd....',
+  'dRRRRRRRRRRRRd...dlRRRRd....',
+  'dRRRRRRRRRRRrd...dlRRRRd....',
+  'drRRRRRRRRRrrd...dRRRRRd....',
+  '.drrrrrrrrrrd...dlRRRRRRd...',
+  '..dddddddddd....dRRRRRRRd...',
+  '................drrrrrrrrd..',
+  '................dddddddddd..',
 ];
 const PYLON = [
   '...C...',
@@ -257,12 +295,12 @@ export function buildCryptSprites() {
   add('urn', URN, { C: '#7a6f9a', c: '#4f4769', L: '#a39db8', d: '#1b1626' });
   const warden = WARDEN_HALF.map(r => r + [...r].reverse().join(''));
   // Crypt Hound: teal ghost-fire, then red when it frenzies
-  const houndPal = { ...BONE, F: '#7fe8ff', f: '#2f9fbf' }, houndRed = { ...BONE, e: '#ff4d5e', F: '#ff6a4a', f: '#b0302a' };
-  add('hound', [...HOUND_TOP, ...HOUND_RUN_A], houndPal); add('houndB', [...HOUND_TOP, ...HOUND_RUN_B], houndPal);
-  add('houndR', [...HOUND_TOP, ...HOUND_RUN_A], houndRed); add('houndBR', [...HOUND_TOP, ...HOUND_RUN_B], houndRed);
+  const houndPal = { ...BONE, d: '#4a4434', o: '#1b1626', e: '#7fe8ff', t: '#f4efe0', F: '#7fe8ff', f: '#2f9fbf' }, houndRed = { ...houndPal, e: '#ff4d5e', F: '#ff6a4a', f: '#b0302a' };
+  const hA = houndGrid(LEG_A), hB = houndGrid(LEG_B);
+  add('hound', hA, houndPal); add('houndB', hB, houndPal); add('houndR', hA, houndRed); add('houndBR', hB, houndRed);
   // Moon-Eater Golem
   const golem = GOLEM_HALF.map(r => r + [...r].reverse().join(''));
-  const stone = { R: '#5a5470', r: '#3a3450', l: '#8a84a0', M: '#4f7a3a', C: '#9fe8ff', c: '#3f8fc0', W: '#f4fbff', E: '#c4f5ff' };
+  const stone = { l: '#9a94b4', R: '#625c7c', r: '#46405e', d: '#2a2440', k: '#2a2440', M: '#4f7a3a', g: '#33572a', C: '#9fe8ff', c: '#3f8fc0', W: '#f4fbff', E: '#c4f5ff' };
   add('golem', golem, stone);
   add('golemR', golem, { ...stone, C: '#ffd0f0', c: '#b05fd0', W: '#ffffff', E: '#ff9ae0' }); // last phase: the moonstone burns violet
   add('pylon', PYLON, stone);

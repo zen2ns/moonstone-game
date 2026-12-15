@@ -681,7 +681,7 @@ export class Enemy {
       default: this.setState('walk');
     }
   }
-  eyePos() { return { x: this.x, y: this.y - this.z - (S.golem.height - 7) }; }
+  eyePos() { return { x: this.x, y: this.y - this.z - (S.golem.height - 12) }; }
   // The beam stops at walls and pillars, so pillars are cover.
   traceBeam(o, a) {
     const cx = Math.cos(a), cy = Math.sin(a) * 0.75 + 0.25; // aimed down at the floor a little
