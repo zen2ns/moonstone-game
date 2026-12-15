@@ -340,7 +340,7 @@ const TORSO = [
   '..oooooo..',
 ];
 
-// Seen from behind (when aiming up): all hood, with a center seam; the cloak covers his back.
+// Seen from behind (when aiming up): all hood, with a center seam; tunic and belt from behind.
 const HOOD_BACK = [
   '......oooooo......',
   '....ooLLLLCCoo....',
@@ -361,9 +361,9 @@ const HOOD_BACK = [
 const TORSO_BACK = [
   '..oooooo..',
   '.oSSSSSSo.',
-  'oCCCCCCCCo',
-  'oCCCCCCCco',
-  '.oCCCCCco.',
+  'oCcttttcCo',
+  'oCbbbbbbCo',
+  '.octtttco.',
   '.otttttto.',
   '..oooooo..',
 ];

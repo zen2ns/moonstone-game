@@ -619,8 +619,8 @@ export class Player {
   }
 
   // The hero, in local space: feet at (0,0), facing right.
-  //   legs (y -6..0) -> scarf tail (behind) -> torso (y -12..-6) -> big hood head (y -26..-12)
-  //   back = seen from behind (when aiming up): no face, scarf hangs down the back.
+  //   legs (y -6..0) -> torso (y -12..-6) -> big hood head (y -26..-12)
+  //   back = seen from behind (when aiming up): no face.
   drawBody(ctx, sp, { white = false, tint = false, bob = 0, dashing = false, walking = false, back = false } = {}) {
     const t = G.t;
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
@@ -638,32 +638,10 @@ export class Player {
       if (!white && !tint) { ctx.fillStyle = '#7a5e48'; ctx.fillRect(X + 1, Y + 3, 2, 1); }
     }
 
-    const scarf = pts => {
-      ctx.fillStyle = OUT;
-      for (const [px, py, h] of pts) ctx.fillRect(px - 1, py - 1, 3, h + 2);
-      ctx.fillStyle = col('#e8d9b0');
-      for (const [px, py, h] of pts) ctx.fillRect(px, py, 1, h);
-      ctx.fillStyle = col('#b9a77e');
-      for (const [px, py, h] of pts) ctx.fillRect(px, py + h - 1, 1, 1);
-    };
-
-    // scarf tail: flaps out behind when seen from the side
-    if (!back) {
-      const n = dashing ? 11 : walking ? 8 : 6, amp = dashing ? 0.6 : walking ? 1.1 : 0.6;
-      const pts = [];
-      for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-11 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.6) + Math.sin(t * 11 - i * 0.8) * amp * (i / n)), 2]);
-      scarf(pts);
-    }
-
     const pick = (base, W, T) => (white ? W : tint ? T : base);
     const torso = back ? pick(sp.torsoBack, sp.torsoBackW, sp.torsoBackT) : pick(sp.torso, sp.torsoW, sp.torsoT);
     const head = back ? pick(sp.headBack, sp.headBackW, sp.headBackT) : pick(sp.head, sp.headW, sp.headT);
     ctx.drawImage(torso, -5, -12 + bob);
-    // from behind, the scarf ends hang down the back
-    if (back) {
-      const sw = Math.round(Math.sin(t * (walking ? 11 : 4)) * (walking ? 1 : 0.5));
-      scarf([[-1, -11 + bob, 4], [0 + sw, -11 + bob, 5]]);
-    }
     ctx.drawImage(head, -9, -26 + bob + (dashing ? 1 : 0));
   }
 
