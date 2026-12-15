@@ -21,10 +21,12 @@ export const TUNING = {
 // The 3-hit sword combo: slash, backslash, big finisher.
 // wind = anticipation before the strike, active = the swing itself, recover = follow-through.
 // hitstop = how long the game freezes when you connect (a big part of "weight").
+// lunge = how far each swing steps you forward (light sword: barely; save big lunges for heavy weapons).
+// fx = radius of the slash crescent (matches the blade length), fxW = its thickness.
 export const SWINGS = [
-  { wind: 0.09, active: 0.07, recover: 0.17, arc: 1.3,  range: 27, dmg: 10, kb: 180, lunge: 115, hitstop: 0.065, kick: 3, dir: 1 },
-  { wind: 0.09, active: 0.07, recover: 0.17, arc: 1.3,  range: 27, dmg: 10, kb: 180, lunge: 115, hitstop: 0.065, kick: 3, dir: -1 },
-  { wind: 0.17, active: 0.09, recover: 0.3,  arc: 1.85, range: 33, dmg: 22, kb: 320, lunge: 200, hitstop: 0.12,  kick: 6, dir: 1, big: true },
+  { wind: 0.05, active: 0.06, recover: 0.12, arc: 1.3,  range: 26, dmg: 10, kb: 150, lunge: 30, hitstop: 0.045, kick: 1.5, fx: 19, fxW: 8,  dir: 1 },
+  { wind: 0.05, active: 0.06, recover: 0.12, arc: 1.3,  range: 26, dmg: 10, kb: 150, lunge: 30, hitstop: 0.045, kick: 1.5, fx: 19, fxW: 8,  dir: -1 },
+  { wind: 0.1,  active: 0.07, recover: 0.2,  arc: 1.8,  range: 30, dmg: 20, kb: 260, lunge: 55, hitstop: 0.08,  kick: 3.5, fx: 20, fxW: 11, dir: 1, big: true },
 ];
 
 export class Player {
@@ -141,9 +143,9 @@ export class Player {
       this.ivx += Math.cos(s.angle) * d.lunge;
       this.ivy += Math.sin(s.angle) * d.lunge * 0.8;
       sfx.swing(d.big);
-      dust(this.x, this.y, d.big ? 7 : 3);
+      if (d.big) dust(this.x, this.y, 4);
       G.slashes.push({
-        owner: this, angle: s.angle, arc: d.arc, dir: d.dir, R: d.range + 4, w: d.big ? 12 : 8,
+        owner: this, angle: s.angle, arc: d.arc, dir: d.dir, R: d.fx, w: d.fxW,
         t: 0, active: d.active, life: d.active + (d.big ? 0.18 : 0.13), big: !!d.big,
       });
     }
@@ -332,7 +334,8 @@ export class Player {
         ctx.restore();
         return;
       }
-      const sx = this.x - this.face * 7, sy = this.y - 7 + bob;
+      // Not blocking: small shield held in the off hand, in front of the body.
+      const sx = this.x - this.face * 8, sy = this.y - 6 + bob;
       ctx.save();
       ctx.translate(Math.round(sx), Math.round(sy));
       if (this.guardBreak > 0) ctx.rotate(this.face * -0.8);
@@ -340,7 +343,7 @@ export class Player {
       ctx.restore();
     };
 
-    if (!this.blocking) drawShield();
+    // (idle shield is drawn in front of the body, below)
     if (swordBehind) drawSword();
     if (this.blocking && !shieldFront) drawShield();
 
@@ -361,15 +364,15 @@ export class Player {
     if (this.state === 'dash') { sx = 1.15; sy = 0.85; }
     else if (this.swing) {
       const s = this.swing, d = s.def;
-      if (s.t < d.wind) { const k = s.t / d.wind; sx = 1 + 0.12 * k * (d.big ? 1.6 : 1); sy = 1 - 0.1 * k * (d.big ? 1.6 : 1); }
-      else if (s.t < d.wind + d.active + 0.06) { sx = 0.9; sy = 1.12; }
+      if (s.t < d.wind) { const k = s.t / d.wind; sx = 1 + 0.07 * k * (d.big ? 1.6 : 1); sy = 1 - 0.06 * k * (d.big ? 1.6 : 1); }
+      else if (s.t < d.wind + d.active + 0.06) { sx = 0.95; sy = 1.06; }
     } else if (this.blocking) { sx = 1.06; sy = 0.94; }
     ctx.scale(sx, sy);
     ctx.drawImage(img, -8, -15);
     ctx.restore();
 
     if (!swordBehind) drawSword();
-    if (shieldFront) drawShield();
+    if (shieldFront || !this.blocking) drawShield();
     ctx.restore();
   }
 

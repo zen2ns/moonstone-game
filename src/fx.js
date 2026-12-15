@@ -83,8 +83,8 @@ function crescent(ctx, cx, cy, R, from, to, a0, a1, w, color, alpha) {
   for (let i = 0; i <= N; i++) {
     const u = i / N, a = a0 + (a1 - a0) * u;
     const th = w * Math.sin(Math.PI * Math.pow(u, 0.75));
-    outer.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.85]);
-    inner.push([cx + Math.cos(a) * (R - th), cy + Math.sin(a) * (R - th) * 0.85]);
+    outer.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]);
+    inner.push([cx + Math.cos(a) * (R - th), cy + Math.sin(a) * (R - th)]);
   }
   ctx.globalAlpha = alpha;
   ctx.fillStyle = color;
@@ -106,7 +106,7 @@ export function drawSlashes(ctx, crystal) {
     const after = Math.max(0, (s.t - s.active) / (s.life - s.active));
     const tailK = Math.max(0, easeOut(k) - 0.85) + after * 0.85;
     const tail = from + (to - from) * Math.min(tailK, easeOut(k) - 0.02);
-    const R = s.R + after * 4;
+    const R = s.R + after * 1.5;
     const fade = 1 - after;
     crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 2, crystal.mid, 0.55 * fade);
     crescent(ctx, cx, cy, R, from, to, tail, head, s.w, crystal.light, 0.9 * fade);
