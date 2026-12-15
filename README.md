@@ -11,6 +11,8 @@ The game opens on a **main menu**: type your name (it floats over your knight), 
 
 There are **no servers to set up**. The players' browsers connect straight to each other (WebRTC, through the free [PeerJS](https://peerjs.com) service, which only helps them find each other). The host's browser runs the monsters and rooms, so the host should have the steadiest internet. If the host closes the game, the lobby ends. Hosting with nobody joining is just a solo game (and only solo games can pause).
 
+On networks that block direct connections (like many school networks), the game automatically falls back to a **relay server** (a free Metered TURN server, 20 GB a month), which goes through the normal web port. Add `#relay` to the end of the address to force the relay, for testing.
+
 - **Fresh start every run:** everyone begins in the Workshop with bare fists and a few materials, enough to forge **one basic weapon of your choice** (sword, dagger, shield, spear, gauntlets, glaive or scythe). Nothing is saved between runs.
 - **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
 - **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.

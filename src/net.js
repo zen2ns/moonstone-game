@@ -161,17 +161,42 @@ const status = s => NET.onStatus && NET.onStatus(s);
 const randomCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random() * 24)]).join('');
 
 // Host: open a lobby. Works offline too (then it's just solo).
-export function hostGame(name, color) {
+// Relay (TURN) servers from Metered, for networks that block direct connections (like school Wi-Fi).
+// Browsers only use the relay when a direct connection fails. The key below is a front-end key: it can only
+// fetch relay settings, so it's fine for it to be public.
+const TURN = { app: 'moonstone', key: '2e278432e51888eb146a998338ff0ede33ca' };
+let iceCache = null;
+async function peerOptions() {
+  const opt = { debug: 1 };
+  if (!TURN.key) return opt;
+  try {
+    if (!iceCache) {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch(`https://${TURN.app}.metered.live/api/v1/turn/credentials?apiKey=${TURN.key}`, { signal: ctl.signal });
+      clearTimeout(t);
+      if (r.ok) iceCache = await r.json();
+    }
+    if (Array.isArray(iceCache) && iceCache.length) opt.config = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, ...iceCache] };
+    if (opt.config && location.hash === '#relay') opt.config.iceTransportPolicy = 'relay'; // testing: always go through the relay (like school Wi-Fi)
+  } catch { /* no relay: direct connections only */ }
+  return opt;
+}
+const netError = e => e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed'
+  ? 'Could not reach the lobby server (' + e.type + '). This network may block it.' : 'Connection problem: ' + e.type;
+
+export async function hostGame(name, color) {
   NET.role = 'host'; NET.myKid = 0;
   G.me = makeKnight(0, name, color, true); G.player = G.me; G.knights = [G.me];
   if (!window.Peer) { status('Playing solo (could not load the multiplayer library).'); return; }
+  status('Opening a lobby...');
+  const opts = await peerOptions();
   const tryOpen = (n = 0) => {
     const code = randomCode();
-    const peer = new window.Peer(PEER_PREFIX + code, { debug: 1 });
+    const peer = new window.Peer(PEER_PREFIX + code, opts);
     peer.on('open', () => { NET.peer = peer; NET.code = code; status('Lobby code: ' + code); });
     peer.on('error', e => {
       if (e.type === 'unavailable-id' && n < 4) { peer.destroy(); tryOpen(n + 1); return; }
-      if (!NET.code) status('Playing solo: the lobby could not open (' + e.type + ').');
+      if (!NET.code) status('Playing solo. ' + netError(e));
     });
     peer.on('connection', conn => onClientConnection(conn));
   };
@@ -208,11 +233,13 @@ function onClientConnection(conn) {
 }
 
 // Client: join a lobby by its code.
-export function joinGame(code, name, color, onJoined) {
+export async function joinGame(code, name, color, onJoined) {
   if (!window.Peer) { status('Could not load the multiplayer library. Check your internet connection.'); return; }
   NET.role = 'client';
   status('Connecting...');
-  const peer = new window.Peer({ debug: 1 });
+  const peer = new window.Peer(await peerOptions());
+  // reached the lobby server but the connection itself never opens: usually a network blocking direct connections
+  const slow = setTimeout(() => { if (!NET.code) status('Still connecting... If this never finishes, this network may be blocking the connection.'); }, 12000);
   NET.peer = peer;
   let joined = false;
   peer.on('open', () => {
@@ -222,7 +249,7 @@ export function joinGame(code, name, color, onJoined) {
     conn.on('data', raw => {
       let msg; try { msg = JSON.parse(raw, rev); } catch { return; }
       if (msg[0] === 'welcome') {
-        joined = true; NET.myKid = msg[1]; NET.code = code.toUpperCase().trim();
+        clearTimeout(slow); joined = true; NET.myKid = msg[1]; status('Joined!'); NET.code = code.toUpperCase().trim();
         G.me = makeKnight(NET.myKid, name, color, true); G.player = G.me; G.knights = [G.me];
         knightMap = new Map([[NET.myKid, G.me]]);
         onJoined && onJoined();
@@ -231,7 +258,7 @@ export function joinGame(code, name, color, onJoined) {
     });
     conn.on('close', () => { if (joined) NET.onClosed && NET.onClosed(); else status('Could not join that lobby.'); });
   });
-  peer.on('error', e => { status(e.type === 'peer-unavailable' ? 'No lobby with that code.' : 'Connection problem: ' + e.type); if (!joined) NET.role = 'solo'; });
+  peer.on('error', e => { clearTimeout(slow); status(e.type === 'peer-unavailable' ? 'No lobby with that code.' : netError(e)); if (!joined) NET.role = 'solo'; });
 }
 
 // ---------------- host side
