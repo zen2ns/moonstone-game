@@ -354,7 +354,7 @@ function updateHUD() {
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
   $('roominfo').textContent = G.depth ? 'CRYPT ' + G.depth : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
-  $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? 'DEFEAT THE WARDEN' : `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} ENEMIES LEFT`)
+  $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? 'DEFEAT THE WARDEN' : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : z && !z.hall ? ({ treasure: 'TREASURE', forge: 'FORGE', heal: 'MOON SPRING', boss: 'PORTAL OPEN', start: 'EXPLORE' }[z.type] || '') : '';
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
   const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +

@@ -96,7 +96,7 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 
 ## The dungeon: Flooded Crypt
 Step into the Workshop portal to go down into a randomly generated floor of the crypt.
-- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Each room has one wave, all at once (the top bar counts how many are left). Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
+- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never the trap room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
 - **About 9 rooms per floor:** the start room, 4 combat rooms, a **treasure room** (chest with a new piece of gear + materials), a **forge room**, a **moon spring** (heals you fully once) and the **miniboss room**.
 - **Combat rooms** use random layouts: Colonnade (rows of pillars), Four Pillars, Graveyard (tombs), Flooded Hall, Storage (crate piles) and Scattered (fully random). No layout repeats on a floor. Sizes and details are random too.
 - **Trap rooms** (at most one per floor): the **Spike Gauntlet** (rows of spikes that rise one after another like a wave, with a gap to slip through that switches sides) or the **Spike Shrine** (a ring of spikes around a statue that all snap up together). Other rooms have no traps.

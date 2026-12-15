@@ -177,11 +177,14 @@ function buildLevel(layout, r, theme) {
   const trapAt = r() < 0.7 ? Math.floor(r() * combats.length) : -1;
   const pickPlain = () => { if (!deck.length) deck.push(...PLAIN_TEMPLATES); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
   const plan = new Map(combats.map((s, i) => [s, i === trapAt ? pickR(r, TRAP_TEMPLATES) : pickPlain()]));
+  // wave rooms: one per floor (sometimes two) fights in several waves; every other room is a single wave
+  const waveCand = combats.filter((s, i) => i !== trapAt).sort(() => r() - 0.5);
+  const waveSet = new Set(waveCand.slice(0, r() < 0.4 ? 2 : 1));
   layout.forEach((s, i) => {
     const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
     const tpl = TEMPLATES[tplName], [w0, w1, h0, h1] = tpl.size;
     const w = RI(r, w0, w1), h = RI(r, h0, h1), ox = s.gx * CW, oy = s.gy * CH;
-    const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, tpl: tplName, w, h, depth: s.depth || 0,
+    const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, tpl: tplName, w, h, depth: s.depth || 0, waveRoom: waveSet.has(s),
       tx0: ox + Math.floor((CW - w) / 2), ty0: oy + Math.floor((CH - h) / 2), dcx: ox + 15, dcy: oy + 11,
       doors: [], links: [], seen: false, visited: false, cleared: tpl.type !== 'combat' && tpl.type !== 'boss', active: false };
     m.tx1 = m.tx0 + w - 1; m.ty1 = m.ty0 + h - 1;
@@ -436,10 +439,11 @@ export function startRoom() { enterHub(); } // (called by main.js when the game 
 // Point budget per wave; deeper floors and rooms farther from the start get more.
 const POOL = [['bat', 1, 1], ['slime', 2, 1], ['skeleton', 2, 1], ['archer', 2.5, 1], ['ghost', 3, 1], ['brute', 5, 2], ['mite', 1, 2]];
 function buildWaves(m) {
-  // One wave per room: everything spawns at once. Bigger and deeper rooms get a bigger budget.
-  const waves = [];
-  for (let i = 0; i < 1; i++) {
-    let budget = 6 + G.depth * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
+  // Most rooms: one wave, everything at once. Wave rooms: 2-3 smaller waves, one after another.
+  // Bigger and deeper rooms get a bigger budget.
+  const n = m.waveRoom ? (m.w * m.h > 220 ? 3 : 2) : 1, waves = [];
+  for (let i = 0; i < n; i++) {
+    let budget = m.waveRoom ? 4 + G.depth * 1.5 + m.depth * 0.6 + i : 6 + G.depth * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
     const pool = POOL.filter(e => e[2] <= G.depth), list = [];
     while (budget > 0.9) {
       const opts = pool.filter(e => e[1] <= budget + 0.5);
@@ -494,7 +498,7 @@ export function updateRoom(dt) {
       m.waves = [];
       G.glyphs.push({ kind: 'warden', x: m.dcx * TILE + 8, y: m.dcy * TILE - 10, t: -0.6, spawned: false, big: true });
       banner('THE DROWNED WARDEN', 'red'); sfx.bruteWind();
-    } else { m.waves = buildWaves(m); m.wave = 0; m.delay = 0.5; }
+    } else { m.waves = buildWaves(m); m.wave = 0; m.delay = m.waveRoom ? 0.9 : 0.5; if (m.waveRoom) banner('AMBUSH!  ' + m.waves.length + ' WAVES', 'red'); }
   }
 
   // glyphs -> monsters
