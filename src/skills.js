@@ -471,12 +471,17 @@ export const RUNES = {
           return this.t < this.life;
         },
         draw(ctx) {
-          const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4);
-          for (let i = 0; i < 7; i++) {
-            const a = i / 7 * TAU + this.t * 0.6, rr = this.r * (i ? 0.55 : 0), bx = this.x + Math.cos(a) * rr, by = this.y + Math.sin(a) * rr * 0.5;
-            const s = (i ? 15 : 20) + Math.sin(this.t * 3 + i) * 2;
-            ctx.globalAlpha = 0.28 * f; ctx.fillStyle = i % 2 ? '#2f7a1f' : '#86d84a';
-            ctx.beginPath(); ctx.ellipse(bx, by - 4, s, s * 0.55, 0, 0, TAU); ctx.fill();
+          const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4), R = this.r / 36;
+          // sludge on the floor under the cloud
+          drawHazard(ctx, this.pool || (this.pool = { x: this.x, y: this.y + 4, r: this.r * 0.8, el: 'venom', dur: 1e9, t: 1, spots: Array.from({ length: 8 }, () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 0.75; return { x: Math.cos(a) * this.r * 0.8 * d, y: Math.sin(a) * this.r * 0.4 * d, ph: rand(0, 10), s: rand(0.7, 1.2) }; }) }));
+          // wisps of gas: each puff is born low, swells as it rises, and thins out (like smoke)
+          for (let i = 0; i < 14; i++) {
+            const k = (this.t * 0.45 + i / 14) % 1, a = i * 2.4 + this.t * 0.3, rr = this.r * (0.15 + (i % 5) * 0.15);
+            const bx = this.x + Math.cos(a) * rr, by = this.y - 2 + Math.sin(a) * rr * 0.45 - k * 16, s = (5 + k * 8) * R;
+            const al = Math.sin(k * Math.PI) * f;
+            ctx.globalAlpha = 0.22 * al; ctx.fillStyle = '#2f6e1c'; ctx.beginPath(); ctx.arc(bx, by + 1, s, 0, TAU); ctx.fill();
+            ctx.globalAlpha = 0.26 * al; ctx.fillStyle = '#6fc23a'; ctx.beginPath(); ctx.arc(bx, by, s * 0.8, 0, TAU); ctx.fill();
+            ctx.globalAlpha = 0.3 * al; ctx.fillStyle = '#c9ff8a'; ctx.fillRect(Math.round(bx - s * 0.4), Math.round(by - s * 0.45), 2, 1);
           }
           ctx.globalAlpha = 1;
         },
@@ -559,7 +564,8 @@ export function weaponElements(e, s, big) {
 // A patch of element on the ground that hurts enemies standing in it (fire trail, venom cloud...).
 function hazard(x, y, r, el, dur, dmg) {
   const c = ELEMENTS[el];
-  spell({ layer: 'ground', x, y, every: 0,
+  const spots = Array.from({ length: Math.max(2, Math.round(r / (el === 'ember' ? 3.5 : 4))) }, () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 0.75; return { x: Math.cos(a) * r * d, y: Math.sin(a) * r * d * 0.5, ph: rand(0, 10), s: rand(0.7, 1.2) }; });
+  spell({ layer: 'ground', x, y, every: 0, spots, r, el, dur,
     update(dt) {
       if (this.t > dur) return false;
       if ((this.every -= dt) <= 0) {
@@ -569,11 +575,72 @@ function hazard(x, y, r, el, dur, dmg) {
           e['hz_' + el] = G.t + 0.38;
           tick(e, dmg, c.light); if (el === 'ember') burn(e, 1.5); if (el === 'frost') chill(e, 1.5); if (el === 'venom') poison(e, 2); }
       }
-      if (Math.random() < 0.25) particle(x + rand(-r, r) * 0.7, y + rand(-r, r) * 0.35, 1, Math.random() < 0.5 ? c.mid : c.light, { vz: rand(8, 24), grav: el === 'ember' ? -20 : 10, life: 0.4 });
+      if (Math.random() < 0.12) particle(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.3, 2, Math.random() < 0.5 ? c.mid : c.light, { vz: rand(8, 24), grav: el === 'ember' ? -20 : 10, life: 0.4 });
     },
-    draw(ctx) { const a = Math.min(1, (dur - this.t) / 0.4); ctx.globalAlpha = 0.28 * a; ctx.fillStyle = c.mid; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 0.5 * a; ctx.fillStyle = c.light; ctx.beginPath(); ctx.ellipse(x, y, r * 0.45, r * 0.22, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; },
+    draw(ctx) { drawHazard(ctx, this); },
     light() { return el === 'ember' ? [x, y, r * 2, 0.8, c.mid, 0.25] : null; } });
 }
+// ---- Lingering ground effects, drawn as little animated pixel sprites instead of flat circles.
+const HZ = {
+  ember: { scorch: '#2a120c', glow: '#a3301d' },
+  frost: { sheet: '#7fc8e8', sheetHi: '#c4f5ff', deep: '#1d6fa3' },
+  venom: { sludge: '#2f6e1c', mid: '#4f9a2a', hi: '#9fe05a', deep: '#1c4212' },
+};
+function drawHazard(ctx, h) {
+  const left = h.dur - h.t, fade = Math.min(1, left / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r;
+  if (h.el === 'ember') {
+    // scorched ground with a glowing rim of embers
+    ctx.globalAlpha = 0.55 * fade; ctx.fillStyle = HZ.ember.scorch; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.35 * fade; ctx.fillStyle = HZ.ember.glow; ctx.beginPath(); ctx.ellipse(x, y, r * 0.7, r * 0.33, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    for (const s of h.spots) { // flickering pixel flames
+      const fx = Math.round(x + s.x), fy = Math.round(y + s.y), flick = Math.sin(G.t * 16 + s.ph) * 0.5 + Math.sin(G.t * 23 + s.ph * 2) * 0.5;
+      const hgt = Math.max(2, Math.round((7 + flick * 2.5) * s.s * fade)), lean = Math.sin(G.t * 7 + s.ph) * 1.2;
+      // teardrop flame, row by row: wide hot base, tapering, leaning tip; red rim, orange body, yellow core
+      for (let i = 0; i < hgt; i++) {
+        const k = i / hgt, w = k < 0.35 ? 2 : k < 0.7 ? 1 : 0, ox = Math.round(fx + lean * k * k);
+        ctx.fillStyle = '#c23a1d'; ctx.fillRect(ox - w - 1, fy - i, w * 2 + 3, 1);
+        ctx.fillStyle = '#f07a2a'; ctx.fillRect(ox - w, fy - i, w * 2 + 1, 1);
+        if (k < 0.55) { ctx.fillStyle = k < 0.2 ? '#fff1b8' : '#ffd36a'; ctx.fillRect(ox - (w > 1 ? 1 : 0), fy - i, w > 1 ? 3 : 1, 1); }
+      }
+      ctx.fillStyle = '#ff9a3a'; ctx.fillRect(Math.round(fx + lean), fy - hgt - 1, 1, 1); // licking tip
+    }
+  } else if (h.el === 'frost') {
+    // a sheet of ice with cracks, crystal shards sticking up and twinkles
+    ctx.globalAlpha = 0.45 * fade; ctx.fillStyle = HZ.frost.sheet; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.6 * fade; ctx.fillStyle = HZ.frost.sheetHi; ctx.beginPath(); ctx.ellipse(x - r * 0.2, y - r * 0.1, r * 0.45, r * 0.18, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.7 * fade; ctx.fillStyle = HZ.frost.deep;
+    for (const s of h.spots) ctx.fillRect(Math.round(x + s.x * 0.6), Math.round(y + s.y * 0.6), Math.round(3 * s.s), 1); // cracks
+    ctx.globalAlpha = fade;
+    for (const s of h.spots) {
+      const sx = Math.round(x + s.x), sy = Math.round(y + s.y), hg = Math.round(3 + 3 * s.s);
+      ctx.fillStyle = '#1b1626'; ctx.fillRect(sx - 2, sy - hg, 4, hg + 1); ctx.fillRect(sx - 1, sy - hg - 1, 2, 1);
+      ctx.fillStyle = '#45c3ee'; ctx.fillRect(sx - 1, sy - hg + 1, 2, hg - 1);
+      ctx.fillStyle = '#c4f5ff'; ctx.fillRect(sx - 1, sy - hg, 1, hg);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 1, sy - hg, 1, 1);
+      if (Math.sin(G.t * 5 + s.ph * 3) > 0.92) { ctx.fillRect(sx + 2, sy - hg - 2, 1, 3); ctx.fillRect(sx + 1, sy - hg - 1, 3, 1); } // twinkle
+    }
+  } else if (h.el === 'venom') {
+    // bubbling toxic sludge: lumpy pool, shiny highlights, bubbles that swell and pop
+    ctx.globalAlpha = 0.8 * fade;
+    ctx.fillStyle = HZ.venom.deep; ctx.beginPath(); ctx.ellipse(x, y + 1, r, r * 0.5, 0, 0, TAU); ctx.fill();
+    for (const s of h.spots) { ctx.fillStyle = HZ.venom.sludge; ctx.beginPath(); ctx.ellipse(x + s.x * 0.8, y + s.y * 0.8, r * 0.4 * s.s, r * 0.2 * s.s, 0, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = HZ.venom.mid; ctx.beginPath(); ctx.ellipse(x, y, r * 0.75, r * 0.34, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = HZ.venom.hi; ctx.fillRect(Math.round(x - r * 0.4), Math.round(y - r * 0.15), Math.round(r * 0.3), 1); ctx.fillRect(Math.round(x + r * 0.1), Math.round(y + r * 0.08), 2, 1);
+    ctx.globalAlpha = fade;
+    for (const s of h.spots) {
+      const cyc = (G.t * 1.3 + s.ph) % 1.6;
+      if (cyc > 1.1) continue;
+      const bx = Math.round(x + s.x * 0.7), by = Math.round(y + s.y * 0.7), br = Math.round(1 + cyc * 2.2 * s.s);
+      if (cyc > 1.0) { ctx.fillStyle = HZ.venom.hi; ctx.fillRect(bx - br - 1, by - br, 1, 1); ctx.fillRect(bx + br + 1, by - br, 1, 1); ctx.fillRect(bx, by - br * 2 - 1, 1, 1); continue; } // pop!
+      ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.arc(bx, by - br, br + 1, 0, TAU); ctx.fill();
+      ctx.fillStyle = HZ.venom.mid; ctx.beginPath(); ctx.arc(bx, by - br, br, 0, TAU); ctx.fill();
+      ctx.fillStyle = HZ.venom.hi; ctx.fillRect(bx - Math.ceil(br / 2), by - br - Math.ceil(br / 2), 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 // Homing moon motes.
 function motes(x, y, n, dmg) {
   for (let i = 0; i < n; i++) {
@@ -604,12 +671,22 @@ function cyclone(x, y, dmg) {
       particle(x + rand(-14, 14), y + rand(-6, 6), rand(0, 20), Math.random() < 0.5 ? c.light : c.mid, { vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 40), grav: 0, life: 0.3 });
     },
     draw(ctx) {
-      const a = Math.min(1, (1.6 - this.t) / 0.3);
-      ctx.globalAlpha = 0.7 * a;
-      for (let i = 0; i < 4; i++) {
-        const R = 6 + i * 4, s = this.t * (10 - i);
-        ctx.strokeStyle = i % 2 ? c.mid : c.light; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(x, y - i * 5, R, R * 0.4, 0, s, s + 4); ctx.stroke();
+      const a = Math.min(1, (1.6 - this.t) / 0.3, this.t / 0.15);
+      // dust swirl on the ground
+      ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#5a6a6a'; ctx.beginPath(); ctx.ellipse(x, y, 16, 6, 0, 0, TAU); ctx.fill();
+      // funnel: rings widen as they go up, each spinning; drawn back half then front half
+      for (let i = 0; i < 7; i++) {
+        const R = 4 + i * 2.6, cy = y - 2 - i * 4.2, sway = Math.sin(this.t * 6 + i * 0.6) * i * 0.6, s = this.t * (14 - i);
+        ctx.globalAlpha = (0.55 + i * 0.05) * a; ctx.lineWidth = 2; ctx.strokeStyle = '#3f8a7c';
+        ctx.beginPath(); ctx.ellipse(x + sway, cy, R, R * 0.35, 0, s, s + 3.6); ctx.stroke();
+        ctx.lineWidth = 1; ctx.strokeStyle = i % 2 ? c.mid : c.light;
+        ctx.beginPath(); ctx.ellipse(x + sway, cy, R, R * 0.35, 0, s + 0.4, s + 3.2); ctx.stroke();
+      }
+      // debris caught in the wind
+      ctx.globalAlpha = a;
+      for (let i = 0; i < 6; i++) {
+        const an = this.t * 9 + i * 1.05, hgt = 4 + (i * 5) % 24, R = 5 + hgt * 0.55;
+        ctx.fillStyle = i % 2 ? '#8c7f78' : '#eafffa'; ctx.fillRect(Math.round(x + Math.cos(an) * R), Math.round(y - hgt + Math.sin(an) * R * 0.3), i % 3 ? 1 : 2, 1);
       }
       ctx.globalAlpha = 1;
     } });
