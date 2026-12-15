@@ -1,0 +1,121 @@
+// Visual feedback: particles, damage numbers, shockwave rings, banners, and a tiny pixel font.
+
+import { G, rand, TAU } from './state.js';
+import { OUT } from './sprites.js';
+
+export function spark(x, y, z, color, n, speed = 80, life = 0.4, grav = 220, size = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), sp = rand(speed * 0.3, speed);
+    G.particles.push({
+      x, y, z, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: rand(20, 90),
+      life: rand(life * 0.5, life), max: life, color, size, grav,
+    });
+  }
+}
+
+export function dust(x, y, n, color = '#6b6480') {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), sp = rand(10, 40);
+    G.particles.push({ x, y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5, vz: rand(5, 25), life: rand(0.2, 0.45), max: 0.45, color, size: 1, grav: 60 });
+  }
+}
+
+export function ring(x, y, color, r0, r1, life = 0.3) {
+  G.rings.push({ x, y, color, r0, r1, t: 0, life });
+}
+
+export function addText(x, y, str, color = '#fff', big = false) {
+  G.texts.push({ x: x + rand(-3, 3), y, str: String(str).toUpperCase(), color, t: 0, big });
+}
+
+export function updateFx(dt) {
+  for (const p of G.particles) {
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+    p.vz -= p.grav * dt;
+    if (p.z < 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.6; p.vy *= 0.6; }
+    p.vx *= Math.exp(-2 * dt); p.vy *= Math.exp(-2 * dt);
+    p.life -= dt;
+  }
+  G.particles = G.particles.filter(p => p.life > 0);
+  for (const t of G.texts) t.t += dt;
+  G.texts = G.texts.filter(t => t.t < 0.75);
+  for (const r of G.rings) r.t += dt;
+  G.rings = G.rings.filter(r => r.t < r.life);
+  for (const a of G.afterimages) a.life -= dt;
+  G.afterimages = G.afterimages.filter(a => a.life > 0);
+}
+
+export function drawParticles(ctx) {
+  for (const p of G.particles) {
+    ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
+    ctx.fillStyle = p.color;
+    ctx.fillRect(Math.round(p.x), Math.round(p.y - p.z), p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function drawRings(ctx) {
+  for (const r of G.rings) {
+    const k = r.t / r.life, rad = r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k));
+    ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(r.x, r.y, rad, rad * 0.6, 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---- 3x5 pixel font
+const F = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110',
+  E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
+  I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100',
+  Q: '010101101110011', R: '110101110101101', S: '011100010001110', T: '111010010010010',
+  U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101',
+  Y: '101101010010010', Z: '111001010100111',
+  0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001111001111',
+  4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010',
+  8: '111101111101111', 9: '111101111001111',
+  '!': '010010010000010', '+': '000010111010000', '-': '000000111000000', ' ': '000000000000000',
+};
+
+export function pixelText(ctx, str, x, y, color, scale = 1) {
+  const w = str.length * 4 * scale - scale;
+  const x0 = Math.round(x - w / 2), y0 = Math.round(y);
+  const pass = (col, ox, oy) => {
+    ctx.fillStyle = col;
+    for (let i = 0; i < str.length; i++) {
+      const g = F[str[i]] || F[' '];
+      for (let j = 0; j < 15; j++) {
+        if (g[j] === '1') ctx.fillRect(x0 + i * 4 * scale + (j % 3) * scale + ox, y0 + Math.floor(j / 3) * scale + oy, scale, scale);
+      }
+    }
+  };
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) pass(OUT, ox, oy);
+  pass(color, 0, 0);
+}
+
+export function drawTexts(ctx) {
+  for (const t of G.texts) {
+    const rise = 14 * (1 - Math.pow(1 - Math.min(1, t.t / 0.5), 3));
+    ctx.globalAlpha = t.t > 0.55 ? 1 - (t.t - 0.55) / 0.2 : 1;
+    const pop = t.t < 0.08 ? 2 : t.big ? 2 : 1;
+    pixelText(ctx, t.str, t.x, t.y - rise, t.color, pop);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---- Big center banners (HTML text on top of the canvas)
+let bannerTimer = null;
+export function banner(text, cls = '') {
+  const el = document.getElementById('banner');
+  el.textContent = text;
+  el.className = '';
+  void el.offsetWidth; // restart CSS animation
+  el.className = 'show ' + cls;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => (el.className = ''), 1600);
+}

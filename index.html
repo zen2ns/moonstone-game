@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Geodling — Combat Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="wrap">
+    <canvas id="game" width="480" height="270"></canvas>
+
+    <div id="hud">
+      <div id="hud-left">
+        <div id="hpbar"><div id="hpfill"></div><span id="hptext">100/100</span></div>
+        <div id="dashpip">DASH</div>
+      </div>
+      <div id="hud-top"><span id="roominfo">ROOM 1</span><span id="waveinfo"></span></div>
+      <div id="hud-right"><div id="mats"></div><div id="crystal"></div></div>
+      <div id="mute"></div>
+    </div>
+
+    <div id="banner"></div>
+
+    <div id="dead">
+      <div class="panel">
+        <h2>SHATTERED</h2>
+        <p>Your materials are safe.</p>
+        <p class="start">Press R to reform</p>
+      </div>
+    </div>
+
+    <div id="overlay" class="show">
+      <div class="panel">
+        <h1>GEODLING</h1>
+        <p class="sub">combat demo</p>
+        <table class="controls">
+          <tr><td>WASD</td><td>Move</td></tr>
+          <tr><td>Left click</td><td>Sword (keep clicking to combo)</td></tr>
+          <tr><td>Right click</td><td>Shield block — raise it just in time to PARRY</td></tr>
+          <tr><td>Space</td><td>Dash (dodges through attacks)</td></tr>
+          <tr><td>1 – 6</td><td>Change your crystal color</td></tr>
+          <tr><td>Esc</td><td>Pause / controls &nbsp;·&nbsp; M: mute</td></tr>
+        </table>
+        <p class="start" id="start">Click to start</p>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

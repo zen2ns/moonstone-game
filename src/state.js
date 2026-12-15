@@ -1,0 +1,45 @@
+// Shared game state, constants and small math helpers.
+
+export const W = 480, H = 270;          // internal pixel resolution (scaled up to fit the window)
+export const TAU = Math.PI * 2;
+
+// Where entity feet are allowed to stand.
+export const ROOM = { x0: 24, y0: 56, x1: 456, y1: 252 };
+export const DOOR = { x: 240, w: 32 };
+
+export const G = {
+  t: 0,
+  state: 'title',           // title | play | dead
+  paused: false,
+  player: null,
+  enemies: [], projectiles: [], particles: [], drops: [], texts: [], glyphs: [], afterimages: [], rings: [],
+  shake: 0, hitstop: 0, vignette: 0,
+  room: 1, wave: 0, waves: [], waveDelay: 0, roomCleared: false, doorOpen: 0, chest: null,
+  hpMul: 1, dmgMul: 1, spdMul: 1,
+  materials: { slag: 0, voidglass: 0, core: 0 },
+  crystal: 'frost',
+  mouse: { x: W / 2, y: H / 2 },
+  fade: 0, fadeDir: 0,
+  floor: null,
+};
+
+export const input = {
+  keys: new Set(), pressed: new Set(),
+  lmb: false, rmb: false, lmbPressed: false,
+};
+export function consumePressed() { input.pressed.clear(); input.lmbPressed = false; }
+export const key = (...codes) => codes.some(c => input.keys.has(c));
+
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const rand = (a, b) => a + Math.random() * (b - a);
+export const randi = (a, b) => Math.floor(rand(a, b + 1));
+export const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+export function angDiff(a, b) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return d;
+}
+export function shake(n) { G.shake = Math.max(G.shake, n); }
+export function hitstop(s) { G.hitstop = Math.max(G.hitstop, s); }
