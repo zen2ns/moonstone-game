@@ -5,7 +5,7 @@ import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop } from './enemies.js';
 import { spark, ring, banner, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
-import { devChestLoot, BASE_MATS } from './materials.js';
+import { devChestLoot, BASE_MATS, matKey } from './materials.js';
 
 export const TORCHES = [{ x: 120, y: 26 }, { x: 360, y: 26 }];
 
@@ -100,7 +100,7 @@ export function updateRoom(dt) {
       spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
       ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
       const n = 3 + G.room;
-      for (let i = 0; i < n; i++) spawnDrop(BASE_MATS[randi(0, BASE_MATS.length - 1)], c.x, c.y - 2);
+      for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), c.x, c.y - 2);
       p.heal(25);
     }
   }

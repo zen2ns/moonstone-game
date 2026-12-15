@@ -73,20 +73,17 @@ Rune stones give you magic skills. Equip one in the **Right-click** slot and one
 ## Forging
 Every room has a **forge** (top left). Walk up to it and press **F**. The game pauses while the menu is open.
 
-- **Craft**: forge new weapons, armor and runes from a recipe list (cost shown; red = not enough).
-- **Upgrade**: pick an item, click materials to put 2-6 of them on the table, then **Forge Upgrade**. You're offered **3 upgrades** based on what you put in; pick one. More materials = better odds of **Rare** and **Epic** upgrades. Weapons hold 4 upgrades, armor and runes 3.
+- **Craft**: forge new weapons, armor and runes (cost in red = not enough).
+- **Upgrade**: pick an item, pick **one material** for the anvil, press **Forge**, then choose 1 of 3 upgrades.
+  - The material's **type** decides what kind of upgrade you get. A ★ next to a material means it has an upgrade made just for that item.
+  - The material's **quality** decides how strong it is: white = Common, blue = Rare, purple = Epic (e.g. Iron → Steel → Moonsteel).
+  - Each upgrade on an item costs more than the last.
+  - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
 - **Scrap**: break gear down for a small part of its recipe back.
 
-Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element (Fire, Ice, Lightning, Moon, Wind, Poison, Earth). For now, the **developer chest** (top right of every room, blue label) gives you a big pile of everything; enemies don't drop materials yet.
+Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (top right of every room) gives a pile of everything.
 
-| Material | On a weapon | On armor | On a rune |
-|---|---|---|---|
-| Metal | damage, knockback | protection | damage |
-| Wood | attack speed, reach | max HP | cooldown |
-| Stone | 3rd-hit damage | max HP + protection | area |
-| Leather | faster charge | protection + speed, dash cooldown | cooldown + damage |
-| String | charged damage, reach | speed, dash cooldown | damage + area |
-| Essence | that element on your hits (burn, chill, poison, chain lightning, moon burst, quake, wind) | **Ward** (resist it), **Shell** (burst back when hit) or **Attuned** (boost that element) | its own element: much stronger; another element: adds that effect |
+**Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
 ## What's in this demo
 - One arena per room, with 3 waves of enemies. Each new room adds more enemies and makes them tougher.

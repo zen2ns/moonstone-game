@@ -86,7 +86,9 @@ export class Player {
       const dx = ml ? mx : Math.cos(this.lookAng), dy = ml ? my : Math.sin(this.lookAng);
       this.dashDir = { x: dx, y: dy };
       this.state = 'dash'; this.action = null; this.blocking = false;
-      this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown * (1 - Math.min(0.5, armorStats().dashCd));
+      const ast = armorStats();
+      this.dashT = TUNING.dashTime; this.dashCd = TUNING.dashCooldown * (1 - Math.min(0.5, ast.dashCd));
+      this.dashMul = 1 + (ast.dashDist || 0); this.dashHit = ast.dashHit || 0; this.dashHits = new Set();
       this.iframes = Math.max(this.iframes, TUNING.dashIframes);
       this.ivx = this.ivy = 0;
       this.dashFlash = 0.05; this.afterT = 0;
@@ -105,7 +107,11 @@ export class Player {
     if (this.state === 'dash') {
       this.dashT -= dt;
       const k = 1 - this.dashT / TUNING.dashTime;          // 0 -> 1 over the dash
-      const spd = TUNING.dashSpeed * (1 - 0.55 * k * k);    // fast start, eases out
+      const spd = TUNING.dashSpeed * (this.dashMul || 1) * (1 - 0.55 * k * k);    // fast start, eases out (Fleetfoot boots: farther)
+      if (this.dashHit) for (const e of G.enemies) { // Shoulder Charge boots
+        if (e.dead || this.dashHits.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 9) continue;
+        this.dashHits.add(e); e.hurt(Math.round(this.dashHit), this.dashDir.x, this.dashDir.y, 220, false, 0.3); hitstop(0.03); shake(0.8); sfx.hit(false);
+      }
       this.vx = this.dashDir.x * spd;
       this.vy = this.dashDir.y * spd;
       this.trail(dt);
@@ -215,6 +221,10 @@ export class Player {
   // Dash attack (shield bash, dagger stab-dash). `ab`: { dur, speed, dmg, kb, stun? }
   startLunge(ab, w, iframes, combo = false) {
     this.blocking = false;
+    const s = this.wm();
+    if (s.lungeDist) ab = { ...ab, dur: ab.dur * (1 + s.lungeDist) };
+    if (s.bashDmg && w.key === 'shield') ab = { ...ab, dmg: Math.round(ab.dmg * (1 + s.bashDmg)) };
+    if (iframes && s.knives) for (let i = 0; i < s.knives; i++) this.fireArrow({ dmg: 6, speed: 420, kb: 80, angOff: (i - (s.knives - 1) / 2) * 0.25 });
     this.action = { kind: 'lunge', t: 0, ab, w, slot: 'main', btn: 'left', angle: this.aim, hit: new Set(), combo };
     if (iframes) this.iframes = Math.max(this.iframes, ab.dur);
     this.ivx = this.ivy = 0;
@@ -233,8 +243,10 @@ export class Player {
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
   hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
     const s = this.wm();
-    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1);
-    e.hurt(Math.max(1, Math.round(d)), dx, dy, kb * (1 + (s.kb || 0) + (s.gust || 0)), big, stun);
+    const weak = e.hp < e.maxHp * 0.4 ? 1 + (s.execute || 0) : 1, wasAlive = !e.dead;
+    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * weak;
+    e.hurt(Math.max(1, Math.round(d)), dx, dy, kb * (1 + (s.kb || 0) + (s.gust || 0)), big, stun + (s.stunAll || 0));
+    if (wasAlive && e.dead && s.lifeOnKill) this.heal(s.lifeOnKill);
     if (!e.dead || s.static) weaponElements(e, s, big);
   }
   // Charged attacks: Taut upgrades add damage.
@@ -246,8 +258,13 @@ export class Player {
     return r;
   }
   // Attack speed and reach upgrades.
-  scaleSwing(def) {
-    const s = this.wm(), sp = 1 + (s.speed || 0), rg = 1 + (s.range || 0);
+  scaleSwing(def, src) {
+    const s = this.wm(), sp = 1 + (s.speed || 0) + (src === 'primary' ? s.comboSpeed || 0 : 0);
+    let rg = 1 + (s.range || 0);
+    if (def.pose === 'thrust') rg += s.thrustRange || 0;
+    if (def.spin && s.spinBoost) { rg += s.spinBoost; def = { ...def, dmg: Math.round(def.dmg * (1 + s.spinBoost)) }; }
+    if (s.arc && !def.spin) def = { ...def, arc: Math.min(Math.PI, def.arc * (1 + s.arc)), fxW: def.fxW && def.fxW * (1 + s.arc / 2) };
+    if (src === 'alt' && s.altStun) def = { ...def, stun: (def.stun || 0) + s.altStun };
     if (sp === 1 && rg === 1) return def;
     return { ...def, wind: def.wind / sp, active: def.active / sp, recover: def.recover / sp, range: def.range * rg, fx: def.fx * rg,
       reach: def.reach && def.reach * rg, aoe: def.aoe && def.aoe * rg };
@@ -259,7 +276,7 @@ export class Player {
   }
 
   startSwing(def, s, src, btn, step = 0, n = 1) {
-    def = this.scaleSwing(def);
+    def = this.scaleSwing(def, src);
     const dir = def.pose === 'smash' ? (Math.cos(this.aim) >= 0 ? 1 : -1) : def.dir;
     this.action = { kind: 'swing', def, w: s.w, slot: s.slot, spec: s, src, btn, step, n, t: 0, angle: this.aim, dir, hit: new Set(), active: false, landed: false, smashed: false };
     this.blocking = false;
@@ -286,7 +303,10 @@ export class Player {
           return;
         }
         if (a.t >= HOLD_TIME && a.w.alt.type === 'charge') this.action = { kind: 'charge', t: 0, ab: a.w.alt, w: a.w, slot: 'main', btn: 'left', full: false };
-        if (a.t >= HOLD_TIME && a.w.alt.type === 'whirl') this.action = { kind: 'whirl', t: 0, w: a.w, slot: 'main', ang: this.aim, hits: new Map() };
+        if (a.t >= HOLD_TIME && a.w.alt.type === 'whirl') {
+          const s = this.wm(), al = a.w.alt;
+          this.action = { kind: 'whirl', t: 0, w: { ...a.w, alt: { ...al, radius: al.radius * (1 + (s.whirlRadius || 0)), dmg: Math.round(al.dmg * (1 + (s.whirlDmg || 0))) } }, slot: 'main', ang: this.aim, hits: new Map() };
+        }
         return;
       }
       case 'lunge': {
@@ -310,8 +330,8 @@ export class Player {
       case 'load': // bow: pull the string back, then loose the arrow
         if (a.t >= a.dur) {
           const ab = a.ab;
-          const n = ab.multi || 1;
-          for (let i = 0; i < n; i++) this.fireArrow({ dmg: ab.dmg, speed: ab.speed, kb: ab.kb, pierce: 1, angOff: (i - (n - 1) / 2) * (ab.spread || 0) });
+          const n = (ab.multi || 1) + (this.wm().multi || 0);
+          for (let i = 0; i < n; i++) this.fireArrow({ dmg: ab.dmg, speed: ab.speed, kb: ab.kb, pierce: 1, angOff: (i - (n - 1) / 2) * (ab.spread || 0.15) });
           this.action = { kind: 'recover', t: 0, dur: ab.recover, slot: a.slot, w: a.w };
           if (a.combo) this.comboTimer = TUNING.comboWindow + 0.1;
         }
@@ -471,6 +491,13 @@ export class Player {
     for (const b of G.projectiles) {
       if (b.owner === 'enemy' && dist(b.x, b.y, cx, cy) < d.aoe + 4) { b.dead = true; spark(b.x, b.y, b.z, '#ffffff', 5, 80); }
     }
+    const af = this.wm().aftershock;
+    if (af) G.spells.push({ layer: 'ground', t: 0, update() {
+      if (this.t < 0.35) return true;
+      ring(cx, cy, c.mid, 3, d.aoe * 1.25, 0.35); dust(cx, cy, 8, '#8c7f78'); sfx.slam(); shake(d.shake * 0.5);
+      for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, cx, cy) < d.aoe * 1.25 + e.r) G.player.hitEnemy(e, Math.round(d.dmg * af), e.x - cx, e.y - cy, d.kb * 0.5, false, 0.3);
+      return false;
+    }, draw() {} });
     sfx.slam();
     shake(landed ? d.shake : d.shake * 0.5);
     if (landed) { hitstop(d.hitstop); G.kickX += Math.cos(a.angle) * d.kick; G.kickY += Math.sin(a.angle) * d.kick; }
@@ -478,6 +505,8 @@ export class Player {
 
   // A crescent of energy that flies forward, cutting through every enemy (scythe, gauntlet power punch).
   launchWave(ang, wv) {
+    const wb = this.wm().waveBoost || 0;
+    if (wb) wv = { ...wv, dmg: Math.round(wv.dmg * (1 + wb)), range: wv.range * (1 + wb), big: true };
     const c = CRYSTALS[G.crystal], cs = Math.cos(ang), sn = Math.sin(ang);
     sfx.swing(true);
     G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
@@ -506,6 +535,9 @@ export class Player {
 
   // Glaive: flies out, (hovers / ricochets), then comes back to your hand. Hits on the way out and back.
   throwGlaive(ab, combo) {
+    const gs = this.wm();
+    ab = { ...ab, bounces: (ab.bounces || 0) + (ab.hover ? 0 : gs.bounces || 0), hover: ab.hover && ab.hover * (1 + (gs.hoverBoost || 0)) };
+    const hoverDmg = Math.round(5 * (1 + (gs.hoverBoost || 0)));
     const P = this, c = CRYSTALS[G.crystal], a0 = this.aim;
     sfx.swing(!!ab.big);
     const g = { layer: 'air', t: 0, x: this.x + Math.cos(a0) * 10, y: this.y + Math.sin(a0) * 7, z: 12,
@@ -514,7 +546,7 @@ export class Player {
       recall() { if (this.state !== 'back') { this.state = 'back'; this.hits.clear(); this.bt = 0; } },
       hitE(e, dx, dy) {
         const l = Math.hypot(dx, dy) || 1, hover = this.state === 'hover';
-        G.player.hitEnemy(e, hover ? 5 : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
+        G.player.hitEnemy(e, hover ? hoverDmg : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
         G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: this.spin, t: 0, life: 0.1, big: false });
         hitstop(0.03); shake(0.5); sfx.hit(false);
       },
@@ -578,6 +610,8 @@ export class Player {
   }
 
   fireArrow(o) {
+    const ws = this.wm();
+    o = { ...o, speed: o.speed * (1 + (ws.arrowSpeed || 0)), pierce: (o.pierce || 1) + (ws.pierce || 0) };
     const a = this.aim + (o.angOff || 0), c = CRYSTALS[G.crystal];
     G.projectiles.push({
       kind: 'arrow', x: this.x + Math.cos(a) * 12, y: this.y + Math.sin(a) * 8, z: 13,
@@ -601,7 +635,7 @@ export class Player {
       const a = Math.atan2(sy - this.cy, sx - this.cx);
       if (Math.abs(angDiff(this.aim, a)) < TUNING.blockAngle) {
         const shX = this.cx + Math.cos(this.aim) * 12, shY = this.cy + Math.sin(this.aim) * 8;
-        if (this.blockT < TUNING.parryWindow) {
+        if (this.blockT < TUNING.parryWindow * (1 + (this.wm().parryWin || 0))) {
           hitstop(0.13); shake(2.5); sfx.parry();
           ring(shX, shY + 8, '#ffffff', 2, 30, 0.3);
           spark(shX, shY, 0, '#fff8c0', 16, 150);
@@ -628,7 +662,7 @@ export class Player {
     const st = armorStats();
     dmg = Math.max(1, Math.round(dmg * (1 - st.def) * (1 - Math.min(0.8, (st.ward[opts.el] || 0) / 100))));
     this.hp -= dmg;
-    this.iframes = TUNING.hurtIframes;
+    this.iframes = TUNING.hurtIframes + (st.iframesUp || 0);
     this.flash = 0.1;
     this.action = null;
     this.ivx += Math.cos(away) * 170; this.ivy += Math.sin(away) * 170;
@@ -636,6 +670,10 @@ export class Player {
     G.vignette = 1;
     addText(this.cx, this.cy - 18, dmg, '#ff5c6c');
     spark(this.cx, this.y, 12, CRYSTALS[G.crystal].mid, 8, 100);
+    if (this.hp <= 0 && st.secondWind && this.windRoom !== G.room) { // Second Wind chest: survive once per room
+      this.windRoom = G.room; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
+    }
+    if (st.thorns) for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, sx, sy) < e.r + 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
     if (this.hp <= 0) this.die();
     else retaliate(this); // Shell upgrades on armor
     return 'hit';
@@ -780,7 +818,7 @@ export class Player {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.scale(pop, pop);
-      if (!bashing && this.blockT < TUNING.parryWindow) {
+      if (!bashing && this.blockT < TUNING.parryWindow * (1 + (this.wm().parryWin || 0))) {
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(sp.bigShieldWhite, -Math.floor(big.width / 2) + ox, -Math.floor(big.height / 2) + oy);
       }
       ctx.drawImage(big, -Math.floor(big.width / 2), -Math.floor(big.height / 2));

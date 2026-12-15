@@ -4,7 +4,7 @@ import { G, ROOM, clamp, dist, rand, randi, shake, hitstop, TAU } from './state.
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
-import { MATERIALS } from './materials.js';
+import { matColor } from './materials.js';
 
 // Base stats. Rooms scale hp / damage up (see room.js).
 export const ENEMY_DEFS = {
@@ -331,9 +331,9 @@ export function updateDrops(dt) {
     d.x = clamp(d.x, ROOM.x0, ROOM.x1); d.y = clamp(d.y, ROOM.y0, ROOM.y1);
     if (!p.dead && d.t > 0.5 && pd < 8) {
       d.dead = true;
-      G.materials[d.type]++;
+      G.materials[d.type] = (G.materials[d.type] || 0) + 1;
       sfx.pickup();
-      addText(p.x, p.y - 22, '+1', MATERIALS[d.type].color);
+      addText(p.x, p.y - 22, '+1', matColor(d.type));
     }
   }
   G.drops = G.drops.filter(d => !d.dead);

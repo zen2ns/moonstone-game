@@ -4,7 +4,7 @@ import { G, W, H, input, consumePressed, rand, TAU, dist } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER } from './sprites.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop } from './enemies.js';
-import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials } from './materials.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { startRoom, updateRoom, drawGlyph, drawChest, drawForge, drawDoor, drawTorch, TORCHES } from './room.js';
 import { pixelText } from './fx.js';
@@ -308,8 +308,8 @@ function updateHUD() {
   $('dashpip').classList.toggle('ready', p.dashCd <= 0);
   $('roominfo').textContent = 'ROOM ' + G.room;
   $('waveinfo').textContent = G.roomCleared ? 'CLEARED - EXIT NORTH' : `WAVE ${Math.max(1, G.wave)}/${G.waves.length || 3}`;
-  const ess = ESSENCES.reduce((a, k) => a + (G.materials[k] || 0), 0);
-  const mats = BASE_MATS.map(k => `<div class="mat"><i style="background:${MATERIALS[k].color}"></i>${G.materials[k]}</div>`).join('') +
+  const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
+  const mats = BASE_MATS.map(k => `<div class="mat"><i style="background:${MATERIALS[k].color}"></i>${haveType(k)}</div>`).join('') +
     `<div class="mat" title="essences"><i class="ess"></i>${ess}</div>`;
   if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
   $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
