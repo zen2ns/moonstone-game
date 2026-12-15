@@ -8,6 +8,7 @@ export const ROOM = { x0: 24, y0: 56, x1: 456, y1: 252 };
 
 export const G = {
   t: 0,
+  gold: 0,                  // spent at shops and gambling shrines; lost when you die
   run: null,                // the current crypt run: boss order, start time, kills, gear found
   state: 'title',           // title | play | dead
   paused: false,

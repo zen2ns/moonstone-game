@@ -29,6 +29,9 @@ body.playing #hud { opacity: 1; }
 #roominfo { color: #ffe066; }
 #hud-right { position: absolute; right: calc(var(--s) * 20px); top: calc(var(--s) * 1.5px); display: flex; gap: calc(var(--s) * 5px); align-items: center; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; }
 #mats { display: flex; gap: calc(var(--s) * 4px); }
+#gold { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #ffd34a; }
+#gold i { display: inline-block; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); border-radius: 50%; background: #ffd34a; border: calc(var(--s) * 0.5px) solid #8a5a1a; }
+#bless { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.8em; }
 .mat, #crystal { display: flex; align-items: center; gap: calc(var(--s) * 2px); }
 .mat i, #crystal i { display: inline-block; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); transform: rotate(45deg); border: calc(var(--s) * 0.5px) solid #1b1626; }
 #mute { position: absolute; right: calc(var(--s) * 20px); bottom: calc(var(--s) * 1.5px); color: #857d97; }

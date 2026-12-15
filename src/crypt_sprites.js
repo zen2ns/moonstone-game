@@ -278,6 +278,36 @@ const PYLON = [
   'rrrrrrr',
 ];
 
+// ---- Mimic: a treasure chest with eyes on its lid; open = rows of teeth and a long tongue
+const MIMIC = [
+  '..oooooooooo..',
+  '.obbbbbbbbbbo.',
+  'obBrBBBBBBrBbo',
+  'oyyyyyyyyyyyyo',
+  'obBBBByyBBBBbo',
+  'obbbbyWWybbbbo',
+  'obBBBByyBBBBbo',
+  'obbbbbbbbbbbbo',
+  'oyyyyyyyyyyyyo',
+  '.oooooooooooo.',
+];
+const MIMIC_OPEN = [
+  '..oooooooooo..',
+  '.obbbbbbbbbbo.',
+  'obBrBBBBBBrBbo',
+  'oyyyyyyyyyyyyo',
+  'otktktktktktko',
+  'okkkkkkkkkkkko',
+  'okkkTTTTTkkkko',
+  'okkkkTTTTTTkko',
+  'oktktktktktkto',
+  'oyyyyyyyyyyyyo',
+  'obBBBByyBBBBbo',
+  'obbbbbbbbbbbbo',
+  'oyyyyyyyyyyyyo',
+  '.oooooooooooo.',
+];
+
 export function buildCryptSprites() {
   const add = (name, rows, pal, white = true) => {
     S[name] = makeSprite(outlineGrid(rows), pal);
@@ -304,5 +334,7 @@ export function buildCryptSprites() {
   add('golem', golem, stone);
   add('golemR', golem, { ...stone, C: '#ffd0f0', c: '#b05fd0', W: '#ffffff', E: '#ff9ae0' }); // last phase: the moonstone burns violet
   add('pylon', PYLON, stone);
+  const mimicPal = { B: '#8a5a34', b: '#5e3a22', y: '#e0b84a', W: '#fff3b0', k: '#120d0a', r: '#ff4d5e', t: '#f4efe0', T: '#d04a6a' };
+  add('mimic', MIMIC, mimicPal); add('mimicOpen', MIMIC_OPEN, mimicPal);
   add('warden', warden, { H: '#d8cfb0', A: '#4f5a6b', a: '#343c4a', L: '#8592a8', B: '#e6dfc8', b: '#aea48a', e: '#7fe8ff', C: '#2f5652', c: '#1d3634', M: '#5f9a52' });
 }

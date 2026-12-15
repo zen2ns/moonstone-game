@@ -8,6 +8,7 @@ import { slide, solidAt } from './world.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
+import { blessStats } from './blessings.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
 const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone',
@@ -293,7 +294,9 @@ export class Player {
     const crit = s.crit && Math.random() < s.crit;
     if (crit) m *= 2;
     const wasAlive = !e.dead;
-    const d = dmg * (1 + (s.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * m;
+    const bl = blessStats();
+    const d = dmg * (1 + (s.dmg || 0) + (bl.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * m;
+    if (bl.lifesteal && !e.prop && !e.dead) this.hp = Math.min(this.maxHp, this.hp + d * bl.lifesteal); // Blood Moon / Vampire
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0));
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
@@ -757,6 +760,8 @@ export class Player {
     shake(6); hitstop(0.25); sfx.death();
     G.state = 'dead';
     banner('DEFEATED', 'red');
+    if (G.gold > 0) addText(this.cx, this.cy - 30, '-' + G.gold + ' GOLD', '#ffd34a', true);
+    G.gold = 0; // gold is lost when you die (materials are safe)
     setTimeout(() => document.getElementById('dead').classList.add('show'), 900);
   }
 

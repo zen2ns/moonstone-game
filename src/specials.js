@@ -1,0 +1,581 @@
+// Special rooms: the fun surprises on each floor (2 per floor, 3 if you're lucky).
+//
+//   shop        - a merchant sells gear and armor for gold, plus a healing potion
+//   witch       - a witch offers 1 of 3 runes, free
+//   gamble      - a golden idol: pay gold, spin, win junk or treasure
+//   cursed      - a cursed chest: opening it locks the room and calls elite guardians; beat them for the loot
+//   trial       - an obelisk: survive 30 seconds of endless monsters for a reward
+//   duel        - a champion statue: challenge it and it comes alive as an elite
+//   altar       - a moon altar: pick 1 of 3 blessings for the rest of the run
+//   sacrifice   - a blood altar: trade max HP for a strong dark blessing
+//   adventurer  - a lost adventurer asks for some materials and repays you on the next floor
+//   mimic       - looks exactly like a treasure room... until you open the chest
+//   secret      - hidden behind a cracked wall in another room; break the wall to find it
+// (treasure, forge and the moon spring live in room.js and share the same pool.)
+//
+// Each object in these rooms is a "thing" with a kind; SPECIAL[kind] says how it's drawn, what F does near it,
+// and what lights it gives off.
+
+import { G, dist, rand, randi, TAU } from './state.js';
+import { S, OUT, weaponIcon, armorIcon } from './sprites.js';
+import { Enemy, spawnDrop } from './enemies.js';
+import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
+import { sfx } from './sfx.js';
+import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType } from './materials.js';
+import { TILE } from './world.js';
+import { addItem } from './weapons.js';
+import { RECIPES, baseName } from './forge.js';
+import { RUNES, runeIcon } from './skills.js';
+import { ARMOR } from './armor.js';
+import { BLESSINGS, DARK_BLESSINGS, SACRIFICE_HP, addBlessing, blessingDef } from './blessings.js';
+import { startFight, lockRoom, POOL, FLOORS } from './room.js';
+
+// ---------------- the pool of special rooms (weights: how often each shows up)
+export const SPECIAL_POOL = [
+  ['shop', 3], ['witch', 2], ['treasure', 3], ['forge', 2], ['heal', 2], ['gamble', 1.5], ['cursed', 1.5], ['trial', 1.5],
+  ['duel', 1.5], ['altar', 2], ['sacrifice', 1], ['adventurer', 1.2], ['mimic', 1], ['secret', 1.5],
+];
+export const ROOM_LABEL = {
+  treasure: 'TREASURE', forge: 'FORGE', heal: 'MOON SPRING', boss: 'PORTAL OPEN', start: 'EXPLORE',
+  shop: 'SHOP', witch: "WITCH'S HUT", gamble: 'GAMBLING SHRINE', cursed: 'CURSED VAULT', trial: 'ARENA TRIAL', duel: 'STATUE DUEL',
+  altar: 'MOON ALTAR', sacrifice: 'BLOOD ALTAR', adventurer: 'LOST ADVENTURER', mimic: 'TREASURE', secret: 'SECRET ROOM',
+};
+// how high the "F  ..." prompt floats over each thing
+export const PROMPT_Y = { portal: 44, pedestal: -14, gamble: 50, obelisk: 52, duelstatue: 46, bloodaltar: 32, cursed: 26, goldpile: 20, npc: 30 };
+export const MAP_ICON = {
+  boss: '#ff4d5e', treasure: '#ffe066', mimic: '#ffe066', secret: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0',
+  shop: '#ffd34a', witch: '#9fe05a', gamble: '#ffb347', cursed: '#b05fd0', trial: '#ff6a4a', duel: '#d6d0cc',
+  altar: '#c4f5ff', sacrifice: '#d0204a', adventurer: '#7fd6f0',
+};
+
+// ---------------- helpers
+const R = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+const GEAR = () => Object.keys(RECIPES).filter(k => !k.startsWith('rune_'));
+const RUNE_TYPES = () => Object.keys(RUNES).map(k => 'rune_' + k);
+// n different picks, preferring things you don't own yet
+function freshPicks(list, n, r = Math.random) {
+  const owned = new Set(G.items.map(i => i.type)), fresh = list.filter(k => !owned.has(k));
+  const pool = (fresh.length >= n ? fresh : list).slice(), out = [];
+  while (out.length < n && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+}
+const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + 5 * (Math.max(1, G.depth) - 1);
+const iconCache = {};
+function iconOf(type) {
+  if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal);
+  return iconCache[type + G.crystal];
+}
+export function giveGear(type, x, y, verb = 'FOUND') {
+  addItem(type); if (G.run) G.run.items++;
+  banner(verb + ': ' + baseName(type).toUpperCase(), 'gold');
+  addText(x, y - 30, 'NEW GEAR! (I)', '#ffe066', true);
+  sfx.chest();
+}
+const coins = (n, x, y) => { for (let i = 0; i < n; i++) spawnDrop('gold', x, y); };
+const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? Math.min(2, q + 1) : q), x, y); };
+const roomOf = t => t.room;
+const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
+  const pool = POOL.filter(e => e[2] <= Math.max(1, G.depth) && e[0] !== 'mite'), out = [];
+  const tough = pool.filter(e => e[0] !== 'bat');
+  for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
+  return out;
+};
+function reward(t, x, y, { gear = true, gold = 10 } = {}) { // a chest pops up with gear, and gold spills out
+  if (gear) G.level.things.push({ kind: 'chest', x, y, opened: false, t: 0, item: true, room: roomOf(t) });
+  coins(gold, x, y);
+  ring(x, y, '#ffe066', 4, 36, 0.4); spark(x, y, 8, '#ffe066', 20, 120, 0.7);
+}
+
+// ---------------- room templates (merged into room.js TEMPLATES)
+// Doorway lanes run through the middle of every wall (dcx / dcy), so NPCs sit off to the sides.
+export const SPECIAL_TEMPLATES = {
+  shop: { type: 'shop', size: [15, 15, 11, 11], build(m, a, r) {
+    const nx = m.dcx + 4;
+    a.thing({ kind: 'npc', who: 'merchant', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
+    for (let x = nx - 1; x <= nx + 1; x++) a.block(x, m.ty0 + 1);
+    const wares = freshPicks(GEAR(), 2, r);
+    [m.dcx - 3, m.dcx].forEach((x, i) => a.thing({ kind: 'pedestal', item: wares[i], price: priceOf(wares[i]), x: x * TILE + 8, y: m.dcy * TILE + 10 }));
+    a.thing({ kind: 'pedestal', potion: true, price: 10 + 4 * (Math.max(1, G.depth) - 1), x: (m.dcx + 3) * TILE + 8, y: m.dcy * TILE + 10 });
+    a.crate(m.tx0 + 1, m.ty0 + 1); a.crate(m.tx0 + 2, m.ty0 + 1); a.urn(m.tx0 + 1, m.ty0 + 2);
+    a.candle(m.tx0 + 1, m.ty1 - 1); a.candle(m.tx1 - 1, m.ty1 - 1);
+    a.carpet = true;
+  } },
+  witch: { type: 'witch', size: [15, 15, 11, 11], build(m, a, r) {
+    const nx = m.dcx - 4;
+    a.thing({ kind: 'npc', who: 'witch', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
+    a.thing({ kind: 'cauldron', x: (nx + 2) * TILE + 8, y: (m.ty0 + 2) * TILE + 4 });
+    a.block(nx, m.ty0 + 1); a.block(nx + 2, m.ty0 + 1);
+    const runes = freshPicks(RUNE_TYPES(), 3, r);
+    [m.dcx - 3, m.dcx, m.dcx + 3].forEach((x, i) => a.thing({ kind: 'pedestal', item: runes[i], price: 0, group: 'witch' + m.id, x: x * TILE + 8, y: m.dcy * TILE + 10 }));
+    a.puddle(m.px0 + 22, m.py1 - 14, 16, 7); a.urn(m.tx1 - 1, m.ty0 + 1); a.urn(m.tx1 - 2, m.ty0 + 1);
+    a.moss = 0.7;
+  } },
+  gamble: { type: 'gamble', size: [13, 13, 11, 11], build(m, a) {
+    a.thing({ kind: 'gamble', x: m.dcx * TILE + 8, y: (m.dcy - 1) * TILE + 4, uses: 0, spin: 0 });
+    for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 2);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.urn(m.tx0 + 2, m.ty1); a.urn(m.tx1 - 2, m.ty1);
+  } },
+  cursed: { type: 'cursed', size: [15, 17, 11, 11], build(m, a) {
+    a.thing({ kind: 'cursed', x: m.dcx * TILE + 8, y: m.dcy * TILE + 12, armed: false, opened: false, t: 0 });
+    for (const [x, y] of [[m.dcx - 4, m.dcy - 2], [m.dcx + 4, m.dcy - 2], [m.dcx - 4, m.dcy + 2], [m.dcx + 4, m.dcy + 2]]) a.pillar(x, y);
+    a.moss = 0.4;
+  } },
+  trial: { type: 'trial', size: [17, 19, 11, 13], build(m, a) {
+    a.thing({ kind: 'obelisk', x: m.dcx * TILE + 8, y: (m.dcy - 1) * TILE + 2, state: 'idle', time: 0, spawnT: 0 });
+    a.block(m.dcx, m.dcy - 2);
+    for (const [x, y] of [[m.tx0 + 3, m.ty0 + 2], [m.tx1 - 3, m.ty0 + 2], [m.tx0 + 3, m.ty1 - 2], [m.tx1 - 3, m.ty1 - 2]]) a.pillar(x, y);
+  } },
+  duel: { type: 'duel', size: [15, 17, 11, 13], build(m, a) {
+    a.thing({ kind: 'duelstatue', x: m.dcx * TILE + 8, y: (m.dcy - 1) * TILE + 2, woke: false });
+    a.block(m.dcx, m.dcy - 2);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1]]) a.candle(x, y);
+    a.statue(m.tx0 + 2, m.ty1 - 1); a.statue(m.tx1 - 2, m.ty1 - 1);
+  } },
+  altar: { type: 'altar', size: [15, 15, 11, 11], build(m, a, r) {
+    a.thing({ kind: 'moonaltar', x: m.dcx * TILE + 8, y: (m.dcy - 2) * TILE + 6 });
+    for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 3);
+    const keys = Object.keys(BLESSINGS).filter(k => !(G.run?.bless || []).includes(k)), picks = [];
+    while (picks.length < 3 && keys.length) picks.push(keys.splice(Math.floor(r() * keys.length), 1)[0]);
+    [m.dcx - 3, m.dcx, m.dcx + 3].forEach((x, i) => picks[i] && a.thing({ kind: 'pedestal', bless: picks[i], price: 0, group: 'altar' + m.id, x: x * TILE + 8, y: (m.dcy + 1) * TILE + 10 }));
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+  } },
+  sacrifice: { type: 'sacrifice', size: [13, 13, 11, 11], build(m, a) {
+    a.thing({ kind: 'bloodaltar', x: m.dcx * TILE + 8, y: (m.dcy - 1) * TILE + 6, used: false });
+    for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 2);
+    for (const [x, y] of [[m.dcx - 3, m.dcy - 2], [m.dcx + 3, m.dcy - 2], [m.dcx - 3, m.dcy + 1], [m.dcx + 3, m.dcy + 1]]) a.candle(x, y);
+    a.moss = 0.1;
+  } },
+  adventurer: { type: 'adventurer', size: [13, 15, 11, 11], build(m, a, r) {
+    const want = BASE_MATS[Math.floor(r() * BASE_MATS.length)];
+    a.thing({ kind: 'campfire', x: (m.dcx + 2) * TILE + 8, y: (m.dcy - 2) * TILE + 12 });
+    a.block(m.dcx + 2, m.dcy - 2);
+    a.thing({ kind: 'npc', who: 'adventurer', want, n: 3, done: false, x: (m.dcx - 1) * TILE + 8, y: (m.dcy - 2) * TILE + 12 });
+    a.crate(m.tx0 + 1, m.ty1 - 1); a.urn(m.tx1 - 1, m.ty1 - 1);
+  } },
+  mimic: { type: 'mimic', size: [11, 11, 9, 9], build(m, a) { // a perfect copy of the treasure room
+    a.thing({ kind: 'chest', x: m.dcx * TILE + 8, y: m.dcy * TILE + 12, opened: false, t: 1, item: true, mimic: true });
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.carpet = true;
+  } },
+  secret: { type: 'secret', size: [11, 11, 9, 9], build(m, a) {
+    a.thing({ kind: 'chest', x: (m.dcx - 2) * TILE + 8, y: m.dcy * TILE + 12, opened: false, t: 1, item: true });
+    a.thing({ kind: 'goldpile', x: (m.dcx + 2) * TILE + 8, y: m.dcy * TILE + 12, taken: false });
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.moss = 0.8;
+  } },
+};
+
+// The mimic: opening the chest wakes it up and locks the room.
+export function wakeMimic(c) {
+  const m = c.room;
+  G.level.things.splice(G.level.things.indexOf(c), 1);
+  const e = new Enemy('mimic', c.x, c.y - 2);
+  e.hp = e.maxHp = Math.round(e.maxHp * G.hpMul);
+  e.onDeath = d => { G.level.things.push({ kind: 'chest', x: d.x, y: d.y + 6, opened: false, t: 0, item: true, room: m }); };
+  G.enemies.push(e);
+  banner("IT'S A MIMIC!", 'red'); sfx.bruteWind(); shake3();
+  startFight(m, [], () => banner('THE MIMIC DROPPED ITS TREASURE', 'gold'));
+}
+const shake3 = () => { G.shake = Math.max(G.shake || 0, 3); };
+
+// A gift waiting on the next floor from the adventurer you helped.
+export function placeGifts(start) {
+  if (!G.run || !G.run.owed) return;
+  for (let i = 0; i < G.run.owed; i++) G.level.things.push({ kind: 'chest', x: (start.dcx - 2 + i * 4) * TILE + 8, y: (start.dcy - 2) * TILE + 12, opened: false, t: 1, item: true, gift: true, room: start });
+  G.run.owed = 0;
+  setTimeout(() => banner('A GIFT FROM THE ADVENTURER', 'gold'), 1800);
+}
+
+// ---------------- per-frame (only the room you're in)
+export function updateSpecials(dt, m) {
+  const p = G.player;
+  for (const t of G.level.things) {
+    const sp = SPECIAL[t.kind];
+    if (!sp) continue;
+    t.t = (t.t || 0) + dt;
+    t.near = t.room === m && !p.dead && dist(t.x, t.y, p.x, p.y) < (sp.talk || 44);
+    if (sp.update && t.room === m) sp.update(t, dt, m);
+  }
+}
+// Text for the top HUD while something special is going on (the trial countdown).
+export function specialHUD() {
+  const z = G.zone;
+  if (!z || z.hall || !G.level) return null;
+  const o = G.level.things.find(t => t.kind === 'obelisk' && t.room === z && t.state === 'running');
+  return o ? 'SURVIVE  ' + Math.ceil(o.time) : null;
+}
+
+// ---------------- the things themselves
+export const SPECIAL = {
+  // A stone pedestal with something floating over it: gear to buy, a rune to take, a potion, or a blessing orb.
+  pedestal: {
+    range: 20,
+    label(t) {
+      if (t.sold || t.gone) return null;
+      if (t.bless) return 'CHOOSE';
+      return t.price ? 'BUY  ' + t.price + 'G' : 'TAKE';
+    },
+    use(t) {
+      if (t.price && G.gold < t.price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
+      G.gold -= t.price || 0;
+      t.sold = true; t.t = 0;
+      if (t.potion) { G.player.heal(Math.round(G.player.maxHp * 0.5)); sfx.crystal(); addText(t.x, t.y - 34, 'HEALED', '#7dff9a', true); }
+      else if (t.bless) { addBlessing(t.bless); const b = blessingDef(t.bless); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); }
+      else giveGear(t.item, t.x, t.y, t.price ? 'BOUGHT' : 'THE WITCH GIVES YOU');
+      spark(t.x, t.y - 18, 4, '#ffe066', 16, 100);
+      if (t.group) for (const o of G.level.things) if (o !== t && o.group === t.group && !o.sold) { o.gone = true; o.t = 0; spark(o.x, o.y - 18, 4, '#b77bff', 12, 80); }
+      if (t.group?.startsWith('witch')) { const w = G.level.things.find(o => o.who === 'witch' && o.room === t.room); if (w) w.say = 'USE IT WELL, DEARIE'; }
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      // stone pedestal
+      R(ctx, x - 7, y - 12, 14, 13, OUT); R(ctx, x - 6, y - 11, 12, 3, '#7a7393'); R(ctx, x - 6, y - 11, 12, 1, '#a39db8');
+      R(ctx, x - 4, y - 8, 8, 6, '#5e5872'); R(ctx, x - 4, y - 8, 2, 6, '#6b6480'); R(ctx, x - 6, y - 2, 12, 2, '#4a4560');
+      if (t.gone && t.t > 0.3) return;
+      if (t.sold) return;
+      const bob = Math.round(Math.sin(G.t * 3 + x) * 1.5), cy = y - 24 + bob;
+      ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : 1;
+      // glow under the item
+      ctx.globalAlpha *= 0.35; ctx.fillStyle = t.bless ? blessingDef(t.bless).color : t.potion ? '#ff5c6c' : t.item.startsWith('rune_') ? '#b77bff' : '#ffe066';
+      ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : 1;
+      if (t.bless) drawBlessOrb(ctx, x, cy, blessingDef(t.bless).color);
+      else if (t.potion) drawPotion(ctx, x, cy);
+      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
+      ctx.globalAlpha = 1;
+      if (t.gone) return;
+      if (t.price) pixelText(ctx, t.price + 'G', x, y + 3, G.gold >= t.price ? '#ffd34a' : '#ff5c6c');
+      if (t.near && G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
+        const name = t.bless ? blessingDef(t.bless).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
+        const desc = t.bless ? blessingDef(t.bless).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;
+        pixelText(ctx, name, x, cy - 22, '#ffffff');
+        if (desc) pixelText(ctx, desc, x, cy - 15, t.bless ? blessingDef(t.bless).color : '#7dff9a');
+      }
+    },
+    light: t => (t.sold || t.gone) ? null : [t.x, t.y - 24, 34, 0.6, t.bless ? blessingDef(t.bless).color : t.potion ? '#ff5c6c' : '#ffe066', 0.2],
+  },
+
+  // People. They talk when you come close.
+  npc: {
+    range: 26, talk: 60,
+    label(t) {
+      if (t.who !== 'adventurer' || t.done) return null;
+      return `GIVE ${t.n} ${t.want.toUpperCase()}`;
+    },
+    use(t) { // the adventurer's request
+      if (haveType(t.want) < t.n) { t.say = `YOU DON'T HAVE ${t.n} ${t.want.toUpperCase()}...`; sfx.fizzle(); return; }
+      let left = t.n;
+      for (let q = 0; q < 3 && left > 0; q++) { const k = matKey(t.want, q), take = Math.min(left, have(k)); G.materials[k] -= take; left -= take; }
+      t.done = true; sfx.chime();
+      if (G.depth >= FLOORS) { t.say = "THANK YOU! TAKE THIS, IT'S ALL I HAVE"; reward(t, t.x + 22, t.y + 8, { gold: 10 }); }
+      else { t.say = "THANK YOU! I'LL REPAY YOU ON THE NEXT FLOOR"; if (G.run) G.run.owed = (G.run.owed || 0) + 1; }
+    },
+    update(t) {
+      if (!t.say) t.say = { merchant: 'COIN FOR WARES, TRAVELER', witch: 'CHOOSE ONE, DEARIE. ONLY ONE.' }[t.who] ||
+        (t.done ? '' : `I LOST MY PACK... SPARE ${t.n} ${t.want.toUpperCase()}?`);
+    },
+    draw(ctx, t) {
+      if (t.who === 'merchant') drawMerchant(ctx, t); else if (t.who === 'witch') drawWitch(ctx, t); else drawAdventurer(ctx, t);
+      if (t.near && t.say) pixelText(ctx, t.say, t.x, t.y - (t.who === 'adventurer' ? 40 : 56), '#eafffa');
+    },
+    light: t => t.who === 'merchant' ? [t.x + 12, t.y - 26, 60, 0.8, '#ffb35c', 0.25] : null,
+  },
+  cauldron: {
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      R(ctx, x - 9, y - 11, 18, 12, OUT); R(ctx, x - 8, y - 10, 16, 10, '#2c2836'); R(ctx, x - 8, y - 10, 16, 2, '#4a4458');
+      R(ctx, x - 7, y - 10, 14, 2, '#6fd34a');
+      for (let i = 0; i < 3; i++) { const k = (G.t * 1.5 + i * 0.33) % 1; R(ctx, x - 4 + i * 4, Math.round(y - 11 - k * 5), 2, 2, k > 0.8 ? '#c9ff8a' : '#6fd34a'); }
+      R(ctx, x - 10, y - 3, 3, 3, '#ff7a2a'); R(ctx, x + 7, y - 3, 3, 3, '#ff7a2a'); R(ctx, x - 6, y, 12, 1, '#ffb35c'); // fire under it
+      if (Math.random() < 0.2) G.particles.push({ x: x + rand(-5, 5), y, z: 12, vx: 0, vy: 0, vz: 14, grav: -4, life: 0.9, max: 0.9, color: '#6fd34a', size: 1 });
+    },
+    light: t => [t.x, t.y - 10, 50, 0.7, '#6fd34a', 0.25],
+  },
+
+  // Gambling shrine: a golden idol. Feed it gold, it spins three reels.
+  gamble: {
+    range: 30,
+    label: t => t.spin > 0 ? null : t.uses >= 4 ? null : `GAMBLE  ${10 + t.uses * 5}G`,
+    use(t) {
+      const cost = 10 + t.uses * 5;
+      if (G.gold < cost) { addText(t.x, t.y - 40, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
+      G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; sfx.chime();
+    },
+    update(t, dt) {
+      if (t.spin <= 0) return;
+      t.spin -= dt;
+      if (Math.floor(t.spin * 12) !== Math.floor((t.spin + dt) * 12)) sfx.pickup();
+      if (t.spin > 0) return;
+      const r = Math.random(), x = t.x, y = t.y + 14;
+      if (r < 0.35) { t.result = 'NOTHING... THE IDOL LAUGHS'; sfx.fizzle(); }
+      else if (r < 0.57) { t.result = 'DOUBLE GOLD!'; coins(t.cost * 2, x, y); sfx.crystal(); }
+      else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }
+      else if (r < 0.9) { t.result = 'ESSENCE!'; for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), x, y); sfx.crystal(); }
+      else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(freshPicks(GEAR(), 1)[0], x, y, 'JACKPOT'); }
+      else { const ks = Object.keys(BLESSINGS).filter(k => !(G.run?.bless || []).includes(k)); const k = ks[randi(0, ks.length - 1)]; if (k) { addBlessing(k); t.result = 'BLESSED: ' + BLESSINGS[k].name.toUpperCase(); sfx.chime(); } }
+      addText(t.x, t.y - 46, t.result, '#ffd34a', true);
+      if (t.uses >= 4) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
+      ring(t.x, t.y - 20, '#ffd34a', 3, 30, 0.4);
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y), on = t.uses < 4;
+      R(ctx, x - 15, y - 8, 30, 9, OUT); R(ctx, x - 14, y - 7, 28, 7, '#5e5872'); R(ctx, x - 14, y - 7, 28, 1, '#8a83a0'); // plinth
+      // golden idol head
+      R(ctx, x - 11, y - 34, 22, 27, OUT);
+      R(ctx, x - 10, y - 33, 20, 25, on ? '#c98a1a' : '#7a6a4a'); R(ctx, x - 10, y - 33, 20, 3, on ? '#ffd34a' : '#9a8a6a'); R(ctx, x - 10, y - 33, 3, 25, on ? '#e8b030' : '#8a7a5a');
+      R(ctx, x - 13, y - 38, 26, 5, OUT); R(ctx, x - 12, y - 37, 24, 3, on ? '#ffd34a' : '#9a8a6a'); // crown band
+      for (const dx of [-9, -3, 3, 9]) { R(ctx, x + dx - 1, y - 42, 3, 4, OUT); R(ctx, x + dx, y - 41, 1, 3, on ? '#ffe9a0' : '#9a8a6a'); }
+      R(ctx, x - 7, y - 27, 5, 4, OUT); R(ctx, x + 2, y - 27, 5, 4, OUT); // eyes: gems
+      const eye = t.spin > 0 ? (Math.floor(G.t * 16) % 2 ? '#ff4d5e' : '#7fe8ff') : on ? '#ff4d5e' : '#3a2a2a';
+      R(ctx, x - 6, y - 26, 3, 2, eye); R(ctx, x + 3, y - 26, 3, 2, eye);
+      R(ctx, x - 5, y - 18, 10, 6, OUT); R(ctx, x - 4, y - 17, 8, 1, '#1b1626'); R(ctx, x - 4, y - 15, 8, 2, on ? '#8a5a1a' : '#4a3a2a'); // mouth / coin slot
+      // the reels
+      if (t.spin > 0 || (t.t < 2.5 && t.result)) {
+        const sym = ['#ffd34a', '#ff4d5e', '#7fe8ff', '#7dff9a', '#b77bff'];
+        for (let i = 0; i < 3; i++) {
+          const rx = x - 13 + i * 9, ry = y - 58;
+          R(ctx, rx, ry, 8, 10, OUT); R(ctx, rx + 1, ry + 1, 6, 8, '#e6dfc8');
+          const k = t.spin > 0 ? Math.floor(G.t * 20 + i * 3) % 5 : (t.uses * 3 + i) % 5;
+          R(ctx, rx + 2, ry + 3, 4, 4, sym[k]);
+        }
+      }
+      if (on && Math.random() < 0.06) G.particles.push({ x: x + rand(-10, 10), y, z: rand(10, 34), vx: 0, vy: 0, vz: 6, grav: 0, life: 0.5, max: 0.5, color: '#fff3b0', size: 1 });
+    },
+    light: t => [t.x, t.y - 22, 64, 0.8, '#ffd34a', t.uses < 4 ? 0.3 : 0.08],
+  },
+
+  // Cursed chest: wrapped in chains, oozing purple. Opening it locks the doors and calls elite guardians.
+  cursed: {
+    range: 22,
+    label: t => t.armed ? null : 'OPEN',
+    use(t) {
+      t.armed = true; t.t = 0;
+      banner('A CURSE! THE GUARDIANS WAKE', 'red'); sfx.bruteWind(); shake3();
+      ring(t.x, t.y - 6, '#b05fd0', 5, 60, 0.6);
+      startFight(t.room, [foesFor(2 + Math.min(2, G.depth - 1), 2)], () => {
+        t.opened = true; t.t = 0; sfx.chest(); banner('THE CURSE IS BROKEN', 'gold');
+        giveGear(freshPicks(GEAR(), 1)[0], t.x, t.y);
+        coins(14, t.x, t.y); for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), t.x, t.y);
+        spark(t.x, t.y, 8, '#e0b0ff', 24, 130, 0.7);
+      });
+    },
+    draw(ctx, t) {
+      const img = t.opened ? S.chestOpen : S.chest, x = Math.round(t.x), y = Math.round(t.y);
+      ctx.drawImage(img, x - img.width / 2, y - img.height);
+      if (!t.opened) { // purple tint, chains and a skull lock
+        ctx.fillStyle = '#b05fd0'; ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillRect(x - img.width / 2 + 1, y - img.height + 1, img.width - 2, img.height - 2); ctx.globalAlpha = 1;
+        for (let i = 0; i < img.width; i += 2) { R(ctx, x - img.width / 2 + i, y - img.height + 2 + Math.floor(i * 0.5), 2, 1, '#8a83a0'); R(ctx, x + img.width / 2 - i - 2, y - img.height + 2 + Math.floor(i * 0.5), 2, 1, '#c4bfd6'); }
+        R(ctx, x - 3, y - 8, 6, 5, OUT); R(ctx, x - 2, y - 7, 4, 3, '#e6dfc8'); R(ctx, x - 1, y - 6, 1, 1, '#1b1626'); R(ctx, x + 1, y - 6, 1, 1, '#1b1626');
+        if (Math.random() < 0.25) G.particles.push({ x: x + rand(-7, 7), y, z: rand(0, 6), vx: 0, vy: 0, vz: rand(8, 20), grav: -6, life: 0.8, max: 0.8, color: Math.random() < 0.5 ? '#b05fd0' : '#5a2a99', size: 1 });
+      }
+    },
+    light: t => t.opened ? null : [t.x, t.y - 6, 54, 0.7, '#b05fd0', 0.3],
+  },
+
+  // Trial obelisk: survive 30 seconds of monsters that never stop coming.
+  obelisk: {
+    range: 30,
+    label: t => t.state === 'idle' ? 'BEGIN THE TRIAL' : null,
+    use(t) {
+      t.state = 'running'; t.time = 30; t.spawnT = 0.5;
+      lockRoom(t.room, true);
+      banner('SURVIVE 30 SECONDS', 'red'); sfx.wave(); shake3();
+      ring(t.x, t.y - 20, '#ff6a4a', 5, 70, 0.6);
+    },
+    update(t, dt, m) {
+      if (t.state !== 'running' || G.player.dead) return;
+      t.time -= dt; t.spawnT -= dt;
+      const alive = G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned).length;
+      if (t.spawnT <= 0 && alive < 8) {
+        t.spawnT = 3.4 - Math.min(1.2, (30 - t.time) * 0.04);
+        for (const kind of foesFor(randi(2, 3), 0)) {
+          let x = 0, y = 0;
+          for (let k = 0; k < 30; k++) { x = rand(m.px0 + 16, m.px1 - 16); y = rand(m.py0 + 16, m.py1 - 10); if (dist(x, y, G.player.x, G.player.y) > 70) break; }
+          G.glyphs.push({ kind, x, y, t: rand(-0.3, 0), spawned: false });
+        }
+        sfx.spawn();
+      }
+      if (t.time <= 0) {
+        t.state = 'done';
+        G.glyphs = G.glyphs.filter(g => g.spawned);
+        for (const e of G.enemies) if (!e.dead && !e.prop) e.die();
+        G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
+        lockRoom(m, false); sfx.clear();
+        banner('TRIAL COMPLETE', 'gold');
+        reward(t, t.x, t.y + 26, { gold: 12 });
+      }
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y), run = t.state === 'running', done = t.state === 'done';
+      R(ctx, x - 9, y - 4, 18, 5, OUT); R(ctx, x - 8, y - 3, 16, 3, '#5e5872');
+      R(ctx, x - 6, y - 40, 12, 37, OUT); R(ctx, x - 5, y - 39, 10, 35, '#2c2836'); R(ctx, x - 5, y - 39, 2, 35, '#4a4458');
+      R(ctx, x - 3, y - 44, 6, 5, OUT); R(ctx, x - 2, y - 43, 4, 4, '#2c2836');
+      const c = done ? '#4a4458' : run ? (Math.floor(G.t * 6) % 2 ? '#ff4d5e' : '#ff8a3d') : '#ff6a4a';
+      // crossed swords sigil
+      for (let i = 0; i < 9; i++) { R(ctx, x - 4 + i, y - 32 + i, 1, 1, c); R(ctx, x + 4 - i, y - 32 + i, 1, 1, c); }
+      R(ctx, x - 1, y - 18, 3, 1, c); R(ctx, x, y - 20, 1, 5, c); // hourglass base
+      if (run) { // sand ring of the countdown
+        const k = t.time / 30;
+        ctx.strokeStyle = '#ff8a3d'; ctx.lineWidth = 2; ctx.globalAlpha = 0.8;
+        ctx.beginPath(); ctx.ellipse(x, y - 2, 18, 8, 0, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke(); ctx.globalAlpha = 1;
+      }
+    },
+    light: t => t.state === 'done' ? null : [t.x, t.y - 26, t.state === 'running' ? 90 : 50, 0.8, '#ff6a4a', t.state === 'running' ? 0.35 : 0.2],
+  },
+
+  // Statue duel: a champion frozen in stone. Challenge it and it comes alive as an elite.
+  duelstatue: {
+    range: 30,
+    label: t => t.woke ? null : 'CHALLENGE THE CHAMPION',
+    use(t) {
+      t.woke = true; t.t = 0;
+      dust(t.x, t.y, 20, '#8a83a0'); spark(t.x, t.y, 20, '#c4bfd6', 20, 140); sfx.boom(); shake3();
+      banner('THE CHAMPION AWAKENS', 'red');
+      G.glyphs.push({ kind: G.depth >= 2 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
+      startFight(t.room, [], () => { banner('CHAMPION DEFEATED', 'gold'); reward(t, t.x, t.y + 24, { gold: 12 }); });
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      R(ctx, x - 11, y - 8, 22, 9, OUT); R(ctx, x - 10, y - 7, 20, 7, '#5e5872'); R(ctx, x - 10, y - 7, 20, 1, '#8a83a0');
+      if (t.woke) { for (const [dx, dy] of [[-6, -9], [3, -10], [7, -9], [-2, -11]]) { R(ctx, x + dx - 1, y + dy - 1, 4, 3, OUT); R(ctx, x + dx, y + dy, 2, 1, '#8a83a0'); } return; }
+      // an armored warrior holding a greatsword point-down
+      R(ctx, x - 7, y - 38, 14, 31, OUT);
+      R(ctx, x - 6, y - 37, 12, 9, '#8a83a0'); R(ctx, x - 6, y - 37, 12, 2, '#a39db8'); R(ctx, x - 4, y - 33, 8, 1, '#3a3450'); // helm + visor
+      R(ctx, x - 6, y - 28, 12, 12, '#6b6480'); R(ctx, x - 6, y - 28, 3, 12, '#8a83a0'); R(ctx, x - 1, y - 26, 2, 8, '#4a4458');
+      R(ctx, x - 5, y - 16, 4, 8, '#5e5872'); R(ctx, x + 1, y - 16, 4, 8, '#5e5872');
+      R(ctx, x + 6, y - 30, 3, 26, OUT); R(ctx, x + 7, y - 29, 1, 24, '#c4bfd6'); R(ctx, x + 4, y - 31, 7, 2, '#6b6480'); // sword
+      const glow = 0.5 + 0.5 * Math.sin(G.t * 3);
+      ctx.globalAlpha = glow; R(ctx, x - 3, y - 33, 2, 1, '#ff6a4a'); R(ctx, x + 1, y - 33, 2, 1, '#ff6a4a'); ctx.globalAlpha = 1;
+      R(ctx, x - 6, y - 12, 3, 2, '#3b5a33');
+    },
+    light: t => t.woke ? null : [t.x, t.y - 30, 30, 0.6, '#ff6a4a', 0.15],
+  },
+
+  // Moon altar: just the centerpiece; the blessings sit on pedestals in front of it.
+  moonaltar: {
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      R(ctx, x - 22, y - 16, 44, 17, OUT); R(ctx, x - 21, y - 15, 42, 15, '#8a83a0'); R(ctx, x - 21, y - 15, 42, 3, '#c4bfd6'); R(ctx, x - 21, y - 3, 42, 3, '#5e5872');
+      R(ctx, x - 6, y - 32, 13, 17, OUT); R(ctx, x - 5, y - 31, 11, 16, '#a39db8');
+      ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x + 0.5, y - 40, 8, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#e8f8ff'; ctx.beginPath(); ctx.arc(x + 0.5, y - 40, 7, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#8a83a0'; ctx.beginPath(); ctx.arc(x + 3.5, y - 42, 6, 0, TAU); ctx.fill(); // crescent
+      if (Math.random() < 0.15) G.particles.push({ x: x + rand(-18, 18), y, z: rand(0, 14), vx: 0, vy: 0, vz: 10, grav: 0, life: 0.8, max: 0.8, color: '#c4f5ff', size: 1 });
+    },
+    light: t => [t.x, t.y - 30, 90, 0.8, '#c4f5ff', 0.3],
+  },
+
+  // Blood altar: pay max HP, get a dark blessing.
+  bloodaltar: {
+    range: 30,
+    label: t => t.used ? null : `SACRIFICE ${SACRIFICE_HP} MAX HP`,
+    use(t) {
+      const ks = Object.keys(DARK_BLESSINGS).filter(k => !(G.run?.bless || []).includes(k));
+      if (!ks.length || !G.run) { addText(t.x, t.y - 40, 'THE ALTAR IS SATED', '#ff5c6c', true); return; }
+      t.used = true; t.t = 0;
+      const k = ks[randi(0, ks.length - 1)], b = DARK_BLESSINGS[k];
+      G.run.sacrificed = (G.run.sacrificed || 0) + SACRIFICE_HP;
+      addBlessing(k);
+      banner(b.name.toUpperCase(), 'red'); addText(t.x, t.y - 46, b.desc.toUpperCase(), b.color, true);
+      addText(G.player.x, G.player.y - 30, '-' + SACRIFICE_HP + ' MAX HP', '#ff5c6c', true);
+      sfx.hurt(); sfx.boom(); shake3();
+      ring(G.player.x, G.player.y, '#d0204a', 4, 46, 0.5); spark(G.player.x, G.player.y, 10, '#ff4d6d', 24, 130, 0.7);
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      R(ctx, x - 20, y - 18, 40, 19, OUT); R(ctx, x - 19, y - 17, 38, 17, '#3a2a36'); R(ctx, x - 19, y - 17, 38, 3, '#5a3a4a');
+      const c = t.used ? '#5a2030' : (Math.floor(G.t * 3) % 2 ? '#ff4d5e' : '#d0204a');
+      for (const dx of [-14, -7, 0, 7, 14]) R(ctx, x + dx - 1, y - 10, 3, 4, c); // runes
+      R(ctx, x - 9, y - 24, 18, 7, OUT); R(ctx, x - 8, y - 23, 16, 5, '#6b4a5a'); R(ctx, x - 7, y - 23, 14, 2, t.used ? '#4a1828' : '#b0102a'); // bowl of blood
+      if (!t.used) { const k = (G.t * 1.2) % 1; R(ctx, x + 8, Math.round(y - 18 + k * 16), 1, 2, '#d0204a'); }
+      R(ctx, x - 20, y - 2, 40, 2, '#2a1a24');
+    },
+    light: t => [t.x, t.y - 16, 60, 0.8, '#d0204a', t.used ? 0.1 : 0.3],
+  },
+
+  campfire: {
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      for (const [dx, dy] of [[-6, 0], [4, -1], [-1, 1]]) { R(ctx, x + dx - 1, y + dy - 2, 8, 3, OUT); R(ctx, x + dx, y + dy - 1, 6, 1, '#6b4a2a'); }
+      for (let i = 0; i < 4; i++) {
+        const f = Math.sin(G.t * 14 + i * 2), h = 5 + Math.round(f * 2) + (i % 2) * 2, fx = x - 4 + i * 3;
+        R(ctx, fx - 1, y - h - 2, 3, h, '#c23a1d'); R(ctx, fx, y - h - 1, 1, h - 1, '#f07a2a'); R(ctx, fx, y - 4, 1, 2, '#ffd36a');
+      }
+      if (Math.random() < 0.15) G.particles.push({ x: x + rand(-3, 3), y, z: 8, vx: rand(-5, 5), vy: 0, vz: 20, grav: -10, life: 0.7, max: 0.7, color: '#ffb35c', size: 1 });
+    },
+    light: t => [t.x, t.y - 6, 80 + Math.sin(G.t * 12) * 4, 0.9, '#ff8a3d', 0.35],
+  },
+
+  goldpile: {
+    range: 22,
+    label: t => t.taken ? null : 'TAKE THE GOLD',
+    use(t) { t.taken = true; coins(25, t.x, t.y); sfx.crystal(); },
+    draw(ctx, t) {
+      if (t.taken) return;
+      const x = Math.round(t.x), y = Math.round(t.y);
+      for (const [dx, dy, w] of [[-8, 0, 16], [-6, -2, 12], [-4, -4, 8], [-2, -6, 4]]) { R(ctx, x + dx - 1, y + dy - 2, w + 2, 3, OUT); R(ctx, x + dx, y + dy - 1, w, 2, '#e8b030'); R(ctx, x + dx, y + dy - 1, w, 1, '#ffd34a'); }
+      if (Math.floor(G.t * 3) % 4 === 0) R(ctx, x + Math.round(rand(-6, 6)), y - Math.round(rand(2, 7)), 1, 1, '#ffffff');
+    },
+    light: t => t.taken ? null : [t.x, t.y - 4, 40, 0.7, '#ffd34a', 0.25],
+  },
+};
+
+// ---------------- little drawings
+function drawBlessOrb(ctx, x, y, c) {
+  ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
+  ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.globalAlpha *= 0.7; ctx.beginPath(); ctx.arc(x - 2, y - 2, 2, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  for (let i = 0; i < 3; i++) { const a = G.t * 3 + i * TAU / 3; R(ctx, Math.round(x + Math.cos(a) * 9), Math.round(y + Math.sin(a) * 4), 1, 1, c); }
+}
+function drawPotion(ctx, x, y) {
+  R(ctx, x - 5, y - 4, 10, 10, OUT); R(ctx, x - 2, y - 8, 4, 5, OUT);
+  R(ctx, x - 4, y - 3, 8, 8, '#d0204a'); R(ctx, x - 4, y - 3, 8, 2, '#ff5c6c'); R(ctx, x - 3, y - 2, 1, 2, '#ffd0d8');
+  R(ctx, x - 1, y - 7, 2, 4, '#c4bfd6'); R(ctx, x - 2, y - 9, 4, 2, '#8a5a34');
+}
+// The merchant: a big hooded trader behind a stall, lantern on a pole.
+function drawMerchant(ctx, t) {
+  const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 2) * 0.6);
+  // pack on his back
+  R(ctx, x - 12, y - 30 + bob, 24, 14, OUT); R(ctx, x - 11, y - 29 + bob, 22, 12, '#6b4a2a'); R(ctx, x - 11, y - 29 + bob, 22, 2, '#8a5a34');
+  // hood and robe
+  R(ctx, x - 8, y - 36 + bob, 16, 24, OUT); R(ctx, x - 7, y - 35 + bob, 14, 22, '#4a3a6a'); R(ctx, x - 7, y - 35 + bob, 3, 22, '#5e4a85');
+  R(ctx, x - 5, y - 32 + bob, 10, 7, '#1b1626'); // shadowed face
+  R(ctx, x - 3, y - 30 + bob, 1, 1, '#ffd34a'); R(ctx, x + 2, y - 30 + bob, 1, 1, '#ffd34a'); // glinting eyes
+  R(ctx, x - 2, y - 26 + bob, 4, 3, '#8a8098'); // beard
+  // stall counter
+  R(ctx, x - 22, y - 14, 44, 15, OUT); R(ctx, x - 21, y - 13, 42, 13, '#6b4a2a'); R(ctx, x - 21, y - 13, 42, 3, '#8a5a34');
+  for (let i = 0; i < 5; i++) R(ctx, x - 21 + i * 9, y - 10, 8, 4, i % 2 ? '#c23a4e' : '#e6dfc8'); // striped cloth
+  R(ctx, x - 16, y - 18, 5, 4, '#ffd34a'); R(ctx, x - 15, y - 19, 3, 1, '#fff3b0'); // coins on the counter
+  R(ctx, x + 10, y - 19, 4, 5, '#7fe8ff'); R(ctx, x + 15, y - 18, 3, 4, '#ff5c6c'); // bottles
+  // lantern pole
+  R(ctx, x + 18, y - 46, 2, 32, '#3a2a1a'); R(ctx, x + 14, y - 46, 6, 2, '#3a2a1a');
+  const fl = Math.floor(G.t * 8) % 2;
+  R(ctx, x + 12, y - 44, 5, 7, OUT); R(ctx, x + 13, y - 43, 3, 5, fl ? '#ffd36a' : '#ffb35c');
+}
+// The witch: pointed hat, green skin, crooked nose.
+function drawWitch(ctx, t) {
+  const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 2.5) * 0.8);
+  R(ctx, x - 8, y - 22 + bob, 16, 22, OUT); R(ctx, x - 7, y - 21 + bob, 14, 21, '#3a2a5a'); R(ctx, x - 7, y - 21 + bob, 3, 21, '#4f3a7a'); // robe
+  R(ctx, x - 5, y - 30 + bob, 11, 9, OUT); R(ctx, x - 4, y - 29 + bob, 9, 7, '#7fb84a'); // face
+  R(ctx, x - 3, y - 27 + bob, 2, 1, '#1b1626'); R(ctx, x + 2, y - 27 + bob, 2, 1, '#1b1626'); // eyes
+  R(ctx, x + 4, y - 26 + bob, 3, 2, '#7fb84a'); R(ctx, x + 6, y - 25 + bob, 1, 1, '#5a8a3a'); // nose
+  R(ctx, x - 2, y - 23 + bob, 4, 1, '#3a5a2a');
+  // hat
+  R(ctx, x - 11, y - 32 + bob, 22, 3, OUT); R(ctx, x - 10, y - 31 + bob, 20, 1, '#2a2040');
+  for (let i = 0; i < 9; i++) { const w = Math.max(1, 9 - i); R(ctx, x - Math.floor(w / 2) - 1 + Math.floor(i / 3), y - 33 - i + bob, w + 2, 1, OUT); R(ctx, x - Math.floor(w / 2) + Math.floor(i / 3), y - 33 - i + bob, w, 1, '#2a2040'); }
+  R(ctx, x - 4, y - 34 + bob, 8, 1, '#9fe05a'); // hat band
+  R(ctx, x - 9, y - 30 + bob, 2, 8, '#c4bfd6'); // grey hair
+  R(ctx, x + 7, y - 16 + bob, 6, 2, '#8a5a34'); // ladle arm
+}
+// The lost adventurer: sits by his fire, bandaged, sword resting beside him.
+function drawAdventurer(ctx, t) {
+  const x = Math.round(t.x), y = Math.round(t.y);
+  R(ctx, x - 8, y - 12, 16, 12, OUT); R(ctx, x - 7, y - 11, 14, 10, '#6b6480'); R(ctx, x - 7, y - 11, 14, 2, '#8a83a0'); // body (sitting)
+  R(ctx, x - 6, y - 20, 12, 9, OUT); R(ctx, x - 5, y - 19, 10, 7, '#e0b48a'); // face
+  R(ctx, x - 6, y - 23, 12, 5, OUT); R(ctx, x - 5, y - 22, 10, 3, '#8a83a0'); R(ctx, x - 5, y - 22, 10, 1, '#c4bfd6'); // helmet
+  R(ctx, x - 3, y - 16, 1, 1, '#1b1626'); R(ctx, x + 2, y - 16, 1, 1, '#1b1626');
+  R(ctx, x - 5, y - 18, 10, 1, '#f4efe0'); // bandage
+  R(ctx, x - 7, y - 10, 14, 2, '#c23a4e'); // red scarf
+  R(ctx, x - 13, y - 22, 2, 20, OUT); R(ctx, x - 12, y - 21, 1, 18, '#c4bfd6'); R(ctx, x - 14, y - 6, 5, 2, '#6b4a2a'); // sword
+  if (t.done) { R(ctx, x + 8, y - 24, 3, 3, '#ff5c6c'); } // a happy heart
+}

@@ -8,6 +8,8 @@ import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } 
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, haveType, matIconURL } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { FLOORS, startRoom, enterHub, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap } from './room.js';
+import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
+import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
@@ -231,7 +233,7 @@ function render() {
   const p = G.player;
   // shadows
   if (!p.dead) shadow(p.x, p.y, 9);
-  for (const e of G.enemies) if (vis(e.x, e.y)) shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
+  for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack') shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
 
@@ -251,7 +253,7 @@ function render() {
   drawSlashes(ctx, CRYSTALS[G.crystal]);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawTexts(ctx);
-  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (G.interact.t.kind === 'portal' ? 44 : 26), '#ffe066');
+  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26), '#ffe066');
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -363,11 +365,15 @@ function updateHUD() {
   $('roominfo').textContent = G.depth ? `CRYPT ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
   $('waveinfo').textContent = !G.depth ? 'ENTER THE PORTAL' : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
-    : z && !z.hall ? ({ treasure: 'TREASURE', forge: 'FORGE', heal: 'MOON SPRING', boss: 'PORTAL OPEN', start: 'EXPLORE' }[z.type] || '') : '';
+    : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
   const ess = ESSENCES.reduce((a, k) => a + haveType(k), 0);
   const mats = BASE_MATS.map(k => `<div class="mat" title="${MATERIALS[k].names[0]}"><img src="${matIconURL(k)}" alt="">${haveType(k)}</div>`).join('') +
     `<div class="mat" title="essences"><img src="${matIconURL('ess_moon')}" alt="">${ess}</div>`;
   if ($('mats').innerHTML !== mats) $('mats').innerHTML = mats;
+  const gold = `<i></i>${G.gold}`;
+  if ($('gold').innerHTML !== gold) $('gold').innerHTML = gold;
+  const bl = (G.run?.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
+  if ($('bless').innerHTML !== bl) $('bless').innerHTML = bl;
   $('crystal').innerHTML = `<i style="background:${c.mid};box-shadow:0 0 6px ${c.glow}"></i>${c.name}`;
   document.body.classList.toggle('playing', G.state !== 'title');
 }

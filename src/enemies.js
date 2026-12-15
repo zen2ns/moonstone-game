@@ -1,11 +1,12 @@
 // Enemies, breakable props, the miniboss, their projectiles, and the materials they drop.
 
-import { G, clamp, dist, rand, shake, hitstop, TAU, angDiff } from './state.js';
+import { G, clamp, dist, rand, randi, shake, hitstop, TAU, angDiff } from './state.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { matColor, matKey } from './materials.js';
 import { slide, steer, solidAt, free, clearLine } from './world.js';
+import { blessStats } from './blessings.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
@@ -25,11 +26,18 @@ export const ENEMY_DEFS = {
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
   golem:    { hp: 1300, r: 18, h: 34, kbRes: 1, blood: '#8a84a0', drops: [], boss: true, title: 'THE MOON-EATER GOLEM' },
   pylon:    { hp: 60,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
+  mimic:    { hp: 230, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
   // ---- props
+  crack:    { hp: 1,   r: 10, h: 16, kbRes: 1,    blood: '#6b6480', drops: [], prop: true }, // the cracked wall hiding a secret room
   crate:    { hp: 8,   r: 7,  h: 13, kbRes: 1,    blood: '#b07a48', drops: [['wood', 0.35]], prop: true },
   urn:      { hp: 4,   r: 5,  h: 11, kbRes: 1,    blood: '#a39db8', drops: [['heal', 0.35], ['stone', 0.2]], prop: true },
 };
 
+const GOLD = new Map(); // gold-tinted silhouettes for elites
+function goldSil(img) {
+  if (!GOLD.has(img)) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffd34a'; x.fillRect(0, 0, c.width, c.height); GOLD.set(img, c); }
+  return GOLD.get(img);
+}
 export class Enemy {
   constructor(kind, x, y) {
     const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul);
@@ -48,13 +56,22 @@ export class Enemy {
     if (kind === 'hound') { this.state = 'intro'; this.phase = 1; this.summons = 0; }
     if (kind === 'golem') { this.state = 'intro'; this.phase = 1; this.shields = 0; this.shield = false; this.rocks = []; this.quakes = []; }
     if (kind === 'pylon') { this.state = 'idle'; this.cd = rand(1.2, 2.4); }
+    if (kind === 'mimic') { this.state = 'wake'; this.cd = 1; }
   }
 
   setState(s) { this.state = s; this.t = 0; }
+  // Elite: a tougher, faster, glowing version of a normal monster (statue duels, cursed vaults). Drops extra gold.
+  makeElite() {
+    this.elite = true;
+    this.hp = this.maxHp = Math.round(this.maxHp * 3.2);
+    this.kbRes = Math.max(this.kbRes, 0.5);
+    return this;
+  }
 
   hurt(dmg, dx, dy, kb, big, stun = 0) {
     if (this.dead) return;
     if (this.kind === 'ghost' && this.state === 'fade' && this.t > 0.25) return; // faded out: can't be hit
+    if (this.kind === 'crack' && this.sturdy && this.sturdy()) { spark(this.x, this.y, 8, '#6b6480', 4, 60); return; } // can't break out mid-fight
     if (this.shield) { // the Golem's crystal shield: no damage until the pylons are broken
       this.flash = 0.06; spark(this.x, this.y, this.h / 2 + 6, '#9fe8ff', 4, 70);
       if ((this.shieldTxt || 0) < G.t) { this.shieldTxt = G.t + 0.6; addText(this.x, this.y - this.h - 14, 'SHIELDED', '#9fe8ff'); }
@@ -104,6 +121,11 @@ export class Enemy {
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
     for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type), this.x, this.y);
+    // gold
+    const coins = this.boss ? 20 : this.elite ? randi(7, 10) : this.kind === 'mimic' ? 12 : this.prop ? (Math.random() < (this.kind === 'urn' ? 0.35 : 0.25) ? randi(1, 2) : 0)
+      : this.kind === 'slimelet' || this.kind === 'pylon' || this.kind === 'crack' ? 0 : Math.random() < 0.75 ? randi(1, 2) : 0;
+    for (let i = 0; i < coins; i++) spawnDrop('gold', this.x, this.y);
+    if (this.onDeath) this.onDeath(this);
   }
 
   update(dt) {
@@ -120,7 +142,7 @@ export class Enemy {
 
     if (this.kind === 'golem') this.golemFx(dt); // falling rocks and quake rings keep going even while it's stunned
     if (this.stun > 0) this.stun -= dt;
-    else if (!G.player.dead) this[this.kind](this.chill > 0 ? dt * 0.45 : dt); // chilled = slowed
+    else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * 0.45 : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
 
     slide(this, ox, oy, this.r, this.fly);
   }
@@ -715,6 +737,46 @@ export class Enemy {
     }
     this.quakes = this.quakes.filter(q => q.R < 190);
   }
+  // Mimic: a treasure chest with teeth. Wakes up, then hops after you and lunges to bite.
+  mimic(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.face = dx >= 0 ? 1 : -1;
+    this.cd -= dt;
+    switch (this.state) {
+      case 'wake':
+        this.x += Math.sin(this.t * 60) * 0.6;
+        if (this.t > 0.9) this.setState('idle');
+        break;
+      case 'idle': case 'chase': case 'rest':
+        this.z = 0;
+        if (d < 46 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; sfx.telegraph(); }
+        else if (this.t > 0.4) { this.setState('hop'); this.dir = { x: nx, y: ny }; }
+        break;
+      case 'hop': {
+        const k = this.t / 0.38;
+        this.z = Math.sin(Math.min(1, k) * Math.PI) * 9;
+        this.x += this.dir.x * 125 * G.spdMul * dt; this.y += this.dir.y * 125 * G.spdMul * dt;
+        if (k >= 1) {
+          this.z = 0; this.setState('idle'); dust(this.x, this.y, 5, '#5e3a22'); sfx.block();
+          if (dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) p.hurt(Math.round(10 * G.dmgMul), this.x, this.y - 4);
+        }
+        break;
+      }
+      case 'wind':
+        if (this.t >= 0.4) {
+          this.setState('chomp'); sfx.swing(true);
+          this.ivx = this.dir.x * 360; this.ivy = this.dir.y * 360;
+          if (d < 38) { const res = p.hurt(Math.round(16 * G.dmgMul), this.x, this.y - 6); if (res === 'parry') { this.stun = 1; addText(this.x, this.y - 20, 'STAGGER', '#ffe066'); } }
+          this.cd = 1.3;
+        }
+        break;
+      case 'chomp':
+        if (this.t > 0.3) this.setState('idle');
+        break;
+      default: this.setState('idle');
+    }
+  }
+
   // Crystal pylon: sits still, fires a slow moon orb at you now and then.
   pylon(dt) {
     this.cd -= dt;
@@ -790,12 +852,14 @@ export class Enemy {
 
   sprite() {
     if (this.kind === 'bat') return Math.floor(G.t * 10 + this.seed) % 2 ? 'batB' : 'bat';
+    if (this.kind === 'mimic') return this.state === 'wake' ? (Math.floor(this.t * 12) % 2 ? 'mimicOpen' : 'mimic') : this.state === 'hop' || this.state === 'chomp' || (this.state === 'wind' && this.t > 0.15) ? 'mimicOpen' : 'mimic';
     if (this.kind === 'hound') return (this.moving && Math.floor(G.t * 12) % 2 ? 'houndB' : 'hound') + (this.phase === 2 ? 'R' : '');
     if (this.kind === 'golem') return this.phase === 3 ? 'golemR' : 'golem';
     return this.kind;
   }
 
   draw(ctx) {
+    if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
     const telegraph = ['wind', 'charge', 'aim', 'dive', 'cast', 'crouch', 'volley', 'summon', 'bitewind', 'aimcharge', 'howl', 'raise', 'rockfall', 'eyecharge', 'orbs'].includes(this.state);
     const base = this.sprite();
     let img = S[base];
@@ -822,6 +886,16 @@ export class Enemy {
     if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
 
     if (this.kind === 'warden') this.drawSword(ctx, false);
+    if (this.elite) { // elite glow: a pulsing golden outline
+      const gi = goldSil(S[base + 'W'] || img), a = 0.55 + 0.35 * Math.sin(G.t * 6);
+      ctx.save(); ctx.globalAlpha = a; ctx.filter = 'none';
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        ctx.save(); ctx.translate(Math.round(this.x + ox), Math.round(this.y - this.z + oy)); if (this.face < 0) ctx.scale(-1, 1); ctx.scale(sx, sy);
+        ctx.drawImage(gi, -Math.floor(gi.width / 2), -gi.height); ctx.restore();
+      }
+      ctx.restore();
+      if (Math.random() < 0.15) G.particles.push({ x: this.x + rand(-this.r, this.r), y: this.y, z: rand(0, this.h), vx: 0, vy: 0, vz: 20, grav: 0, life: 0.5, max: 0.5, color: '#ffd34a', size: 1 });
+    }
     if (this.ghosts) { // the Hound's ghost-fire afterimages while charging
       const gi = S[this.phase === 2 ? 'houndT' : 'houndW'];
       for (const g of this.ghosts) { g.life -= 1 / 60; ctx.save(); ctx.globalAlpha = Math.max(0, g.life / 0.2) * 0.35; ctx.translate(Math.round(g.x), Math.round(g.y)); if (g.face < 0) ctx.scale(-1, 1); ctx.drawImage(gi, -Math.floor(gi.width / 2), -gi.height); ctx.restore(); }
@@ -852,8 +926,9 @@ export class Enemy {
         ctx.fillRect(Math.round(this.x + Math.cos(a) * 6), Math.round(top - 2 + Math.sin(a) * 2), 1, 1);
       }
     }
+    if (this.elite) { ctx.fillStyle = OUT; ctx.fillRect(Math.round(this.x) - 4, top - 7, 9, 5); ctx.fillStyle = '#ffd34a'; ctx.fillRect(Math.round(this.x) - 3, top - 5, 7, 2); ctx.fillRect(Math.round(this.x) - 3, top - 6, 1, 1); ctx.fillRect(Math.round(this.x), top - 6, 1, 1); ctx.fillRect(Math.round(this.x) + 3, top - 6, 1, 1); } // crown
     if (this.hp < this.maxHp && !this.boss) {
-      const w = this.kind === 'brute' ? 22 : 12, x0 = Math.round(this.x - w / 2);
+      const w = this.kind === 'brute' || this.elite ? 22 : 12, x0 = Math.round(this.x - w / 2);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 1, top - 1, w + 2, 4);
       ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, top, w, 2);
       ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x0, top, Math.ceil(w * this.hp / this.maxHp), 2);
@@ -1041,6 +1116,10 @@ export function updateDrops(dt) {
     if (!p.dead && d.t > 0.5 && pd < 14) {
       d.dead = true;
       if (d.type === 'heal') { p.heal(8); sfx.pickup(); addText(p.x, p.y - 22, '+8', '#7dff9a'); continue; }
+      if (d.type === 'gold') {
+        G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
+        G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.pickup(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); continue;
+      }
       G.materials[d.type] = (G.materials[d.type] || 0) + 1;
       sfx.pickup();
       addText(p.x, p.y - 22, '+1', matColor(d.type));
@@ -1056,6 +1135,14 @@ export function drawDrop(ctx, d) {
     ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillRect(x - 2, y - 3, 5, 7);
     ctx.fillStyle = '#3fbf5f'; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5);
     ctx.fillStyle = '#c9ffd6'; ctx.fillRect(x - 1, y - 1, 1, 1);
+    return;
+  }
+  if (d.type === 'gold') { // spinning coin
+    const x = Math.round(d.x), y = Math.round(d.y - d.z - 3 + bob), w = [3, 2, 1, 2][Math.floor(G.t * 8 + d.x) % 4];
+    ctx.fillStyle = OUT; ctx.fillRect(x - w - 1, y - 3, w * 2 + 3, 7); ctx.fillRect(x - w, y - 4, w * 2 + 1, 9);
+    ctx.fillStyle = '#c98a1a'; ctx.fillRect(x - w, y - 3, w * 2 + 1, 7);
+    ctx.fillStyle = '#ffd34a'; ctx.fillRect(x - w, y - 3, Math.max(1, w * 2), 6);
+    ctx.fillStyle = '#fff3b0'; ctx.fillRect(x - w, y - 2, 1, 2);
     return;
   }
   const img = S['drop_' + d.type];

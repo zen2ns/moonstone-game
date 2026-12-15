@@ -99,17 +99,37 @@ A run is **3 random floors**. Floors 1 and 2 end in a **miniboss** (the Drowned 
 
 Press **F** to use things: chests, the moon spring, portals and forges.
 - **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never the trap room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
-- **About 9 rooms per floor:** the start room, 4 combat rooms, a **treasure room** (chest with a new piece of gear + materials), a **forge room**, a **moon spring** (heals you fully once) and the **miniboss room**.
+- **8 to 12 rooms per floor:** the start room, combat rooms, **2 special rooms** (3 if you're lucky, see below) and the **miniboss room**.
 - **Combat rooms** use random layouts: Colonnade (rows of pillars), Four Pillars, Graveyard (tombs), Flooded Hall, Storage (crate piles) and Scattered (fully random). No layout repeats on a floor. Sizes and details are random too.
 - **Trap rooms** (at most one per floor): the **Spike Gauntlet** (rows of spikes that rise one after another like a wave, with a gap to slip through that switches sides) or the **Spike Shrine** (a ring of spikes around a statue that all snap up together). Other rooms have no traps.
 - **Things in the way:** pillars and tombs block you and projectiles; **crates and urns** break (urns can drop healing orbs); **spike traps** cycle up and down (watch for the tips poking out) and hurt monsters too, so lure enemies onto them; puddles splash, moss and bones are just for mood.
-- **Minimap** in the bottom right: the white room is where you are; icons mark the boss (red), treasure (yellow), forge (orange), spring (green).
+- **Minimap** in the bottom right: the white room is where you are; each special room has its own colored icon, the boss is red.
+
+### Gold
+Monsters, crates, urns, chests and cleared rooms drop **gold coins** (shown next to your materials). Spend it at shops and gambling shrines. **If you die you lose all your gold**; it stays with you otherwise. Elite monsters drop extra.
+
+### Special rooms
+Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
+- **Shop:** a merchant sells two pieces of gear or armor and a healing potion for gold.
+- **Witch's hut:** the witch offers three runes. Take one for free; the other two vanish.
+- **Treasure room:** a chest with new gear. **Forge room** and **Moon spring** (full heal once) are here too.
+- **Gambling shrine:** feed the golden idol gold (10, then 15, 20, 25) and it spins: nothing, double gold, materials, essences, gear, or a free blessing.
+- **Cursed vault:** a chained chest. Opening it locks the doors and calls glowing **elite** guardians. Beat them for gear, gold and essences.
+- **Arena trial:** touch the obelisk and survive 30 seconds of monsters that never stop coming, then claim a reward chest.
+- **Statue duel:** challenge the champion statue and it comes alive as an elite. Beat it for a reward chest.
+- **Moon altar:** pick 1 of 3 **blessings** that last the whole run (more damage, speed, armor, lifesteal, regen, max HP, dodge, faster dash, faster runes, more gold).
+- **Blood altar:** give up 15 max HP for a strong dark blessing (Wrath, Vampire, Blood Haste, Dark Arcana, Iron Blood).
+- **Lost adventurer:** asks for 3 of a material. Help them and a gift chest waits for you at the start of the next floor.
+- **Mimic:** looks exactly like a treasure room, until you open the chest and it bites back. Kill it for the real treasure.
+- **Secret room:** hidden behind a **cracked wall** in some room's north wall. Hit the crack to break it open and find a chest and a pile of gold.
+
+**Elites** are stronger, quicker versions of normal monsters with a gold glow and a little crown. Your blessings are listed under your gold in the top right.
 - **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. Below half health he rages: faster, double cleaves, double rings. Beating a miniboss drops a treasure chest and opens a **portal to the next floor**, which is harder.
 - **Miniboss: The Crypt Hound.** A huge skeletal dog with ghost-fire on its spine. It circles you fast, snaps when you're close (parry the bite), pounces (red circle), and from far away marks a red lane and charges. Dodge and it slams into the wall, **dazed**: your opening. It howls up bats at 2/3 and 1/3 health; below half it frenzies (red fire, double bites, double charges, bone shards on landing).
 - **Final boss: The Moon-Eater Golem.** A stone giant with a moonstone core. It sweeps an **eye beam** across the room (pillars block it; or dash through), drops **rocks** (red circles), and pounds the ground to send out **quake rings** (dash through them). At 2/3 and 1/3 health it raises a **crystal shield**: break the pylons around the room to shatter it and stun the Golem. In its last phase the moonstone burns violet: the beam sweeps both ways, it throws rings of moon orbs, and everything is faster.
 - **Crypt monsters:** **Skeleton** (raises its sword, then slashes), **Skeleton Archer** (aim line, then a fast bone arrow), **Slime** (hops at you, splits into two slimelets), **Bat** (flutters, then dives), **Ghost** (floats through pillars, fades out, reappears and casts slow homing wisps). Older monsters (Brute, Mite) show up from floor 2.
 
-How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
+How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. Special rooms live in `src/specials.js` (templates, the things in them, and the pool with how often each shows up); blessings are in `src/blessings.js`. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
@@ -123,7 +143,9 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/upicons.js`: small pixel icons for every forge upgrade.
 - `src/materials.js`: forging materials and the developer chest loot.
 - `src/ui.js`: inventory screen and weapon HUD.
-- `src/room.js`: the dungeon generator, room templates, crypt art, traps, special rooms, waves, minimap.
+- `src/room.js`: the dungeon generator, room templates, crypt art, traps, waves, minimap, the secret wall.
+- `src/specials.js`: the special rooms (shop, witch, gambling, cursed vault, trial, duel, altars, adventurer, mimic, secret room).
+- `src/blessings.js`: run blessings from the moon and blood altars.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.
 

@@ -21,9 +21,10 @@ import { devChestLoot, BASE_MATS, matKey } from './materials.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName } from './forge.js';
+import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
-const ROOMS_PER_FLOOR = 9;              // start + 4 combat + treasure + forge + healing + boss
+const ROOMS_MIN = 8, ROOMS_MAX = 12;       // rooms per floor: start + combat rooms + 2 special (3 if lucky) + boss
 
 // ---------------- seeded random
 function mulberry32(a) {
@@ -126,6 +127,7 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
 };
+const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
 const COMBAT_TEMPLATES = Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat');
 const PLAIN_TEMPLATES = COMBAT_TEMPLATES.filter(k => !TEMPLATES[k].traps), TRAP_TEMPLATES = COMBAT_TEMPLATES.filter(k => TEMPLATES[k].traps);
 
@@ -136,7 +138,15 @@ function layoutFloor(r) {
   at.set(key(2, 2), rooms[0]);
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   let guard = 0;
-  while (rooms.length < ROOMS_PER_FLOOR && guard++ < 500) {
+  // which special rooms this floor gets: 2, or 3 if you're lucky (weighted, no repeats)
+  const total = RI(r, ROOMS_MIN, ROOMS_MAX), specials = [], bag = SPECIAL_POOL.slice();
+  for (let n = r() < 0.12 ? 3 : 2; n > 0; n--) {
+    let k = r() * bag.reduce((a, e) => a + e[1], 0), i = 0;
+    while (k > bag[i][1]) k -= bag[i++][1];
+    specials.push(bag.splice(i, 1)[0][0]);
+  }
+  const secret = specials.includes('secret'); // the secret room is hidden off the side of another room
+  while (rooms.length < total - (secret ? 1 : 0) && guard++ < 500) {
     const from = rooms[Math.floor(r() * rooms.length)];
     if (from.links.length >= 3) continue;
     const [dx, dy] = pickR(r, DIRS), gx = from.gx + dx, gy = from.gy + dy;
@@ -155,12 +165,18 @@ function layoutFloor(r) {
   boss.type = 'boss';
   const spare = shuffleR(r, leaves.filter(m => m !== boss));
   const others = shuffleR(r, rooms.filter(m => !m.type && !spare.includes(m)));
-  for (const t of ['treasure', 'forge', 'heal']) { const m = spare.shift() || others.shift(); if (m) m.type = t; }
+  for (const t of specials) if (t !== 'secret') { const m = spare.shift() || others.shift(); if (m) m.type = t; }
   for (const m of rooms) if (!m.type) m.type = 'combat';
   // a few extra doors make loops (never into the boss room)
   for (const a of rooms) for (const [dx, dy] of DIRS) {
     const b = at.get(key(a.gx + dx, a.gy + dy));
     if (b && b !== boss && a !== boss && !a.links.includes(b) && r() < 0.25) { a.links.push(b); b.links.push(a); }
+  }
+  // the secret room: an empty cell right above a room, behind a cracked wall in that room's north wall
+  if (secret) {
+    const hosts = shuffleR(r, rooms.filter(m => m !== boss && m.gy > 0 && !at.has(key(m.gx, m.gy - 1))));
+    const host = hosts.find(m => m.type === 'combat') || hosts[0];
+    if (host) { const s = { gx: host.gx, gy: host.gy - 1, links: [host], type: 'secret', depth: host.depth + 1, secretHost: host }; host.links.push(s); rooms.push(s); at.set(key(s.gx, s.gy), s); }
   }
   return rooms;
 }
@@ -182,9 +198,9 @@ function buildLevel(layout, r, theme) {
   const waveSet = new Set(waveCand.slice(0, r() < 0.4 ? 2 : 1));
   layout.forEach((s, i) => {
     const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
-    const tpl = TEMPLATES[tplName], [w0, w1, h0, h1] = tpl.size;
+    const tpl = tplOf(tplName), [w0, w1, h0, h1] = tpl.size;
     const w = RI(r, w0, w1), h = RI(r, h0, h1), ox = s.gx * CW, oy = s.gy * CH;
-    const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, tpl: tplName, w, h, depth: s.depth || 0, waveRoom: waveSet.has(s),
+    const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, secret: s.type === 'secret', tpl: tplName, w, h, depth: s.depth || 0, waveRoom: waveSet.has(s),
       tx0: ox + Math.floor((CW - w) / 2), ty0: oy + Math.floor((CH - h) / 2), dcx: ox + 15, dcy: oy + 11,
       doors: [], links: [], seen: false, visited: false, cleared: tpl.type !== 'combat' && tpl.type !== 'boss', active: false };
     m.tx1 = m.tx0 + w - 1; m.ty1 = m.ty0 + h - 1;
@@ -215,6 +231,16 @@ function buildLevel(layout, r, theme) {
   }
   L.zones = [...L.rooms, ...L.halls];
   G.level = L;
+  // close the secret room off: the host's north doorway becomes wall until you break the crack
+  const sr = L.rooms.find(m => m.secret);
+  if (sr) {
+    const host = sr.links[0], d = host.doors.find(d => d.side === 'N' && d.tx === host.dcx - 1);
+    if (d) {
+      const hall = L.halls.find(hh => !hh.horiz && hh.x0 === d.tx && hh.y1 === d.ty);
+      L.secretWall = { host, room: sr, hall, tx: d.tx, ty: d.ty, broken: false, tiles: [] };
+      for (let x = d.tx; x < d.tx + 3; x++) { L.secretWall.tiles.push(x); }
+    }
+  }
   // furnish the rooms
   for (const m of L.rooms) furnish(m, L, r);
   for (const m of L.rooms) if (m.w >= 11) { // torches on the north wall, away from doors
@@ -222,12 +248,13 @@ function buildLevel(layout, r, theme) {
       if (Math.abs(tx - m.dcx) > 2) L.torches.push({ x: tx * TILE + 8, y: m.ty0 * TILE - 22 });
   }
   L.canvas = paintLevel(L, r);
+  if (L.secretWall) for (const x of L.secretWall.tiles) set(x, L.secretWall.ty, T.WALL); // painted open, but solid until broken
   return L;
 }
 
 // Place a room's template, keeping the doorway lanes clear and every doorway reachable.
 function furnish(m, L, r) {
-  const tpl = TEMPLATES[m.tpl];
+  const tpl = tplOf(m.tpl);
   const lane = (x, y) => (Math.abs(x - m.dcx) <= 2 && (y - m.ty0 < 3 || m.ty1 - y < 3)) || (Math.abs(y - m.dcy) <= 2 && (x - m.tx0 < 3 || m.tx1 - x < 3));
   const inside = (x, y) => x >= m.tx0 && x <= m.tx1 && y >= m.ty0 && y <= m.ty1;
   const okTile = (x, y) => inside(x, y) && !lane(x, y) && tileAt(x, y) === T.FLOOR && !trapAt.has(x + ',' + y) && !propAt.has(x + ',' + y);
@@ -402,7 +429,25 @@ function resetWorld() {
   G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = []; G.spells = [];
   G.forge = null; G.zone = null;
 }
-function placeProps(L) { for (const [k, x, y] of L.props) G.enemies.push(new Enemy(k, x, y)); }
+function placeProps(L) {
+  for (const [k, x, y] of L.props) G.enemies.push(new Enemy(k, x, y));
+  const sw = L.secretWall;
+  if (sw) { // the cracked wall is a 1-HP prop sitting in the doorway
+    const e = new Enemy('crack', (sw.tx + 1.5) * TILE, (sw.ty + 1) * TILE + 3);
+    e.sturdy = () => sw.host.active && !sw.host.cleared; // can't break out in the middle of a fight
+    e.onDeath = () => breakSecretWall(sw);
+    G.enemies.push(e);
+  }
+}
+function breakSecretWall(sw) {
+  sw.broken = true;
+  for (const x of sw.tiles) G.level.tiles[sw.ty * G.level.cols + x] = T.FLOOR;
+  sw.room.seen = true;
+  const cx = (sw.tx + 1.5) * TILE, cy = (sw.ty + 1) * TILE;
+  for (let i = 0; i < 26; i++) { const a = rand(Math.PI * 0.1, Math.PI * 0.9), s = rand(40, 140); G.particles.push({ x: cx + rand(-20, 20), y: cy, z: rand(4, 28), vx: Math.cos(a) * s * (Math.random() < 0.5 ? -1 : 1), vy: Math.sin(a) * s * 0.5, vz: rand(20, 90), grav: 300, life: 0.8, max: 0.8, color: pickR(Math.random, ['#5e5872', '#3d3750', '#8a83a0', '#2a2638']), size: i % 3 ? 1 : 2 }); }
+  dust(cx, cy, 16, '#6b6480'); sfx.boom(); G.shake = Math.max(G.shake || 0, 4);
+  banner('A SECRET ROOM!', 'gold');
+}
 function putPlayer(m) {
   const p = G.player;
   p.x = m.dcx * TILE + 8; p.y = m.dcy * TILE + 24; p.ivx = p.ivy = p.vx = p.vy = 0;
@@ -436,8 +481,9 @@ export function newFloor(depth) {
   placeProps(L);
   const start = L.rooms.find(m => m.type === 'start');
   start.seen = start.visited = true;
-  for (const n of start.links) n.seen = true;
+  for (const n of start.links) if (!n.secret) n.seen = true;
   putPlayer(start);
+  placeGifts(start);
   banner(depth >= FLOORS ? 'FLOODED CRYPT  ' + depth + '/' + FLOORS + '  -  THE DEPTHS' : 'FLOODED CRYPT  ' + depth + '/' + FLOORS);
 }
 export function startRoom() { enterHub(); } // (called by main.js when the game starts)
@@ -466,18 +512,25 @@ function buildWaves(m) {
 function spawnWave(m, list) {
   const p = G.player;
   let delay = 0;
-  for (const kind of list) {
+  for (const it of list) {
+    const kind = typeof it === 'string' ? it : it.kind;
     let x, y, ok = false;
     for (let tries = 0; tries < 40 && !ok; tries++) {
       x = rand(m.px0 + 14, m.px1 - 14); y = rand(m.py0 + 14, m.py1 - 8);
       ok = free(x, y, 8, ENEMY_DEFS[kind].fly) && dist(x, y, p.x, p.y) > 80 && !G.glyphs.some(g => dist(g.x, g.y, x, y) < 22) && !trapUnder(x, y);
     }
-    G.glyphs.push({ kind, x, y, t: -delay, spawned: false });
+    G.glyphs.push({ kind, x, y, t: -delay, spawned: false, elite: !!it.elite });
     delay += 0.12;
   }
 }
 const trapUnder = (x, y) => G.level.traps.some(t => t.tx === Math.floor(x / TILE) && t.ty === Math.floor(y / TILE));
 
+export function lockRoom(m, on) { lock(m, on); }
+export function startFight(m, waves, onClear) {
+  m.cleared = false; m.active = true; m.waves = waves; m.wave = 0; m.delay = 0.5; m.waveRoom = waves.length > 1; m.onClear = onClear;
+  lock(m, true);
+}
+export { POOL };
 function lock(m, on) {
   const L = G.level;
   for (const d of m.doors) for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) {
@@ -496,7 +549,7 @@ export function updateRoom(dt) {
   const z = zoneAt(p.x, p.y);
   if (z) G.zone = z;
   const m = z && !z.hall ? z : null;
-  if (m && !m.visited) { m.visited = m.seen = true; for (const n of m.links) n.seen = true; }
+  if (m && !m.visited) { m.visited = m.seen = true; for (const n of m.links) if (!n.secret || L.secretWall?.broken) n.seen = true; }
 
   // walking into an uncleared room shuts the doors
   if (m && !m.cleared && !m.active && p.x > m.px0 + 10 && p.x < m.px1 - 10 && p.y > m.py0 + 12 && p.y < m.py1 - 6) {
@@ -514,7 +567,9 @@ export function updateRoom(dt) {
     g.t += dt;
     if (!g.spawned && g.t >= 0.9) {
       g.spawned = true;
-      G.enemies.push(new Enemy(g.kind, g.x, g.y));
+      const e = new Enemy(g.kind, g.x, g.y);
+      if (g.elite) e.makeElite();
+      G.enemies.push(e);
       spark(g.x, g.y, 4, '#7fe8ff', 10, 80);
       ring(g.x, g.y, '#7fe8ff', 2, g.big ? 40 : 16, 0.25);
       sfx.spawn();
@@ -558,12 +613,16 @@ export function updateRoom(dt) {
 
   // things you use with F: chests, the spring, portals (G.interact = what F would use right now)
   const use = G.useKey; G.useKey = false; G.interact = null;
+  updateSpecials(dt, m);
+  let best = 1e9;
+  const offer = (t, d, range, label) => { if (label && d < range && d < best) { best = d; G.interact = { t, label }; } };
   for (const t of L.things) {
     if (p.dead) break;
-    const d = dist(t.x, t.y, p.x, p.y);
-    if (t.kind === 'chest' && !t.opened && d < 24) G.interact = { t, label: 'OPEN' };
-    else if (t.kind === 'fountain' && !t.used && d < 32) G.interact = { t, label: 'DRINK' };
-    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && d < 22 && G.fadeDir === 0) G.interact = { t, label: 'ENTER' };
+    const d = dist(t.x, t.y, p.x, p.y), sp = SPECIAL[t.kind];
+    if (t.kind === 'chest' && !t.opened) offer(t, d, 24, 'OPEN');
+    else if (t.kind === 'fountain' && !t.used) offer(t, d, 32, 'DRINK');
+    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 22, 'ENTER');
+    else if (sp && sp.use && t.room === m) offer(t, d, sp.range || 24, sp.label(t));
   }
   for (const t of L.things) {
     const go = use && G.interact && G.interact.t === t;
@@ -576,6 +635,7 @@ export function updateRoom(dt) {
         ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(p.x, p.y, 10, '#7dff9a', 20, 100);
         addText(p.x, p.y - 30, 'FULLY HEALED', '#7dff9a', true);
       }
+    } else if (go && SPECIAL[t.kind]) { SPECIAL[t.kind].use(t);
     } else if (t.kind === 'portal') {
       t.t = (t.t || 0) + dt;
       if (go) {
@@ -608,21 +668,25 @@ function roomCleared(m) {
     G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'next', room: m, t: 0 });
     G.level.things.push({ kind: 'chest', x: cx, y: cy + 26, opened: false, t: 0, item: true, room: m });
     ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
-  } else {
+  } else if (m.onClear) { const f = m.onClear; m.onClear = null; f(); }
+  else {
     banner('ROOM CLEARED', 'gold');
     const p = G.player, n = randi(1, 3);
     for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)]), p.x, p.y - 6);
     if (Math.random() < 0.3) spawnDrop('heal', p.x, p.y - 6);
+    for (let i = randi(1, 3); i > 0; i--) spawnDrop('gold', p.x, p.y - 6);
   }
 }
 
 function openChest(c) {
+  if (c.mimic) { wakeMimic(c); return; }
   c.opened = true; c.t = 0;
   sfx.chest();
   spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
   ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
   if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
   for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.random() < 0.2 ? 1 : 0), c.x, c.y - 2);
+  if (!c.dev) for (let i = 0; i < 4 + G.depth * 2; i++) spawnDrop('gold', c.x, c.y - 2);
   if (c.item) { // a piece of gear you don't have yet (if there is any left)
     const owned = new Set(G.items.map(i => i.type));
     const fresh = Object.keys(RECIPES).filter(k => !owned.has(k));
@@ -652,6 +716,8 @@ export function drawGlyph(ctx, g) {
 export function drawWalls(ctx, cam) {
   const L = G.level; if (!L) return;
   for (const t of L.torches) if (onScreen(t.x, t.y, cam, 20)) drawTorch(ctx, t);
+  const sw = L.secretWall;
+  if (sw && !sw.broken && onScreen(sw.tx * TILE, sw.ty * TILE, cam, 80)) drawSecretWall(ctx, sw, L.theme);
   for (const m of L.rooms) if (m.locked) for (const d of m.doors) {
     if (!onScreen(d.tx * TILE, d.ty * TILE, cam, 60)) continue;
     const X = d.tx * TILE, Y = d.ty * TILE, glow = 0.35 + 0.15 * Math.sin(G.t * 6);
@@ -663,6 +729,36 @@ export function drawWalls(ctx, cam) {
       for (let by = Y + 4; by < Y + d.h * TILE; by += 7) { ctx.fillStyle = OUT; ctx.fillRect(X + 5, by - 18, 5, 20); ctx.fillStyle = '#8a83a0'; ctx.fillRect(X + 6, by - 17, 3, 18); ctx.fillStyle = '#c4bfd6'; ctx.fillRect(X + 6, by - 17, 1, 18); }
     }
   }
+}
+// The cracked wall hiding the secret room: the hallway behind it is covered with wall top, the doorway with a
+// cracked brick face (2 tiles tall like every wall face), with rubble at its foot.
+function drawSecretWall(ctx, sw, th) {
+  const X = sw.tx * TILE, w = 3 * TILE, yTop = sw.hall ? sw.hall.y0 * TILE : (sw.ty - 4) * TILE, yFace = (sw.ty - 1) * TILE;
+  ctx.fillStyle = th.cap; ctx.fillRect(X, yTop, w, yFace - yTop);
+  ctx.fillStyle = th.mortar; ctx.fillRect(X, yFace, w, 2 * TILE);
+  for (let row = 0; row < 4; row++) {
+    const by = yFace + row * 8, off = ((sw.ty * 2 + row) % 2) * 8;
+    for (let bx = X - off; bx < X + w; bx += 16) {
+      const a = Math.max(X, bx), b = Math.min(X + w, bx + 15);
+      if (b <= a) continue;
+      ctx.fillStyle = th.brick[(a + row) % th.brick.length]; ctx.fillRect(a, by, b - a, 7);
+      ctx.fillStyle = th.brickHi; ctx.fillRect(a, by, b - a, 1);
+    }
+  }
+  ctx.fillStyle = '#100d18'; ctx.fillRect(X, yFace + 2 * TILE - 1, w, 1);
+  // the crack: a jagged dark line from the top to the floor, with a faint glow
+  const pts = [[24, 0], [22, 5], [26, 9], [21, 14], [25, 19], [20, 24], [24, 28], [22, 31]];
+  const glow = 0.25 + 0.15 * Math.sin(G.t * 2);
+  ctx.fillStyle = `rgba(255,224,102,${glow})`;
+  for (const [cx, cy] of pts) ctx.fillRect(X + cx - 1, yFace + cy - 1, 3, 3);
+  ctx.fillStyle = '#0b0910';
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+    for (let k = 0; k <= 4; k++) ctx.fillRect(Math.round(X + ax + (bx - ax) * k / 4), Math.round(yFace + ay + (by - ay) * k / 4), 1, 1);
+  }
+  ctx.fillRect(X + 26, yFace + 9, 5, 1); ctx.fillRect(X + 15, yFace + 19, 6, 1); ctx.fillRect(X + 30, yFace + 10, 1, 3);
+  // rubble at the foot of the wall
+  for (const [rx, rw] of [[12, 3], [19, 2], [28, 4], [35, 2]]) { ctx.fillStyle = OUT; ctx.fillRect(X + rx - 1, yFace + 2 * TILE, rw + 2, 3); ctx.fillStyle = '#5e5872'; ctx.fillRect(X + rx, yFace + 2 * TILE, rw, 2); }
 }
 // Spike traps sit on the floor under everyone.
 export function drawTraps(ctx, cam) {
@@ -778,6 +874,7 @@ function drawThing(ctx, t) {
       if (Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
       break;
     }
+    default: if (SPECIAL[t.kind]) SPECIAL[t.kind].draw(ctx, t);
   }
 }
 
@@ -794,6 +891,7 @@ export function levelLights(cam, flick) {
     else if (t.kind === 'portal') out.push([t.x, t.y - 14, 70, 0.9, '#b77bff', 0.35]);
     else if (t.kind === 'forge') out.push([t.x - 6, t.y - 8, 70 + flick, 0.9, '#ff8a3d', 0.3]);
     else if (t.kind === 'chest' && !t.opened) out.push([t.x, t.y - 5, 40, 0.8, t.dev ? '#7fd6f0' : '#ffe066', 0.2]);
+    else if (SPECIAL[t.kind]?.light) { const l = SPECIAL[t.kind].light(t); if (l) out.push(l); }
   }
   for (const m of L.rooms) if (m.locked) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
   return out;
@@ -818,7 +916,7 @@ export function drawMinimap(ctx) {
     ctx.fillStyle = m === here ? '#ffffff' : m.visited ? '#8a83a0' : '#2e2945';
     ctx.fillRect(x, y, cw, ch);
     ctx.fillStyle = OUT; ctx.fillRect(x, y + ch - 1, cw, 1);
-    const icon = { boss: '#ff4d5e', treasure: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0' }[m.type];
+    const icon = MAP_ICON[m.type];
     if (icon) { ctx.fillStyle = OUT; ctx.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4); ctx.fillStyle = icon; ctx.fillRect(x + cw / 2 - 1, y + ch / 2 - 1, 2, 2); }
     if (m.active && !m.cleared && Math.floor(G.t * 4) % 2) { ctx.strokeStyle = '#ff4d5e'; ctx.lineWidth = 1; ctx.strokeRect(x - 0.5, y - 0.5, cw + 1, ch + 1); }
   }

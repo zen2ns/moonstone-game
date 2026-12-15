@@ -8,6 +8,7 @@
 // With no helmet you wear your hood. A helmet replaces the hood (the chain coif is a chainmail hood).
 
 import { G, upgradeStats } from './state.js';
+import { blessStats } from './blessings.js';
 
 export const ARMOR = {
   // ---- light: leather
@@ -55,5 +56,8 @@ export function armorStats() {
       else o[k] = (o[k] || 0) + v;
     }
   }
+  const b = blessStats(); // run blessings (moon / blood altars)
+  o.def += b.def || 0; o.speed += b.speed || 0; o.cdr += b.cdr || 0; o.maxHp += b.maxHp || 0;
+  for (const k of ['regen', 'dodge', 'dashCd']) if (b[k]) o[k] = (o[k] || 0) + b[k];
   return { ...o, def: Math.min(0.75, o.def / 100), speed: 1 + o.speed, cdr: Math.min(0.6, o.cdr / 100) };
 }
