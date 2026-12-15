@@ -671,8 +671,8 @@ export function updateDrops(dt) {
     d.z += d.vz * dt; d.vz -= 260 * dt;
     if (d.z < 0) { d.z = 0; d.vz *= -0.4; d.vx *= 0.5; d.vy *= 0.5; }
     const pd = dist(d.x, d.y, p.x, p.y);
-    if (!p.dead && d.t > 0.5 && pd < 60) {
-      const pull = 260 * (1 - pd / 70);
+    if (!p.dead && d.t > 0.5 && pd < 110) {
+      const pull = 80 + 260 * (1 - pd / 120);
       d.vx += ((p.x - d.x) / pd) * pull * dt * 6;
       d.vy += ((p.y - d.y) / pd) * pull * dt * 6;
       d.vx *= Math.exp(-4 * dt); d.vy *= Math.exp(-4 * dt);
@@ -680,7 +680,7 @@ export function updateDrops(dt) {
     const ox = d.x, oy = d.y;
     d.x += d.vx * dt; d.y += d.vy * dt;
     if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx *= -0.5; d.vy *= -0.5; }
-    if (!p.dead && d.t > 0.5 && pd < 8) {
+    if (!p.dead && d.t > 0.5 && pd < 14) {
       d.dead = true;
       if (d.type === 'heal') { p.heal(8); sfx.pickup(); addText(p.x, p.y - 22, '+8', '#7dff9a'); continue; }
       G.materials[d.type] = (G.materials[d.type] || 0) + 1;

@@ -50,7 +50,6 @@ const TEMPLATES = {
   four_pillars: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
     const qx = Math.round(m.w / 4), qy = Math.round(m.h / 4);
     for (const [x, y] of [[m.tx0 + qx - 1, m.ty0 + qy - 1], [m.tx1 - qx, m.ty0 + qy - 1], [m.tx0 + qx - 1, m.ty1 - qy], [m.tx1 - qx, m.ty1 - qy]]) { a.bigPillar(x, y); if (r() < 0.6) a.urn(x + 2, y + 2); }
-    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) a.trap(m.dcx - 1 + x, m.dcy - 1 + y);
     a.puddle(m.px0 + m.pw * 0.2, m.py1 - 20, 22, 10);
   } },
   graveyard: { type: 'combat', size: [17, 21, 11, 13], build(m, a, r) {
@@ -62,11 +61,16 @@ const TEMPLATES = {
   flooded_hall: { type: 'combat', size: [19, 23, 11, 13], build(m, a, r) {
     for (let i = 0; i < 4; i++) a.puddle(m.px0 + 20 + r() * (m.pw - 40), m.py0 + 16 + r() * (m.ph - 32), 26 + r() * 22, 12 + r() * 10);
     a.statue(m.tx0 + 3, m.ty0 + 2); a.statue(m.tx1 - 3, m.ty0 + 2);
-    for (let tx = m.tx0 + 5; tx <= m.tx1 - 5; tx++) if ((tx - m.tx0) % 3 !== 0) a.trap(tx, m.dcy);
     a.urn(m.tx0 + 1, m.ty1); a.urn(m.tx1 - 1, m.ty1);
   } },
-  spike_gauntlet: { type: 'combat', size: [19, 23, 9, 11], build(m, a, r) {
-    for (let tx = m.tx0 + 4; tx <= m.tx1 - 4; tx++) for (let ty = m.ty0 + 1; ty <= m.ty1 - 1; ty++) if ((tx + ty) % 2 === 0 && r() < 0.7) a.trap(tx, ty);
+  // ---- trap rooms (at most one per floor; traps are laid out on purpose)
+  spike_gauntlet: { type: 'combat', traps: true, size: [19, 23, 11, 13], build(m, a, r) {
+    // rows of spikes across the room with a 2-tile gap, alternating top/bottom; they rise one after another, like a wave
+    let i = 0;
+    for (let tx = m.tx0 + 4; tx <= m.tx1 - 4; tx += 4, i++) {
+      const gapTop = i % 2 === 0, g0 = gapTop ? m.ty0 + 1 : m.ty1 - 2;
+      for (let ty = m.ty0 + 1; ty <= m.ty1 - 1; ty++) if (ty < g0 || ty > g0 + 1) a.trap(tx, ty, i * 0.35);
+    }
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.pillar(x, y);
   } },
   storage: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
@@ -76,9 +80,9 @@ const TEMPLATES = {
     }
     a.pillar(m.tx0 + 4, m.dcy - 3); a.pillar(m.tx1 - 4, m.dcy + 3);
   } },
-  shrine: { type: 'combat', size: [17, 21, 11, 13], build(m, a, r) {
+  shrine: { type: 'combat', traps: true, size: [17, 21, 11, 13], build(m, a, r) {
     a.statue(m.dcx, m.dcy);
-    for (let i = 0; i < 8; i++) { const an = i / 8 * TAU; a.trap(m.dcx + Math.round(Math.cos(an) * 3), m.dcy + Math.round(Math.sin(an) * 2)); }
+    for (let i = 0; i < 8; i++) { const an = i / 8 * TAU; a.trap(m.dcx + Math.round(Math.cos(an) * 3), m.dcy + Math.round(Math.sin(an) * 2), 0); } // a ring that snaps up all at once
     for (const [x, y] of [[m.tx0 + 2, m.ty0 + 1], [m.tx1 - 2, m.ty0 + 1], [m.tx0 + 2, m.ty1 - 1], [m.tx1 - 2, m.ty1 - 1]]) { a.candle(x, y); a.urn(x + (x < m.dcx ? -1 : 1), y); }
   } },
   scattered: { type: 'combat', size: [17, 23, 11, 13], build(m, a, r) { // fully random
@@ -86,7 +90,6 @@ const TEMPLATES = {
     for (let i = 0; i < n; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.75 ? a.pillar(x, y) : a.tomb(x, y); }
     for (let i = 0; i < 5; i++) r() < 0.6 ? a.crate(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1)) : a.urn(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1));
     for (let i = 0; i < 2; i++) a.puddle(m.px0 + r() * m.pw, m.py0 + r() * m.ph, 18 + r() * 16, 8 + r() * 6);
-    for (let i = 0; i < 3; i++) a.trap(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
   } },
   // ---- special rooms
   start: { type: 'start', size: [13, 13, 9, 9], build(m, a) {
@@ -124,6 +127,7 @@ const TEMPLATES = {
   } },
 };
 const COMBAT_TEMPLATES = Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat');
+const PLAIN_TEMPLATES = COMBAT_TEMPLATES.filter(k => !TEMPLATES[k].traps), TRAP_TEMPLATES = COMBAT_TEMPLATES.filter(k => TEMPLATES[k].traps);
 
 // ---------------- generation
 function layoutFloor(r) {
@@ -168,8 +172,13 @@ function buildLevel(layout, r, theme) {
     rooms: [], halls: [], zones: [], torches: [], traps: [], things: [], props: [], puddles: [], mosses: [], carpets: [], theme };
   const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < cols && y < rows) L.tiles[y * cols + x] = v; };
   const id = new Map();
+  // combat layouts for this floor: maybe one trap room, the rest plain, no repeats until all are used
+  const combats = layout.filter(s => s.type === 'combat' && !s.tpl), deck = [];
+  const trapAt = r() < 0.7 ? Math.floor(r() * combats.length) : -1;
+  const pickPlain = () => { if (!deck.length) deck.push(...PLAIN_TEMPLATES); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
+  const plan = new Map(combats.map((s, i) => [s, i === trapAt ? pickR(r, TRAP_TEMPLATES) : pickPlain()]));
   layout.forEach((s, i) => {
-    const tplName = s.tpl || (s.type === 'combat' ? pickR(r, COMBAT_TEMPLATES) : s.type);
+    const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
     const tpl = TEMPLATES[tplName], [w0, w1, h0, h1] = tpl.size;
     const w = RI(r, w0, w1), h = RI(r, h0, h1), ox = s.gx * CW, oy = s.gy * CH;
     const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, tpl: tplName, w, h, depth: s.depth || 0,
@@ -236,7 +245,7 @@ function furnish(m, L, r) {
     candle(x, y) { if (!inside(x, y)) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
     crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8, y * TILE + 12]); },
     urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8, y * TILE + 12]); },
-    trap(x, y) { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph: ((x + y) % 4) * 0.25, hit: false }); },
+    trap(x, y, ph = 0) { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph, hit: false }); },
     puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
     thing(t) { t.room = m; L.things.push(t); return t; },
   };
@@ -427,15 +436,17 @@ export function startRoom() { enterHub(); } // (called by main.js when the game 
 // Point budget per wave; deeper floors and rooms farther from the start get more.
 const POOL = [['bat', 1, 1], ['slime', 2, 1], ['skeleton', 2, 1], ['archer', 2.5, 1], ['ghost', 3, 1], ['brute', 5, 2], ['mite', 1, 2]];
 function buildWaves(m) {
-  const n = m.w * m.h > 220 ? 3 : 2, waves = [];
-  for (let i = 0; i < n; i++) {
-    let budget = 4 + G.depth * 1.5 + m.depth * 0.6 + i;
+  // One wave per room: everything spawns at once. Bigger and deeper rooms get a bigger budget.
+  const waves = [];
+  for (let i = 0; i < 1; i++) {
+    let budget = 6 + G.depth * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
     const pool = POOL.filter(e => e[2] <= G.depth), list = [];
     while (budget > 0.9) {
       const opts = pool.filter(e => e[1] <= budget + 0.5);
       if (!opts.length) break;
       const [k, c] = opts[Math.floor(Math.random() * opts.length)];
       list.push(k); budget -= c;
+      if (list.length >= 10) break;
     }
     waves.push(list);
   }
