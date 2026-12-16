@@ -246,7 +246,7 @@ export const SPECIAL = {
       ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.bless) drawBlessOrb(ctx, x, cy, blessingDef(t.bless).color);
       else if (t.potion) drawPotion(ctx, x, cy);
-      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
+      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) pixelText(ctx, t.price + 'G', x, y + 3, G.gold >= t.price ? '#ffd34a' : '#ff5c6c');

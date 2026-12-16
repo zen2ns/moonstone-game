@@ -72,9 +72,10 @@ and Godlike gear never drops: you forge it from a big pile of Legendary material
 
 | Godlike | Type | What it does | Recipe |
 |---|---|---|---|
-| Crimson Godslayer | Greatsword | Every combo swing throws a crimson wave (the last one a huge one), the charged spin throws a giant one. Heals on hit and on kill, +50% damage to weakened monsters, 12% crits | 6 Sunsteel, 4 Legendary Leather, 4 Legendary Ember and 3 Legendary Moon essence, a Drowned Crown, a Hellhound Fang, 2 Golem Hearts, 6 Moonstone Shards |
+| Crimson Godslayer | Greatsword | Every combo swing throws a crimson wave (the last one a huge one), the charged GODSLAYER spin throws a giant wave plus a ring of crimson waves in every direction. Heals on hit and on kill, +50% damage to weakened monsters, 12% crits | 6 Sunsteel, 4 Legendary Leather, 4 Legendary Ember and 3 Legendary Moon essence, a Drowned Crown, a Hellhound Fang, 2 Golem Hearts, 6 Moonstone Shards |
 
-Picture weapons (like the Godslayer) are drawn from an image in `assets/`; `src/custom_art.js` turns it into the held sprite and the icon.
+Picture weapons (like the Godslayer) are pixel art in `assets/`, used exactly as drawn: never shrunk or smoothed, and only ever
+turned by whole quarter turns, so no pixel gets smeared (`src/custom_art.js`).
 
 ### Weapon variants
 Every weapon above is Common. Each one has stronger versions, and you can **forge** any of them straight away,
@@ -93,6 +94,28 @@ even a Legendary with no Epic in your bag. Stronger versions cost more, and bett
 | Glaive | Chakram | Gale Disc | Eclipse Disc |
 | Scythe | Bone Reaper | Shadow Scythe · Venom Sickles (dual) | Soul Harvester |
 | Flail | Morning Star | Venom Flail | Comet Flail |
+
+**How better weapons feel different** (`src/signature.js`). Every Rare+ weapon leaves its own slash trail, and its hits burst
+in the same colors. The trail matches the weapon's element: flames, ice shards, crawling lightning, dripping venom, twinkling
+moon stars, wind lines, rock chips or blood. Shadow Fangs and the Shadow Scythe rip **void tears** in the air that snap shut.
+Spears and gauntlets leave a streak along each jab. The rarer the weapon, the more there is.
+
+Legendary weapons also get their own **charge attack**:
+
+| Weapon | Charge attack |
+|---|---|
+| Moonblade | Lunar Fan: a spin that throws a fan of moon crescents (5 at full charge) |
+| Shadow Fangs | Void Step: a longer shadow dash that leaves tears in space; they snap shut and hurt anything inside |
+| Dragonfang | Dragon's Wrath: an overhead cleave, then fire pillars march out ahead of you |
+| Thunder Hammer | Thundercall: the slam calls lightning down on up to 6 nearby enemies |
+| Storm Fists | Thunder Punch: the shockwave punch also calls lightning on the nearest enemies |
+| Dragon Lance | Blazing Charge: the lunge leaves fire pillars all along your path |
+| Moonbow | Starfall: stars fall from the sky along the arrow's path |
+| Storm Repeater | Storm Volley: four more bolts follow the thunder bolt |
+| Eclipse Disc | Eclipse: a black hole opens where you aim, drags enemies in, then collapses |
+| Soul Harvester | Soul Storm: a full spin that throws wind crescents in every direction |
+| Sun Aegis / Storm Aegis | A perfect parry bursts into sunfire / calls lightning |
+| Comet Flail / Venom Flail | Let go after a long whirl to hurl a burning comet / a splash of poison |
 
 ## Armor
 Wear a helmet, chestplate and boots (I / Tab, click to wear). Each piece blocks a share of damage; heavier armor slows you a little (dash is unaffected). With no helmet you wear your hood; a helmet replaces it.

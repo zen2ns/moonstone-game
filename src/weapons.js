@@ -269,9 +269,9 @@ const VARIANTS = {
   moonblade: variant('sword', {
     name: 'Moonblade', rarity: 3, sprite: 'moonblade', from: 'frostbrand', from2: 'ember_saber', element: 'moon',
     lore: 'Forged under a full moon. It sings when swung.',
-    info: { primary: '3-hit combo: slash, backslash, a big slash that throws a moon crescent', alt: 'Charge a spin slash that throws a moon crescent' },
+    info: { primary: '3-hit combo: slash, backslash, a big slash that throws a moon crescent', alt: 'LUNAR FAN: a spin slash that throws a fan of moon crescents (five at full charge)' },
     mod: onBig({ wave: wave(18, 170, 'moon', true) }),
-    altMod: (s, k) => ({ ...s, wave: wave(Math.round(12 + 14 * k), 150 + 60 * k, 'moon', k >= 1) }),
+    altMod: s => ({ ...s, sig: 'lunar_fan' }),
     innate: { lunar: 10, motes: 2, leech: 0.1 },
   }),
 
@@ -289,7 +289,8 @@ const VARIANTS = {
   shadow_fangs: variant('dagger', {
     name: 'Shadow Fangs', rarity: 3, sprite: 'shadow_fangs', from: 'venom_kris', element: 'moon',
     lore: 'Daggers cut from the dark between stars.',
-    info: { alt: 'Charge a shadow dash that throws a fan of knives' },
+    info: { alt: 'VOID STEP: a shadow dash that throws knives and rips tears in space behind you. They snap shut on anything inside' },
+    altMod: s => ({ ...s, dur: s.dur * 1.25, sig: 'void_step' }),
     innate: { crit: 0.25, knives: 3, lungeDist: 0.5, dashStrike: 0.6, execute: 0.4 },
   }),
 
@@ -302,12 +303,13 @@ const VARIANTS = {
   storm_aegis: variant('shield', {
     name: 'Storm Aegis', rarity: 2, sprite: 'storm_aegis', from: 'tower_shield', element: 'storm',
     lore: 'Lightning answers every blow it takes.',
-    info: { primary: '3-hit combo: shove, shove, a big slam that chains lightning' },
+    info: { primary: '3-hit combo: shove, shove, a big slam that chains lightning', alt: 'Block. A perfect PARRY calls lightning down on nearby enemies' },
     innate: { static: 6, chain: 3, parryWin: 0.5 },
   }),
   sun_aegis: variant('shield', {
     name: 'Sun Aegis', rarity: 3, sprite: 'sun_aegis', from: 'storm_aegis', element: 'ember',
     lore: 'A shield of sunfire. Anything that touches it burns.',
+    info: { alt: 'Block. A perfect PARRY bursts into a blast of sunfire' },
     innate: { burn: 3, firePatch: 2, bashDmg: 1, parryWin: 0.6, pushRing: 10 },
   }),
 
@@ -325,8 +327,9 @@ const VARIANTS = {
   dragonfang: variant('greatsword', {
     name: 'Dragonfang', rarity: 3, sprite: 'dragonfang', from: 'obsidian_cleaver', element: 'ember',
     lore: 'Carved from a dragon\'s tooth. It remembers the fire.',
-    info: { primary: '3-hit combo: sweep, backsweep, a huge cleave that throws a fire wave', alt: 'Charge a spinning slash that sets the ground ablaze' },
+    info: { primary: '3-hit combo: sweep, backsweep, a huge cleave that throws a fire wave', alt: 'DRAGON\'S WRATH: an overhead cleave, then a line of fire pillars marches out ahead of you' },
     mod: (s, i) => (i === 2 ? { ...s, wave: wave(22, 180, 'ember', true) } : s),
+    altMod: (s, k) => ({ ...s, pose: 'smash', shape: 'smash', hitAt: 'end', reach: 30, aoe: Math.round(30 + 12 * k), spin: false, arc: 1.25, range: 0, wind: 0.12, active: 0.08, recover: 0.34, stun: 0.4, sig: 'fire_line' }),
     innate: { burn: 3, emberKill: 10, firePatch: 2 },
   }),
 
@@ -334,9 +337,9 @@ const VARIANTS = {
   crimson_godslayer: variant('greatsword', {
     name: 'Crimson Godslayer', rarity: 4, sprite: 'crimson_godslayer',
     lore: 'A blade that has drunk the blood of gods. It is still thirsty.',
-    info: { primary: '3-hit combo: every swing throws a crimson wave, the last one a huge one', alt: 'Charge a spinning slash that throws a giant wave' },
+    info: { primary: '3-hit combo: every swing throws a crimson wave, the last one a huge one', alt: 'GODSLAYER: a spinning slash that throws a giant wave AND a ring of crimson waves in every direction' },
     mod: (s, i) => ({ ...s, wave: { ...wave(i === 2 ? 40 : 20, i === 2 ? 260 : 170, null, i === 2), color: CRIMSON } }),
-    altMod: (s, k) => ({ ...s, wave: { ...wave(Math.round(25 + 35 * k), 200 + 120 * k, null, true), color: CRIMSON } }),
+    altMod: (s, k) => ({ ...s, wave: { ...wave(Math.round(25 + 35 * k), 200 + 120 * k, null, true), color: CRIMSON }, sig: 'godslayer' }),
     innate: { leech: 0.25, lifeOnKill: 4, execute: 0.5, crit: 0.12, finisher: 0.25 },
   }),
 
@@ -354,7 +357,8 @@ const VARIANTS = {
   thunder_hammer: variant('hammer', {
     name: 'Thunder Hammer', rarity: 3, sprite: 'thunder_hammer', from: 'geode_crusher', element: 'storm',
     lore: 'Every smash is a thunderclap.',
-    info: { alt: 'Charge a ground slam that calls lightning' },
+    info: { alt: 'THUNDERCALL: a ground slam that calls lightning down on the nearest enemies (up to six)' },
+    altMod: s => ({ ...s, sig: 'thunder_call', boltN: 3, boltK: 3 }),
     innate: { static: 8, chain: 3, thunderKill: 12 },
   }),
 
@@ -384,18 +388,20 @@ const VARIANTS = {
   moonbow: variant('bow', {
     name: 'Moonbow', rarity: 3, sprite: 'moonbow', from: 'frost_bow', element: 'moon',
     lore: 'Its string is a strand of moonlight.',
+    info: { alt: 'STARFALL: a power shot, and stars fall from the sky along its path' },
+    altMod: s => ({ ...s, sig: 'starfall' }),
     innate: { multi: 1, lunar: 8, motes: 2 },
   }),
   storm_repeater: variant('bow', {
     name: 'Storm Repeater', rarity: 3, sprite: 'storm_repeater', from: 'arbalest', crossbow: true, element: 'storm',
     lore: 'A crossbow that loads itself with lightning.',
-    info: { primary: '3-shot combo: rapid bolt, rapid bolt, a burst of five', alt: 'Wind up a thunder bolt' },
+    info: { primary: '3-shot combo: rapid bolt, rapid bolt, a burst of five', alt: 'STORM VOLLEY: a thunder bolt with four more bolts right behind it' },
     primary: { type: 'shoot', shots: [
       { load: 0.08, recover: 0.05, dmg: 11, speed: 520, kb: 70 },
       { load: 0.08, recover: 0.05, dmg: 11, speed: 520, kb: 70 },
       { load: 0.14, recover: 0.14, dmg: 10, speed: 520, kb: 110, multi: 5, spread: 0.1 },
     ] },
-    alt: { type: 'charge', max: 0.8, release: 'shot', make: k => ({ dmg: Math.round(20 + 34 * k), speed: 460 + 240 * k, pierce: k >= 1 ? 6 : 2, kb: 180 + 160 * k, power: k >= 1 }) },
+    alt: { type: 'charge', max: 0.8, release: 'shot', make: k => ({ dmg: Math.round(20 + 34 * k), speed: 460 + 240 * k, pierce: k >= 1 ? 6 : 2, kb: 180 + 160 * k, power: k >= 1, sig: 'storm_volley' }) },
     innate: { static: 6, chain: 2 },
   }),
 
@@ -422,6 +428,8 @@ const VARIANTS = {
   dragon_lance: variant('spear', {
     name: 'Dragon Lance', rarity: 3, sprite: 'dragon_lance', from: 'trident', from2: 'halberd', element: 'ember',
     lore: 'Its head is a frozen flame.',
+    info: { alt: 'BLAZING CHARGE: a long lunging thrust that leaves a trail of fire pillars behind you' },
+    altMod: s => ({ ...s, sig: 'fire_trail' }),
     innate: { burn: 3, firePatch: 2, dashStrike: 0.5, thrustRange: 0.15 },
   }),
 
@@ -440,7 +448,8 @@ const VARIANTS = {
   storm_fists: variant('gauntlets', {
     name: 'Storm Fists', rarity: 3, sprite: 'storm_fists', from: 'magma_fists', element: 'storm',
     lore: 'Punch faster than lightning. Then the lightning arrives.',
-    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'storm' } }),
+    info: { alt: 'THUNDER PUNCH: a power punch with a storm shockwave, and lightning strikes the nearest enemies' },
+    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'storm' }, sig: 'thunder_call', boltN: 2, boltK: 2 }),
     innate: { static: 8, chain: 2, haste: 0.2, comboSpeed: 0.2 },
   }),
 
@@ -458,6 +467,8 @@ const VARIANTS = {
   eclipse_disc: variant('glaive', {
     name: 'Eclipse Disc', rarity: 3, sprite: 'eclipse_disc', from: 'gale_disc', element: 'moon',
     lore: 'A sliver of eclipse, ringed with moonlight.',
+    info: { alt: 'ECLIPSE: a ricochet throw, and a black hole opens where you aim. It drags enemies in, then collapses' },
+    altMod: s => ({ ...s, sig: 'eclipse' }),
     innate: { lunar: 8, motes: 2, leech: 0.12, bounces: 2 },
   }),
 
@@ -484,9 +495,9 @@ const VARIANTS = {
   soul_harvester: variant('scythe', {
     name: 'Soul Harvester', rarity: 3, sprite: 'soul_harvester', from: 'shadow_scythe', from2: 'twin_sickles', element: 'gale',
     lore: 'A double-bladed scythe that reaps souls from the air.',
-    info: { primary: '3-hit combo: reap, reap, a spinning reap that pulls enemies in and throws a crescent' },
+    info: { primary: '3-hit combo: reap, reap, a spinning reap that pulls enemies in and throws a crescent', alt: 'SOUL STORM: a full spin that throws wind crescents in every direction' },
     mod: (s, i) => (i === 2 ? { ...s, wave: wave(16, 170, 'gale', true) } : s),
-    altMod: s => ({ ...s, wave: s.wave && { ...s.wave, el: 'gale' } }),
+    altMod: s => ({ ...s, arc: PI, spin: true, wave: null, sig: 'soul_reap' }),
     innate: { lifeOnKill: 4, motes: 2, leech: 0.1, waveBoost: 0.5 },
   }),
 
@@ -499,11 +510,13 @@ const VARIANTS = {
   venom_flail: variant('flail', {
     name: 'Venom Flail', rarity: 2, sprite: 'venom_flail', from: 'morning_star', element: 'venom',
     lore: 'A ball of hardened poison that cracks on impact.',
+    info: { alt: 'Whirl the ball around you. Let go after a long whirl to splash a burst of poison' },
     innate: { poison: 3, plague: 4, whirlRadius: 0.2 },
   }),
   comet_flail: variant('flail', {
     name: 'Comet Flail', rarity: 3, sprite: 'comet_flail', from: 'venom_flail', element: 'ember',
     lore: 'A burning star on a chain.',
+    info: { alt: 'Whirl the ball around you. Let go after a long whirl to hurl a burning comet' },
     innate: { burn: 3, quake: 10, firePatch: 1.5, whirlDmg: 0.6 },
   }),
 };

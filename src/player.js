@@ -11,6 +11,7 @@ import { armorDef, armorStats } from './armor.js';
 import { accWeaponStats } from './acc_data.js';
 import { accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
+import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
 const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone',
@@ -309,6 +310,7 @@ export class Player {
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0));
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
+    if (this.action && /swing|lunge|whirl/.test(this.action.kind)) sigHit(this.action.w, e, big); // the weapon's own hit burst
     if (crit) { spark(e.x, e.y - e.z - e.h / 2, 0, '#ffe066', 8, 110); addText(e.x, e.y - e.z - e.h - 14, 'CRIT', '#ffe066'); }
     if (e.prop) return; // crates and urns: no on-kill or element effects
     if (wasAlive && e.dead) {
@@ -423,15 +425,16 @@ export class Player {
           G.particles.push({ x: this.x + Math.cos(ang) * 18, y: this.y + Math.sin(ang) * 10, z: 13, vx: -Math.cos(ang) * 60, vy: -Math.sin(ang) * 34, vz: 0, grav: 0, life: 0.25, max: 0.25, color: c.light, size: 1 });
         }
         if (!input[BTN[a.btn].held]) {
-          const kk = Math.max(0.25, k);
+          const kk = Math.max(0.25, k), made = this.charged(a.ab.make(kk));
           this.action = null;
-          if (a.ab.release === 'swing') this.startSwing(this.charged(a.ab.make(kk)), { w: a.w, slot: a.slot }, 'alt', a.btn);
-          else if (a.ab.release === 'lunge') this.startLunge(this.charged(a.ab.make(kk)), a.w, true);
-          else if (a.ab.release === 'throw') this.action = { kind: 'throw', t: 0, dur: 0.09, ab: this.charged(a.ab.make(kk)), w: a.w, slot: 'main' };
+          if (a.ab.release === 'swing') this.startSwing(made, { w: a.w, slot: a.slot }, 'alt', a.btn);
+          else if (a.ab.release === 'lunge') this.startLunge(made, a.w, true);
+          else if (a.ab.release === 'throw') this.action = { kind: 'throw', t: 0, dur: 0.09, ab: made, w: a.w, slot: 'main' };
           else {
-            this.fireArrow(this.charged(a.ab.make(kk)));
+            this.fireArrow(made);
             this.action = { kind: 'recover', t: 0, dur: 0.2, w: a.w, slot: a.slot };
           }
+          if (made.sig) chargeSig(this, this.action?.kind === 'swing' ? this.action.def : made, kk); // Legendary charge attacks
         }
         return;
       }
@@ -443,7 +446,7 @@ export class Player {
         return;
       case 'whirl': { // flail spinning around you while the button is held
         const al = a.w.alt;
-        if (!input.lmb) { this.action = { kind: 'recover', t: 0, dur: 0.15, slot: 'main', w: a.w }; return; }
+        if (!input.lmb) { this.action = { kind: 'recover', t: 0, dur: 0.15, slot: 'main', w: a.w }; whirlSig(this, a.w, a.t); return; }
         const prev = a.ang;
         a.ang += dt * 12 * this.face;
         if (Math.floor(a.ang / Math.PI) !== Math.floor(prev / Math.PI)) sfx.swing(false);
@@ -475,9 +478,12 @@ export class Player {
         ring(fx, fy, '#ffffff', 2, d.shock, 0.22); ring(fx, fy, CRYSTALS[G.crystal].mid, 2, d.shock * 0.7, 0.3); dust(fx, fy, 6);
       }
       if (d.wave) this.launchWave(a.angle, d.wave);
+      const sty = slashStyle(a.w); // a better weapon's own trail (signature.js)
       if (d.fx) {
-        const { from, to } = this.swingRange(a);
-        G.slashes.push({ owner: this, from, to, R: d.fx, w: d.fxW, t: 0, active: d.active, life: d.active + (d.big ? 0.18 : 0.13), big: !!d.big });
+        const { from, to } = this.swingRange(a), life0 = d.active + (d.big ? 0.18 : 0.13) + (sty && sty.lvl >= 3 ? 0.06 : 0);
+        G.slashes.push({ owner: this, from, to, R: d.fx, w: d.fxW, t: 0, active: d.active, life0, life: life0 + (sty?.linger || 0), big: !!d.big, style: sty });
+      } else if (sty && d.pose === 'thrust') {
+        G.slashes.push({ owner: this, stab: true, ang: a.angle, len: d.range, t: 0, active: d.active, life0: d.active + 0.14, life: d.active + 0.14, style: sty });
       }
     }
     if (d.hitAt === 'end') {
@@ -731,6 +737,7 @@ export class Player {
           ring(shX, shY + 8, '#ffffff', 2, 30, 0.3);
           spark(shX, shY, 0, '#fff8c0', 16, 150);
           addText(shX, shY - 16, 'PARRY!', '#fff8b0', true);
+          parrySig(this, weapon());
           this.iframes = 0.25;
           return 'parry';
         }
@@ -944,7 +951,10 @@ export class Player {
     }
     ctx.save();
     ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
-    ctx.rotate(pose.ang + (spr.rot || 0)); // (picture weapons are drawn diagonally: rot turns them to face forward)
+    // picture weapons are drawn diagonally (rot turns them to face forward), and only turn in whole quarter turns (snap)
+    // so their pixels stay exactly as drawn
+    const turn = pose.ang + (spr.rot || 0);
+    ctx.rotate(spr.snap ? Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) : turn);
     if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
     this.elDraw(ctx, spr.img, -spr.px, -spr.py);
     if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string);

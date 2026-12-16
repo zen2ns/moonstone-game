@@ -99,20 +99,36 @@ export function drawSlashes(ctx, cr) {
   for (const s of G.slashes) {
     const p = s.owner;
     if (!p) continue;
+    if (s.stab) { s.style.stab(ctx, s); continue; }
     const crystal = p !== G.player && p.p?.crystal ? CRYSTALS[p.p.crystal] || cr : cr; // another knight's swing: their color
     const cx = p.cx, cy = p.cy;
     const { from, to } = s;
     const k = Math.min(1, s.t / s.active);
     const head = from + (to - from) * easeOut(k);
     // tail chases the head; after the swing it catches up so the crescent shrinks away
-    const after = Math.max(0, (s.t - s.active) / (s.life - s.active));
+    const life0 = s.life0 || s.life, st = s.style, P = st?.pal;
+    const after = Math.min(1, Math.max(0, (s.t - s.active) / (life0 - s.active)));
     const tailK = Math.max(0, easeOut(k) - 0.85) + after * 0.85;
     const tail = from + (to - from) * Math.min(tailK, easeOut(k) - 0.02);
     const R = s.R + after * 1.5;
     const fade = 1 - after;
-    crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 2, crystal.mid, 0.55 * fade);
-    crescent(ctx, cx, cy, R, from, to, tail, head, s.w, crystal.light, 0.9 * fade);
-    crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, '#ffffff', fade);
+    if (s.t < life0) {
+      if (st?.kind === 'void') { // a black blade of nothing, edged in purple
+        crescent(ctx, cx, cy, R + 2, from, to, tail, head, s.w + 4, P.mid, 0.6 * fade);
+        crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 1, P.light, 0.9 * fade);
+        crescent(ctx, cx, cy, R, from, to, tail, head, s.w, P.dark, fade);
+      } else if (P) { // an element's colors; Legendary+ adds a wide glow
+        if (st.lvl >= 3) crescent(ctx, cx, cy, R + 3, from, to, tail, head, s.w + 6, P.mid, 0.25 * fade);
+        crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 2, P.dark, 0.6 * fade);
+        crescent(ctx, cx, cy, R, from, to, tail, head, s.w, P.mid, 0.9 * fade);
+        crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, P.light, fade);
+      } else {
+        crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 2, crystal.mid, 0.55 * fade);
+        crescent(ctx, cx, cy, R, from, to, tail, head, s.w, crystal.light, 0.9 * fade);
+        crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, '#ffffff', fade);
+      }
+    }
+    if (st) st.draw(ctx, s, cx, cy, tail, head, R, fade);
   }
   ctx.globalAlpha = 1;
 }
