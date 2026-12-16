@@ -84,7 +84,18 @@
       <div class="panel">
         <h1>MOONSTONE</h1>
         <p class="sub">a co-op crypt crawl for up to 4 knights</p>
-        <div class="m-row"><label for="m-name">NAME</label><input id="m-name" maxlength="10" placeholder="KNIGHT" autocomplete="off" spellcheck="false"></div>
+        <div class="m-row" id="m-login">
+          <input id="m-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
+          <input id="m-pass" type="password" maxlength="40" placeholder="PASSWORD" autocomplete="current-password">
+          <button id="m-in">LOG IN</button><button id="m-new">NEW ACCOUNT</button>
+        </div>
+        <div class="m-row" id="m-acct" style="display:none">
+          <span class="m-who">KNIGHT <b id="m-who"></b></span>
+          <button id="m-export" title="copy your save as text, to play on another computer">SAVE CODE</button>
+          <button id="m-out">LOG OUT</button>
+        </div>
+        <p class="m-guest"><span id="m-import">LOAD SAVE CODE</span> · no account? play as a guest (your stuff resets each run)</p>
+        <div class="m-row" id="m-name-row"><label for="m-name">NAME</label><input id="m-name" maxlength="10" placeholder="KNIGHT" autocomplete="off" spellcheck="false"></div>
         <div class="m-row m-buttons">
           <button id="m-host">HOST GAME</button>
           <span class="m-or">or</span>

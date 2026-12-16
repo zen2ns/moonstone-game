@@ -22,6 +22,11 @@ On networks that block direct connections (like many school networks), the game 
 - **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
+## Accounts
+On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold and blessings reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
+
+Accounts are saved in your browser (there's no game server), so a save stays on the computer it was made on. To move it, log in and press **SAVE CODE** (copies your save as text), then on the other computer press **LOAD SAVE CODE**, paste it, and log in with your password.
+
 ## Controls
 | Input | Action |
 |---|---|
@@ -196,6 +201,7 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. Special rooms live in `src/specials.js` (templates, the things in them, and the pool with how often each shows up); blessings are in `src/blessings.js`. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
+- `src/account.js`: accounts and saves (kept in the browser), save codes.
 - `src/net.js`: multiplayer. Lobbies, the host's world snapshots, joined players' knights and hits, and running code "as" another knight (`ctxRun`).
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).

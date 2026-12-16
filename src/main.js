@@ -17,6 +17,7 @@ import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory, weapon } from './weapons.js';
+import { ACC, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, savedCrystal, savedName, saveNow, saveCode, loadCode } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -44,9 +45,10 @@ roomNetSetup();
 G.player = G.me = new Player(240, 230); G.knights = [];
 G.floor = null;
 
-// A fresh start (every visit to the Workshop): bare fists, a few materials, no gold or blessings.
+// A fresh start (every visit to the Workshop): no gold or blessings. Guests also go back to bare fists and a few
+// materials; a logged-in account keeps all its gear and materials (account.js).
 function freshStart() {
-  initInventory(); starterMaterials();
+  if (!loggedIn()) { initInventory(); starterMaterials(); }
   G.gold = 0; G.goldFrac = 0; G.bless = []; G.sacrificed = 0;
   G.me.refreshStats(); G.me.hp = G.me.maxHp; G.me.dead = false; G.me.ready = false;
 }
@@ -134,14 +136,15 @@ $('m-name').value = localStorage.getItem('moonstone-name') || '';
 const myName = () => ($('m-name').value.trim() || 'KNIGHT').toUpperCase().slice(0, 10);
 NET.onStatus = s => { $('m-status').textContent = s; };
 function begin() {
-  localStorage.setItem('moonstone-name', $('m-name').value.trim());
+  if (!loggedIn()) localStorage.setItem('moonstone-name', $('m-name').value.trim());
   menu.classList.remove('show');
   G.state = 'play';
 }
 $('m-host').addEventListener('mousedown', e => {
   e.stopPropagation(); initAudio();
   begin();
-  G.crystal = CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)]; // a random color (change it at the Workshop's mirror shrine)
+  G.crystal = savedCrystal() || CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)]; // your saved color, or a random one (change it at the Workshop's mirror shrine)
+  rememberCrystal(G.crystal);
   hostGame(myName(), G.crystal);
   freshStart(); setDifficulty();
   startRoom();
@@ -150,9 +153,47 @@ const doJoin = () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { $('m-status').textContent = 'Type the 4-letter lobby code.'; return; }
   initAudio();
-  joinGame(code, myName(), null, () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
+  joinGame(code, myName(), savedCrystal(), () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
 };
 $('m-join').addEventListener('mousedown', e => { e.stopPropagation(); doJoin(); });
+
+// ---------------- accounts (account.js): log in to keep your gear and materials between runs
+const say = (s, bad) => { $('m-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
+function showAccount() {
+  const on = loggedIn();
+  $('m-login').style.display = on ? 'none' : '';
+  $('m-acct').style.display = on ? '' : 'none';
+  $('m-name-row').style.display = on ? 'none' : '';
+  if (on) { $('m-who').textContent = accountName(); $('m-name').value = savedName() || accountName(); }
+}
+async function doAccount(make) {
+  const u = $('m-user').value, pw = $('m-pass').value;
+  const err = make ? await createAccount(u, pw) : await logIn(u, pw);
+  if (err) { say(err, true); return; }
+  $('m-pass').value = '';
+  showAccount();
+  say(make ? `Welcome, ${accountName()}! Your gear and materials will be saved.` : `Welcome back, ${accountName()}!`);
+}
+$('m-in').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(false); });
+$('m-new').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(true); });
+$('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
+$('m-out').addEventListener('mousedown', e => { e.stopPropagation(); logOut(); initInventory(); starterMaterials(); $('m-name').value = localStorage.getItem('moonstone-name') || ''; showAccount(); say('Logged out. Playing as a guest (your stuff resets each run).'); });
+$('m-export').addEventListener('mousedown', async e => {
+  e.stopPropagation();
+  const code = saveCode();
+  try { await navigator.clipboard.writeText(code); say('Save code copied! Paste it with LOAD SAVE CODE on another computer.'); }
+  catch { prompt('Copy this save code (Ctrl+C):', code); }
+});
+$('m-import').addEventListener('mousedown', e => {
+  e.stopPropagation();
+  const code = prompt('Paste a save code:');
+  if (!code) return;
+  const [err, user] = loadCode(code);
+  if (err) { say(err, true); return; }
+  $('m-user').value = user; $('m-pass').value = ''; $('m-pass').focus();
+  say(`Loaded ${user}'s save. Type the password and LOG IN.`);
+});
+showAccount();
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
 function onKey(code, repeat) {
@@ -178,7 +219,7 @@ function onKey(code, repeat) {
 
 function setCrystal(k) {
   if (G.crystal === k) return;
-  G.crystal = k;
+  G.crystal = k; rememberCrystal(k);
   const c = CRYSTALS[k], p = G.player;
   sfx.crystal();
   spark(p.x, p.y, 10, c.mid, 16, 110);
@@ -204,7 +245,8 @@ function closeCustom() {
   if (!G.custOpen) return;
   G.custOpen = false; $('custom').classList.remove('show');
   const n = $('c-name').value.trim().toUpperCase().slice(0, 10);
-  if (n && n !== G.me.name) { G.me.name = n; localStorage.setItem('moonstone-name', n); }
+  if (n && n !== G.me.name) { G.me.name = n; if (!loggedIn()) localStorage.setItem('moonstone-name', n); }
+  saveNow();
   $('c-name').blur();
 }
 $('custom').addEventListener('mousedown', e => {

@@ -504,6 +504,7 @@ Object.assign(WEAPON_DEFS, WEAPONS); // so sprites.js can draw icons without imp
 
 // ---- Items you own and what's equipped.
 let nextId = 1;
+export const setNextId = n => { nextId = n; }; // (loading a saved account)
 export function addItem(type) { const it = { id: nextId++, type }; G.items.push(it); return it; }
 
 export function initInventory() {

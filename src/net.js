@@ -212,7 +212,7 @@ function onClientConnection(conn) {
       if (G.knights.length >= MAX_KNIGHTS) { sendRaw(conn, ['full']); setTimeout(() => conn.close(), 500); return; }
       kid = NET.nextKid++;
       const taken = new Set(G.knights.map(kColor)), free = CRYSTAL_ORDER.filter(c => !taken.has(c));
-      const color = free[Math.floor(Math.random() * free.length)] || 'frost'; // a random color nobody has yet
+      const want = msg[1].color, color = free.includes(want) ? want : free[Math.floor(Math.random() * free.length)] || 'frost'; // their saved color if it's free, else a random one nobody has yet
       const k = makeKnight(kid, String(msg[1].name || 'KNIGHT').slice(0, 10), color, false);
       k.x = G.me.x + 14; k.y = G.me.y;
       G.knights.push(k);

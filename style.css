@@ -261,3 +261,15 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #tooltip .setb.on { color: #9dff8a; }
 #forge .cat.only { margin-left: auto; }
 #forge .fempty { grid-column: 1 / -1; color: #857d97; padding: calc(var(--s) * 4px); }
+/* accounts (title screen) */
+#m-user { width: calc(var(--s) * 52px); }
+#m-pass { width: calc(var(--s) * 52px); text-transform: none !important; }
+#m-login, #m-acct { gap: calc(var(--s) * 3px); }
+#m-login button, #m-acct button { font-size: calc(var(--s) * 4px); padding: calc(var(--s) * 2px) calc(var(--s) * 3px); }
+#m-new { background: #2e5a2a !important; }
+.m-who { color: #857d97; font-size: calc(var(--s) * 4px); margin-right: calc(var(--s) * 3px); }
+.m-who b { color: #ffe066; font-size: calc(var(--s) * 5px); }
+.m-guest { color: #6b6480; font-size: calc(var(--s) * 3.5px); margin: 0 0 calc(var(--s) * 4px); }
+#m-import { color: #9fe6ff; cursor: pointer; text-decoration: underline; }
+#m-import:hover { color: #fff; }
+#m-status.bad { color: #ff7a7a; }
