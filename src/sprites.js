@@ -3,6 +3,7 @@
 
 import { variantArt, shieldArt, SHIELD_PAL, SHIELD_SIZE } from './weapon_art.js';
 import { addPictureWeapons } from './custom_art.js';
+import { GRAND_HELMS, grandHelm, HELM_PAL } from './helms.js';
 
 export const OUT = '#1b1626'; // shared dark outline color
 // Weapon definitions, filled in by weapons.js (so this file can draw icons without importing it).
@@ -620,6 +621,9 @@ const PIECE_PAL = {
   flame_mail:        { 1: '#7a2020', 2: '#a3392a', 3: '#4a1414', 6: '#e0b84a', 7: '#f07a2a', 8: '#ffd98a' },
   storm_helm:        { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 6: '#e0b84a', 8: '#fff3b0', X: '#f2d43a' },
   storm_mail:        { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 6: '#e0b84a', X: '#f2d43a' },
+  wolf_coat:         { 1: '#8a8f9c', 2: '#b8bdc8', 3: '#555a68', 4: '#f2ecd8', 6: '#6a4a32', 7: '#3e2a1c' },
+  plague_coat:       { 1: '#2a2433', 2: '#3e3650', 3: '#17121f', 5: '#a8987a', 6: '#86d84a', 7: '#7a5a3a' },
+  void_mail:         { 1: '#2a2140', 2: '#4b3f8f', 3: '#140f22', 4: '#7b34e8', 7: '#e2c8ff', X: '#c48cff' },
 };
 // Outline any pixel next to empty space (without growing the grid), for crests / crowns / horns / feathers.
 function ringOutline(g) {
@@ -629,7 +633,7 @@ function ringOutline(g) {
   for (const [y, x] of add) g[y][x] = 'o';
 }
 // Helmets with something on top: a gladiator crest, an ice crown, a crown of flames, storm horns.
-const FANCY_HELMS = ['gladiator_helm', 'frost_crown', 'flame_crown', 'storm_helm'];
+const FANCY_HELMS = ['gladiator_helm']; // (the legendary crowns moved to helms.js)
 function fancyHelm(view, key) {
   const top = { gladiator_helm: 5, frost_crown: 7, flame_crown: 8, storm_helm: 6 }[key], side = key === 'storm_helm' ? 3 : 1;
   const W = 16 + side * 2, H = 14 + top, cx = 7.5, cy = 7, rx = 7.7, ry = 6.9;
@@ -737,9 +741,12 @@ function applyChest(rows, view, key) {
     else if (key === 'shadow_garb') g[y][x] = ch === 't' ? '2' : ch === 'C' ? '1' : '3';
     else if (key === 'frost_plate') g[y][x] = y === 2 ? '2' : ch === 't' ? '1' : '3';
     else if (key === 'flame_mail' || key === 'storm_mail') g[y][x] = ch === 'C' ? '6' : ch === 't' ? '1' : '3';
+    else if (key === 'wolf_coat') g[y][x] = y <= 2 ? (y === 1 || ch !== 't' ? '2' : '1') : ch === 't' ? '6' : '3';      // fur mantle over leather
+    else if (key === 'plague_coat') g[y][x] = ch === 't' ? (x === 4 || x === 5 ? '2' : '1') : '3';                       // long coat, lapels
+    else if (key === 'void_mail') g[y][x] = y === 2 ? '2' : ch === 't' ? '1' : '4';                                     // obsidian plate, violet edges
   }
   // belts, sashes and emblems of the new sets
-  const BELT = { ranger_jerkin: ['7', 'y'], gladiator_harness: ['5', '2'], shadow_garb: ['6', '7'], frost_plate: ['3', 'X'], flame_mail: ['6', '8'], storm_mail: ['3', 'X'] }[key];
+  const BELT = { ranger_jerkin: ['7', 'y'], gladiator_harness: ['5', '2'], shadow_garb: ['6', '7'], frost_plate: ['3', 'X'], flame_mail: ['6', '8'], storm_mail: ['3', 'X'], wolf_coat: ['7', '4'], plague_coat: ['7', '5'], void_mail: ['3', 'X'] }[key];
   if (BELT) for (let x = 0; x < g[3].length; x++) { if (g[3][x] === 'b') g[3][x] = BELT[0]; else if (g[3][x] === 'y') g[3][x] = BELT[1]; }
   const front = view === 'front', sideV = view === 'side', at = (x, y, c, only) => { if (g[y] && g[y][x] && g[y][x] !== 'o' && g[y][x] !== '.' && (!only || only.includes(g[y][x]))) g[y][x] = c; };
   if (key === 'ranger_jerkin' && view !== 'back') for (let y = 1; y <= 5; y++) at(y + 2, y, '6', '12'); // quiver strap
@@ -748,6 +755,9 @@ function applyChest(rows, view, key) {
   if (key === 'frost_plate') { if (front) { at(4, 4, 'X'); at(5, 4, 'X'); at(4, 5, '4'); at(5, 5, '4'); } if (sideV) at(6, 4, 'X'); }
   if (key === 'flame_mail') { if (front) { at(4, 4, '7'); at(5, 4, '7'); at(4, 5, '8'); at(5, 5, '7'); } if (sideV) at(6, 4, '7'); }
   if (key === 'storm_mail') { if (front) { at(3, 4, 'X'); at(4, 4, 'X'); at(5, 5, 'X'); at(6, 5, 'X'); } if (sideV) { at(5, 4, 'X'); at(6, 5, 'X'); } }
+  if (key === 'wolf_coat' && view !== 'back') for (let x = 2; x <= 7; x += 2) at(x, 2, '4');                  // fang necklace
+  if (key === 'plague_coat' && view !== 'back') { at(view === 'front' ? 6 : 7, 4, '6'); at(view === 'front' ? 6 : 7, 5, '6'); } // a green vial on the belt
+  if (key === 'void_mail') { if (front) { at(4, 4, 'X'); at(5, 4, '7'); at(4, 5, 'X'); at(5, 5, 'X'); } if (sideV) at(6, 4, 'X'); } // a star in the chest
   if (key === 'leather_vest' && view !== 'back') { if (g[4][6] === 'A') g[4][6] = 'N'; if (g[5][6] === 'A') g[5][6] = 'N'; } // laces
   if (key === 'mystic_robe' && view !== 'back') for (let y = 2; y < g.length; y++) if (g[y][5] === 'V') g[y][5] = 'y'; // gold trim down the front
   if (key === 'moon_plate' && view === 'front') { if (g[4][4] === 'U') g[4][4] = 'X'; if (g[4][5] === 'U') g[4][5] = 'X'; } // glowing moonstone
@@ -769,13 +779,15 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
   const views = { side: [HOOD, TORSO], back: [HOOD_BACK, TORSO_BACK], front: [HOOD_FRONT, TORSO_FRONT] };
   const out = {};
   for (const [v, [h, t]] of Object.entries(views)) {
-    const hood = !['leather_cap', 'iron_helm', 'moon_helm', ...FANCY_HELMS].includes(helmKey);
-    const headRows = hood ? applyHelmet(h, v, helmKey) : FANCY_HELMS.includes(helmKey) ? fancyHelm(v, helmKey) : helmetHead(v, helmKey);
-    const head = makeSprite(headRows, { ...pal, ...PIECE_PAL[helmKey] }), torso = makeSprite(applyChest(t, v, chestKey), { ...pal, ...PIECE_PAL[chestKey] });
+    const grand = GRAND_HELMS.includes(helmKey) ? grandHelm(v, helmKey) : null;
+    const hood = !grand && !['leather_cap', 'iron_helm', 'moon_helm', ...FANCY_HELMS].includes(helmKey);
+    const headRows = grand ? grand.rows : hood ? applyHelmet(h, v, helmKey) : FANCY_HELMS.includes(helmKey) ? fancyHelm(v, helmKey) : helmetHead(v, helmKey);
+    const head = makeSprite(headRows, { ...pal, ...PIECE_PAL[helmKey], ...(grand ? HELM_PAL[helmKey] : {}) }), torso = makeSprite(applyChest(t, v, chestKey), { ...pal, ...PIECE_PAL[chestKey] });
     out[v] = {
       head, torso, hx: -Math.floor(head.width / 2), hy: -11 - head.height,
       headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
       headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
+      fx: grand && grand.anchors.length ? grand.anchors : null,
     };
   }
   return (hcache[ck] = out);
@@ -794,6 +806,9 @@ const BOOT_ICON = {
   frost_greaves: ['#8fbcd8', '#ffffff', '#cfeaf8'],
   flame_sabatons: ['#4a1414', '#e0b84a', '#7a2020'],
   storm_boots: ['#2c3148', '#f2d43a', '#4a5274'],
+  wolf_boots: ['#6a4a32', '#b8bdc8', '#555a68'],
+  plague_boots: ['#17121f', '#7a5a3a', '#2a2433'],
+  void_greaves: ['#140f22', '#c48cff', '#2a2140'],
 };
 export function armorIcon(key, slot, crystalKey) {
   const c = document.createElement('canvas');

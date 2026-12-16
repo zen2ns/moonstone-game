@@ -144,7 +144,7 @@ function star4(ctx, x, y, s, c1, c2) { // a 4-point twinkle star
 function eruption(x, y, r, el, tier = 1) {
   const n = Math.max(8, Math.min(22, Math.round(r / 4.5) + tier * 2)), life = 0.4 + 0.08 * tier;
   const bits = Array.from({ length: n }, (_, i) => ({ a: i / n * TAU + rand(-0.15, 0.15), d: rand(0.55, 1.05), s: rand(0.75, 1.25), ph: rand(0, 10) }));
-  spell({ layer: 'air', ctx: PLAIN, update() { return this.t < life; },
+  spell({ layer: 'air', x, y, r, ctx: PLAIN, update() { return this.t < life; },
     draw(ctx) {
       const k = this.t / life, out = 1 - (1 - k) * (1 - k), fade = Math.min(1, (1 - k) / 0.35);
       for (const b of bits) {
@@ -943,6 +943,12 @@ function drawHazard(ctx, h) {
       ctx.fillStyle = HZ.venom.mid; ctx.beginPath(); ctx.arc(bx, by - br, br, 0, TAU); ctx.fill();
       ctx.fillStyle = HZ.venom.hi; ctx.fillRect(bx - Math.ceil(br / 2), by - br - Math.ceil(br / 2), 1, 1);
     }
+  } else if (h.el === 'moon') {
+    // a pool of starlight: a faint violet glow with stars twinkling in it
+    ctx.globalAlpha = 0.3 * fade; ctx.fillStyle = '#4b3f8f'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.35 * fade; ctx.fillStyle = '#a9a2ff'; ctx.beginPath(); ctx.ellipse(x, y, r * 0.55, r * 0.26, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = fade;
+    h.spots.forEach((s, i) => { if ((G.t * 1.5 + i * 0.37) % 1 < 0.5) { ctx.fillStyle = i % 2 ? '#f1efff' : '#ffffff'; ctx.fillRect(Math.round(x + s.x * 0.7), Math.round(y + s.y * 0.7), 1, 1); } });
   }
   ctx.globalAlpha = 1;
 }

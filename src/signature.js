@@ -41,7 +41,8 @@ export function slashStyle(w) {
 }
 
 // ---------------- little helpers
-const part = (x, y, z, vx, vy, vz, grav, life, color, size = 1) => G.particles.push({ x, y, z, vx, vy, vz, grav, life, max: life, color, size });
+let EMIT = true; // (a slash is drawn in two halves; only one of them spawns particles)
+const part = (x, y, z, vx, vy, vz, grav, life, color, size = 1) => EMIT && G.particles.push({ x, y, z, vx, vy, vz, grav, life, max: life, color, size });
 function later(t, fn) { spell({ life: t, update() { if (this.t >= this.life) { fn(); return false; } } }); }
 function star(ctx, x, y, s, c1, c2) {
   ctx.fillStyle = c1;
@@ -72,7 +73,11 @@ function tear(ctx, x, y, ang, len, open, seed, P) {
 }
 
 // ---------------- 1. slash trails (called by drawSlashes in fx.js, after the crescent)
-function drawSlashFx(ctx, s, cx, cy, tail, head, R, fade) {
+function drawSlashFx(ctx, s, cx, cy, tail, head, R, fade, emit = true) {
+  EMIT = emit;
+  try { slashFx(ctx, s, cx, cy, tail, head, R, fade); } finally { EMIT = true; }
+}
+function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
   const st = s.style, P = st.pal, lvl = st.lvl, p = s.owner;
   const dz = Math.max(4, p.y - p.cy), swinging = s.t < s.active + 0.02;
   const at = (a, r = R - s.w * 0.4) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
@@ -116,7 +121,7 @@ function drawSlashFx(ctx, s, cx, cy, tail, head, R, fade) {
         for (let i = 0; i <= N; i++) pts.push(at(tail + (head - tail) * i / N, R - s.w * 0.4 + rand(-3, 3) * (i && i < N ? 1 : 0)));
         ctx.globalAlpha = 0.6 * fade; zig(ctx, pts, P.mid, 3); ctx.globalAlpha = fade; zig(ctx, pts, '#ffffff', 1);
       }
-      if (swinging && Math.random() < 0.6) spark(hx, hy + dz, dz, P.light, 2 + lvl, 120, 0.2);
+      if (EMIT && swinging && Math.random() < 0.6) spark(hx, hy + dz, dz, P.light, 2 + lvl, 120, 0.2);
       break;
     }
     case 'venom': {
@@ -149,7 +154,7 @@ function drawSlashFx(ctx, s, cx, cy, tail, head, R, fade) {
     }
     case 'stone': {
       if (swinging) for (let i = 0; i < lvl; i++) { const [x, y] = at(rand(tail, head), R - rand(0, s.w)); part(x, y + dz, dz, rand(-40, 40), rand(-20, 20), rand(50, 100), 420, 0.6, i % 2 ? P.mid : P.dark, 2); }
-      if (swinging && s.big && lvl >= 2 && Math.random() < 0.3) dust(hx, hy + dz, 2, P.mid);
+      if (EMIT && swinging && s.big && lvl >= 2 && Math.random() < 0.3) dust(hx, hy + dz, 2, P.mid);
       break;
     }
     case 'blood': case 'crimson': {
@@ -174,7 +179,7 @@ function drawSlashFx(ctx, s, cx, cy, tail, head, R, fade) {
         const age = s.t - r.t0, open = age < 0.06 ? age / 0.06 : s.t < shut ? 1 : Math.max(0, 1 - (s.t - shut) / 0.12);
         tear(ctx, r.x, r.y, r.ang, r.len, open, r.seed, P);
         if (open > 0.3 && Math.random() < 0.4) { const k = rand(0, TAU); part(r.x + Math.cos(k) * 9, r.y + Math.sin(k) * 6 + dz, dz, -Math.cos(k) * 45, -Math.sin(k) * 30, 0, 0, 0.18, P.mid, 1); }
-        if (!r.popped && s.t >= shut + 0.1) { r.popped = true; spark(r.x, r.y + dz, dz, P.light, 4, 70, 0.25); }
+        if (EMIT && !r.popped && s.t >= shut + 0.1) { r.popped = true; spark(r.x, r.y + dz, dz, P.light, 4, 70, 0.25); }
       }
       break;
     }
@@ -281,7 +286,7 @@ export function chargeSig(P, ab, k) {
     case 'eclipse': { // Eclipse Disc: a black hole opens where you aim and drags enemies in, then collapses
       const C = pal('moon'), r0 = Math.min(110, Math.max(40, dist(P.x, P.y, G.mouse.x, G.mouse.y)));
       const hx = P.x + ca * r0, hy = P.y + sa * r0 * 0.85, life = 1.1 + 0.5 * k, tick = { t: 0 };
-      spell({ layer: 'air', x: hx, y: hy, life,
+      spell({ layer: 'air', x: hx, y: hy, r: 40, life,
         update(dt) {
           tick.t += dt;
           for (const e of G.enemies) {

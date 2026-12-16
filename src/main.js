@@ -14,7 +14,7 @@ import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
 import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
-import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
+import { updateFx, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory, weapon } from './weapons.js';
 import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow } from './account.js';
@@ -375,6 +375,7 @@ function render() {
   for (const g of G.glyphs) drawGlyph(ctx, g);
   for (const e of G.enemies) if (vis(e.x, e.y)) e.drawGround(ctx);
   drawSpells(ctx, 'ground');
+  drawRings(ctx); // shockwave rings lie on the floor, under everyone
 
   const p = G.player;
   // shadows
@@ -389,14 +390,25 @@ function render() {
   const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y)), ...thingsToDraw(cam)];
   for (const d of G.drops) list.push({ y: d.y, draw: c => drawDrop(c, d) });
   for (const b of G.projectiles) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
+  for (const pt of G.particles) list.push({ y: pt.y, draw: c => drawParticle(c, pt) }); // sparks, embers, dust: in front of or behind things by where they are
+  // Air spells: area effects (a spot and a radius) are split in two, so the half behind a knight or monster standing in
+  // them is drawn behind it and the near half in front. Flying things (waves) are sorted by where they are.
+  // Anything else (hit flashes, bolts from the sky) stays on top.
+  const topSpells = [];
+  for (const s of G.spells) {
+    if (s.layer !== 'air' || !s.draw) continue;
+    if (typeof s.x === 'number' && typeof s.y === 'number' && s.r) {
+      const half = side => c => { c.save(); c.beginPath(); if (side < 0) c.rect(cam.x - 60, cam.y - 60, W + 120, s.y - cam.y + 60); else c.rect(cam.x - 60, s.y, W + 120, cam.y + H + 60 - s.y); c.clip(); s.draw(c); c.restore(); c.globalAlpha = 1; };
+      list.push({ y: s.y - 0.01, draw: half(-1) }, { y: s.y + 0.01, draw: half(1) });
+    } else if (s.depth && typeof s.y === 'number') list.push({ y: s.y, draw: c => { s.draw(c); c.globalAlpha = 1; } });
+    else topSpells.push(s);
+  }
   list.sort((a, b) => a.y - b.y);
   for (const o of list) o.draw(ctx);
-  drawSpells(ctx, 'air');
+  for (const s of topSpells) s.draw(ctx);
+  ctx.globalAlpha = 1;
 
-  drawParticles(ctx);
-  drawRings(ctx);
   drawLighting(sx, sy, cam);
-  drawSlashes(ctx, CRYSTALS[G.crystal]);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawNameTags();
   drawTexts(ctx);
@@ -514,7 +526,7 @@ function drawLighting(sx, sy, cam) {
   }
   for (const b of G.projectiles) lights.push([b.x, b.y - b.z, 22, 0.7, b.color, 0.3]);
   for (const d of G.drops) lights.push([d.x, d.y - 2, 12, 0.5]);
-  lights.push(...spellLights());
+  lights.push(...spellLights(), ...slashLights());
 
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, light.width, light.height);

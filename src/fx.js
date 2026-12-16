@@ -95,11 +95,24 @@ function crescent(ctx, cx, cy, R, from, to, a0, a1, w, color, alpha) {
   ctx.fill();
 }
 
-export function drawSlashes(ctx, cr) {
+// Slashes are drawn by their knight (player.js draw): the part of the crescent ABOVE the knight's middle goes behind
+// them (and behind the weapon), the part below goes in front of the body but still under the weapon.
+export function drawSlashes(ctx, cr, owner, side) {
   for (const s of G.slashes) {
     const p = s.owner;
-    if (!p) continue;
-    if (s.stab) { s.style.stab(ctx, s); continue; }
+    if (!p || p !== owner) continue;
+    if (s.stab) { if ((Math.sin(s.ang) < -0.2) === (side < 0)) s.style.stab(ctx, s); continue; }
+    ctx.save(); ctx.beginPath();
+    if (side < 0) ctx.rect(p.cx - 300, p.cy - 300, 600, 300); else ctx.rect(p.cx - 300, p.cy, 600, 300);
+    ctx.clip();
+    drawSlash(ctx, s, cr, side > 0);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawSlash(ctx, s, cr, emit) {
+  {
+    const p = s.owner;
     const crystal = p !== G.player && p.p?.crystal ? CRYSTALS[p.p.crystal] || cr : cr; // another knight's swing: their color
     const cx = p.cx, cy = p.cy;
     const { from, to } = s;
@@ -128,8 +141,24 @@ export function drawSlashes(ctx, cr) {
         crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, '#ffffff', fade);
       }
     }
-    if (st) st.draw(ctx, s, cx, cy, tail, head, R, fade);
+    if (st) st.draw(ctx, s, cx, cy, tail, head, R, fade, emit);
   }
+  ctx.globalAlpha = 1;
+}
+// Light from slashes (they're drawn under the room's lighting now, so they glow on their own).
+export function slashLights() {
+  const out = [];
+  for (const s of G.slashes) if (s.owner && s.t < (s.life0 || s.life)) {
+    const c = s.style?.pal?.mid || CRYSTALS[G.crystal].glow;
+    out.push([s.owner.cx, s.owner.cy, (s.R || s.len || 30) + 12, 0.6, c, 0.22]);
+  }
+  return out;
+}
+// One particle (particles are depth-sorted with everything else in main.js).
+export function drawParticle(ctx, p) {
+  ctx.globalAlpha = Math.min(1, p.life / (p.max * 0.5));
+  ctx.fillStyle = p.color;
+  ctx.fillRect(Math.round(p.x), Math.round(p.y - p.z), p.size, p.size);
   ctx.globalAlpha = 1;
 }
 

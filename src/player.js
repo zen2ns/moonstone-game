@@ -3,7 +3,7 @@
 import { upgradeStats, itemOf } from './state.js';
 import { G, input, key, ROOM, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
 import { playerSprites, heroSprites, shieldSet, S, OUT, CRYSTALS } from './sprites.js';
-import { spark, addText, ring, dust, banner } from './fx.js';
+import { spark, addText, ring, dust, banner, drawSlashes } from './fx.js';
 import { slide, solidAt } from './world.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
@@ -11,6 +11,7 @@ import { armorDef, armorStats } from './armor.js';
 import { accWeaponStats } from './acc_data.js';
 import { accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
+import { helmFx } from './helms.js';
 import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
@@ -48,6 +49,9 @@ const LEG_STYLE = {
   frost_greaves: { pants: ['#cfeaf8', '#7fa8c8'], boot: '#7fa8c8', hi: '#ffffff', bootH: 3, knee: '#5fd8ff' },
   flame_sabatons: { pants: ['#7a2020'], boot: '#4a1414', hi: '#e0b84a', bootH: 3, knee: '#f07a2a', cuff: '#e0b84a' },
   storm_boots:   { pants: ['#4a5274', '#2c3148'], boot: '#2c3148', hi: '#f2d43a', bootH: 3, knee: '#f2d43a' },
+  wolf_boots:    { pants: ['#555a68'], boot: '#6a4a32', hi: '#b8bdc8', bootH: 4, cuff: '#b8bdc8' },
+  plague_boots:  { pants: ['#2a2433'], boot: '#17121f', hi: '#7a5a3a', bootH: 3, cuff: '#7a5a3a' },
+  void_greaves:  { pants: ['#2a2140', '#140f22'], boot: '#140f22', hi: '#c48cff', bootH: 3, knee: '#c48cff' },
 };
 // The scarf is your character's color (the one picked with 1-6), so players can tell each other apart.
 const scarfColors = () => { const c = CRYSTALS[G.crystal]; return { mid: c.mid, dark: c.dark, stripe: c.light }; };
@@ -588,7 +592,7 @@ export class Player {
     if (wb) wv = { ...wv, dmg: Math.round(wv.dmg * (1 + wb)), range: wv.range * (1 + wb), big: true };
     const c = wv.color || (wv.el ? { ...ELEMENTS[wv.el], glow: ELEMENTS[wv.el].mid } : CRYSTALS[G.crystal]), cs = Math.cos(ang), sn = Math.sin(ang);
     sfx.swing(true);
-    G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
+    G.spells.push({ layer: 'air', depth: true, t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
       update(dt) {
         this.x += cs * wv.speed * dt; this.y += sn * wv.speed * dt * 0.85; this.went += wv.speed * dt;
         if (this.went > wv.range || solidAt(this.x, this.y) || this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4) { spark(this.x, this.y, this.z, c.light, 6, 70); return false; }
@@ -1055,6 +1059,8 @@ export class Player {
         held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.base !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
       }
     }
+    const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
+    drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
     for (const h of held) if (h.behind) h.draw();
 
     // body (squash & stretch), drawn facing right then mirrored
@@ -1083,6 +1089,7 @@ export class Player {
       if (Object.keys(lv).length) this.elementAura(ctx, this.x, this.y - oy + bob, 0, 0, spr, this.y, lv, true);
     }
 
+    drawSlashes(ctx, cr, this, 1); // the part in front of you: over your body, under the weapon
     for (const h of held) if (!h.behind) h.draw();
     drawAccWorld(ctx, this);
 
@@ -1179,6 +1186,7 @@ export class Player {
       scarf([[-2, -11 + bob, 4], [-1, -11 + bob, 5], [0, -11 + bob, 5], [1 + sw, -11 + bob, 4], [1 + sw, -11 + bob, 4]]);
     }
     ctx.drawImage(head, V.hx, V.hy + bob + (dashing ? 1 : 0));
+    if (V.fx && !white && !tint) helmFx(ctx, helm, V.fx, V.hx, V.hy + bob + (dashing ? 1 : 0)); // flames, frost, sparks on grand helmets
   }
 
   drawAfterimages(ctx) {

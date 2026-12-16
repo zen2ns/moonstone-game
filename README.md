@@ -141,11 +141,26 @@ Armor sets (wear all 3 pieces for the set bonus; each piece also has its own eff
 | Arcane | Rare | Mystic Hood / Robe / Slippers | Faster runes (no set bonus) |
 | Ranger | Rare | Ranger Hood / Jerkin / Boots | +8% speed, dash cooldown -15% |
 | Gladiator | Rare | Gladiator Helm / Harness / Greaves | +20 max HP, attackers take 30% back |
+| Wolfpelt | Rare | Wolfpelt Hood / Coat / Boots | +10 max HP, you slowly heal, dashing through enemies bites them |
 | Lunar | Epic | Moonsilver Helm / Plate / Greaves | (no set bonus) |
 | Shadow | Epic | Shadow Cowl / Garb / Treads | +10% dodge, kills often reset your dash |
+| Plague Doctor | Epic | Plague Doctor Mask / Coat / Boots | Venom effects +30%, rune cooldowns -10%, poison barely hurts you |
 | Frost Knight | Legendary | Frost Crown / Plate / Greaves | Frost effects +30%, refilling guard, frost burst when hit |
 | Fire King | Legendary | Flame Crown / Mail / Sabatons | Fire effects +35%, more healing, once per room survive a fatal hit |
 | Storm Lord | Legendary | Storm Helm / Mail / Boots | Storm effects +30%, rune cooldowns -10%, dash zaps |
+| Void Sovereign | Legendary | Void Sovereign Crown / Mail / Greaves | Moon effects +30%, +8% dodge, kills often reset your dash; the greaves leave pools of starlight |
+
+**Grand helmets** (`src/helms.js`) are the showpiece of the better sets, drawn pixel by pixel for the side, front and back
+views, with little animations: the Frost Knight's crown of ice shards twinkles and sheds snow, the Fire King's molten
+helm has ram horns and a crown whose points burn, the Storm Lord wears golden lightning wings that crackle, the Void
+Sovereign has black spires under a broken halo with a light circling it. The Wolfpelt Hood is a wolf's head (ears,
+snout, fangs) and the Plague Doctor wears a wide hat, a beaked mask and glowing green goggles that puff herb smoke.
+
+### Drawing order
+Effects are layered by depth like everything else: the part of a slash above your knight's middle is drawn behind them
+(and behind the weapon), the near part in front of the body but under the weapon. Sparks, embers and dust are sorted with
+the knights and monsters; shockwave rings lie on the floor; area spells are split so the far half is behind whoever
+stands in them. Only hit flashes, bolts from the sky and damage numbers always draw on top.
 
 ## Accessories
 Four accessory slots under your knight in the inventory: **Cape**, **Necklace**, **Ring** and **Charm** (one of each).
