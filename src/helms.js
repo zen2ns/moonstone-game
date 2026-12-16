@@ -36,6 +36,7 @@ export function grandHelm(view, key) {
   const W = 16 + pad * 2, H = 14 + top, cx = 7.5, cy = 7, rx = 7.7, ry = 6.9;
   const g = Array.from({ length: H }, () => Array(W).fill('.'));
   const anchors = [];
+  let over = null; // a part of the helmet that sticks out in front of the face and should be drawn over held weapons
   const inDome = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 14 && ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
   const P = (x, y, ch) => { const X = Math.round(x) + pad, Y = Math.round(y) + top; if (Y >= 0 && Y < H && X >= 0 && X < W) g[Y][X] = ch; };
   const get = (x, y) => { const X = Math.round(x) + pad, Y = Math.round(y) + top; return Y >= 0 && Y < H && X >= 0 && X < W ? g[Y][X] : '.'; };
@@ -205,6 +206,7 @@ export function grandHelm(view, key) {
       P(19, 9, '5');
       for (let y = 8; y <= 10; y++) P(11, y, '7');
       A(19, 9, 'puff');
+      over = { x: 13 + pad, y: 7 + top, w: W - 13 - pad, h: 5 }; // the beak (with its outline)
     }
     hat();
   }
@@ -237,7 +239,7 @@ export function grandHelm(view, key) {
   const add = [];
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (g[y][x] === '.' && (solid(y - 1, x) || solid(y + 1, x) || solid(y, x - 1) || solid(y, x + 1))) add.push([y, x]);
   for (const [y, x] of add) g[y][x] = 'o';
-  return { rows: g.map(r => r.join('')), anchors };
+  return { rows: g.map(r => r.join('')), anchors, over };
 }
 
 // The animated bits, drawn right after the helmet (inside the knight's flipped/squashed transform).

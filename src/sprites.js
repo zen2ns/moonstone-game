@@ -789,6 +789,11 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
       headT: silhouette(head, c.mid), torsoT: silhouette(torso, c.mid),
       fx: grand && grand.anchors.length ? grand.anchors : null,
     };
+    if (grand?.over) { // cut out the piece that goes over your weapon
+      const o = grand.over, c2 = document.createElement('canvas'); c2.width = o.w; c2.height = o.h;
+      c2.getContext('2d').drawImage(head, o.x, o.y, o.w, o.h, 0, 0, o.w, o.h);
+      out[v].over = { spr: c2, x: o.x, y: o.y };
+    }
   }
   return (hcache[ck] = out);
 }

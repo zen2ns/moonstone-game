@@ -1081,6 +1081,7 @@ export class Player {
     } else if (a2 && a2.kind === 'charge') { const k = Math.min(1, a2.t / a2.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
     ctx.scale(sx, sy);
+    this.overHead = null;
     this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     ctx.restore();
     // element upgrades on armor show where that piece is: head, body, feet
@@ -1091,6 +1092,9 @@ export class Player {
 
     drawSlashes(ctx, cr, this, 1); // the part in front of you: over your body, under the weapon
     for (const h of held) if (!h.behind) h.draw();
+    if (this.overHead) { // e.g. the plague doctor's beak sticks out past your weapon
+      const o = this.overHead; ctx.save(); ctx.setTransform(o.m); ctx.drawImage(o.spr, o.x, o.y); ctx.restore();
+    }
     drawAccWorld(ctx, this);
 
     // (your guard is shown under your health bar in the corner, not over your head)
@@ -1186,6 +1190,7 @@ export class Player {
       scarf([[-2, -11 + bob, 4], [-1, -11 + bob, 5], [0, -11 + bob, 5], [1 + sw, -11 + bob, 4], [1 + sw, -11 + bob, 4]]);
     }
     ctx.drawImage(head, V.hx, V.hy + bob + (dashing ? 1 : 0));
+    if (V.over && !white && !tint) this.overHead = { m: ctx.getTransform(), spr: V.over.spr, x: V.hx + V.over.x, y: V.hy + bob + (dashing ? 1 : 0) + V.over.y };
     if (V.fx && !white && !tint) helmFx(ctx, helm, V.fx, V.hx, V.hy + bob + (dashing ? 1 : 0)); // flames, frost, sparks on grand helmets
     if (back) drawCape(ctx, 'top', { back, front, bob, walking, dashing, col }); // wings, packs, banners: nearer to you than the head
   }
