@@ -57,6 +57,31 @@ function hitAll(test, fn) {
 let NID = 0;
 // Pick a key at random, weighted by its value: pickW({ a: 2, b: 1 }) gives 'a' two times in three.
 function pickW(o) { let r = Math.random() * Object.values(o).reduce((a, b) => a + b, 0); for (const [k, v] of Object.entries(o)) if ((r -= v) < 0) return k; return Object.keys(o)[0]; }
+// ---- Shockwaves you have to dash through (Golem quake rings, Banshee screams): a glowing danger band on the
+// floor, a thick bright rim, and a crest of spikes popping up all along it, so they read as "DODGE THIS".
+const SHOCK = {
+  quake: { band: '#ff3a1a', rim: ['#3a0a08', '#ff4a2a', '#ffd34a', '#fff6d0'], spike: ['#c8401e', '#ffb04a', '#fff6d0'] },
+  frost: { band: '#45c3ee', rim: ['#0c2f4a', '#45c3ee', '#c4f5ff', '#ffffff'], spike: ['#45c3ee', '#c4f5ff', '#ffffff'] },
+};
+function drawShockwave(ctx, q, maxR, P) {
+  const R = q.R, ry = R / 1.6, f = Math.max(0, 1 - R / maxR), pulse = 0.75 + 0.25 * Math.sin(G.t * 28);
+  ctx.globalAlpha = 0.28 * f; ctx.strokeStyle = P.band; ctx.lineWidth = 12; // glowing danger band
+  ctx.beginPath(); ctx.ellipse(q.x, q.y, R, ry, 0, 0, TAU); ctx.stroke();
+  const rim = [[7, P.rim[0], 0.8], [4, P.rim[1], 1], [2, P.rim[2], pulse], [1, P.rim[3], pulse]];
+  for (const [lw, col, al] of rim) { ctx.globalAlpha = al * Math.min(1, f * 1.6); ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(q.x, q.y, R, ry, 0, 0, TAU); ctx.stroke(); }
+  ctx.globalAlpha = Math.min(1, f * 1.8);
+  const n = Math.max(10, Math.round(R * 0.6));
+  for (let i = 0; i < n; i++) { // the crest: spikes that bob up and down as the ring rolls
+    const a = i / n * TAU, sx = Math.round(q.x + Math.cos(a) * R), sy = Math.round(q.y + Math.sin(a) * ry);
+    const h = Math.round(4 + 3 * Math.abs(Math.sin(G.t * 18 + i * 1.7)));
+    ctx.fillStyle = '#1b1626'; ctx.fillRect(sx - 2, sy - h - 1, 4, h + 2);
+    ctx.fillStyle = P.spike[0]; ctx.fillRect(sx - 1, sy - h, 2, h);
+    ctx.fillStyle = P.spike[1]; ctx.fillRect(sx - 1, sy - h, 1, h - 1);
+    ctx.fillStyle = P.spike[2]; ctx.fillRect(sx - 1, sy - h, 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
 export class Enemy {
   constructor(kind, x, y) {
     const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul);
@@ -1225,7 +1250,7 @@ export class Enemy {
       q.R += 150 * dt;
       q.hitK = q.hitK || [];
       hitAll(k => !q.hitK.includes(k.kid ?? 0) && Math.abs(Math.hypot(k.x - q.x, (k.y - q.y) * 1.6) - q.R) < 7, k => { if (k.hurt(Math.round(13 * G.dmgMul), q.x, q.y) !== 'miss') q.hitK.push(k.kid ?? 0); });
-      if (Math.random() < 0.5) { const a = rand(0, TAU); G.particles.push({ x: q.x + Math.cos(a) * q.R, y: q.y + Math.sin(a) * q.R / 1.6, z: 0, vx: 0, vy: 0, vz: rand(30, 60), grav: 200, life: 0.3, max: 0.3, color: '#8a84a0', size: 1 }); }
+      for (let i = 0; i < 2; i++) { const a = rand(0, TAU); G.particles.push({ x: q.x + Math.cos(a) * q.R, y: q.y + Math.sin(a) * q.R / 1.6, z: 0, vx: 0, vy: 0, vz: rand(40, 80), grav: 220, life: 0.35, max: 0.35, color: Math.random() < 0.5 ? '#ff6a2a' : '#ffd34a', size: Math.random() < 0.3 ? 2 : 1 }); }
     }
     this.quakes = this.quakes.filter(q => q.R < 190);
   }
@@ -1391,11 +1416,7 @@ export class Enemy {
     if (this.kind === 'banshee') {
       if (this.state === 'scream') warnEllipse(ctx, this.x, this.y, 40, 25, Math.min(1, this.t / 0.8));
       for (const q of this.rings) if (!(q.delay > 0)) { // the freezing ring of sound
-        const f = Math.max(0, 1 - q.R / 160);
-        for (const [lw, col, al] of [[5, '#1d6fa3', 0.5], [3, '#45c3ee', 0.85], [1, '#e8f6ff', 1]]) {
-          ctx.globalAlpha = al * f; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.R, q.R / 1.6, 0, 0, TAU); ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
+        drawShockwave(ctx, q, 160, SHOCK.frost);
       }
     }
     if (this.kind === 'priest' && this.state === 'cast') warnEllipse(ctx, this.x, this.y, 22, 13, Math.min(1, this.t));
@@ -1464,11 +1485,7 @@ export class Enemy {
     if (this.kind === 'golem') {
       for (const r of this.rocks) if (!r.done && r.t > 0) warnEllipse(ctx, r.x, r.y, 15, 9, Math.min(1, r.t / r.fall));
       for (const q of this.quakes) if (q.delay <= 0) { // a ring of cracking stone rolling outward
-        ctx.globalAlpha = Math.max(0, 1 - q.R / 190);
-        ctx.strokeStyle = '#2a2438'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.R, q.R / 1.6, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = '#8a84a0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.R, q.R / 1.6, 0, 0, TAU); ctx.stroke();
-        ctx.strokeStyle = '#d6d0e6'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(q.x, q.y - 1, q.R, q.R / 1.6, 0, Math.PI, TAU); ctx.stroke();
-        ctx.globalAlpha = 1;
+        drawShockwave(ctx, q, 190, SHOCK.quake);
       }
       if (this.state === 'raise') warnEllipse(ctx, this.x, this.y, 60, 38, Math.min(1, this.t / 0.8));
     }

@@ -944,7 +944,7 @@ export class Player {
     }
     ctx.save();
     ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
-    ctx.rotate(pose.ang);
+    ctx.rotate(pose.ang + (spr.rot || 0)); // (picture weapons are drawn diagonally: rot turns them to face forward)
     if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
     this.elDraw(ctx, spr.img, -spr.px, -spr.py);
     if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string);
@@ -1076,10 +1076,7 @@ export class Player {
     for (const h of held) if (!h.behind) h.draw();
     drawAccWorld(ctx, this);
 
-    if (this.guard >= 1) { // guard bar
-      const w = Math.min(20, Math.ceil(this.guard / 2)), bx = x - Math.floor(w / 2), by = y - 33;
-      ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 3); ctx.fillStyle = '#cfc6e0'; ctx.fillRect(bx, by, w, 1);
-    }
+    // (your guard is shown under your health bar in the corner, not over your head)
     // charge meter (right-click charges only; quick shots have none)
     if (a && a.kind === 'charge') {
       const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
