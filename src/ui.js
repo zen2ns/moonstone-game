@@ -2,7 +2,7 @@
 
 import { G } from './state.js';
 import { upgradeIconURL } from './upicons.js';
-import { weaponIcon, armorIcon } from './sprites.js';
+import { S, weaponIcon, armorIcon } from './sprites.js';
 import { ARMOR, TIER_NAME, SETS, armorDef, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
@@ -19,6 +19,7 @@ const iconCache = {};
 const rarCls = it => 'r' + itemRarity(it), rarStyle = it => `style="--rar:${TIER_COLOR[itemRarity(it)]}"`;
 export function iconURL(type, tier = 1) { // tier: for runes (I-III)
   const k = type + ':' + G.crystal + ':' + tier;
+  if (S.weapons?.[WEAPONS[type]?.sprite]?.icon && !S.weapons[WEAPONS[type].sprite].ready) return weaponIcon(type, G.crystal).toDataURL();
   if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
 }

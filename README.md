@@ -64,6 +64,15 @@ Gear and materials come in four rarities, shown by the color of their border and
 Rarer gear hits harder, holds more upgrades (3 / 4 / 5 / 6 slots), and has its own built-in effects (shown in its tooltip).
 Chests, shops and bosses can drop rarer gear and materials; bosses and deeper floors drop better loot.
 
+**Godlike** (whitish purple, with a glowing border) is a fifth rarity, for gear only. There are no Godlike materials,
+and Godlike gear never drops: you forge it from a big pile of Legendary materials, boss trophies and Moonstone Shards. It holds 7 upgrades.
+
+| Godlike | Type | What it does | Recipe |
+|---|---|---|---|
+| Crimson Godslayer | Greatsword | Every combo swing throws a crimson wave (the last one a huge one), the charged spin throws a giant one. Heals on hit and on kill, +50% damage to weakened monsters, 12% crits | 6 Sunsteel, 4 Legendary Leather, 4 Legendary Ember and 3 Legendary Moon essence, a Drowned Crown, a Hellhound Fang, 2 Golem Hearts, 6 Moonstone Shards |
+
+Picture weapons (like the Godslayer) are drawn from an image in `assets/`; `src/custom_art.js` turns it into the held sprite and the icon.
+
 ### Weapon variants
 Every weapon above is Common. Each one has stronger versions, and you can **forge** any of them straight away,
 even a Legendary with no Epic in your bag. Stronger versions cost more, and better materials.

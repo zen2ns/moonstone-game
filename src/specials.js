@@ -59,7 +59,7 @@ function freshPicks(list, n) {
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out;
 }
-const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70][rarityOf(type)];
+const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70, 140][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
   if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal);

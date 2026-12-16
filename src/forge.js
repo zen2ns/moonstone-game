@@ -85,6 +85,8 @@ for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
   RECIPES[k] = tieredCost(w.rarity, a, b);
   RECIPE_FROM[k] = [w.from, w.from2].filter(Boolean);
 }
+// Godlike: no Godlike materials. It's just a LOT of Legendary ones, every boss trophy and Moonstone Shards.
+RECIPES.crimson_godslayer = { 'metal#3': 6, 'leather#3': 4, 'ess_ember#3': 4, 'ess_moon#3': 3, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 // Armor sets: [main material, second material] at the set's rarity (chestplates cost more).
 const SET_MATS = { ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
 for (const a of Object.values(ARMOR)) if (a.set) {
@@ -314,7 +316,7 @@ export function describe(stats, kind) {
 }
 
 // ---------------- rolling upgrades
-export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5, 3.4][i] }));
+export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5, 3.4, 4.3][i] }));
 
 // Random gear for chests and shops. Rarer gear gets likelier deeper in the crypt (`boost` = extra depth).
 export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, exclude = [] } = {}) {

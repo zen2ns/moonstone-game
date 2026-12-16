@@ -580,7 +580,7 @@ export class Player {
   launchWave(ang, wv) {
     const wb = this.wm().waveBoost || 0;
     if (wb) wv = { ...wv, dmg: Math.round(wv.dmg * (1 + wb)), range: wv.range * (1 + wb), big: true };
-    const c = wv.el ? { ...ELEMENTS[wv.el], glow: ELEMENTS[wv.el].mid } : CRYSTALS[G.crystal], cs = Math.cos(ang), sn = Math.sin(ang);
+    const c = wv.color || (wv.el ? { ...ELEMENTS[wv.el], glow: ELEMENTS[wv.el].mid } : CRYSTALS[G.crystal]), cs = Math.cos(ang), sn = Math.sin(ang);
     sfx.swing(true);
     G.spells.push({ layer: 'air', t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
       update(dt) {

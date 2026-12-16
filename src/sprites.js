@@ -2,6 +2,7 @@
 // Edit the grids below to change the art — every row in a sprite should be the same length.
 
 import { variantArt, shieldArt, SHIELD_PAL, SHIELD_SIZE } from './weapon_art.js';
+import { addPictureWeapons } from './custom_art.js';
 
 export const OUT = '#1b1626'; // shared dark outline color
 // Weapon definitions, filled in by weapons.js (so this file can draw icons without importing it).
@@ -373,6 +374,7 @@ export function buildSprites() {
   add('gauntlet', gauntlet());
   // Rare / Epic / Legendary weapons (weapon_art.js), each with its own colors
   for (const [k, a] of Object.entries(variantArt())) S.weapons[k] = { img: makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow };
+  addPictureWeapons(S); // weapons drawn as pictures (custom_art.js)
   // their shields, small (carried) and big (raised)
   S.shields = {};
   for (const k of Object.keys(SHIELD_PAL)) {
@@ -415,6 +417,7 @@ export function weaponIcon(key, crystalKey) {
   if (base === 'gauntlets') { const gs = S.weapons[def.sprite].img; x.drawImage(gs, 6, 10, gs.width * 2, gs.height * 2); x.drawImage(gs, 18, 18, gs.width * 2, gs.height * 2); return c; }
   if (base === 'glaive') { const gl = S.weapons[def.sprite].img, k = gl.width > 18 ? 1.8 : 2; x.drawImage(gl, 20 - gl.width * k / 2, 20 - gl.height * k / 2, gl.width * k, gl.height * k); return c; }
   const w = S.weapons[def.sprite];
+  if (w.icon) { x.drawImage(w.icon, 0, 0); return c; } // a picture weapon has its own icon
   const fit = Math.min(1, 52 / Math.hypot(w.img.width, w.img.height)); // very long weapons are shrunk a bit to fit
   x.translate(20, 20);
   if (def.dual && def.base === 'scythe') { // two sickles side by side

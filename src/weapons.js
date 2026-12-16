@@ -218,7 +218,7 @@ for (const [k, w] of Object.entries(WEAPONS)) { w.key = k; w.base = k; w.rarity 
 //   primary / alt                      replace them completely
 // `innate` = effects it always has, using the same stat keys as forge upgrades (see forge.js describe()).
 // `from` = the weapon you reforge into this one at the forge (its upgrades carry over).
-const MULT = [1, 1.25, 1.5, 1.8];
+const MULT = [1, 1.25, 1.5, 1.8, 2.2];
 const scaleAtk = (o, m) => {
   if (!o) return o;
   const r = { ...o };
@@ -236,6 +236,7 @@ function variant(baseKey, o) {
   return { ...b, ...rest, info: { ...b.info, ...info }, primary: primary || prim, alt: alt !== undefined ? alt : a, base: baseKey };
 }
 const wave = (dmg, range, el, big = false) => ({ dmg, speed: 340, range, kb: 200, el, big });
+const CRIMSON = { dark: '#5a0f20', mid: '#e8304a', light: '#ffb0bc', glow: '#ff3050' }; // the Crimson Godslayer's waves
 const onBig = extra => (s, i) => (s.big ? { ...s, ...extra } : s);
 
 const VARIANTS = {
@@ -327,6 +328,16 @@ const VARIANTS = {
     info: { primary: '3-hit combo: sweep, backsweep, a huge cleave that throws a fire wave', alt: 'Charge a spinning slash that sets the ground ablaze' },
     mod: (s, i) => (i === 2 ? { ...s, wave: wave(22, 180, 'ember', true) } : s),
     innate: { burn: 3, emberKill: 10, firePatch: 2 },
+  }),
+
+  // ---- GODLIKE
+  crimson_godslayer: variant('greatsword', {
+    name: 'Crimson Godslayer', rarity: 4, sprite: 'crimson_godslayer',
+    lore: 'A blade that has drunk the blood of gods. It is still thirsty.',
+    info: { primary: '3-hit combo: every swing throws a crimson wave, the last one a huge one', alt: 'Charge a spinning slash that throws a giant wave' },
+    mod: (s, i) => ({ ...s, wave: { ...wave(i === 2 ? 40 : 20, i === 2 ? 260 : 170, null, i === 2), color: CRIMSON } }),
+    altMod: (s, k) => ({ ...s, wave: { ...wave(Math.round(25 + 35 * k), 200 + 120 * k, null, true), color: CRIMSON } }),
+    innate: { leech: 0.25, lifeOnKill: 4, execute: 0.5, crit: 0.12, finisher: 0.25 },
   }),
 
   // ---- hammer

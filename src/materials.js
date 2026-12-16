@@ -8,8 +8,8 @@ import { S, makeSprite } from './sprites.js';
 import { ELEMENTS } from './skills.js';
 
 // The rarity colors used everywhere (materials, gear, upgrades): gray, blue, purple, orange.
-export const TIER_COLOR = ['#a9a9b8', '#4aa8ff', '#b45cff', '#ffa632'];
-export const TIER_NAME = ['Common', 'Rare', 'Epic', 'Legendary'];
+export const TIER_COLOR = ['#a9a9b8', '#4aa8ff', '#b45cff', '#ffa632', '#eadcff'];
+export const TIER_NAME = ['Common', 'Rare', 'Epic', 'Legendary', 'Godlike']; // Godlike is for gear only: no Godlike materials
 export const QUALITIES = [0, 1, 2, 3];
 
 // Icons: '.' clear, 'o' outline, other letters from pal.
