@@ -131,7 +131,7 @@ Rarer ones give an ability (★ in the tooltip):
 | Eye of the Storm | Necklace | Lightning strikes a nearby monster every few seconds |
 | Berserker Band | Ring | Under 40% health: +35% damage and faster movement |
 | Moonstone Ring | Ring | 20% chance runes cast twice, rune cooldowns -15% |
-| King's Ring | Ring | Every kill gives you guard |
+| Ring of the Old King | Ring | Every kill gives you guard |
 | Wisp in a Jar | Charm | A little wisp follows you and shoots homing bolts |
 | Cursed Doll | Charm | Whatever hits you is hexed: it takes +50% damage for 4 s |
 | Phoenix Feather | Charm | Once per floor, when you fall you rise again in a burst of fire |
