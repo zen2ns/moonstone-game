@@ -5,7 +5,7 @@ import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprit
 import { buildCryptSprites } from './crypt_sprites.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
-import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL } from './materials.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
@@ -140,6 +140,11 @@ function begin() {
   menu.classList.remove('show');
   G.state = 'play';
 }
+// DEV button (bottom-right of the title screen): infinite materials on/off
+const devBtn = $('m-dev');
+const showDev = () => { devBtn.classList.toggle('on', DEV.on); devBtn.textContent = DEV.on ? 'DEV: ON' : 'DEV'; devBtn.title = DEV.on ? 'Dev mode is on: infinite materials. Click to turn it off.' : 'Dev mode: infinite materials'; };
+devBtn.addEventListener('mousedown', e => { e.stopPropagation(); setDev(!DEV.on); showDev(); say(DEV.on ? 'Dev mode on: infinite materials (your real ones are kept safe).' : 'Dev mode off: your materials are back.'); });
+showDev();
 $('m-host').addEventListener('mousedown', e => {
   e.stopPropagation(); initAudio();
   begin();
@@ -577,6 +582,7 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
+  devTick();
   if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen))) step(dt);
   else if (G.invOpen || G.forgeOpen) G.t += dt; // keep the preview breathing
   render();

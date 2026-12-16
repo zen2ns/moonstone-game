@@ -22,6 +22,9 @@ On networks that block direct connections (like many school networks), the game 
 - **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
+## Dev mode
+The small **DEV** button in the bottom-right corner of the title screen turns on infinite materials (999 of everything, always topped up). It stays on until you click it again. Your real materials are set aside while it's on, and those are what your account saves, so turning it off gives you back exactly what you had. Anything you forge or upgrade in dev mode you keep.
+
 ## Accounts
 On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold and blessings reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
 

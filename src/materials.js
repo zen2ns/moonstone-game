@@ -175,7 +175,7 @@ export const matKey = (type, q = 0) => type.includes('#') ? type : type + '#' + 
 export const splitKey = key => { const [type, q] = key.split('#'); return { type, q: Number(q) || 0 }; };
 export const matName = key => { const { type, q } = splitKey(key); return MATERIALS[type].names[q]; };
 export const matColor = key => MATERIALS[splitKey(key).type].color;
-export const have = key => G.materials[key] || 0;
+export const have = key => (DEV.on ? DEV_AMOUNT : G.materials[key] || 0);
 // total of a material type across all qualities (for the HUD)
 export const haveType = type => QUALITIES.reduce((a, q) => a + have(matKey(type, q)), 0);
 
@@ -185,7 +185,23 @@ export function rollQuality(boost = 0) {
   return r < 0.025 * d ? 2 : r < 0.12 + 0.05 * d ? 1 : 0; // (Legendary materials come only from the final boss and from fusing)
 }
 
+// DEV MODE (the DEV button on the title screen): infinite materials. Your real materials are set aside while it's on,
+// and those are what your account saves, so turning it off gives you back exactly what you had.
+const DEV_AMOUNT = 999;
+export const DEV = { on: localStorage.getItem('moonstone-dev') === '1', real: null };
+export function devTick() { // every frame: keep every material topped up
+  if (!DEV.on || !G.materials) return;
+  if (!DEV.real) DEV.real = { ...G.materials };
+  for (const k in G.materials) G.materials[k] = DEV_AMOUNT;
+}
+export function setDev(on) {
+  DEV.on = on; localStorage.setItem('moonstone-dev', on ? '1' : '0');
+  if (!on && DEV.real) { Object.assign(G.materials, DEV.real); DEV.real = null; }
+}
+export const savedMaterials = () => (DEV.on && DEV.real ? DEV.real : G.materials);
+
 export function startMaterials() {
+  DEV.real = null; // a fresh set of materials (new knight / loading a save): set aside again on the next frame
   G.materials = {};
   for (const t of MAT_TYPES) for (const q of QUALITIES) G.materials[matKey(t, q)] = 0;
   for (const t of Object.keys(SINGLE)) G.materials[matKey(t)] = 0;

@@ -15,7 +15,7 @@ import { WEAPONS, initInventory, setNextId } from './weapons.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
 import { RUNES } from './skills.js';
-import { startMaterials, starterMaterials } from './materials.js';
+import { startMaterials, starterMaterials, savedMaterials } from './materials.js';
 
 const STORE = 'moonstone-accounts';
 // The Firebase web config: this is public by design (it only says WHICH project to talk to). What keeps saves
@@ -195,7 +195,7 @@ export function saveNow() {
   if (!ACC.user || G.state !== 'play') return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
-  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: G.materials };
+  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials() }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
   acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;
