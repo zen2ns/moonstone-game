@@ -1163,10 +1163,6 @@ export class Enemy {
     if (this.prop) return;
 
     const top = Math.round(this.y - this.z - img.height - 4);
-    if (!this.boss && telegraph) { // "!" that pops up and turns red right before the hit
-      const k = clamp(this.warn?.k ?? this.t / 0.6, 0, 1), hop = Math.round(Math.max(0, 1 - this.t * 8) * 4);
-      pixelText(ctx, '!', this.x, top - 8 - hop, k > 0.82 ? '#ff4d3d' : '#ffe066', 2);
-    }
     if (this.stun > 0.25) {
       for (let i = 0; i < 2; i++) {
         const a = G.t * 8 + i * Math.PI;
