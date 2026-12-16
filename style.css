@@ -280,3 +280,7 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .m-guest { color: #6b6480; font-size: calc(var(--s) * 3.5px); margin: 0 0 calc(var(--s) * 4px); }
 #m-status.bad { color: #ff7a7a; }
 .inv-hint { margin-top: calc(var(--s) * 6px); font-size: calc(var(--s) * 2.6px); color: #857d97; text-align: center; }
+.fbtns { display: flex; gap: calc(var(--s) * 2px); justify-content: center; }
+.fbtns .fbtn, .fuseshard .fbtn { margin-left: 0; margin-right: 0; white-space: nowrap; }
+.fuseshard .fbtn[data-act="fuseshard"] { margin-left: auto; }
+.fuseshard .fbtn + .fbtn { margin-left: 0; }

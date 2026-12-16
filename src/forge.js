@@ -472,6 +472,8 @@ const partsFor = n => { // which parts to use up for a shard: the ones you have 
   return pool.length >= n ? out : null;
 };
 const canPay = cost => Object.entries(cost).every(([k, n]) => have(k) >= n);
+const timesCanPay = cost => Math.min(...Object.entries(cost).map(([k, n]) => Math.floor(have(k) / n))); // how many fuses you can afford
+const shardsCanFuse = () => Math.floor(PARTS.reduce((s, p) => s + have(matKey(p)), 0) / 4);
 function renderFuse() {
   const keys = MAT_TYPES.flatMap(t => QUALITIES.slice(0, 3).map(q => matKey(t, q))).filter(k => have(k) > 0);
   const grid = keys.map(k => { const f = fuseRecipe(k), ok = f && canPay(f.cost);
@@ -483,11 +485,13 @@ function renderFuse() {
     const q = splitKey(f.out).q;
     d = `<div class="big"><img src="${matIconURL(f.out)}" alt=""></div><h4 style="color:${TIER_COLOR[q]}">${matName(f.out)}</h4><p class="rar" style="color:${TIER_COLOR[q]}">${TIER_NAME[q]}</p>` +
       `<div class="chips">${Object.entries(f.cost).map(([k, n]) => `<span class="chip ${have(k) < n ? 'short' : ''}" title="${matName(k)}"><img src="${matIconURL(k)}" alt="">${n}</span>`).join('')} → 1</div>` +
-      `<button class="fbtn" data-act="fuse" ${canPay(f.cost) ? '' : 'disabled'}>FUSE</button>`;
+      `<div class="fbtns"><button class="fbtn" data-act="fuse" ${canPay(f.cost) ? '' : 'disabled'}>FUSE</button>` +
+      `<button class="fbtn" data-act="fuseall" ${timesCanPay(f.cost) > 1 ? '' : 'disabled'}>FUSE ALL${timesCanPay(f.cost) > 1 ? ` (${timesCanPay(f.cost)})` : ''}</button></div>`;
   }
   const pc = partsFor(4);
   const shardRow = `<div class="fuseshard"><img src="${matIconURL(SHARD)}" alt=""><span>4 monster parts → 1 Moonstone Shard</span>` +
-    `<button class="fbtn" data-act="fuseshard" ${pc ? '' : 'disabled'}>FUSE</button></div>`;
+    `<button class="fbtn" data-act="fuseshard" ${pc ? '' : 'disabled'}>FUSE</button>` +
+    `<button class="fbtn" data-act="fuseshardall" ${shardsCanFuse() > 1 ? '' : 'disabled'}>ALL${shardsCanFuse() > 1 ? ` (${shardsCanFuse()})` : ''}</button></div>`;
   return `<div class="fleft"><div class="fgrid mats">${grid}</div>${shardRow}</div><div class="fcenter">${d}</div>`;
 }
 
@@ -505,16 +509,18 @@ function onClick(e) {
   F.msg = '';
   if (d.tab && !F.options) { F.tab = d.tab; F.sel = null; F.item = null; F.mat = null; F.fuse = null; }
   else if (d.fuse) { F.fuse = d.fuse; sfx.pickup(); }
-  else if (d.act === 'fuse' && F.fuse) {
+  else if ((d.act === 'fuse' || d.act === 'fuseall') && F.fuse) {
     const f = fuseRecipe(F.fuse);
     if (!f || !canPay(f.cost)) return;
-    for (const [k, n] of Object.entries(f.cost)) G.materials[k] -= n;
-    G.materials[f.out] = (G.materials[f.out] || 0) + 1; sfx.crystal(); F.msg = `+ ${matName(f.out)}`;
+    const times = d.act === 'fuseall' ? timesCanPay(f.cost) : 1;
+    for (const [k, n] of Object.entries(f.cost)) G.materials[k] -= n * times;
+    G.materials[f.out] = (G.materials[f.out] || 0) + times; sfx.crystal(); F.msg = `+ ${times > 1 ? times + ' ' : ''}${matName(f.out)}`;
     if (!have(F.fuse)) F.fuse = null;
-  } else if (d.act === 'fuseshard') {
-    const pc = partsFor(4); if (!pc) return;
-    for (const [k, n] of Object.entries(pc)) G.materials[k] -= n;
-    G.materials[SHARD] = (G.materials[SHARD] || 0) + 1; sfx.crystal(); sfx.chargeFull(); F.msg = '+ Moonstone Shard';
+  } else if (d.act === 'fuseshard' || d.act === 'fuseshardall') {
+    let times = 0;
+    do { const pc = partsFor(4); if (!pc) break; for (const [k, n] of Object.entries(pc)) G.materials[k] -= n; times++; } while (d.act === 'fuseshardall');
+    if (!times) return;
+    G.materials[SHARD] = (G.materials[SHARD] || 0) + times; sfx.crystal(); sfx.chargeFull(); F.msg = `+ ${times > 1 ? times + ' Moonstone Shards' : 'Moonstone Shard'}`;
   }
   else if (d.cat) { F.cat = d.cat; F.sel = null; }
   else if (d.act === 'only') { F.only = !F.only; sfx.pickup(); if (F.only && F.sel && !canCraft(F.sel)) F.sel = null; }

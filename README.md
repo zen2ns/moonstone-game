@@ -176,7 +176,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
   - **Every upgrade costs one Moonstone Shard** plus the material (a little more material for each upgrade already on the item). Shards are rare, so pick which gear is worth it.
   - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
 - Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show as a faint hint on your head, body or feet.
-- **Fuse**: turn lower materials into better ones. Common → Rare: 4 of it. Rare → Epic: 3 of it + its monster part. Epic → Legendary: 3 of it + a Moonstone Shard. Any 4 monster parts also fuse into 1 Moonstone Shard.
+- **Fuse**: turn lower materials into better ones (FUSE does one, FUSE ALL does as many as you can afford). Common → Rare: 4 of it. Rare → Epic: 3 of it + its monster part. Epic → Legendary: 3 of it + a Moonstone Shard. Any 4 monster parts also fuse into 1 Moonstone Shard.
 - **Scrap**: break gear down for a small part of its recipe back, and half the Moonstone Shards you spent upgrading it.
 
 **Materials** (three layers, rarer the higher you go):
