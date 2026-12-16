@@ -29,7 +29,6 @@ On the title screen, make an account (username + password) or log in. While you'
 - **You stay logged in**: open the game again and you're already in. Press **LOG OUT** to stop that (do it on shared computers).
 - Your save goes online every 20 seconds while something changed, and when you close the tab. A copy is also kept in your browser, so if a network blocks the save server (some school wifi does), you can still log in and play from that copy; it goes online the next time you have a connection.
 - Accounts made before saves went online move online by themselves the first time you log in (if the password is at least 6 characters).
-- **SAVE CODE** copies your whole save as text: a backup. To restore it, press **LOAD SAVE CODE**, paste it, then log in.
 
 ## Controls
 | Input | Action |
@@ -219,7 +218,7 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss takes the farthest dead end, and each room picks a template. Special rooms live in `src/specials.js` (templates, the things in them, and the pool with how often each shows up); blessings are in `src/blessings.js`. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
-- `src/account.js`: accounts and saves (kept in the browser), save codes.
+- `src/account.js`: accounts: online saves (Firebase) with a copy kept in the browser, staying logged in.
 - `src/net.js`: multiplayer. Lobbies, the host's world snapshots, joined players' knights and hits, and running code "as" another knight (`ctxRun`).
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).

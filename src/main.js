@@ -17,7 +17,7 @@ import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory, weapon } from './weapons.js';
-import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow, saveCode, loadCode } from './account.js';
+import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -181,21 +181,6 @@ $('m-in').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(fa
 $('m-new').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(true); });
 $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
 $('m-out').addEventListener('mousedown', async e => { e.stopPropagation(); await logOut(); initInventory(); starterMaterials(); $('m-name').value = localStorage.getItem('moonstone-name') || ''; showAccount(); say('Logged out. Playing as a guest (your stuff resets each run).'); });
-$('m-export').addEventListener('mousedown', async e => {
-  e.stopPropagation();
-  const code = saveCode();
-  try { await navigator.clipboard.writeText(code); say('Save code copied! Keep it somewhere safe as a backup (LOAD SAVE CODE, then log in, to restore it).'); }
-  catch { prompt('Copy this save code (Ctrl+C):', code); }
-});
-$('m-import').addEventListener('mousedown', e => {
-  e.stopPropagation();
-  const code = prompt('Paste a save code:');
-  if (!code) return;
-  const [err, user] = loadCode(code);
-  if (err) { say(err, true); return; }
-  $('m-user').value = user; $('m-pass').value = ''; $('m-pass').focus();
-  say(`Loaded ${user}'s save. Type the password and LOG IN.`);
-});
 showAccount();
 resume().then(ok => { if (ok && !loggedIn()) return; if (ok) { showAccount(); say(`Welcome back, ${accountName()}! ` + ACC.note, !savedOnline()); } });
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });

@@ -7,7 +7,6 @@
 // logs in with emails; nothing is ever sent to it. The database rules only let you read and write your own save.
 // Every save is also kept in this browser, so the game still works offline (or when a network blocks Firebase),
 // and a browser-only account from before is moved online the first time you log in with it.
-// SAVE CODES still work as a backup: the whole account as one line of text.
 //
 // In this browser the password is stored only as a salted SHA-256 hash (for offline logins).
 
@@ -52,7 +51,6 @@ async function cloudLoad(fb, uid) {
   const v = d.data(); try { return { save: JSON.parse(v.data), saved: v.saved || 0 }; } catch { return null; }
 }
 const cloudWrite = (fb, uid, user, save, saved) => fb.F.setDoc(fb.F.doc(fb.db, 'saves', uid), { user, data: JSON.stringify(save), saved });
-const CODE_PREFIX = 'MOON1:';
 // user: the logged-in account's key (lowercase username), or null for a guest. crystal: your chosen color (a lobby
 // may hand you a different one if someone already has yours; that doesn't change your save).
 // uid: the Firebase account while logged in online (null = this browser only). note: a message for the title screen.
@@ -146,13 +144,11 @@ export async function logIn(name, pass) {
   let c = null; try { c = await cloudLoad(fb, uid); } catch { }
   const useLocal = localOk && (!c || (local.saved || 0) > c.saved);
   let save = useLocal ? local.save : c ? c.save : null, saved = useLocal ? (local.saved || Date.now()) : c ? c.saved : Date.now();
-  const restore = pendingCode && keyOf(pendingCode.user) === keyOf(name);
-  if (restore) { save = pendingCode.save; saved = Date.now(); pendingCode = null; } // a save code you loaded before logging in
   if (!save) { initInventory(); starterMaterials(); save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials }; }
-  if (useLocal || !c || restore) try { await withTimeout(cloudWrite(fb, uid, name.trim(), save, saved), 10000); } catch { }
+  if (useLocal || !c) try { await withTimeout(cloudWrite(fb, uid, name.trim(), save, saved), 10000); } catch { }
   await cacheLocal(name, pass, save, saved, true);
   begin(name, save, uid);
-  ACC.note = restore ? 'Restored your save code backup.' : moved ? 'Your account is online now: log in from any browser.' : 'Saved online.';
+  ACC.note = moved ? 'Your account is online now: log in from any browser.' : 'Saved online.';
   return null;
 }
 export async function logOut() {
@@ -221,24 +217,3 @@ const leaving = () => { saveNow(); pushCloud(true); };
 addEventListener('beforeunload', leaving);
 addEventListener('pagehide', leaving);
 addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
-
-// SAVE CODE: the whole account as one line of text, to carry it to another computer.
-export function saveCode() {
-  saveNow();
-  const acc = all()[ACC.user];
-  return acc ? CODE_PREFIX + btoa(unescape(encodeURIComponent(JSON.stringify(acc)))) : '';
-}
-// Returns [error, username]. A code for an account this computer already has replaces that save. For an online
-// account the code waits until you log in, then replaces the online save (so you still need the password).
-let pendingCode = null;
-export function loadCode(code) {
-  try {
-    code = code.trim();
-    if (!code.startsWith(CODE_PREFIX)) return ['That doesn\'t look like a Moonstone save code.'];
-    const acc = JSON.parse(decodeURIComponent(escape(atob(code.slice(CODE_PREFIX.length)))));
-    if (!acc.user || !acc.salt || !acc.hash || !acc.save) return ['That save code is broken or incomplete.'];
-    if (acc.cloud) { pendingCode = acc; return [null, acc.user]; }
-    const a = all(); a[keyOf(acc.user)] = { ...acc, saved: Date.now() }; store(a);
-    return [null, acc.user];
-  } catch { return ['That save code is broken or incomplete.']; }
-}
