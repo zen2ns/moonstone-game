@@ -9,7 +9,7 @@ import { sfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
 import { MAT_TYPES, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey } from './materials.js';
 import { requestDrop } from './net.js';
-import { itemRarity, innateOf, describe } from './forge.js';
+import { itemRarity, innateOf, describe, byRarity } from './forge.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
@@ -69,15 +69,15 @@ export function renderInventory() {
   let html = '', n = 0;
   if (bagTab === 'gear') {
     const worn = new Set(WEARABLE.map(s => G.equip[s]));
-    const bag = G.items.filter(i => !worn.has(i.id));
+    const bag = byRarity(G.items.filter(i => !worn.has(i.id))); // rarest first
     n = bag.length;
     for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
       const it = bag[i];
       html += it ? `<div class="slot filled ${rarCls(it)}" ${rarStyle(it)} data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
     }
-  } else { // materials: every kind you have, common to rare, with how many
+  } else { // materials: every kind you have, rarest first, with how many
     const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0)
-      .sort((a, b) => { const A = splitKey(a), B = splitKey(b); return MAT_TYPES.indexOf(A.type) - MAT_TYPES.indexOf(B.type) || A.q - B.q; });
+      .sort((a, b) => { const A = splitKey(a), B = splitKey(b); return B.q - A.q || MAT_TYPES.indexOf(A.type) - MAT_TYPES.indexOf(B.type); });
     n = keys.length;
     for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
       const k = keys[i];

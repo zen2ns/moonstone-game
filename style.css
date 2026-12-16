@@ -259,3 +259,5 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #tooltip .lore { color: #857d97; font-style: italic; }
 #tooltip .setb { color: #7fd6f0; }
 #tooltip .setb.on { color: #9dff8a; }
+#forge .cat.only { margin-left: auto; }
+#forge .fempty { grid-column: 1 / -1; color: #857d97; padding: calc(var(--s) * 4px); }

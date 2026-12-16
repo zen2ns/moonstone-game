@@ -329,7 +329,9 @@ export function rollUpgrades(it, key) {
 
 // ---------------- the menu
 const $ = id => document.getElementById(id);
-const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, options: null, msg: '' };
+const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, options: null, msg: '', only: false };
+// Your items, rarest first (the sort keeps the order you got them in for items of the same rarity).
+export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - itemRarity(a));
 
 export function nearForge() { const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 30; }
 export function openForge() {
@@ -374,10 +376,12 @@ function render() {
 
 function renderCraft() {
   const cats = ['weapon', 'armor', 'rune'].map(c => `<span class="cat ${F.cat === c ? 'on' : ''}" data-cat="${c}">${{ weapon: 'WEAPONS', armor: 'ARMOR', rune: 'RUNES' }[c]}</span>`).join('');
-  const types = Object.keys(RECIPES).filter(t => kindOf(t) === F.cat);
-  if (F.cat === 'weapon') types.sort((a, b) => Object.keys(FAMILY).indexOf(WEAPONS[a].base) - Object.keys(FAMILY).indexOf(WEAPONS[b].base) || WEAPONS[a].rarity - WEAPONS[b].rarity);
-  if (F.cat === 'armor') types.sort((a, b) => rarityOf(a) - rarityOf(b));
-  const grid = types.map(t =>
+  const fam = t => WEAPONS[t] ? Object.keys(FAMILY).indexOf(WEAPONS[t].base) : 0;
+  // rarest first, then by weapon family; "craftable only" hides what you can't make right now
+  const types = Object.keys(RECIPES).filter(t => kindOf(t) === F.cat && (!F.only || canCraft(t)))
+    .sort((a, b) => rarityOf(b) - rarityOf(a) || fam(a) - fam(b));
+  const toggle = `<span class="cat only ${F.only ? 'on' : ''}" data-act="only" title="show only what you can make right now">${F.only ? '☑' : '☐'} CRAFTABLE</span>`;
+  const grid = !types.length ? '<p class="fempty">Nothing you can make yet. Find more materials!</p>' : types.map(t =>
     `<div class="slot filled r${rarityOf(t)} ${F.sel === t ? 'sel' : ''} ${canCraft(t) ? '' : 'dim'}" data-recipe="${t}" title="${baseName(t)}" style="--rar:${TIER_COLOR[rarityOf(t)]}"><img src="${iconURL(t)}" alt=""></div>`).join('');
   let d = '<div class="big empty"></div>';
   if (F.sel) {
@@ -389,7 +393,7 @@ function renderCraft() {
       `<div class="chips">${fromChip}${chips(RECIPES[F.sel])}</div>` +
       `<button class="fbtn" data-act="craft" ${canCraft(F.sel) ? '' : 'disabled'}>${from.length ? 'REFORGE' : 'FORGE'}</button>`;
   }
-  return `<div class="fleft"><div class="cats">${cats}</div><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
+  return `<div class="fleft"><div class="cats">${cats}${toggle}</div><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
 }
 
 function renderUpgrade() {
@@ -398,7 +402,7 @@ function renderUpgrade() {
     return `<div class="cards">` + F.options.map((o, i) =>
       `<div class="card" data-pick="${i}" style="border-color:${TIER_COLOR[o.rarity]}"><img class="uicon" src="${upgradeIconURL(o)}" alt=""><b style="color:${TIER_COLOR[o.rarity]}">${o.special ? '★ ' : ''}${o.name}</b><p>${o.desc}</p></div>`).join('') + '</div>';
   }
-  const grid = G.items.map(i => cell(i, i.id === F.item)).join('');
+  const grid = byRarity(G.items).map(i => cell(i, i.id === F.item)).join('');
   let d = '<div class="big empty"></div>';
   if (it && kindOf(it.type) === 'rune') {
     const k = it.type.slice(5), tier = it.tier || 1, el = RUNES[k].el;
@@ -431,7 +435,7 @@ function renderUpgrade() {
 }
 
 function renderScrap() {
-  const grid = G.items.map(i => cell(i, i.id === F.item)).join('');
+  const grid = byRarity(G.items).map(i => cell(i, i.id === F.item)).join('');
   const it = itemById(F.item);
   const d = it ? `${bigIcon(it.type, it.tier)}<h4>${itemName(it)}</h4><div class="chips">→ ${chips(scrapValue(it), false)}</div><button class="fbtn danger" data-act="scrap">SCRAP</button>` : '<div class="big empty"></div>';
   return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
@@ -444,6 +448,7 @@ function onClick(e) {
   F.msg = '';
   if (d.tab && !F.options) { F.tab = d.tab; F.sel = null; F.item = null; F.mat = null; }
   else if (d.cat) { F.cat = d.cat; F.sel = null; }
+  else if (d.act === 'only') { F.only = !F.only; sfx.pickup(); if (F.only && F.sel && !canCraft(F.sel)) F.sel = null; }
   else if (d.recipe) F.sel = d.recipe;
   else if (d.item && !F.options) { F.item = Number(d.item); F.mat = null; }
   else if (d.mat) { F.mat = F.mat === d.mat ? null : d.mat; sfx.pickup(); }
