@@ -595,22 +595,35 @@ export function roomNetSetup() {
 }
 
 // ---------------- waves
-// Point budget per wave; deeper floors and rooms farther from the start get more.
-const POOL = [['bat', 1, 1], ['slime', 2, 1], ['skeleton', 2, 1], ['archer', 2.5, 1], ['ghost', 3, 1], ['brute', 5, 2], ['mite', 1, 2]];
+// Which monsters live on which floors: [kind, cost, first floor, last floor]. Deeper floors don't send MORE monsters,
+// they swap the easy ones out for harder ones (which cost more of the room's budget).
+const POOL = [
+  ['bat', 1, 1, 4], ['slime', 2, 1, 5], ['skeleton', 2, 1, 6], ['archer', 2.5, 1, 6], ['ghost', 3, 1, 7],
+  ['bulwark', 3, 1, 7], ['imp', 2.5, 1, 7],                                   // easy floors
+  ['mite', 1.5, 3, 6], ['brute', 5, 3, 9],
+  ['wraith', 4, 4, 9], ['lurker', 4, 4, 9], ['priest', 5, 5, 9],             // middle floors
+  ['revenant', 6, 7, 9], ['gargoyle', 5, 7, 9], ['banshee', 5, 7, 9],        // deep floors
+];
+export const poolHere = (d = G.depth) => POOL.filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
+const CAP = { priest: 1, banshee: 2, revenant: 2 }; // at most this many in one room (twice that with friends)
 function buildWaves(m) {
   // Most rooms: one wave, everything at once. Wave rooms: 2-3 smaller waves, one after another.
   // Bigger and deeper rooms get a bigger budget.
   const n = m.waveRoom ? (m.w * m.h > 220 ? 3 : 2) : 1, waves = [];
   for (let i = 0; i < n; i++) {
-    let budget = m.waveRoom ? 4 + G.tier * 1.5 + m.depth * 0.6 + i : 6 + G.tier * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
-    budget *= 1 + 0.45 * (Math.max(1, G.knights.length) - 1);
-    const pool = POOL.filter(e => e[2] <= G.tier + 0.5), list = []; // brutes and mites from floor 3
+    // the budget barely grows with depth: deeper rooms get harder monsters, not more of them
+    let budget = m.waveRoom ? 4 + m.depth * 0.6 + i : 6 + Math.min(9, G.depth) * 0.45 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
+    const n = Math.max(1, G.knights.length);
+    budget *= 1 + 0.45 * (n - 1);
+    const pool = poolHere(), list = [];
+    const weight = e => (G.depth - e[2] <= 2 ? 2 : 1); // monsters new to this part of the crypt show up more
     while (budget > 0.9) {
-      const opts = pool.filter(e => e[1] <= budget + 0.5);
+      const opts = pool.filter(e => e[1] <= budget + 0.5 && !(CAP[e[0]] && list.filter(k => k === e[0]).length >= CAP[e[0]] * (n > 1 ? 2 : 1)));
       if (!opts.length) break;
-      const [k, c] = opts[Math.floor(Math.random() * opts.length)];
-      list.push(k); budget -= c;
-      if (list.length >= 10 + 4 * (Math.max(1, G.knights.length) - 1)) break;
+      let r = Math.random() * opts.reduce((a, e) => a + weight(e), 0), pick = opts[0];
+      for (const e of opts) if ((r -= weight(e)) < 0) { pick = e; break; }
+      list.push(pick[0]); budget -= pick[1];
+      if (list.length >= 8 + 3 * (n - 1)) break;
     }
     waves.push(list);
   }
@@ -687,6 +700,7 @@ export function updateRoom(dt) {
       g.spawned = true;
       const e = new Enemy(g.kind, g.x, g.y);
       if (g.elite) e.makeElite();
+      if (g.master) { e.master = g.master; e.noLoot = true; } // raised by a Bone Priest
       G.enemies.push(e);
       spark(g.x, g.y, 4, '#7fe8ff', 10, 80);
       ring(g.x, g.y, '#7fe8ff', 2, g.big ? 40 : 16, 0.25);

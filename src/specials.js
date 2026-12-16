@@ -28,7 +28,7 @@ import { RECIPES, baseName, rollGear, rarityOf } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { BLESSINGS, DARK_BLESSINGS, SACRIFICE_HP, addBlessing, blessingDef } from './blessings.js';
-import { startFight, lockRoom, POOL, FLOORS, reviveAll } from './room.js';
+import { startFight, lockRoom, poolHere, FLOORS, reviveAll } from './room.js';
 
 // ---------------- the pool of special rooms (weights: how often each shows up)
 export const SPECIAL_POOL = [
@@ -78,8 +78,8 @@ const me = () => G.player.kid ?? 0;
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
   n += partySize() - 1; // more knights, more monsters
-  const pool = POOL.filter(e => e[2] <= G.tier + 0.5 && e[0] !== 'mite'), out = [];
-  const tough = pool.filter(e => e[0] !== 'bat');
+  const pool = poolHere().filter(e => e[0] !== 'mite' && e[0] !== 'priest'), out = [];
+  const tough = pool.filter(e => e[0] !== 'bat' && e[0] !== 'imp');
   for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
   return out;
 };

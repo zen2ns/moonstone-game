@@ -18,10 +18,19 @@ export const ENEMY_DEFS = {
   // ---- Flooded Crypt
   skeleton: { hp: 42,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35], ['bone', 0.25]] },
   archer:   { hp: 30,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
-  slime:    { hp: 40,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
+  slime:    { hp: 40,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', el: 'venom', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
   slimelet: { hp: 12,  r: 4,  h: 5,  kbRes: 0,    blood: '#5fd3a8', drops: [] },
   bat:      { hp: 14,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
-  ghost:    { hp: 34,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
+  ghost:    { hp: 34,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', el: 'moon', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
+  // ---- newer crypt monsters. el = its element: it drops that essence often, and its elites always do.
+  bulwark:  { hp: 50,  r: 7,  h: 16, kbRes: 0.4,  blood: '#e6dfc8', el: 'stone', drops: [['ess_stone', 0.3], ['metal', 0.35], ['bone', 0.3]] },
+  imp:      { hp: 26,  r: 6,  h: 12, kbRes: 0.1,  blood: '#f07a2a', el: 'ember', drops: [['ess_ember', 0.3], ['leather', 0.3]] },
+  wraith:   { hp: 55,  r: 6,  h: 14, kbRes: 0.3,  blood: '#86e3d2', el: 'gale',  drops: [['ess_gale', 0.3], ['ecto', 0.35]], fly: true },
+  lurker:   { hp: 75,  r: 8,  h: 11, kbRes: 0.5,  blood: '#86d84a', el: 'venom', drops: [['ess_venom', 0.3], ['gel', 0.35], ['leather', 0.3]] },
+  priest:   { hp: 60,  r: 6,  h: 15, kbRes: 0.2,  blood: '#a9a2ff', el: 'moon',  drops: [['ess_moon', 0.3], ['bone', 0.4], ['ecto', 0.2]] },
+  revenant: { hp: 170, r: 9,  h: 17, kbRes: 0.75, blood: '#f2d43a', el: 'storm', drops: [['ess_storm', 0.35], ['metal', 0.7], ['bone', 0.4]] },
+  gargoyle: { hp: 95,  r: 8,  h: 13, kbRes: 0.6,  blood: '#a8865c', el: 'stone', drops: [['ess_stone', 0.35], ['stone', 0.7], ['wing', 0.35]], fly: true },
+  banshee:  { hp: 80,  r: 6,  h: 15, kbRes: 0.4,  blood: '#45c3ee', el: 'frost', drops: [['ess_frost', 0.35], ['ecto', 0.4]], fly: true },
   // ---- bosses (title = the name on the health bar)
   warden:   { hp: 950, r: 14, h: 34, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE DROWNED WARDEN' },
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
@@ -65,6 +74,12 @@ export class Enemy {
     if (kind === 'warden') { this.state = 'intro'; this.phase = 1; this.summons = 0; this.swingA = 0; this.waves = []; this.walkT = 0; }
     if (kind === 'hound') { this.state = 'intro'; this.phase = 1; this.summons = 0; this.fires = []; this.breathA = 0; }
     if (kind === 'golem') { this.state = 'intro'; this.phase = 1; this.shields = 0; this.shield = false; this.rocks = []; this.quakes = []; }
+    if (kind === 'bulwark') this.guardA = 0;
+    if (kind === 'imp') this.bombs = [];
+    if (kind === 'wraith') this.z = 6;
+    if (kind === 'lurker') this.state = 'dive';
+    if (kind === 'gargoyle') { this.state = 'perch'; this.superArmor = false; }
+    if (kind === 'banshee') { this.z = 6; this.rings = []; }
     if (kind === 'pylon') { this.state = 'idle'; this.cd = rand(1.2, 2.4); }
     if (kind === 'mimic') { this.state = 'wake'; this.cd = 1; }
   }
@@ -82,6 +97,16 @@ export class Enemy {
     if (this.dead) return;
     if (this.kind === 'ghost' && this.state === 'fade' && this.t > 0.25) return; // faded out: can't be hit
     if (this.kind === 'hound' && (this.state === 'under' || (this.state === 'dig' && this.t > 0.3))) return; // underground
+    if (this.kind === 'lurker' && (this.state === 'under' || this.state === 'surface')) return; // under the floor
+    if (this.kind === 'banshee' && this.state === 'fade' && this.t > 0.25) return;
+    if (this.kind === 'bulwark' && (this.state === 'chase' || this.state === 'wind') && !big && (dx || dy) && Math.abs(angDiff(this.guardA, Math.atan2(-dy, -dx))) < 1.1) {
+      // hit from the front: the shield takes it (charged hits break through, and so does anything from the side or back)
+      this.flash = 0.05; this.ivx += dx * kb * 0.3; this.ivy += dy * kb * 0.3;
+      spark(this.x + Math.cos(this.guardA) * 8, this.y + Math.sin(this.guardA) * 5, 8, '#e6d0a6', 6, 90); sfx.block();
+      if ((this.blockTxt || 0) < G.t) { this.blockTxt = G.t + 0.5; addText(this.x, this.y - this.h - 8, 'BLOCKED', '#c4bfd6'); }
+      return;
+    }
+    if (this.kind === 'gargoyle' && this.state === 'perch') { dmg = Math.max(1, Math.round(dmg * 0.2)); kb *= 0.1; } // stone skin
     if (this.kind === 'crack' && this.sturdy && this.sturdy()) { spark(this.x, this.y, 8, '#6b6480', 4, 60); return; } // can't break out mid-fight
     if (this.shield) { // the Golem's crystal shield: no damage until the pylons are broken
       this.flash = 0.06; spark(this.x, this.y, this.h / 2 + 6, '#9fe8ff', 4, 70);
@@ -107,7 +132,8 @@ export class Enemy {
       // a strong enough stun (charged hammer) breaks through super armor
       this.superArmor = false; this.stun = stun; this.setState('recover');
     }
-    addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : '#ffffff', big);
+    if (this.kind === 'bulwark' && big) { this.setState('rest'); addText(this.x, this.y - this.h - 16, 'GUARD BROKEN', '#ffe066'); } // shield knocked aside
+    addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : this.kind === 'gargoyle' && this.state === 'perch' ? '#8a8a8a' : '#ffffff', big);
     spark(this.x, this.y, this.z + this.h / 2, ENEMY_DEFS[this.kind].blood, big ? 10 : 6, big ? 130 : 90);
     if (this.hp <= 0) this.die();
   }
@@ -130,12 +156,15 @@ export class Enemy {
     if (this.kind === 'slime') for (const s of [-1, 1]) { // splits in two
       const e = new Enemy('slimelet', this.x + s * 5, this.y); e.ivx = s * 120; e.ivy = rand(-40, 40); G.enemies.push(e);
     }
+    if (this.kind === 'priest') for (const e of G.enemies) if (e.master === this.nid && !e.dead) e.die(); // its skeletons fall apart
+    if (this.noLoot) return; // raised by a Bone Priest: no loot
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
     for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type), this.x, this.y);
     if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
       const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
       if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);
+      if (def.el) spawnDrop(matKey('ess_' + def.el, Math.random() < 0.3 ? 1 : 0), this.x, this.y); // elemental elites: always their essence
     }
     // gold
     const coins = this.boss ? 20 : this.elite ? randi(7, 10) : this.kind === 'mimic' ? 12 : this.prop ? (Math.random() < (this.kind === 'urn' ? 0.35 : 0.25) ? randi(1, 2) : 0)
@@ -159,10 +188,13 @@ export class Enemy {
     if (this.kind === 'golem') this.golemFx(dt); // falling rocks and quake rings keep going even while it's stunned
     if (this.kind === 'warden') this.wardenFx(dt); // tidal waves
     if (this.kind === 'hound') this.houndFx(dt);   // ghost-fire on the floor
+    if (this.kind === 'imp') this.impFx(dt);       // fire bombs in the air
+    if (this.kind === 'banshee') this.bansheeFx(dt); // scream rings
+    if (this.slashT > 0) this.slashT -= dt;
     if (this.stun > 0) this.stun -= dt;
     else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * 0.45 : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
 
-    if (!this.fly && G.deepAt?.(this.x, this.y)) { this.x = ox + (this.x - ox) * 0.55; this.y = oy + (this.y - oy) * 0.55; } // wading
+    if (!this.fly && this.kind !== 'lurker' && G.deepAt?.(this.x, this.y)) { this.x = ox + (this.x - ox) * 0.55; this.y = oy + (this.y - oy) * 0.55; } // wading
     slide(this, ox, oy, this.r, this.fly);
   }
 
@@ -428,6 +460,333 @@ export class Enemy {
         break;
       default: this.setState('chase');
     }
+  }
+
+  // ---------------- newer crypt monsters (each has an element and drops its essence)
+  // Shieldbearer (Earth): hides behind a tower shield. Hits from the front bounce off (charged hits break through and
+  // knock the shield aside). The shield turns slowly, so circle around it, or wait out its shield bash and punish.
+  bulwark(dt) {
+    const p = G.player, { d, nx, ny } = this.toPlayer();
+    this.cd -= dt;
+    if (this.state === 'chase' || this.state === 'wind') this.guardA += clamp(angDiff(this.guardA, Math.atan2(ny, nx)), -2.2 * dt, 2.2 * dt);
+    this.face = Math.cos(this.guardA) >= 0 ? 1 : -1;
+    switch (this.state) {
+      case 'chase':
+        this.walk(nx, ny, 30 * G.spdMul, dt);
+        if (d < 52 && this.cd <= 0) { this.setState('wind'); sfx.telegraph(); }
+        break;
+      case 'wind':
+        this.dir = { x: Math.cos(this.guardA), y: Math.sin(this.guardA) };
+        this.warn = { lane: 220 * 0.22, w: 18, k: this.t / 0.6 };
+        if (this.t >= 0.6) { this.setState('lunge'); this.hitDone = false; sfx.whoosh(); }
+        break;
+      case 'lunge':
+        this.x += this.dir.x * 220 * dt; this.y += this.dir.y * 220 * dt;
+        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 6) {
+          this.hitDone = true;
+          const res = p.hurt(Math.round(16 * G.dmgMul), this.x, this.y - 6, { heavy: true });
+          if (res !== 'miss' && res !== 'parry') { p.ivx += this.dir.x * 170; p.ivy += this.dir.y * 170; dust(p.x, p.y, 6, '#a8865c'); }
+          this.reactToGuard(res, 1.6);
+        }
+        if (this.t >= 0.22 && this.state === 'lunge') this.setState('rest');
+        break;
+      case 'rest': // shield lowered: open to hits from any side
+        if (this.t > 0.9) { this.setState('chase'); this.cd = rand(0.8, 1.4); }
+        break;
+      default: this.setState('chase');
+    }
+  }
+
+  // Cinder Imp (Fire): keeps its distance and lobs fire bombs. A red circle marks where each one lands.
+  imp(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.face = dx >= 0 ? 1 : -1;
+    this.cd -= dt;
+    switch (this.state) {
+      case 'chase': {
+        const push = clamp((d - 140) / 40, -1, 1);
+        this.walk(nx * push - ny * this.strafe * 0.5, ny * push + nx * this.strafe * 0.5, 38 * G.spdMul, dt);
+        if (Math.random() < dt * 0.5) this.strafe *= -1;
+        if (this.cd <= 0 && d < 240) { this.setState('aim'); sfx.telegraph(); }
+        break;
+      }
+      case 'aim':
+        if (this.t >= 0.45) {
+          const n = G.depth >= 3 ? 2 : 1;
+          for (let i = 0; i < n; i++) this.bombs.push({ x0: this.x, y0: this.y, x: p.x + (i ? rand(-34, 34) : (p.vx || 0) * 0.3), y: p.y + (i ? rand(-22, 22) : (p.vy || 0) * 0.3), t: 0, fall: 0.95 });
+          sfx.whoosh(); this.setState('chase'); this.cd = rand(2.0, 2.8);
+        }
+        break;
+      default: this.setState('chase');
+    }
+  }
+  impFx(dt) {
+    for (const b of this.bombs) {
+      b.t += dt;
+      if (!b.done && b.t >= b.fall) {
+        b.done = true; sfx.fire(); shake(2);
+        ring(b.x, b.y, '#ffd98a', 3, 24, 0.25); spark(b.x, b.y, 2, '#f07a2a', 12, 110); spark(b.x, b.y, 2, '#ffd34a', 6, 80);
+        hitAll(k => Math.hypot(k.x - b.x, (k.y - b.y) / 0.62) < 24, k => k.hurt(Math.round(14 * G.dmgMul), b.x, b.y - 6));
+      }
+    }
+    this.bombs = this.bombs.filter(b => !b.done);
+  }
+
+  // Wraith (Wind): circles at mid range, marks a long lane, then rides the wind straight through you.
+  // From floor 7 it dashes twice in a row.
+  wraith(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.cd -= dt;
+    this.z = 6 + Math.sin(G.t * 3 + this.seed) * 2;
+    switch (this.state) {
+      case 'chase': {
+        this.face = dx >= 0 ? 1 : -1;
+        const push = clamp((d - 95) / 30, -1, 1);
+        this.walk(nx * push - ny * this.strafe * 0.7, ny * push + nx * this.strafe * 0.7, 46 * G.spdMul, dt);
+        if (Math.random() < dt * 0.6) this.strafe *= -1;
+        if (this.cd <= 0 && d < 170) { this.setState('wind'); this.dashes = G.depth >= 7 ? 2 : 1; sfx.telegraph(); }
+        break;
+      }
+      case 'wind':
+        if (this.t < 0.4) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
+        this.warn = { lane: 520 * 0.3, w: 16, k: this.t / 0.6 };
+        if (this.t >= 0.6) { this.setState('lunge'); this.hitDone = false; sfx.whoosh(); }
+        break;
+      case 'lunge':
+        this.x += this.dir.x * 520 * dt; this.y += this.dir.y * 520 * dt;
+        if (Math.random() < 0.8) G.particles.push({ x: this.x + rand(-4, 4), y: this.y, z: this.z + rand(2, 12), vx: -this.dir.x * 60, vy: -this.dir.y * 60, vz: 0, grav: 0, life: 0.3, max: 0.3, color: '#86e3d2', size: 1 });
+        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 6) { this.hitDone = true; this.reactToGuard(p.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 8), 1.4); }
+        if (this.t >= 0.3 && this.state === 'lunge') {
+          if (--this.dashes > 0) { this.setState('wind'); this.t = 0.15; sfx.telegraph(); } else this.setState('rest');
+        }
+        break;
+      case 'rest': if (this.t > 0.8) { this.setState('chase'); this.cd = rand(1.4, 2.2); } break;
+      default: this.setState('chase');
+    }
+  }
+
+  // Bog Lurker (Poison): swims under the floor toward you (can't be hit), bursts up under a red circle,
+  // then sits out of the water spitting poison: that's when you hit it.
+  lurker(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    switch (this.state) {
+      case 'under':
+        this.walk(nx, ny, 62 * G.spdMul, dt);
+        if (d < 14 || this.t > 3.2) { this.setState('surface'); sfx.rumble(); }
+        break;
+      case 'surface':
+        if (this.t < 0.3) this.walk(nx, ny, 40 * G.spdMul, dt);
+        if (this.t >= 0.65) {
+          this.setState('up'); this.spat = false; shake(2); sfx.slam();
+          dust(this.x, this.y, 12, '#3f6a2f'); spark(this.x, this.y, 2, '#86d84a', 12, 120); ring(this.x, this.y, '#86d84a', 3, 28, 0.3);
+          hitAll(k => Math.hypot(k.x - this.x, (k.y - this.y) / 0.62) < 26, k => k.hurt(Math.round(18 * G.dmgMul), this.x, this.y + 4, { heavy: true }));
+        }
+        break;
+      case 'up':
+        this.face = dx >= 0 ? 1 : -1;
+        if (this.t < 0.45) this.aimA = Math.atan2(ny, nx);
+        if (this.t >= 0.7 && !this.spat) {
+          this.spat = true; sfx.shoot();
+          for (let i = -1; i <= 1; i++) shoot(this.x, this.y, 6, this.aimA + i * 0.3, 120, 3, Math.round(12 * G.dmgMul), '#86d84a');
+        }
+        if (this.t > 2.0) this.setState('sink');
+        break;
+      case 'sink': if (this.t > 0.35) this.setState('under'); break;
+      case 'dive': if (this.t > 0.5) this.setState('under'); break; // just spawned: sinks into the floor
+      default: this.setState('under');
+    }
+  }
+
+  // Bone Priest (Moon): stays far back and raises skeletons (up to 3 at a time). Hit it mid-spell to stop it;
+  // kill it and its skeletons fall apart. When it has enough skeletons it throws slow homing moonfire instead.
+  priest(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.face = dx >= 0 ? 1 : -1;
+    this.cd -= dt;
+    switch (this.state) {
+      case 'chase': {
+        const push = clamp((d - 170) / 40, -1, 1);
+        this.walk(nx * push - ny * this.strafe * 0.4, ny * push + nx * this.strafe * 0.4, 30 * G.spdMul, dt);
+        if (Math.random() < dt * 0.4) this.strafe *= -1;
+        if (d < 50 && (this.blinkAt || 0) < G.t) { // too close: blinks away
+          this.blinkAt = G.t + 4; ring(this.x, this.y, '#a9a2ff', 2, 18, 0.3);
+          const z = G.zone;
+          for (let i = 0; i < 16; i++) {
+            const a = rand(0, TAU), x = p.x + Math.cos(a) * 150, y = p.y + Math.sin(a) * 100;
+            if (free(x, y, this.r) && (!z || (x > z.px0 + 12 && x < z.px1 - 12 && y > z.py0 + 12 && y < z.py1 - 8))) { this.x = x; this.y = y; break; }
+          }
+          ring(this.x, this.y, '#a9a2ff', 2, 18, 0.3); sfx.chime(); break;
+        }
+        if (this.cd <= 0) {
+          const mine = G.enemies.filter(e => e.master === this.nid && !e.dead).length + G.glyphs.filter(g => g.master === this.nid && !g.spawned).length;
+          this.setState(mine < 3 ? 'cast' : 'aim'); sfx.telegraph();
+        }
+        break;
+      }
+      case 'cast': // raising the dead (the glyphs show where)
+        if (this.t >= 1.0) {
+          for (let i = 0; i < 2; i++) {
+            let x = this.x, y = this.y;
+            for (let tries = 0; tries < 12; tries++) { const a = rand(0, TAU), tx = this.x + Math.cos(a) * 30, ty = this.y + Math.sin(a) * 20; if (free(tx, ty, 7)) { x = tx; y = ty; break; } }
+            G.glyphs.push({ kind: 'skeleton', x, y, t: 0.2, spawned: false, master: this.nid });
+          }
+          sfx.spawn(); this.setState('chase'); this.cd = rand(3.5, 4.5);
+        }
+        break;
+      case 'aim':
+        if (this.t >= 0.6) {
+          const b = shoot(this.x, this.y, 14, Math.atan2(ny, nx), 85, 4, Math.round(14 * G.dmgMul), '#a9a2ff', 'moonorb'); b.homing = 1.4; b.life = 4.5;
+          sfx.chime(); this.setState('chase'); this.cd = rand(2.2, 3.0);
+        }
+        break;
+      default: this.setState('chase');
+    }
+  }
+
+  // Revenant (Lightning): a dead knight. Doesn't flinch while attacking. A three-swing combo (each swing shows
+  // its arc; parry any of them to stun it) or a charge down a lane that breaks your guard.
+  revenant(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.cd -= dt;
+    switch (this.state) {
+      case 'chase':
+        this.superArmor = false;
+        this.walk(nx, ny, 34 * G.spdMul, dt);
+        this.face = dx >= 0 ? 1 : -1;
+        if (this.cd > 0) break;
+        this.dir = { x: nx, y: ny };
+        if (d < 52) { this.combo = 3; this.hitDone = false; this.setState('swing'); this.superArmor = true; sfx.bruteWind(); }
+        else if (d < 170) { this.setState('rushwind'); this.superArmor = true; sfx.bruteWind(); }
+        else this.cd = 0.3;
+        break;
+      case 'swing': {
+        const wind = this.combo === 3 ? 0.5 : 0.32;
+        if (this.t < wind * 0.6) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
+        this.warn = { arc: 1.2, R: 50, k: this.t / wind };
+        if (this.t >= wind && !this.hitDone) {
+          this.hitDone = true; this.slashT = 0.15; sfx.swing(true); sfx.zap();
+          this.ivx += this.dir.x * 170; this.ivy += this.dir.y * 170;
+          spark(this.x + this.dir.x * 24, this.y + this.dir.y * 16, 10, '#f2d43a', 6, 90);
+          const a = Math.atan2(this.dir.y, this.dir.x), pd = dist(this.x, this.y, p.x, p.y);
+          if (pd < 54 && Math.abs(angDiff(a, Math.atan2(p.y - this.y, p.x - this.x))) < 1.2) {
+            const res = p.hurt(Math.round(17 * G.dmgMul), this.x, this.y - 10);
+            if (res === 'parry' || res === 'block') { this.superArmor = false; this.combo = 0; this.reactToGuard(res, 1.4); break; }
+          }
+        }
+        if (this.t >= wind + 0.18) {
+          if (--this.combo > 0) { this.setState('swing'); this.hitDone = false; }
+          else { this.superArmor = false; this.setState('rest'); }
+        }
+        break;
+      }
+      case 'rushwind': // lowers its shoulder: the lane shows where it'll charge
+        if (this.t < 0.45) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
+        if (this.t >= 0.75) { this.setState('rush'); this.hitDone = false; sfx.whoosh(); }
+        break;
+      case 'rush':
+        this.x += this.dir.x * 300 * dt; this.y += this.dir.y * 300 * dt;
+        if (Math.random() < 0.6) spark(this.x, this.y, 8, '#f2d43a', 1, 40);
+        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) {
+          this.hitDone = true;
+          const res = p.hurt(Math.round(20 * G.dmgMul), this.x, this.y - 8, { heavy: true });
+          if (res === 'parry') { this.superArmor = false; this.reactToGuard(res, 1.6); break; }
+        }
+        if (this.t >= 0.45) { this.superArmor = false; this.setState('rest'); }
+        break;
+      case 'rest': this.superArmor = false; if (this.t > 1.0) { this.setState('chase'); this.cd = rand(0.6, 1.1); } break;
+      default: this.superArmor = false; this.setState('chase');
+    }
+  }
+
+  // Gargoyle (Earth): sits still as a stone statue (hits barely scratch it). Wakes when you come near, flies
+  // around you, then dives onto a red circle and cracks the floor. After landing it's dazed: hit it then.
+  gargoyle(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    switch (this.state) {
+      case 'perch':
+        this.z = Math.max(0, this.z - 60 * dt);
+        if ((d < 110 && this.t > 0.6) || this.t > 2.5) { this.setState('chase'); sfx.whoosh(); }
+        break;
+      case 'chase': {
+        this.z = Math.min(22, this.z + 50 * dt);
+        this.face = dx >= 0 ? 1 : -1;
+        const push = clamp((d - 70) / 30, -1, 1);
+        this.walk(nx * push - ny * this.strafe, ny * push + nx * this.strafe, 75 * G.spdMul, dt);
+        if (Math.random() < dt * 0.5) this.strafe *= -1;
+        if (this.t > 1.6 && d < 200) { this.setState('dive'); this.superArmor = true; this.leapTo = { x: p.x, y: p.y }; sfx.telegraph(); }
+        break;
+      }
+      case 'dive':
+        this.z = Math.min(30, this.z + 30 * dt);
+        if (this.t < 0.45) this.leapTo = { x: p.x, y: p.y };
+        if (this.t >= 0.75) { this.setState('swoop'); this.from = { x: this.x, y: this.y, z: this.z }; sfx.whoosh(); }
+        break;
+      case 'swoop': {
+        const k = Math.min(1, this.t / 0.25), f = this.from, to = this.leapTo;
+        this.x = f.x + (to.x - f.x) * k; this.y = f.y + (to.y - f.y) * k; this.z = f.z * (1 - k);
+        if (k >= 1) {
+          shake(4); sfx.slam(); dust(this.x, this.y, 14, '#a8865c'); ring(this.x, this.y, '#e6d0a6', 4, 32, 0.3);
+          hitAll(k2 => Math.hypot(k2.x - this.x, (k2.y - this.y) / 0.62) < 30, k2 => k2.hurt(Math.round(20 * G.dmgMul), this.x, this.y, { heavy: true }));
+          this.superArmor = false; this.setState('dazed');
+        }
+        break;
+      }
+      case 'dazed': if (this.t > 1.3) this.setState('perch'); break;
+      default: this.superArmor = false; this.setState('chase');
+    }
+  }
+
+  // Banshee (Ice): screams out a ring of freezing sound (dash through it), throws a fan of icy wisps,
+  // and fades out to reappear near you.
+  banshee(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.face = dx >= 0 ? 1 : -1;
+    this.cd -= dt;
+    this.z = 6 + Math.sin(G.t * 2 + this.seed) * 3;
+    switch (this.state) {
+      case 'chase': {
+        this.alpha = 0.9;
+        const push = clamp((d - 90) / 30, -1, 1);
+        this.walk(nx * push - ny * this.strafe * 0.6, ny * push + nx * this.strafe * 0.6, 32 * G.spdMul, dt);
+        if (Math.random() < dt * 0.4) this.strafe *= -1;
+        if (this.cd <= 0) { this.setState(d < 120 ? pickW({ scream: 2, cast: 1 }) : pickW({ cast: 2, fade: 1.5 })); if (this.state !== 'fade') sfx.telegraph(); }
+        break;
+      }
+      case 'scream':
+        if (this.t >= 0.8) {
+          this.rings.push({ x: this.x, y: this.y, R: 8, hit: [] });
+          if (G.depth >= 8) this.rings.push({ x: this.x, y: this.y, R: 8, delay: 0.45, hit: [] });
+          sfx.ice(); shake(2); this.setState('chase'); this.cd = rand(2.0, 2.8);
+        }
+        break;
+      case 'cast':
+        if (this.t >= 0.6) {
+          const base = Math.atan2(ny, nx);
+          for (let i = -2; i <= 2; i++) shoot(this.x, this.y, this.z + 8, base + i * 0.32, 95, 3, Math.round(12 * G.dmgMul), '#c4f5ff');
+          sfx.ice(); this.setState('chase'); this.cd = rand(2.0, 2.8);
+        }
+        break;
+      case 'fade':
+        this.alpha = Math.max(0.08, 0.9 - this.t * 2.5);
+        if (this.t >= 0.6) {
+          const z = G.zone;
+          for (let i = 0; i < 12; i++) {
+            const a = rand(0, TAU), x = p.x + Math.cos(a) * 80, y = p.y + Math.sin(a) * 55;
+            if (free(x, y, this.r, true) && (!z || (x > z.px0 && x < z.px1 && y > z.py0 && y < z.py1))) { this.x = x; this.y = y; break; }
+          }
+          this.alpha = 0.9; ring(this.x, this.y, '#c4f5ff', 2, 16, 0.25); this.setState('scream'); sfx.telegraph();
+        }
+        break;
+      default: this.setState('chase');
+    }
+  }
+  bansheeFx(dt) {
+    for (const q of this.rings) {
+      if (q.delay > 0) { q.delay -= dt; continue; }
+      q.R += 140 * dt;
+      hitAll(k => !q.hit.includes(k.kid ?? 0) && Math.abs(Math.hypot(k.x - q.x, (k.y - q.y) * 1.6) - q.R) < 7, k => { if (k.hurt(Math.round(13 * G.dmgMul), q.x, q.y) !== 'miss') q.hit.push(k.kid ?? 0); });
+    }
+    this.rings = this.rings.filter(q => q.R < 160);
   }
 
   // ---------------- MINIBOSS: The Drowned Warden
@@ -983,7 +1342,7 @@ export class Enemy {
     // Regular enemies' attack warnings (set during their wind-ups): a lane for lunges, a wedge for slashes, a circle
     // where a hop lands, lines for shots. They fill in as the attack gets closer.
     const w = this.warn;
-    if (w && !this.dead && ['wind', 'dive', 'hop', 'charge'].includes(this.state)) {
+    if (w && !this.dead && ['wind', 'dive', 'hop', 'charge', 'swing'].includes(this.state)) {
       const k = clamp(w.k, 0, 1), red = k > 0.82 ? '#ff2a1a' : '#ff6a4a';
       if (w.lane) {
         const a = Math.atan2(this.dir.y, this.dir.x), L = w.lane + this.r;
@@ -1007,6 +1366,38 @@ export class Enemy {
       }
       ctx.globalAlpha = 1;
     }
+    if (this.kind === 'imp') for (const b of this.bombs) warnEllipse(ctx, b.x, b.y, 24, 15, Math.min(1, b.t / b.fall));
+    if (this.kind === 'lurker') {
+      if (this.state === 'under' || this.state === 'surface' || this.state === 'dive' || this.state === 'sink') { // ripples and a fin cutting the water
+        if (this.state === 'surface') warnEllipse(ctx, this.x, this.y, 26, 16, Math.min(1, this.t / 0.65));
+        const x = Math.round(this.x), y = Math.round(this.y), r = 6 + (G.t * 10 % 4);
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = '#86d84a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r + 3, (r + 3) * 0.5, 0, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = 1; ctx.fillStyle = '#24401c'; ctx.beginPath(); ctx.ellipse(x, y, 7, 3, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 6, 4, 5); ctx.fillStyle = '#86d84a'; ctx.fillRect(x - 1, y - 5, 2, 4); ctx.fillRect(x + 1, y - 3, 1, 2);
+      }
+      if (this.state === 'up' && !this.spat) { // the spit it's about to fire
+        const k = clamp(this.t / 0.7, 0, 1);
+        ctx.globalAlpha = 0.25 + k * 0.45; ctx.strokeStyle = k > 0.82 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+        for (let i = -1; i <= 1; i++) { const a = this.aimA + i * 0.3; ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x + Math.cos(a) * 110 * k, this.y + Math.sin(a) * 110 * k); ctx.stroke(); }
+        ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+    }
+    if (this.kind === 'revenant' && this.state === 'rushwind') warnLane(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), 300 * 0.45 + this.r, this.r * 2 + 6, this.t / 0.75);
+    if (this.kind === 'gargoyle') {
+      if ((this.state === 'dive' || this.state === 'swoop') && this.leapTo) warnEllipse(ctx, this.leapTo.x, this.leapTo.y, 30, 18, this.state === 'swoop' ? 1 : Math.min(1, this.t / 0.75));
+      if (this.z > 2) { ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 9, 4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    if (this.kind === 'banshee') {
+      if (this.state === 'scream') warnEllipse(ctx, this.x, this.y, 40, 25, Math.min(1, this.t / 0.8));
+      for (const q of this.rings) if (!(q.delay > 0)) { // the freezing ring of sound
+        const f = Math.max(0, 1 - q.R / 160);
+        for (const [lw, col, al] of [[5, '#1d6fa3', 0.5], [3, '#45c3ee', 0.85], [1, '#e8f6ff', 1]]) {
+          ctx.globalAlpha = al * f; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(q.x, q.y, q.R, q.R / 1.6, 0, 0, TAU); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (this.kind === 'priest' && this.state === 'cast') warnEllipse(ctx, this.x, this.y, 22, 13, Math.min(1, this.t));
     if (this.kind === 'brute' && this.state === 'wind' && this.slam) {
       const s = this.slam;
       warnEllipse(ctx, s.x, s.y, s.r, s.r * 0.6, Math.min(1, this.t / 0.85));
@@ -1092,13 +1483,19 @@ export class Enemy {
     if (this.kind === 'mimic') return this.state === 'wake' ? (Math.floor(this.t * 12) % 2 ? 'mimicOpen' : 'mimic') : this.state === 'hop' || this.state === 'chomp' || (this.state === 'wind' && this.t > 0.15) ? 'mimicOpen' : 'mimic';
     if (this.kind === 'hound') return (this.moving && Math.floor(G.t * 12) % 2 ? 'houndB' : 'hound') + (this.phase === 2 ? 'R' : '');
     if (this.kind === 'golem') return this.phase === 3 ? 'golemR' : 'golem';
+    if (this.kind === 'gargoyle') return this.state === 'perch' || this.state === 'dazed' ? 'gargoyleS' : 'gargoyle';
     if (this.kind === 'warden') return 'warden' + (this.state === 'chase' ? (Math.floor(this.walkT * 4) % 2 ? 'A' : 'B') : '') + (this.phase === 2 ? 'R' : '');
     return this.kind;
   }
 
   draw(ctx) {
     if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
-    const telegraph = ['wind', 'charge', 'aim', 'dive', 'cast', 'crouch', 'volley', 'summon', 'bitewind', 'aimcharge', 'howl', 'raise', 'rockfall', 'eyecharge', 'orbs', 'thrustwind', 'spinwind', 'tidewind', 'breathwind', 'surface'].includes(this.state);
+    if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc
+      const k = Math.min(1, b.t / b.fall), bx = Math.round(b.x0 + (b.x - b.x0) * k), by = Math.round(b.y0 + (b.y - b.y0) * k - Math.sin(k * Math.PI) * 46 - 8);
+      ctx.fillStyle = OUT; ctx.fillRect(bx - 3, by - 3, 6, 6); ctx.fillStyle = '#a3301d'; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = '#ffd34a'; ctx.fillRect(bx - 1, by - 4 - (Math.floor(G.t * 12) % 2), 2, 2);
+    }
+    if (this.kind === 'lurker' && ['under', 'surface', 'dive', 'sink'].includes(this.state) && !(this.state === 'dive' && this.t < 0.25) && !(this.state === 'sink' && this.t < 0.2)) return; // under the floor
+    const telegraph = ['wind', 'charge', 'aim', 'dive', 'cast', 'crouch', 'volley', 'summon', 'bitewind', 'aimcharge', 'howl', 'raise', 'rockfall', 'eyecharge', 'orbs', 'thrustwind', 'spinwind', 'tidewind', 'breathwind', 'surface', 'swing', 'rushwind', 'scream'].includes(this.state);
     const base = this.sprite();
     let img = S[base];
     if (this.flash > 0) img = S[base + 'W'];
@@ -1155,6 +1552,11 @@ export class Enemy {
     if (wd) this.drawWardenFx(ctx, wd);
     if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, true);
     if (this.kind === 'golem') this.drawGolemFx(ctx, img);
+    if (this.kind === 'revenant' && this.slashT > 0) { // crackling slash arc
+      const a = Math.atan2(this.dir.y, this.dir.x);
+      ctx.strokeStyle = '#fffbc2'; ctx.globalAlpha = Math.max(0, this.slashT / 0.15); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y - 9, 30, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
     if (this.kind === 'skeleton' && this.state === 'slash') { // slash arc
       const a = Math.atan2(this.dir.y, this.dir.x);
       ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - this.t / 0.15); ctx.lineWidth = 2;
@@ -1172,7 +1574,7 @@ export class Enemy {
     }
     if (this.elite) { ctx.fillStyle = OUT; ctx.fillRect(Math.round(this.x) - 4, top - 7, 9, 5); ctx.fillStyle = '#ffd34a'; ctx.fillRect(Math.round(this.x) - 3, top - 5, 7, 2); ctx.fillRect(Math.round(this.x) - 3, top - 6, 1, 1); ctx.fillRect(Math.round(this.x), top - 6, 1, 1); ctx.fillRect(Math.round(this.x) + 3, top - 6, 1, 1); } // crown
     if (this.hp < this.maxHp && !this.boss) {
-      const w = this.kind === 'brute' || this.elite ? 22 : 12, x0 = Math.round(this.x - w / 2);
+      const w = ['brute', 'revenant', 'gargoyle'].includes(this.kind) || this.elite ? 22 : 12, x0 = Math.round(this.x - w / 2);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 1, top - 1, w + 2, 4);
       ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, top, w, 2);
       ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x0, top, Math.ceil(w * this.hp / this.maxHp), 2);

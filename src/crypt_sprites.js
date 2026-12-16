@@ -323,6 +323,134 @@ const MIMIC_OPEN = [
   '.oooooooooooo.',
 ];
 
+// ---- the newer crypt monsters (each one is tied to an element, see enemies.js)
+// Shieldbearer (Earth): a skeleton behind a stone-banded tower shield.
+const SHIELD = [
+  '...BBBB.......',
+  '..BBBBBB......',
+  '..BeBBeB..RRR.',
+  '..BBBBBb.RYYYR',
+  '...BobB..RYrYR',
+  '....bb...RYrYR',
+  '..bBBBBb.RrrrR',
+  '.B.bBBb.BRYrYR',
+  '.B.BbbB..RYrYR',
+  '.b.bBBb..RYYYR',
+  '...BbbB...RRR.',
+  '...B..B.......',
+  '...B..B.......',
+  '...b..b.......',
+  '..bb..bb......',
+];
+// Cinder Imp (Fire): a hunched little imp with a sack of fire bombs.
+const IMP = [
+  '..h......h..',
+  '..hh....hh..',
+  '...IIIIII...',
+  '..IIeIIeII..',
+  '..IIIIIIII..',
+  '...IoooI....',
+  '..iIIIIIi...',
+  '.i.IIIII.iF.',
+  '...IiiI..FF.',
+  '...I..I.....',
+  '..ii..ii....',
+];
+// Wraith (Wind): a tattered hood and a scythe.
+const WRAITH = [
+  '.....KKKK...ss',
+  '....KKKKKK.s.s',
+  '...KKkkkkKKh..',
+  '...KkekkekKh..',
+  '...KkkkkkkKh..',
+  '..KKKkkkKKKh..',
+  '..KKKKKKKKKh..',
+  '.KKKKKKKKKKh..',
+  '.KKKKKKKKKK...',
+  'KKKKKKKKKKK...',
+  'KK.KK.KK.KK...',
+  'K...K..K..K...',
+];
+// Bog Lurker (Poison): a toothy swamp fish, out of the water.
+const LURKER = [
+  '....F...F.....',
+  '...FFF.FFF....',
+  '..LLLLLLLLL...',
+  '.LLeLLLLLLLL..',
+  '.LLLLLLLLLLLL.',
+  'LLwmwmwmwLLLLL',
+  'LLmmmmmmmmLLLL',
+  'LLwmwmwmwLLLL.',
+  '.LLLLLLLLLLL..',
+  '..lllllllll...',
+];
+// Bone Priest (Moon): a robed skeleton with a moonfire staff.
+const PRIEST = [
+  '.........gg.',
+  '....RRR..gGg',
+  '...RRRRR.gg.',
+  '...RBeBR..t.',
+  '...RBBBR..t.',
+  '....BoB...t.',
+  '..RRRRRRR.t.',
+  '.RRrRRRrRBt.',
+  '.R.RRRRR..t.',
+  '...RRrRR..t.',
+  '...RRRRR..t.',
+  '..RRRRRRR.t.',
+  '..RRrRRrRRt.',
+  '.RRRRRRRRR..',
+];
+// Revenant (Lightning): a dead knight in black armor with a crackling greatsword.
+const REVENANT = [
+  '.....AAAA........',
+  '....AAAAAA.......',
+  '....AaeeaA.......',
+  '....AAAAAA....s..',
+  '.....aAAa....sS..',
+  '...AAAAAAAA.sS...',
+  '..AAaAAAAaAAsS...',
+  '..AA.AAAAA.hh....',
+  '..Aa.AaaAA.h.....',
+  '.....AAAAA.......',
+  '.....AaaAA.......',
+  '.....AA.AA.......',
+  '.....AA.AA.......',
+  '.....Aa.Aa.......',
+  '....aaa.aaa......',
+];
+// Gargoyle (Earth): a winged stone demon. Grey and dull while it sits still as a statue.
+const GARGOYLE = [
+  'GG..........GG',
+  'GGG..h..h..GGG',
+  '.GGG.HHHH.GGG.',
+  '.GGGHHeHeHGGG.',
+  '..GGHHHHHHGG..',
+  '...gHhoohHg...',
+  '....HHHHHH....',
+  '...HHgHHgHH...',
+  '...H.HHHH.H...',
+  '....HH..HH....',
+  '...hh....hh...',
+];
+// Banshee (Ice): a pale, screaming ghost with long dark hair.
+const BANSHEE = [
+  '...hhhhhh...',
+  '..hhhhhhhh..',
+  '.hhWWWWWWhh.',
+  '.hhWoWWoWhh.',
+  '.hhWWWWWWhh.',
+  '.hhWWooWWhh.',
+  '.hh.WWWW.hh.',
+  '.hhWWWWWWhh.',
+  '.hWWWWWWWWh.',
+  '..WWWWWWWW..',
+  '..WwWWWWwW..',
+  '.WWWWWWWWWW.',
+  '.Ww.WW.wW.W.',
+  '.w...w...w..',
+];
+
 export function buildCryptSprites() {
   const add = (name, rows, pal, white = true) => {
     S[name] = makeSprite(outlineGrid(rows), pal);
@@ -338,6 +466,15 @@ export function buildCryptSprites() {
   add('ghost', GHOST, { P: '#d6efff', p: '#8fb4d8' });
   add('crate', CRATE, { W: '#8a5a34', w: '#5e3a22', l: '#b07a48' });
   add('urn', URN, { C: '#7a6f9a', c: '#4f4769', L: '#a39db8', d: '#1b1626' });
+  add('bulwark', SHIELD, { ...BONE, R: '#5a4632', Y: '#a8865c', r: '#e6d0a6' });
+  add('imp', IMP, { I: '#a3301d', i: '#6a1d14', h: '#e6d0a6', e: '#ffd34a', F: '#f07a2a' });
+  add('wraith', WRAITH, { K: '#2f4a52', k: '#14201e', e: '#86e3d2', s: '#eafffa', h: '#5a3a22' });
+  add('lurker', LURKER, { L: '#3f6a2f', l: '#24401c', F: '#86d84a', e: '#ffd34a', w: '#e6dfc8', m: '#3a1520' });
+  add('priest', PRIEST, { ...BONE, R: '#3d2f6a', r: '#241a40', e: '#a9a2ff', g: '#a9a2ff', G: '#f1efff', t: '#5a3a22' });
+  add('revenant', REVENANT, { A: '#4a4a5a', a: '#26262f', e: '#f2d43a', s: '#fffbc2', S: '#f2d43a', h: '#5a3a22' });
+  add('gargoyle', GARGOYLE, { G: '#6b6680', g: '#4f4c60', H: '#8a84a0', h: '#5a5670', e: '#a8865c' });
+  add('gargoyleS', GARGOYLE, { G: '#707070', g: '#555555', H: '#8a8a8a', h: '#606060', e: '#4a4a4a' });
+  add('banshee', BANSHEE, { W: '#e8f6ff', w: '#45c3ee', h: '#1d3f5a' });
   add('keg', KEG, { W: '#6e4a2c', w: '#3e2818', l: '#9a6a40', b: '#5a5470', r: '#c0303a', k: '#1b1626' });
   const warden = WARDEN_HALF.map(r => r + [...r].reverse().join(''));
   // Crypt Hound: teal ghost-fire, then red when it frenzies

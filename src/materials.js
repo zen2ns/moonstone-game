@@ -89,11 +89,16 @@ const BASE = {
 // Essence of each rune element (the element keys match skills.js).
 export const ESSENCE_NAME = { ember: 'Fire', frost: 'Ice', storm: 'Lightning', moon: 'Moon', gale: 'Wind', venom: 'Poison', stone: 'Earth' };
 
+// Which monsters drop each essence (their elites always drop one). Bosses drop some too.
+const ESSENCE_FROM = {
+  ember: 'Cinder Imps', frost: 'Banshees', storm: 'Revenants', moon: 'Bone Priests and ghosts',
+  gale: 'Wraiths', venom: 'Bog Lurkers and slimes', stone: 'Shieldbearers and Gargoyles',
+};
 // Material TYPES (no quality). MATERIALS.metal.names[1] === 'Steel'.
 export const MATERIALS = { ...BASE };
 for (const [el, nm] of Object.entries(ESSENCE_NAME)) {
   const c = ELEMENTS[el];
-  MATERIALS['ess_' + el] = { names: [`Faint ${nm} Essence`, `Pure ${nm} Essence`, `Radiant ${nm} Essence`, `Primal ${nm} Essence`], color: c.mid, el,
+  MATERIALS['ess_' + el] = { names: [`Faint ${nm} Essence`, `Pure ${nm} Essence`, `Radiant ${nm} Essence`, `Primal ${nm} Essence`], color: c.mid, el, from: ESSENCE_FROM[el],
     // a corked glass vial of glowing essence
     rows: [
       '....ooo....',
@@ -116,13 +121,13 @@ for (const [el, nm] of Object.entries(ESSENCE_NAME)) {
 //    Fusing Epic -> Legendary also takes one.
 // tier: the rarity color they're shown with.
 const SINGLE = {
-  bone:  { names: ['Bone'], color: '#e6dfc8', tier: 1, from: 'skeletons and archers', pal: { B: '#e6dfc8', b: '#a39d88', W: '#ffffff' }, rows: [
+  bone:  { names: ['Bone'], color: '#e6dfc8', tier: 1, from: 'skeletons, archers, Shieldbearers, Bone Priests and Revenants', pal: { B: '#e6dfc8', b: '#a39d88', W: '#ffffff' }, rows: [
     '.oo......oo.', 'oWBo....oBbo', 'oBBBooooBBbo', '.oBBBBBBBBo.', 'oBBBbbbbbBbo', 'obBo....oBbo', '.oo......oo.'] },
-  wing:  { names: ['Bat Wing'], color: '#8a6ab8', tier: 1, from: 'bats', pal: { M: '#8a6ab8', m: '#5a4280', b: '#2e2240' }, rows: [
+  wing:  { names: ['Bat Wing'], color: '#8a6ab8', tier: 1, from: 'bats and Gargoyles', pal: { M: '#8a6ab8', m: '#5a4280', b: '#2e2240' }, rows: [
     'o..........', 'obo.....oo.', 'oMbo..ooMbo', 'oMMbooMMMbo', 'oMmMMMMmMbo', '.oMmoMmoMo.', '..oo.oo.o..'] },
-  gel:   { names: ['Slime Gel'], color: '#5fd3a8', tier: 1, from: 'slimes', pal: { G: '#5fd3a8', g: '#2f8a6a', W: '#d6fff0' }, rows: [
+  gel:   { names: ['Slime Gel'], color: '#5fd3a8', tier: 1, from: 'slimes and Bog Lurkers', pal: { G: '#5fd3a8', g: '#2f8a6a', W: '#d6fff0' }, rows: [
     '....oo....', '...oGGo...', '..oGWGGo..', '.oGWGGGgo.', 'oGGGGGGGgo', 'oGGGGGGggo', '.oggggggo.', '..oooooo..'] },
-  ecto:  { names: ['Ectoplasm'], color: '#bfe6ff', tier: 1, from: 'ghosts', pal: { E: '#bfe6ff', e: '#7fb0d8', W: '#ffffff' }, rows: [
+  ecto:  { names: ['Ectoplasm'], color: '#bfe6ff', tier: 1, from: 'ghosts, Wraiths, Banshees and Bone Priests', pal: { E: '#bfe6ff', e: '#7fb0d8', W: '#ffffff' }, rows: [
     '...ooo....', '..oWEEo...', '.oWEEEEo..', '.oEEeEEo..', 'oEEEEEeEo.', 'oEeEEEEEo.', '.oEoEeoEEo', '..o.oo.oo.'] },
   shell: { names: ['Mite Shell'], color: '#e08a3c', tier: 1, from: 'mites', pal: { S: '#e08a3c', s: '#a0521e', H: '#ffc27a' }, rows: [
     '...oooo...', '.ooHHSSoo.', 'oHHSSSSSso', 'oSSsSSsSso', 'oSSSsSSSso', '.osSSSSso.', '..oooooo..'] },
