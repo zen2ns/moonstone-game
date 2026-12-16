@@ -282,7 +282,10 @@ function onHostMessage(kid, msg) {
   if (!k) return;
   switch (msg[0]) {
     case 'st': { // the knight's own state (position, animation, aim...), sent ~30 times a second
-      const s = msg[1];
+      const s = msg[1], stale = s.seq !== NET.levelSeq; delete s.seq;
+      // A report sent before they got the new floor still has their spot on the OLD floor. Applying it would drop
+      // them somewhere random on the new map (often inside a combat or boss room, which then locks).
+      if (stale) for (const f of ['x', 'y', 'vx', 'vy', 'ivx', 'ivy', 'state', 'action', 'dashDir']) delete s[f];
       for (const f of [...HOST_OWNED, 'local', 'kid', 'p', 'color']) delete s[f];
       if (s.name !== undefined) s.name = String(s.name).slice(0, 10) || k.name; // (renamed at the mirror shrine)
       Object.assign(k, s);
@@ -434,9 +437,9 @@ export function clientNetTick(dt) {
   for (const b of G.projectiles) if (!b.mine) { b.x += b.vx * dt; b.y += b.vy * dt; }
   tagNew(NET.myKid, true);
   NET.stT -= dt;
-  if (NET.stT > 0 || !NET.host?.open) return;
+  if (NET.stT > 0 || !NET.host?.open || G.waitLevel) return; // (between floors: wait for the new one)
   NET.stT = 1 / 30;
-  const st = { ...G.me }; delete st.p; delete st.glaive; for (const f of HOST_OWNED) delete st[f];
+  const st = { ...G.me, seq: NET.levelSeq }; delete st.p; delete st.glaive; for (const f of HOST_OWNED) delete st[f];
   const prof = { items: G.items, equip: G.equip, materials: G.materials, crystal: G.crystal };
   const ps = JSON.stringify(prof);
   toHost(['st', st, ps !== NET.profStr ? prof : null]);
