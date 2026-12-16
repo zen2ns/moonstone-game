@@ -17,7 +17,7 @@ import { pixelText } from './fx.js';
 import { updateFx, drawParticles, drawRings, drawTexts, spark, ring, banner, updateSlashes, drawSlashes, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, sfx } from './sfx.js';
 import { initInventory, weapon } from './weapons.js';
-import { ACC, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, savedCrystal, savedName, saveNow, saveCode, loadCode } from './account.js';
+import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow, saveCode, loadCode } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -164,24 +164,27 @@ function showAccount() {
   $('m-login').style.display = on ? 'none' : '';
   $('m-acct').style.display = on ? '' : 'none';
   $('m-name-row').style.display = on ? 'none' : '';
-  if (on) { $('m-who').textContent = accountName(); $('m-name').value = savedName() || accountName(); }
+  if (on) { $('m-who').textContent = accountName() + (savedOnline() ? ' ☁' : ''); $('m-name').value = savedName() || accountName(); }
 }
 async function doAccount(make) {
   const u = $('m-user').value, pw = $('m-pass').value;
-  const err = make ? await createAccount(u, pw) : await logIn(u, pw);
+  say(make ? 'Making your account...' : 'Logging in...');
+  for (const b of ['m-in', 'm-new']) $(b).disabled = true;
+  const err = await (make ? createAccount(u, pw) : logIn(u, pw)).catch(e => 'Something went wrong: ' + (e.message || e));
+  for (const b of ['m-in', 'm-new']) $(b).disabled = false;
   if (err) { say(err, true); return; }
   $('m-pass').value = '';
   showAccount();
-  say(make ? `Welcome, ${accountName()}! Your gear and materials will be saved.` : `Welcome back, ${accountName()}!`);
+  say((make ? `Welcome, ${accountName()}! ` : `Welcome back, ${accountName()}! `) + ACC.note, !savedOnline());
 }
 $('m-in').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(false); });
 $('m-new').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(true); });
 $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
-$('m-out').addEventListener('mousedown', e => { e.stopPropagation(); logOut(); initInventory(); starterMaterials(); $('m-name').value = localStorage.getItem('moonstone-name') || ''; showAccount(); say('Logged out. Playing as a guest (your stuff resets each run).'); });
+$('m-out').addEventListener('mousedown', async e => { e.stopPropagation(); await logOut(); initInventory(); starterMaterials(); $('m-name').value = localStorage.getItem('moonstone-name') || ''; showAccount(); say('Logged out. Playing as a guest (your stuff resets each run).'); });
 $('m-export').addEventListener('mousedown', async e => {
   e.stopPropagation();
   const code = saveCode();
-  try { await navigator.clipboard.writeText(code); say('Save code copied! Paste it with LOAD SAVE CODE on another computer.'); }
+  try { await navigator.clipboard.writeText(code); say('Save code copied! Keep it somewhere safe as a backup (LOAD SAVE CODE, then log in, to restore it).'); }
   catch { prompt('Copy this save code (Ctrl+C):', code); }
 });
 $('m-import').addEventListener('mousedown', e => {
@@ -194,6 +197,7 @@ $('m-import').addEventListener('mousedown', e => {
   say(`Loaded ${user}'s save. Type the password and LOG IN.`);
 });
 showAccount();
+resume().then(ok => { if (ok && !loggedIn()) return; if (ok) { showAccount(); say(`Welcome back, ${accountName()}! ` + ACC.note, !savedOnline()); } });
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
 function onKey(code, repeat) {

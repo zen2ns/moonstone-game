@@ -25,7 +25,11 @@ On networks that block direct connections (like many school networks), the game 
 ## Accounts
 On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold and blessings reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
 
-Accounts are saved in your browser (there's no game server), so a save stays on the computer it was made on. To move it, log in and press **SAVE CODE** (copies your save as text), then on the other computer press **LOAD SAVE CODE**, paste it, and log in with your password.
+**Accounts are saved online** (Firebase), so you can log in from any computer or browser. Passwords need at least 6 characters. A ☁ next to your name means you're saved online.
+- **You stay logged in**: open the game again and you're already in. Press **LOG OUT** to stop that (do it on shared computers).
+- Your save goes online every 20 seconds while something changed, and when you close the tab. A copy is also kept in your browser, so if a network blocks the save server (some school wifi does), you can still log in and play from that copy; it goes online the next time you have a connection.
+- Accounts made before saves went online move online by themselves the first time you log in (if the password is at least 6 characters).
+- **SAVE CODE** copies your whole save as text: a backup. To restore it, press **LOAD SAVE CODE**, paste it, then log in.
 
 ## Controls
 | Input | Action |
