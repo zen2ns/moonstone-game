@@ -7,7 +7,7 @@ import { ARMOR, TIER_NAME, SETS, armorDef, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
 import { sfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
-import { MAT_TYPES, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey } from './materials.js';
+import { MAT_TYPES, MATERIALS, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey, matTier } from './materials.js';
 import { requestDrop } from './net.js';
 import { itemRarity, innateOf, describe, byRarity } from './forge.js';
 
@@ -77,11 +77,11 @@ export function renderInventory() {
     }
   } else { // materials: every kind you have, rarest first, with how many
     const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0)
-      .sort((a, b) => { const A = splitKey(a), B = splitKey(b); return B.q - A.q || MAT_TYPES.indexOf(A.type) - MAT_TYPES.indexOf(B.type); });
+      .sort((a, b) => matTier(b) - matTier(a) || MAT_TYPES.indexOf(splitKey(a).type) - MAT_TYPES.indexOf(splitKey(b).type));
     n = keys.length;
     for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {
       const k = keys[i];
-      html += k ? `<div class="slot filled mat q${splitKey(k).q}" data-mat="${k}" style="--tier:${TIER_COLOR[splitKey(k).q]}"><img src="${matIconURL(k)}" alt=""><b>${G.materials[k]}</b></div>` : '<div class="slot empty"></div>';
+      html += k ? `<div class="slot filled mat q${matTier(k)}" data-mat="${k}" style="--tier:${TIER_COLOR[matTier(k)]}"><img src="${matIconURL(k)}" alt=""><b>${G.materials[k]}</b></div>` : '<div class="slot empty"></div>';
     }
   }
   $('bag').innerHTML = html;
@@ -127,7 +127,9 @@ function showTip(el) {
   const it = id ? itemById(id) : null;
   if (el.dataset.mat) {
     const k = el.dataset.mat, { q } = splitKey(k);
-    tip.innerHTML = `<h4>${matName(k)}</h4><p class="hands" style="color:${TIER_COLOR[q]}">${MAT_TIER[q]}</p><p>You have <b>${G.materials[k] || 0}</b>. Used at the forge.</p><p class="hint">Q: drop one · Shift+Q: drop them all</p>`;
+    const M = MATERIALS[splitKey(k).type], kindLine = !M.single ? MAT_TIER[q] : k === 'shard#0' ? 'Upgrade crystal' : M.boss ? 'Boss trophy' : 'Monster part';
+    const use = !M.single ? 'Used at the forge (FUSE turns 4 into 1 better).' : k === 'shard#0' ? 'Every upgrade at the forge costs one.' : M.boss ? 'Needed for Legendary gear.' : 'Needed for Rare and Epic gear, and for fusing.';
+    tip.innerHTML = `<h4>${matName(k)}</h4><p class="hands" style="color:${TIER_COLOR[matTier(k)]}">${kindLine}</p><p>You have <b>${G.materials[k] || 0}</b>. ${use}</p>${M.from ? `<p class="hint">From ${M.from}.</p>` : ''}<p class="hint">Q: drop one · Shift+Q: drop them all</p>`;
     tip.classList.add('show');
     return;
   }

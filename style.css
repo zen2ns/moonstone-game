@@ -179,6 +179,13 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .mtype .star { position: absolute; right: calc(var(--s) * -2px); top: calc(var(--s) * -2px); color: #ffe066; font-weight: normal; font-size: calc(var(--s) * 3px); }
 .mq { width: calc(var(--s) * 11px); text-align: center; border: calc(var(--s) * 1px) solid; border-radius: calc(var(--s) * 1px); color: #e9e4f5; opacity: .45; padding: calc(var(--s) * 0.5px) 0; }
 .mq.none { opacity: .15; }
+.mrow.parts { flex-wrap: wrap; gap: calc(var(--s) * 1px); margin-bottom: calc(var(--s) * 2px); max-width: calc(var(--s) * 58px); }
+.mpart { display: flex; align-items: center; gap: calc(var(--s) * 0.5px); border: calc(var(--s) * 1px) solid; border-radius: calc(var(--s) * 1px); padding: 0 calc(var(--s) * 1px); color: #e9e4f5; width: calc(var(--s) * 17px); }
+.mpart img { width: calc(var(--s) * 7px); image-rendering: pixelated; }
+.mpart.none { opacity: .3; }
+.fuseshard { display: flex; align-items: center; gap: calc(var(--s) * 2px); margin-top: calc(var(--s) * 3px); padding-top: calc(var(--s) * 2px); border-top: calc(var(--s) * 1px) solid #3d3750; color: #9fe8ff; }
+.fuseshard img { width: calc(var(--s) * 8px); image-rendering: pixelated; }
+.fuseshard .fbtn { margin: 0 0 0 auto; }
 .mq.pick { opacity: 1; cursor: pointer; }
 .mq.pick:hover { background: #2c2739; }
 .mq.sel { opacity: 1; background: #3d3750; box-shadow: 0 0 0 calc(var(--s) * 0.5px) #fff; }

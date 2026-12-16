@@ -148,18 +148,25 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 - **Upgrade**: pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
   - The material's **type** decides what kind of upgrade you get. A ★ next to a material means it has an upgrade made just for that item.
   - The material's **quality** decides how strong it is: gray = Common, blue = Rare, purple = Epic, orange = Legendary (e.g. Iron → Steel → Moonsteel → Sunsteel).
-  - Each upgrade on an item costs more than the last.
+  - **Every upgrade costs one Moonstone Shard** plus the material (a little more material for each upgrade already on the item). Shards are rare, so pick which gear is worth it.
   - Basic gear holds **3 upgrades** (the diamonds under the item). Elements use those slots too, so stacking elements costs you other upgrades.
 - Element upgrades show on your weapon in game: flames, frost, sparks, moonlight, wind, poison drips, rocks. Stronger upgrades = bigger effects and a stronger glow. Armor element upgrades show as a faint hint on your head, body or feet.
-- **Scrap**: break gear down for a small part of its recipe back.
+- **Fuse**: turn lower materials into better ones. Common → Rare: 4 of it. Rare → Epic: 3 of it + its monster part. Epic → Legendary: 3 of it + a Moonstone Shard. Any 4 monster parts also fuse into 1 Moonstone Shard.
+- **Scrap**: break gear down for a small part of its recipe back, and half the Moonstone Shards you spent upgrading it.
 
-Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each element. For now, the **developer chest** (in the Workshop) gives a pile of everything.
+**Materials** (three layers, rarer the higher you go):
+- **Basic materials**: Wood, Stone, Metal, Leather, String, plus an **essence** for each element. Each comes in 4 qualities. Common drops everywhere, Rare sometimes, Epic rarely; **Legendary materials only come from the final boss or from fusing**.
+- **Monster parts**: each kind of monster drops its own. Bone (skeletons, archers), Bat Wing, Slime Gel, Ectoplasm (ghosts), Mite Shell, Venom Gland (spitters), Brute Horn. Elite monsters always drop one.
+- **Boss trophies**: Drowned Crown (Warden), Hellhound Fang (Hound), Golem Heart (Golem). Every Legendary piece needs one.
+- **Moonstone Shards**: for upgrades. From bosses (one set per knight), elites (sometimes), treasure chests (often) and beating an ambush room.
+
+**Recipes**: basic gear takes just two materials. Better gear takes 2 + 2 materials of its rarity plus monster parts (Rare: 1, Epic: 2) or a boss trophy (Legendary). Which part depends on the gear's theme: frost gear wants Ectoplasm, venom gear Slime Gel, storm gear Bat Wings and so on. The tooltip on every material says where it comes from. For now, the **developer chest** (in the Workshop) gives a pile of everything.
 
 **Some upgrades you can roll** (each material has 3-5 for weapons, 3-4 for armor and runes):
 - Weapons, normal: Serrated (bleed), Brutal / Precise (double-damage crits), Quickdraw (stronger right after a dash), Concussive (big hits stun), Impact Ring, Bloodthirst (kills heal), Hunter's Mark, Hook (big hits pull enemies in).
 - Weapons, elements: Fireburst (kills explode), Scorched Earth (burning ground), Shatter, Deep Freeze, Icicles, Chain Lightning, Thunderclap (kills call lightning), Lunar Leech, Star Seekers (homing stars), Cyclone, Windwalker (hits speed you up), Plague, Corrode, Fissure, Stonehide (hits give guard).
 - Armor: Barbed (thorns), Regrowth (heal over time), Stoneskin (guard that refills), Evasive (longer dash invulnerability), Lucky Charm (dodge), Fire / Frost / Venom Trail (dash leaves it behind), Static Dash, Lunar Step (kills reset your dash), Updraft, Rumble Step.
-- **Runes** don't take normal upgrades. Each rune has **3 tiers** and goes up with its own element's essence: Tier II costs 3 Pure essence, Tier III costs 3 Radiant. Each tier renames the rune and makes it stronger (e.g. Firebolt -> Twin Fireball -> Meteor Volley, Thunderstorm -> Tempest -> Cataclysm).
+- **Runes** don't take normal upgrades. Each rune has **3 tiers** and goes up with its own element's essence: Tier II costs 3 Pure essence, Tier III costs 3 Radiant (plus a Moonstone Shard each). Each tier renames the rune and makes it stronger (e.g. Firebolt -> Twin Fireball -> Meteor Volley, Thunderstorm -> Tempest -> Cataclysm).
 
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
@@ -167,11 +174,17 @@ Materials: **Wood, Stone, Metal, Leather, String**, plus an **essence** for each
 A run is **3 random floors**. Floors 1 and 2 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 3 ends in the **final boss**, the Moon-Eater Golem. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Ready up at the Workshop portal to start a run.
 
 Press **F** to use things: chests, the moon spring, portals and forges.
-- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never the trap room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
-- **8 to 12 rooms per floor:** the start room, combat rooms, **2 special rooms** (3 if you're lucky, see below) and the **miniboss room**.
+- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never a hazard room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
+- **7 to 11 rooms per floor:** the start room, combat rooms, **2 special rooms** (3 if you're lucky, see below) and the **miniboss room**.
 - **Combat rooms** use random layouts: Colonnade (rows of pillars), Four Pillars, Graveyard (tombs), Flooded Hall, Storage (crate piles) and Scattered (fully random). No layout repeats on a floor. Sizes and details are random too.
-- **Trap rooms** (at most one per floor): the **Spike Gauntlet** (rows of spikes that rise one after another like a wave, with a gap to slip through that switches sides) or the **Spike Shrine** (a ring of spikes around a statue that all snap up together). Other rooms have no traps.
-- **Things in the way:** pillars and tombs block you and projectiles; **crates and urns** break (urns can drop healing orbs); **spike traps** cycle up and down (watch for the tips poking out) and hurt monsters too, so lure enemies onto them; puddles splash, moss and bones are just for mood.
+- **Hazard rooms** (about half the combat rooms, at least one per floor, no repeats until you've seen them all). Every hazard hurts monsters too, so use it on them:
+  - **Spike Gauntlet**: rows of spikes rise one after another like a wave, with a gap that switches sides. **Spike Shrine**: a ring of spikes around a statue.
+  - **Fire Hall**: columns of flame vents. The grates glow orange, then shoot fire, sweeping across the room.
+  - **Dart Hall**: skull statues on the side walls. Their eyes flash and a red line shows the dart's path, then they fire across the room. Hide behind the pillars, or line monsters up.
+  - **Powder Store**: **powder kegs** among the crates. Break one and it explodes, badly hurting monsters nearby and setting off other kegs. You get hurt too if you're close. (Plain rooms sometimes have a keg or two.)
+  - **Sunken Hall**: pools of deep water slow everyone who walks through (dashing still works; flying monsters don't care).
+  - **Cave-In**: while you fight, rocks keep falling. A red circle grows where each one will land.
+- **Things in the way:** pillars and tombs block you and projectiles; **crates and urns** break (urns can drop healing orbs), **powder kegs** explode; **spike traps** cycle up and down (watch for the tips poking out) and hurt monsters too, so lure enemies onto them; puddles splash, moss and bones are just for mood.
 - **Minimap** in the bottom right: the white room is where you are; each special room has its own colored icon, the boss is red.
 
 ### Gold
@@ -193,8 +206,9 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 - **Secret room:** hidden behind a **cracked wall** in some room's north wall. Hit the crack to break it open and find a chest and a pile of gold.
 
 **Elites** are stronger, quicker versions of normal monsters with a gold glow and a little crown. Your blessings are listed under your gold in the top right.
-- **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. Below half health he rages: faster, double cleaves, double rings. Beating a miniboss drops a treasure chest and opens a **portal to the next floor**, which is harder.
-- **Miniboss: The Crypt Hound.** A huge skeletal dog with ghost-fire on its spine. It circles you fast, snaps when you're close (parry the bite), pounces (red circle), and from far away marks a red lane and charges. Dodge and it slams into the wall, **dazed**: your opening. It howls up bats at 2/3 and 1/3 health; below half it frenzies (red fire, double bites, double charges, bone shards on landing).
+- **Monsters hit hard, but every attack is telegraphed**: a "!" pops over the monster, and the ground shows where the hit will land (a lane for lunges, a wedge for slashes, a circle for dives, lines for shots). It turns red right before the hit. Watch for it and dash.
+- **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword who rises out of the water. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), lunges forward in a long sword thrust (red lane), spins his sword around himself, drives it into the floor to send out a **tidal wave** you have to dash through, fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. His eyes turn red when he rages: two spins, waves going both ways. Below half health he rages: faster, double cleaves, double rings. Beating a miniboss drops a treasure chest and opens a **portal to the next floor**, which is harder.
+- **Miniboss: The Crypt Hound.** A huge skeletal dog with ghost-fire on its spine. It circles you fast, snaps when you're close (parry the bite), pounces (red circle), and from far away marks a red lane and charges. Dodge and it slams into the wall, **dazed**: your opening. It also breathes a cone of ghost-fire that follows you, and **burrows**: it vanishes into the floor, tunnels toward you, and bursts out under a red circle. It howls up bats at 2/3 and 1/3 health; below half it frenzies (red fire, double bites, double charges that leave burning ground, bone shards on landing).
 - **Final boss: The Moon-Eater Golem.** A stone giant with a moonstone core. It sweeps an **eye beam** across the room (pillars block it; or dash through), drops **rocks** (red circles), and pounds the ground to send out **quake rings** (dash through them). At 2/3 and 1/3 health it raises a **crystal shield**: break the pylons around the room to shatter it and stun the Golem. In its last phase the moonstone burns violet: the beam sweeps both ways, it throws rings of moon orbs, and everything is faster.
 - **Crypt monsters:** **Skeleton** (raises its sword, then slashes), **Skeleton Archer** (aim line, then a fast bone arrow), **Slime** (hops at you, splits into two slimelets), **Bat** (flutters, then dives), **Ghost** (floats through pillars, fades out, reappears and casts slow homing wisps). Older monsters (Brute, Mite) show up from floor 2.
 

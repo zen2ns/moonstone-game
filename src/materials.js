@@ -109,6 +109,59 @@ for (const [el, nm] of Object.entries(ESSENCE_NAME)) {
       '..ooooooo..',
     ], pal: { K: '#b07a40', k: '#6b4226', G: '#dfe8f5', g: '#9fb0c8', W: '#ffffff', L: c.light, M: c.mid, D: c.dark } };
 }
+// MONSTER PARTS, BOSS TROPHIES and MOONSTONE SHARDS: one quality only (key "bone#0").
+//  - Monster parts drop from one kind of monster each. Rare and Epic gear needs them, and so does fusing Rare -> Epic.
+//  - Boss trophies drop only from a boss. Every Legendary piece needs one.
+//  - Moonstone Shards are what an upgrade costs (plus a material): rare on purpose, so you can't upgrade everything.
+//    Fusing Epic -> Legendary also takes one.
+// tier: the rarity color they're shown with.
+const SINGLE = {
+  bone:  { names: ['Bone'], color: '#e6dfc8', tier: 1, from: 'skeletons and archers', pal: { B: '#e6dfc8', b: '#a39d88', W: '#ffffff' }, rows: [
+    '.oo......oo.', 'oWBo....oBbo', 'oBBBooooBBbo', '.oBBBBBBBBo.', 'oBBBbbbbbBbo', 'obBo....oBbo', '.oo......oo.'] },
+  wing:  { names: ['Bat Wing'], color: '#8a6ab8', tier: 1, from: 'bats', pal: { M: '#8a6ab8', m: '#5a4280', b: '#2e2240' }, rows: [
+    'o..........', 'obo.....oo.', 'oMbo..ooMbo', 'oMMbooMMMbo', 'oMmMMMMmMbo', '.oMmoMmoMo.', '..oo.oo.o..'] },
+  gel:   { names: ['Slime Gel'], color: '#5fd3a8', tier: 1, from: 'slimes', pal: { G: '#5fd3a8', g: '#2f8a6a', W: '#d6fff0' }, rows: [
+    '....oo....', '...oGGo...', '..oGWGGo..', '.oGWGGGgo.', 'oGGGGGGGgo', 'oGGGGGGggo', '.oggggggo.', '..oooooo..'] },
+  ecto:  { names: ['Ectoplasm'], color: '#bfe6ff', tier: 1, from: 'ghosts', pal: { E: '#bfe6ff', e: '#7fb0d8', W: '#ffffff' }, rows: [
+    '...ooo....', '..oWEEo...', '.oWEEEEo..', '.oEEeEEo..', 'oEEEEEeEo.', 'oEeEEEEEo.', '.oEoEeoEEo', '..o.oo.oo.'] },
+  shell: { names: ['Mite Shell'], color: '#e08a3c', tier: 1, from: 'mites', pal: { S: '#e08a3c', s: '#a0521e', H: '#ffc27a' }, rows: [
+    '...oooo...', '.ooHHSSoo.', 'oHHSSSSSso', 'oSSsSSsSso', 'oSSSsSSSso', '.osSSSSso.', '..oooooo..'] },
+  gland: { names: ['Venom Gland'], color: '#c07bff', tier: 1, from: 'spitters', pal: { V: '#c07bff', v: '#7a3fb0', W: '#f0d8ff', g: '#5fd3a8' }, rows: [
+    '....og....', '...ogo....', '..oVVVo...', '.oVWVVVo..', 'oVWVVVVvo.', 'oVVVVVvvo.', '.oVVvvvo..', '..ooooo...'] },
+  horn:  { names: ['Brute Horn'], color: '#d8c49a', tier: 2, from: 'brutes', pal: { H: '#d8c49a', h: '#9a8460', W: '#fff4d8' }, rows: [
+    '.........o', '........oW', '.......oHo', '......oHHo', '....ooHHho', '..ooHHHHho', 'ooHHHHHhho', 'ohhhhhhho.', '.ooooooo..'] },
+  crown: { names: ['Drowned Crown'], color: '#4fb0d8', tier: 3, boss: 'warden', from: 'the Drowned Warden', pal: { C: '#4fb0d8', c: '#2a6a8a', G: '#9fe8ff', W: '#ffffff' }, rows: [
+    'o..o..o..o', 'oGoGooGoGo', 'oCGCCCCGCo', 'oCCWCCWCCo', 'oCCCCCCCco', 'occcccccco', '.oooooooo.'] },
+  fang:  { names: ['Hellhound Fang'], color: '#ff6a3a', tier: 3, boss: 'hound', from: 'the Crypt Hound', pal: { F: '#fff4e0', f: '#c9b89a', R: '#ff6a3a' }, rows: [
+    'oooooo', 'oRRRRo', 'oFFFfo', 'oFFFfo', '.oFFfo', '.oFFo.', '.oFfo.', '..oFo.', '..oo..'] },
+  core:  { names: ['Golem Heart'], color: '#9fe8ff', tier: 3, boss: 'golem', from: 'the Moon-Eater Golem', pal: { S: '#6b6680', s: '#4f4c60', C: '#9fe8ff', W: '#ffffff' }, rows: [
+    '..oooooo..', '.oSSSSSSo.', 'oSSoCCoSso', 'oSoCWCCoso', 'oSoCCCCoso', 'oSSoCCoSso', '.osssssso.', '..oooooo..'] },
+  shard: { names: ['Moonstone Shard'], color: '#7fe8ff', tier: 2, from: 'bosses, elite monsters, treasure and ambush rooms', pal: { C: '#7fe8ff', c: '#3a9fd0', W: '#ffffff', d: '#235f8a' }, rows: [
+    '...oo...', '..oWCo..', '.oWCCco.', '.oCWCco.', 'oCCCCcco', 'oCWCCcdo', '.oCCcdo.', '..oCdo..', '...oo...'] },
+};
+for (const [k, m] of Object.entries(SINGLE)) MATERIALS[k] = { ...m, single: true };
+export const PARTS = ['bone', 'wing', 'gel', 'ecto', 'shell', 'gland', 'horn'];
+export const TROPHIES = ['crown', 'fang', 'core'];
+export const SHARD = 'shard#0';
+// Which monster part goes with which material (for recipes and fusing), and which boss trophy (Legendary).
+export const PART_OF = { metal: 'bone', string: 'bone', wood: 'shell', leather: 'wing', stone: 'horn',
+  ess_ember: 'shell', ess_frost: 'ecto', ess_moon: 'ecto', ess_storm: 'wing', ess_gale: 'wing', ess_venom: 'gel', ess_stone: 'horn' };
+export const TROPHY_OF = { ess_frost: 'crown', ess_gale: 'crown', string: 'crown', wood: 'crown', ess_moon: 'core', ess_storm: 'core', ess_stone: 'core', stone: 'core',
+  ess_ember: 'fang', ess_venom: 'fang', metal: 'fang', leather: 'fang' };
+// The rarity color of a material in your stash: its quality, or the fixed tier of a part / trophy / shard.
+export const matTier = key => { const { type, q } = splitKey(key); return MATERIALS[type]?.tier ?? q; };
+
+// FUSING (at the forge): turn lower materials into a better one.
+//   Common -> Rare: 4 of it.   Rare -> Epic: 3 of it + its monster part.   Epic -> Legendary: 3 of it + a Moonstone Shard.
+//   Any 4 monster parts -> 1 Moonstone Shard.
+export function fuseRecipe(key) {
+  const { type, q } = splitKey(key);
+  if (MATERIALS[type]?.single || q >= 3) return null;
+  const cost = { [key]: q === 0 ? 4 : 3 };
+  if (q === 1) cost[matKey(PART_OF[type])] = 1;
+  if (q === 2) cost[SHARD] = 1;
+  return { cost, out: matKey(type, q + 1) };
+}
 export const BASE_MATS = Object.keys(BASE);
 export const ESSENCES = Object.keys(ESSENCE_NAME).map(e => 'ess_' + e);
 export const MAT_TYPES = [...BASE_MATS, ...ESSENCES];
@@ -124,12 +177,13 @@ export const haveType = type => QUALITIES.reduce((a, q) => a + have(matKey(type,
 // Random material quality for loot: deeper floors (and `boost`) give better ones, Legendary is rare.
 export function rollQuality(boost = 0) {
   const d = Math.max(1, G.depth || 1) + boost, r = Math.random();
-  return r < 0.012 * d ? 3 : r < 0.06 * d ? 2 : r < 0.18 + 0.06 * d ? 1 : 0;
+  return r < 0.025 * d ? 2 : r < 0.12 + 0.05 * d ? 1 : 0; // (Legendary materials come only from the final boss and from fusing)
 }
 
 export function startMaterials() {
   G.materials = {};
   for (const t of MAT_TYPES) for (const q of QUALITIES) G.materials[matKey(t, q)] = 0;
+  for (const t of Object.keys(SINGLE)) G.materials[matKey(t)] = 0;
 }
 // What a new knight starts with: enough for exactly one basic weapon of your choice
 // (sword, dagger, shield, spear, gauntlets, glaive or scythe). A bow needs more string: find one in the crypt.
@@ -141,6 +195,9 @@ export function starterMaterials() {
 export function devChestLoot() {
   for (const t of BASE_MATS) { G.materials[matKey(t, 0)] += 25; G.materials[matKey(t, 1)] += 10; G.materials[matKey(t, 2)] += 4; G.materials[matKey(t, 3)] += 2; }
   for (const t of ESSENCES) { G.materials[matKey(t, 0)] += 10; G.materials[matKey(t, 1)] += 8; G.materials[matKey(t, 2)] += 6; G.materials[matKey(t, 3)] += 2; }
+  for (const t of PARTS) G.materials[matKey(t)] += 6;
+  for (const t of TROPHIES) G.materials[matKey(t)] += 2;
+  G.materials[SHARD] += 12;
 }
 
 export function buildMaterialSprites() {

@@ -17,7 +17,7 @@ import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
-import { devChestLoot, BASE_MATS, matKey, rollQuality } from './materials.js';
+import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear } from './forge.js';
@@ -864,6 +864,7 @@ function roomCleared(m) {
     for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(-0.5)), cx, cy);
     if (Math.random() < 0.3) spawnDrop('heal', cx, cy);
     for (let i = randi(1, 3) * party().length; i > 0; i--) spawnDrop('gold', cx, cy);
+    if (m.waveRoom) for (let i = party().length; i > 0; i--) spawnDrop(SHARD, cx, cy); // beat an ambush: a Moonstone Shard each
   }
 }
 
@@ -876,6 +877,7 @@ function openChest(c) {
   if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
   for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
   if (!c.dev) for (let i = 0; i < 4 + G.depth * 2; i++) spawnDrop('gold', c.x, c.y - 2);
+  if (Math.random() < 0.5 + (c.boost || 0) * 0.25) spawnDrop(SHARD, c.x, c.y - 2);
   if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
     const type = rollGear({ kinds: ['weapon', 'armor', 'rune'], boost: c.boost || 0 });
     addItem(type); if (G.run) G.run.items++;

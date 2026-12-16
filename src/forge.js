@@ -12,7 +12,7 @@
 // upgradeStats() (state.js) and used by player.js (weapons), armor.js (armor) and skills.js (runes).
 
 import { G } from './state.js';
-import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, QUALITIES, matIconURL, matKey, matName, have } from './materials.js';
+import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, QUALITIES, matIconURL, matKey, matName, have, PARTS, TROPHIES, SHARD, PART_OF, TROPHY_OF, fuseRecipe, matTier, splitKey } from './materials.js';
 import { WEAPONS, FAMILY, addItem, itemById } from './weapons.js';
 import { ARMOR } from './armor.js';
 import { RUNES, RUNE_TIERS, TIER_MUL, runeTierName } from './skills.js';
@@ -26,28 +26,31 @@ export const baseName = type => kindOf(type) === 'rune' ? RUNES[type.slice(5)].n
 export const itemName = it => kindOf(it.type) === 'rune' ? runeTierName(it.type.slice(5), it.tier || 1) : baseName(it.type) + (it.upgrades?.length ? ' +' + it.upgrades.length : '');
 // RUNES don't take normal upgrades: they go up in tier (I -> II -> III) with their own essence.
 // Tier II costs Pure essence, Tier III costs Radiant essence.
-export const RUNE_TIER_COST = 3;
+export const RUNE_TIER_COST = 3; // (plus a Moonstone Shard)
 export const runeTierKey = it => matKey('ess_' + RUNES[it.type.slice(5)].el, it.tier || 1);
 // Rarity of a kind of gear: 0 Common, 1 Rare, 2 Epic, 3 Legendary. A rune's rarity is its tier.
 export const rarityOf = type => (kindOf(type) === 'rune' ? 0 : (WEAPONS[type] || ARMOR[type])?.rarity || 0);
 export const itemRarity = it => (kindOf(it.type) === 'rune' ? (it.tier || 1) - 1 : rarityOf(it.type));
 // Upgrade slots by rarity: Common 3, Rare 4, Epic 5, Legendary 6.
 export const slotsOf = it => 3 + rarityOf(it.type);
-// Amount of material the next upgrade costs (rises with each upgrade already on the item).
-export const upgradeCost = (it, type) => (type.startsWith('ess_') ? [1, 2, 3, 4, 5] : [2, 4, 6, 8, 10])[(it.upgrades || []).length] || 12;
+// Every upgrade costs ONE MOONSTONE SHARD plus some of the material you pick (a little more for each upgrade already on it).
+// Shards are rare, so you choose which gear is worth it.
+export const SHARD_COST = 1;
+export const upgradeCost = (it, type) => (type.startsWith('ess_') ? [1, 1, 2, 2, 3, 3] : [2, 3, 4, 5, 6, 7])[(it.upgrades || []).length] || 8;
 
 // ---------------- recipes (common-quality materials)
 export const RECIPES = {
   // weapons
-  sword: { metal: 3, wood: 1, leather: 1 }, dagger: { metal: 2, leather: 2 }, shield: { wood: 3, metal: 2 },
-  greatsword: { metal: 5, wood: 1, leather: 1 }, hammer: { metal: 4, wood: 2, stone: 2 }, bow: { wood: 3, string: 3 },
+  // (basic gear: two materials, nothing else)
+  sword: { metal: 3, leather: 1 }, dagger: { metal: 2, leather: 2 }, shield: { wood: 3, metal: 2 },
+  greatsword: { metal: 4, leather: 2 }, hammer: { metal: 3, stone: 3 }, bow: { wood: 3, string: 3 },
   spear: { wood: 3, metal: 2 }, gauntlets: { metal: 3, leather: 2 }, glaive: { metal: 3, string: 1 },
-  scythe: { wood: 3, metal: 3 }, flail: { metal: 3, wood: 1, stone: 2 },
+  scythe: { wood: 3, metal: 3 }, flail: { metal: 3, stone: 2 },
   // armor
   leather_cap: { leather: 2, string: 1 }, leather_vest: { leather: 4, string: 2 }, leather_boots: { leather: 2, string: 1 },
   chain_coif: { metal: 3, string: 1 }, chain_hauberk: { metal: 5, string: 2 }, chain_greaves: { metal: 3, string: 1 },
   iron_helm: { metal: 4, leather: 1 }, plate_cuirass: { metal: 7, leather: 2 }, iron_sabatons: { metal: 4, leather: 1 },
-  mystic_hood: { string: 3, leather: 1, ess_moon: 1 }, mystic_robe: { string: 5, leather: 1, ess_moon: 2 }, mystic_slippers: { string: 2, leather: 1, ess_moon: 1 },
+  mystic_hood: { string: 3, ess_moon: 1 }, mystic_robe: { string: 5, ess_moon: 2 }, mystic_slippers: { string: 2, ess_moon: 1 },
   moon_helm: { metal: 4, ess_moon: 2 }, moon_plate: { metal: 6, ess_moon: 3 }, moon_greaves: { metal: 3, ess_moon: 2 },
 };
 // Better weapons are REFORGED from the weapon one rarity below (its upgrades carry over), plus materials:
@@ -67,7 +70,14 @@ const VARIANT_MATS = {
   morning_star: ['metal', 'stone'], venom_flail: ['metal', 'ess_venom'], comet_flail: ['stone', 'ess_ember'],
 };
 export const RECIPE_FROM = {}; // type -> the item types it can be reforged from
-const tieredCost = (r, a, b) => ({ [matKey(a, r)]: [0, 3, 3, 2][r], [matKey(b, b.startsWith('ess_') ? r - 1 : r)]: b.startsWith('ess_') ? 3 : 2 });
+// Rare: 2 + 2 Rare materials + 1 monster part.  Epic: + 2 monster parts.  Legendary: + a boss trophy.
+// (The part goes with the second material: a frost weapon wants Ectoplasm, a venom one Slime Gel...)
+const tieredCost = (r, a, b) => {
+  const c = { [matKey(a, r)]: 2, [matKey(b, b.startsWith('ess_') ? r - 1 : r)]: 2 };
+  if (r === 3) c[matKey(TROPHY_OF[b] || TROPHY_OF[a])] = 1;
+  else if (r) c[matKey(PART_OF[b] || PART_OF[a])] = r;
+  return c;
+};
 for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
   const w = WEAPONS[k];
   RECIPES[k] = tieredCost(w.rarity, a, b);
@@ -77,7 +87,8 @@ for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
 const SET_MATS = { ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
 for (const a of Object.values(ARMOR)) if (a.set) {
   const [m1, m2] = SET_MATS[a.set], r = a.rarity, big = a.slot === 'chest';
-  RECIPES[a.key] = { [matKey(m1, r)]: big ? 4 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: big ? 3 : 2 };
+  RECIPES[a.key] = { [matKey(m1, r)]: big ? 3 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };
+  if (r === 3) RECIPES[a.key][matKey(TROPHY_OF[m2])] = 1; else if (r) RECIPES[a.key][matKey(PART_OF[m2])] = big ? 2 : 1;
 }
 const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud', 'blizzard', 'tornado', 'plague_burst', 'granite_shell'];
 for (const [k, r] of Object.entries(RUNES)) RECIPES['rune_' + k] = { stone: 2, ['ess_' + r.el]: BIG_RUNES.includes(k) ? 3 : 2 };
@@ -93,11 +104,14 @@ const canCraft = type => canAfford(RECIPES[type]) && (!RECIPE_FROM[type]?.length
 const canAfford = cost => Object.entries(cost).every(([t, n]) => have(matKey(t)) >= n);
 const pay = cost => { for (const [t, n] of Object.entries(cost)) G.materials[matKey(t)] -= n; };
 
-// Scrapping gives back about a quarter of the recipe (at least 1 of its main material).
+// Scrapping gives back about a quarter of the recipe (at least 1 of its main material), and HALF the Moonstone Shards
+// spent upgrading it (so you can move your investment to better gear).
 export function scrapValue(it) {
   const cost = RECIPES[it.type] || {}, out = {};
   for (const [t, n] of Object.entries(cost)) { const v = Math.floor(n * 0.25); if (v) out[t] = v; }
   if (!Object.keys(out).length) { const main = Object.entries(cost).sort((a, b) => b[1] - a[1])[0]; if (main) out[main[0]] = 1; }
+  const spent = (it.upgrades?.length || 0) + Math.max(0, (it.tier || 1) - 1), back = Math.floor(spent / 2);
+  if (back) out[SHARD] = back;
   return out;
 }
 
@@ -329,7 +343,7 @@ export function rollUpgrades(it, key) {
 
 // ---------------- the menu
 const $ = id => document.getElementById(id);
-const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, options: null, msg: '', only: false };
+const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, options: null, msg: '', only: false, fuse: null };
 // Your items, rarest first (the sort keeps the order you got them in for items of the same rarity).
 export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - itemRarity(a));
 
@@ -357,7 +371,9 @@ const bigIcon = (type, tier) => `<div class="big"><img src="${iconURL(type, tier
 function matsPanel() {
   const it = F.tab === 'upgrade' && !F.options ? itemById(F.item) : null;
   const full = it && (it.upgrades?.length || 0) >= slotsOf(it);
-  return MAT_TYPES.map(t => {
+  const parts = `<div class="mrow parts">` + [SHARD, ...TROPHIES, ...PARTS].map(t => { const k = matKey(t), n = have(k);
+    return `<span class="mpart ${n ? '' : 'none'}" style="border-color:${TIER_COLOR[matTier(k)]}" title="${matName(k)}: from ${MATERIALS[splitKey(k).type].from}"><img src="${matIconURL(k)}" alt="">${n}</span>`; }).join('') + '</div>';
+  return parts + MAT_TYPES.map(t => {
     const star = it && hasSpecial(it, t) ? '<b class="star" title="has a special upgrade for this item">★</b>' : '';
     return `<div class="mrow"><span class="mtype" title="${MATERIALS[t].names[0]}"><img src="${matIconURL(t)}" alt="">${star}</span>` + QUALITIES.map(q => {
       const k = matKey(t, q), n = have(k), can = it && !full && n >= upgradeCost(it, t);
@@ -370,7 +386,7 @@ function render() {
   for (const t of document.querySelectorAll('#forge .tabs span')) t.classList.toggle('on', t.dataset.tab === F.tab);
   $('forge-mats').style.display = F.tab === 'upgrade' ? 'none' : '';
   $('forge-mats').innerHTML = matsPanel();
-  $('forge-main').innerHTML = F.tab === 'craft' ? renderCraft() : F.tab === 'upgrade' ? renderUpgrade() : renderScrap();
+  $('forge-main').innerHTML = F.tab === 'craft' ? renderCraft() : F.tab === 'upgrade' ? renderUpgrade() : F.tab === 'fuse' ? renderFuse() : renderScrap();
   $('forge-hint').textContent = F.msg;
 }
 
@@ -408,10 +424,10 @@ function renderUpgrade() {
     const k = it.type.slice(5), tier = it.tier || 1, el = RUNES[k].el;
     let next = '<div class="uprow"><span class="mname muted">MAX TIER</span></div>';
     if (tier < 3) {
-      const key = runeTierKey(it), n = have(key), ok = n >= RUNE_TIER_COST, [nm, bonus] = RUNE_TIERS[k][tier];
+      const key = runeTierKey(it), n = have(key), ok = n >= RUNE_TIER_COST && have(SHARD) >= SHARD_COST, [nm, bonus] = RUNE_TIERS[k][tier];
       next = `<div class="tiernext"><b style="color:${TIER_COLOR[tier]}">▲ ${nm}</b><p>${bonus}</p><p class="muted">+${Math.round((TIER_MUL[tier] / TIER_MUL[tier - 1] - 1) * 100)}% damage, bigger, shorter cooldown</p></div>` +
         `<div class="uprow"><div class="anvil" style="border-color:${TIER_COLOR[tier]}"><img src="${matIconURL('ess_' + el)}" alt=""><span class="${ok ? '' : 'short'}">×${RUNE_TIER_COST}</span></div>` +
-        `<span class="mname" style="color:${TIER_COLOR[tier]}">${matName(key)} <span class="muted">(${n})</span></span><button class="fbtn" data-act="tierup" ${ok ? '' : 'disabled'}>FORGE</button></div>`;
+        `<span class="mname" style="color:${TIER_COLOR[tier]}">${matName(key)} <span class="muted">(${n})</span></span>${shardChip()}<button class="fbtn" data-act="tierup" ${ok ? '' : 'disabled'}>FORGE</button></div>`;
     }
     d = `<div class="uphead">${bigIcon(it.type, it.tier)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div><span class="muted">TIER ${['I', 'II', 'III'][tier - 1]}</span></div></div>` + next;
   } else if (it) {
@@ -429,9 +445,40 @@ function renderUpgrade() {
     d = `<div class="uphead">${bigIcon(it.type, it.tier)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div>` +
       `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}</span>`).join('')}</div></div></div>` +
       (full ? '<div class="uprow"><span class="mname muted">no free slots</span></div>'
-        : `<div class="uprow">${anvil}<button class="fbtn" data-act="roll" ${F.mat ? '' : 'disabled'}>FORGE</button></div><div class="mpick">${tiles}</div>`);
+        : `<div class="uprow">${anvil}${shardChip()}<button class="fbtn" data-act="roll" ${F.mat && have(SHARD) >= SHARD_COST ? '' : 'disabled'}>FORGE</button></div>` +
+          (have(SHARD) < SHARD_COST ? '<p class="fempty">Upgrading takes a MOONSTONE SHARD. Find them on bosses, elite monsters, in treasure and ambush rooms.</p>' : '') +
+          `<div class="mpick">${tiles}</div>`);
   }
   return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter ${it ? 'up' : ''}">${d}</div>`;
+}
+
+const shardChip = () => `<span class="chip ${have(SHARD) >= SHARD_COST ? '' : 'short'}" title="Moonstone Shard (you have ${have(SHARD)})"><img src="${matIconURL(SHARD)}" alt="">${SHARD_COST}</span>`;
+
+// FUSE: pick a material you have, see what it fuses into. Plus: any 4 monster parts -> 1 Moonstone Shard.
+const partsFor = n => { // which parts to use up for a shard: the ones you have the most of
+  const pool = PARTS.flatMap(p => Array(have(matKey(p))).fill(matKey(p))), out = {};
+  const sorted = PARTS.map(p => matKey(p)).sort((a, b) => have(b) - have(a));
+  let left = n; for (const k of sorted) { const take = Math.min(have(k), left); if (take) { out[k] = take; left -= take; } }
+  return pool.length >= n ? out : null;
+};
+const canPay = cost => Object.entries(cost).every(([k, n]) => have(k) >= n);
+function renderFuse() {
+  const keys = MAT_TYPES.flatMap(t => QUALITIES.slice(0, 3).map(q => matKey(t, q))).filter(k => have(k) > 0);
+  const grid = keys.map(k => { const f = fuseRecipe(k), ok = f && canPay(f.cost);
+    return `<div class="mtile ${ok ? '' : 'dim'} ${F.fuse === k ? 'sel' : ''}" style="border-color:${TIER_COLOR[splitKey(k).q]}" data-fuse="${k}" title="${matName(k)}"><img src="${matIconURL(k)}" alt=""><span>${have(k)}</span></div>`; }).join('')
+    || '<p class="fempty">No materials to fuse.</p>';
+  let d = '<div class="big empty"></div><p class="muted">Pick a material to fuse it into a better one.</p>';
+  const f = F.fuse && fuseRecipe(F.fuse);
+  if (f) {
+    const q = splitKey(f.out).q;
+    d = `<div class="big"><img src="${matIconURL(f.out)}" alt=""></div><h4 style="color:${TIER_COLOR[q]}">${matName(f.out)}</h4><p class="rar" style="color:${TIER_COLOR[q]}">${TIER_NAME[q]}</p>` +
+      `<div class="chips">${Object.entries(f.cost).map(([k, n]) => `<span class="chip ${have(k) < n ? 'short' : ''}" title="${matName(k)}"><img src="${matIconURL(k)}" alt="">${n}</span>`).join('')} → 1</div>` +
+      `<button class="fbtn" data-act="fuse" ${canPay(f.cost) ? '' : 'disabled'}>FUSE</button>`;
+  }
+  const pc = partsFor(4);
+  const shardRow = `<div class="fuseshard"><img src="${matIconURL(SHARD)}" alt=""><span>4 monster parts → 1 Moonstone Shard</span>` +
+    `<button class="fbtn" data-act="fuseshard" ${pc ? '' : 'disabled'}>FUSE</button></div>`;
+  return `<div class="fleft"><div class="fgrid mats">${grid}</div>${shardRow}</div><div class="fcenter">${d}</div>`;
 }
 
 function renderScrap() {
@@ -442,11 +489,23 @@ function renderScrap() {
 }
 
 function onClick(e) {
-  const t = e.target.closest('[data-tab],[data-cat],[data-recipe],[data-item],[data-mat],[data-act],[data-pick]');
+  const t = e.target.closest('[data-tab],[data-cat],[data-recipe],[data-item],[data-mat],[data-act],[data-pick],[data-fuse]');
   if (!t || !G.forgeOpen) return;
   const d = t.dataset;
   F.msg = '';
-  if (d.tab && !F.options) { F.tab = d.tab; F.sel = null; F.item = null; F.mat = null; }
+  if (d.tab && !F.options) { F.tab = d.tab; F.sel = null; F.item = null; F.mat = null; F.fuse = null; }
+  else if (d.fuse) { F.fuse = d.fuse; sfx.pickup(); }
+  else if (d.act === 'fuse' && F.fuse) {
+    const f = fuseRecipe(F.fuse);
+    if (!f || !canPay(f.cost)) return;
+    for (const [k, n] of Object.entries(f.cost)) G.materials[k] -= n;
+    G.materials[f.out] = (G.materials[f.out] || 0) + 1; sfx.crystal(); F.msg = `+ ${matName(f.out)}`;
+    if (!have(F.fuse)) F.fuse = null;
+  } else if (d.act === 'fuseshard') {
+    const pc = partsFor(4); if (!pc) return;
+    for (const [k, n] of Object.entries(pc)) G.materials[k] -= n;
+    G.materials[SHARD] = (G.materials[SHARD] || 0) + 1; sfx.crystal(); sfx.chargeFull(); F.msg = '+ Moonstone Shard';
+  }
   else if (d.cat) { F.cat = d.cat; F.sel = null; }
   else if (d.act === 'only') { F.only = !F.only; sfx.pickup(); if (F.only && F.sel && !canCraft(F.sel)) F.sel = null; }
   else if (d.recipe) F.sel = d.recipe;
@@ -465,8 +524,8 @@ function onClick(e) {
     G.player.refreshStats?.();
   } else if (d.act === 'roll' && F.item && F.mat) {
     const it = itemById(F.item), cost = upgradeCost(it, F.mat.split('#')[0]);
-    if (have(F.mat) < cost) return;
-    G.materials[F.mat] -= cost; F.options = rollUpgrades(it, F.mat); F.mat = null; sfx.crystal();
+    if (have(F.mat) < cost || have(SHARD) < SHARD_COST) return;
+    G.materials[F.mat] -= cost; G.materials[SHARD] -= SHARD_COST; F.options = rollUpgrades(it, F.mat); F.mat = null; sfx.crystal();
   } else if (d.pick !== undefined && F.options) {
     const it = itemById(F.item), o = F.options[Number(d.pick)];
     (it.upgrades = it.upgrades || []).push(o); F.options = null; sfx.chargeFull();
@@ -474,8 +533,8 @@ function onClick(e) {
     G.player.refreshStats?.();
   } else if (d.act === 'tierup' && F.item) {
     const it = itemById(F.item), key = runeTierKey(it);
-    if ((it.tier || 1) >= 3 || have(key) < RUNE_TIER_COST) return;
-    G.materials[key] -= RUNE_TIER_COST; it.tier = (it.tier || 1) + 1; sfx.chargeFull(); sfx.crystal();
+    if ((it.tier || 1) >= 3 || have(key) < RUNE_TIER_COST || have(SHARD) < SHARD_COST) return;
+    G.materials[key] -= RUNE_TIER_COST; G.materials[SHARD] -= SHARD_COST; it.tier = (it.tier || 1) + 1; sfx.chargeFull(); sfx.crystal();
     F.msg = `▲ ${itemName(it)}`;
   } else if (d.act === 'scrap' && F.item) {
     const it = itemById(F.item), back = scrapValue(it);

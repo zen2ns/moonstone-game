@@ -4,7 +4,7 @@ import { G, clamp, dist, rand, randi, shake, hitstop, TAU, angDiff } from './sta
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
-import { matColor, matKey, matName } from './materials.js';
+import { matColor, matKey, matName, PARTS, SHARD } from './materials.js';
 import { addItem } from './weapons.js';
 import { slide, steer, solidAt, free, clearLine } from './world.js';
 import { blessStats } from './blessings.js';
@@ -12,16 +12,16 @@ import { blessStats } from './blessings.js';
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
 export const ENEMY_DEFS = {
-  mite:     { hp: 24,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [] },
-  spitter:  { hp: 30,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [], fly: true },
-  brute:    { hp: 140, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4]] },
+  mite:     { hp: 24,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
+  spitter:  { hp: 30,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
+  brute:    { hp: 140, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4], ['horn', 0.6]] },
   // ---- Flooded Crypt
-  skeleton: { hp: 42,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35]] },
-  archer:   { hp: 30,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2]] },
-  slime:    { hp: 40,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', drops: [['ess_venom', 0.12]] },
+  skeleton: { hp: 42,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35], ['bone', 0.25]] },
+  archer:   { hp: 30,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
+  slime:    { hp: 40,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
   slimelet: { hp: 12,  r: 4,  h: 5,  kbRes: 0,    blood: '#5fd3a8', drops: [] },
-  bat:      { hp: 14,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25]], fly: true },
-  ghost:    { hp: 34,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', drops: [['ess_moon', 0.15]], fly: true },
+  bat:      { hp: 14,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
+  ghost:    { hp: 34,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
   // ---- bosses (title = the name on the health bar)
   warden:   { hp: 950, r: 14, h: 34, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE DROWNED WARDEN' },
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
@@ -133,6 +133,10 @@ export class Enemy {
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
     for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type), this.x, this.y);
+    if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
+      const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
+      if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);
+    }
     // gold
     const coins = this.boss ? 20 : this.elite ? randi(7, 10) : this.kind === 'mimic' ? 12 : this.prop ? (Math.random() < (this.kind === 'urn' ? 0.35 : 0.25) ? randi(1, 2) : 0)
       : this.kind === 'slimelet' || this.kind === 'pylon' || this.kind === 'crack' ? 0 : Math.random() < 0.75 ? randi(1, 2) : 0;
@@ -963,9 +967,16 @@ export class Enemy {
     if (this.kind === 'golem') for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
     // Epic and Legendary materials (for the best weapons and armor), more on deeper floors
     const BM = ['metal', 'stone', 'leather', 'string', 'wood'], ES = ['ess_ember', 'ess_frost', 'ess_storm', 'ess_moon', 'ess_gale', 'ess_venom', 'ess_stone'];
-    for (let i = 0; i < 2 + G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
-    for (let i = 0; i < G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y);
-    for (let i = 0; i < 2; i++) spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
+    for (let i = 0; i < 1 + G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
+    if (this.kind === 'golem') for (let i = 0; i < 2; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final boss
+    spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
+    // its trophy (for Legendary gear) and Moonstone Shards (for upgrades): one each for every knight
+    const trophy = { warden: 'crown', hound: 'fang', golem: 'core' }[this.kind], n = Math.max(1, G.knights.length);
+    for (let i = 0; i < n; i++) {
+      if (trophy) spawnDrop(matKey(trophy), this.x, this.y);
+      for (let j = this.kind === 'golem' ? 3 : 2; j > 0; j--) spawnDrop(SHARD, this.x, this.y);
+      spawnDrop(matKey(PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
+    }
   }
 
   drawGround(ctx) {
