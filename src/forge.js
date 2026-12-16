@@ -51,8 +51,9 @@ export const RECIPES = {
   leather_cap: { leather: 2, string: 1 }, leather_vest: { leather: 4, string: 2 }, leather_boots: { leather: 2, string: 1 },
   chain_coif: { metal: 3, string: 1 }, chain_hauberk: { metal: 5, string: 2 }, chain_greaves: { metal: 3, string: 1 },
   iron_helm: { metal: 4, leather: 1 }, plate_cuirass: { metal: 7, leather: 2 }, iron_sabatons: { metal: 4, leather: 1 },
-  mystic_hood: { string: 3, ess_moon: 1 }, mystic_robe: { string: 5, ess_moon: 2 }, mystic_slippers: { string: 2, ess_moon: 1 },
-  moon_helm: { metal: 4, ess_moon: 2 }, moon_plate: { metal: 6, ess_moon: 3 }, moon_greaves: { metal: 3, ess_moon: 2 },
+  // Rare (Mystic) needs Rare materials, Epic (Moonsilver) needs Epic ones, plus a ghost's ectoplasm.
+  mystic_hood: { 'string#1': 2, 'ess_moon#0': 2, 'ecto#0': 1 }, mystic_robe: { 'string#1': 4, 'ess_moon#0': 3, 'ecto#0': 1 }, mystic_slippers: { 'string#1': 2, 'ess_moon#0': 2, 'ecto#0': 1 },
+  moon_helm: { 'metal#2': 2, 'ess_moon#1': 2, 'ecto#0': 2 }, moon_plate: { 'metal#2': 4, 'ess_moon#1': 3, 'ecto#0': 2 }, moon_greaves: { 'metal#2': 2, 'ess_moon#1': 2, 'ecto#0': 2 },
 };
 // Better weapons are REFORGED from the weapon one rarity below (its upgrades carry over), plus materials:
 // [main material, second material]. Rare: Rare-quality materials. Epic: Epic material + Pure essence.
