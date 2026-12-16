@@ -31,7 +31,7 @@ const SLOTS = [
   { id: 'main', label: 'Weapon' },
   { id: 'rune1', label: 'Rune (R)' },
   { id: 'rune2', label: 'Rune (E)' },
-  { id: 'cape', label: 'Cape' },
+  { id: 'cape', label: 'Back' },
   { id: 'neck', label: 'Necklace' },
   { id: 'ring', label: 'Ring' },
   { id: 'charm', label: 'Charm' },

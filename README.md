@@ -163,9 +163,10 @@ the knights and monsters; shockwave rings lie on the floor; area spells are spli
 stands in them. Only hit flashes, bolts from the sky and damage numbers always draw on top.
 
 ## Accessories
-Four accessory slots under your knight in the inventory: **Cape**, **Necklace**, **Ring** and **Charm** (one of each).
+Four accessory slots under your knight in the inventory: **Back**, **Necklace**, **Ring** and **Charm** (one of each).
 Find them in chests and shops, or forge them on the forge's **Trinkets** tab. They take forge upgrades like armor.
-Capes hang off your back and sway as you run, and charms dangle from your belt. Necklaces and rings are too small to see.
+The **Back** slot holds capes, wings, backpacks, quivers, shells and banners; capes sway as you run, wings flap,
+banners wave over your head, and charms dangle from your belt. Necklaces and rings are too small to see.
 Rarer ones give an ability (★ in the tooltip):
 
 | Accessory | Slot | Ability |
@@ -174,14 +175,28 @@ Rarer ones give an ability (★ in the tooltip):
 | Cloak of Shadows | Cape | Dashing leaves a shadow that bursts after a moment |
 | Mantle of Embers | Cape | You leave burning footprints |
 | Winter's Shroud | Cape | Monsters near you are always chilled |
+| Adventurer's Pack | Back | (Common) +HP and armor, with a bedroll on top |
+| Hunter's Quiver | Back | (Common) faster arrows, a little crit |
+| Turtle Shell | Back | (Rare) lots of armor and guard, a bit slower |
+| War Banner | Back | (Rare) +damage and slow healing; the flag waves over your head |
+| Wings of the Gale | Back | Dashing beats your wings and blows nearby monsters away |
+| Alchemist's Satchel | Back | Every 5 s you lob a fire, frost or poison potion at the closest monster |
+| Wings of the Wyrm | Back | Dragon wings: where your dash lands, the ground erupts in fire |
+| Seraph Wings | Back | Dashing throws a fan of five glowing feathers |
 | Pendant of Orbiting Stars | Necklace | Two small moons circle you and hit monsters |
 | Heart of the Mountain | Necklace | Stoneskin: after 4 s without being hit, the next hit is blocked |
 | Eye of the Storm | Necklace | Lightning strikes a nearby monster every few seconds |
+| Serpent Choker | Necklace | Getting hit bursts a poison cloud around you |
+| Zephyr Amulet | Necklace | After every dash: +30% move and attack speed for 2 s |
 | Berserker Band | Ring | Under 40% health: +35% damage and faster movement |
 | Moonstone Ring | Ring | 20% chance runes cast twice, rune cooldowns -15% |
 | Ring of the Old King | Ring | Every kill gives you guard |
+| Granite Band | Ring | The end of every dash stamps a small quake that stuns |
+| Ring of the Four Winds | Ring | Every 6 s a whirlwind bursts out of you when monsters are close |
 | Wisp in a Jar | Charm | A little wisp follows you and shoots homing bolts |
 | Cursed Doll | Charm | Whatever hits you is hexed: it takes +50% damage for 4 s |
+| Bottled Lightning | Charm | Every 5th hit calls lightning down on that monster |
+| Idol of the Mountain King | Charm | Your hits sometimes shake the ground, hurting and stunning everything near the monster |
 | Phoenix Feather | Charm | Once per floor, when you fall you rise again in a burst of fire |
 | Stasis Glass | Charm | Once per room, dropping below 30% health freezes every monster for 3 s |
 

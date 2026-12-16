@@ -9,7 +9,7 @@ import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
 import { accWeaponStats } from './acc_data.js';
-import { accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
+import { accHit, accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
 import { helmFx } from './helms.js';
 import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
@@ -314,7 +314,7 @@ export class Player {
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0));
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
-    if (this.action && /swing|lunge|whirl/.test(this.action.kind)) sigHit(this.action.w, e, big); // the weapon's own hit burst
+    if (this.action && /swing|lunge|whirl/.test(this.action.kind)) { sigHit(this.action.w, e, big); accHit(this, e); } // the weapon's own hit burst, accessory on-hit powers
     if (crit) { spark(e.x, e.y - e.z - e.h / 2, 0, '#ffe066', 8, 110); addText(e.x, e.y - e.z - e.h - 14, 'CRIT', '#ffe066'); }
     if (e.prop) return; // crates and urns: no on-kill or element effects
     if (wasAlive && e.dead) {

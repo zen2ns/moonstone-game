@@ -38,6 +38,17 @@ export function accTick(p, dt) {
       else p.stormT = 0.5;
     }
   }
+  if (accHas('potions')) { // Alchemist's Satchel
+    p.potT = (p.potT ?? 2) - dt;
+    if (p.potT <= 0) { const t = nearest(p, 150); if (t) { p.potT = 5; potion(p, t); } else p.potT = 0.5; }
+  }
+  if (accHas('cyclone')) { // Ring of the Four Winds
+    p.cycT = (p.cycT ?? 3) - dt;
+    if (p.cycT <= 0) {
+      if (foesNear(p.x, p.y, 50).length) { p.cycT = 6; blast(p.x, p.y, 48, 12, 'gale', { kb: 460, shake: 1.2 }); ring(p.x, p.y, '#eafffa', 6, 52, 0.35); sfx.swing?.(true); }
+      else p.cycT = 0.5;
+    }
+  }
   if (accHas('wisp')) { // Wisp in a Jar
     p.wispT = (p.wispT ?? 1) - dt;
     if (p.wispT <= 0) {
@@ -56,6 +67,44 @@ function lightning(t) {
   } });
   ring(t.x, t.y, '#f2d43a', 3, 22, 0.25); spark(t.x, t.y, 4, '#fffbc2', 10, 120);
 }
+// Alchemist's Satchel: a bottle arcs onto the target and smashes (fire, frost or poison).
+function potion(p, t) {
+  const kinds = ['ember', 'frost', 'venom'], el = kinds[Math.floor(Math.random() * 3)], c = ELEMENTS[el];
+  const x0 = p.x, y0 = p.y - 14, x1 = t.x, y1 = t.y;
+  spell({ layer: 'air', x: x0, y: y0, update() {
+    const k = Math.min(1, this.t / 0.4);
+    this.x = x0 + (x1 - x0) * k; this.y = y0 + (y1 - y0) * k - Math.sin(Math.PI * k) * 26;
+    if (k < 1) return true;
+    blast(x1, y1, 26, 14, el, { burn: el === 'ember' ? 2 : 0, chill: el === 'frost' ? 2 : 0, shake: 0.8 });
+    if (el === 'venom') hazard(x1, y1, 22, 'venom', 2.5, 3);
+    sfx.hit?.(false); return false;
+  }, draw(ctx) {
+    const x = Math.round(this.x), y = Math.round(this.y);
+    ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 3, 5, 6); ctx.fillStyle = c.mid; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = c.light; ctx.fillRect(x - 1, y - 1, 1, 1);
+    ctx.fillStyle = '#c8b89a'; ctx.fillRect(x, y - 3, 1, 2);
+  } });
+}
+// Seraph Wings: glowing feathers fly out in a fan.
+function feathers(p) {
+  for (let i = 0; i < 5; i++) {
+    const a = p.aim + (i - 2) * 0.22, hit = new Set();
+    spell({ layer: 'air', depth: true, x: p.x, y: p.y, z: 12, update(dt) {
+      this.x += Math.cos(a) * 300 * dt; this.y += Math.sin(a) * 240 * dt;
+      for (const e of foesNear(this.x, this.y, 6)) if (!hit.has(e)) { hit.add(e); strike(e, 9, Math.cos(a), Math.sin(a), 120, false); spark(e.x, e.y, e.h / 2, '#f1efff', 5, 80); return false; }
+      if (Math.random() < 0.5) G.particles.push({ x: this.x, y: this.y, z: 12, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.25, max: 0.25, color: '#a9a2ff', size: 1 });
+      return this.t < 0.5;
+    }, draw(ctx) {
+      const x = Math.round(this.x), y = Math.round(this.y - 12), dx = Math.round(Math.cos(a) * 3), dy = Math.round(Math.sin(a) * 3);
+      ctx.fillStyle = '#a9a2ff'; ctx.fillRect(x - dx, y - dy, 2, 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 2, 2); ctx.fillStyle = '#e0b84a'; ctx.fillRect(x + dx, y + dy, 1, 1);
+    } });
+  }
+}
+// A hit you landed with your weapon (player.js hitEnemy).
+export function accHit(p, e) {
+  if (e.prop || e.dead) return;
+  if (accHas('staticCharge') && (p.chargeN = (p.chargeN || 0) + 1) % 5 === 0) { lightning(e); strike(e, 18, 0, 1, 60, true, 0.3); } // Bottled Lightning
+  if (accHas('tremor') && Math.random() < 0.15 && (p.tremorT || 0) < G.t) { p.tremorT = G.t + 0.6; blast(e.x, e.y, 30, 14, 'stone', { stun: 0.5, shake: 1.5 }); } // Idol of the Mountain King
+}
 function wispBolt(from, target) {
   sfx.chime?.();
   spell({ layer: 'air', x: from.x, y: from.y, update(dt) {
@@ -71,7 +120,13 @@ function wispBolt(from, target) {
 // ---------------- abilities that react to something
 // Dashing (phase 'start' / 'tick' / 'end').
 export function accDash(p, phase) {
-  if (phase !== 'start' || !inFight() || !accHas('shadowStep')) return;
+  if (phase === 'start' && accHas('tailwind')) { p.tailwindT = G.t + 2; spark(p.x, p.y, 6, '#eafffa', 6, 70); } // Zephyr Amulet
+  if (!inFight()) return;
+  if (phase === 'start' && accHas('galeDash')) { blast(p.x, p.y, 34, 8, 'gale', { kb: 380, shake: 0.8 }); } // Wings of the Gale
+  if (phase === 'start' && accHas('featherStorm')) feathers(p);                                          // Seraph Wings
+  if (phase === 'end' && accHas('wyrmDash')) blast(p.x, p.y, 36, 20, 'ember', { burn: 2.5, shake: 1.5 }); // Wings of the Wyrm
+  if (phase === 'end' && accHas('quakeStep')) blast(p.x, p.y, 28, 10, 'stone', { stun: 0.6, kb: 150, shake: 1 }); // Granite Band
+  if (phase !== 'start' || !accHas('shadowStep')) return;
   const x = p.x, y = p.y; // Cloak of Shadows: a shadow stays behind and bursts
   spell({ layer: 'ground', update() {
     if (this.t >= 0.45) { blast(x, y, 30, 18, 'moon', { kb: 200, shake: 1 }); sfx.runeHit?.(1); return false; }
@@ -94,6 +149,7 @@ export function accBlock(p) {
 }
 // Just got hit (sx, sy = where the hit came from).
 export function accHurt(p, sx, sy) {
+  if (accHas('toxicCloud') && (p.toxT || 0) < G.t) { p.toxT = G.t + 1.5; hazard(p.x, p.y, 30, 'venom', 3, 4); spark(p.x, p.y, 8, '#86d84a', 10, 80); } // Serpent Choker
   if (accHas('curse')) { // Cursed Doll: hex whoever hit you
     const e = G.enemies.filter(o => !o.dead && !o.prop).sort((a, b) => dist(a.x, a.y, sx, sy) - dist(b.x, b.y, sx, sy))[0];
     if (e && dist(e.x, e.y, sx, sy) < 60) { e.curseT = G.t + 4; addText(e.x, e.y - e.h - 12, 'HEXED', '#b05fd0'); spark(e.x, e.y, e.h / 2, '#b05fd0', 8, 70); }
@@ -122,6 +178,7 @@ export function accRevive(p) {
 export function drawCape(ctx, part, { back, front, bob, walking, dashing, col }) {
   const a = accIn('cape');
   if (!a) return;
+  if (a.look.back && a.look.back !== 'cape') return drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col });
   const { c1, c2, c3, jag } = a.look, t = G.t;
   if (part === 'over' && back) { // seen from behind: it covers your back
     const sw = Math.sin(t * (walking ? 11 : 3)) * (walking ? 1 : 0.5);
@@ -159,6 +216,100 @@ export function drawCape(ctx, part, { back, front, bob, walking, dashing, col })
     ctx.fillStyle = col(c2); ctx.fillRect(x, top + len - 1, 1, 1);
     ctx.fillStyle = col(c3); ctx.fillRect(x, top, 1, 1);
   });
+}
+// Back items that aren't capes. Local space: feet at (0,0), facing right, so your back is toward -x in the side view.
+// part 'behind' is drawn before your body, 'over' after it (but before your head).
+function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col }) {
+  const { back: kind, c1, c2, c3 } = a.look, t = G.t, side = !back && !front;
+  const R = (x, y, w, h, c) => { ctx.fillStyle = c === OUT ? OUT : col(c); ctx.fillRect(Math.round(x), Math.round(y + bob), w, h); };
+  const behind = part === 'behind', over = part === 'over';
+  if (kind === 'pack') {
+    if (side && behind) {
+      R(-11, -12, 7, 11, OUT); R(-10, -11, 5, 9, c1); R(-10, -11, 1, 9, c2); R(-10, -11, 5, 3, c2); R(-8, -9, 1, 1, c3); R(-10, -3, 5, 1, c2);
+      if (a.look.bottles) { R(-11, -16, 3, 5, OUT); R(-10, -15, 1, 3, c3); R(-8, -17, 4, 6, OUT); R(-7, -16, 2, 4, '#c4f5ff'); R(-7, -14, 2, 2, '#f07a2a'); }
+      else { R(-12, -15, 8, 4, OUT); R(-11, -14, 6, 2, c3); R(-9, -14, 1, 2, c2); }
+    }
+    if (front && behind) for (const x of [-8, 6]) { R(x, -12, 3, 8, OUT); R(x + 1, -11, 1, 6, c1); }
+    if (front && over) for (const x of [-3, 2]) R(x, -12, 1, 5, c2);                                   // shoulder straps
+    if (back && over) {
+      R(-6, -12, 12, 11, OUT); R(-5, -11, 10, 9, c1); R(-5, -11, 10, 3, c2); R(-1, -9, 2, 1, c3);
+      R(-3, -6, 6, 3, c2); R(-2, -5, 4, 1, c1);
+      if (a.look.bottles) { R(-6, -14, 3, 3, OUT); R(-5, -13, 1, 2, c3); R(3, -14, 3, 3, OUT); R(4, -13, 1, 2, '#f07a2a'); }
+    }
+    return;
+  }
+  if (kind === 'quiver') {
+    const strip = (x0, y0, x1, y1) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let s = 0; s <= n; s++) R(x0 + (x1 - x0) * s / n - 1, y0 + (y1 - y0) * s / n - 1, 4, 4, OUT);
+      for (let s = 0; s <= n; s++) R(x0 + (x1 - x0) * s / n, y0 + (y1 - y0) * s / n, 2, 2, s % 4 === 0 ? c2 : c1); };
+    const fletch = (x, y) => { for (const [dx, dy] of [[0, 0], [2, -1], [-2, -1]]) { R(x + dx - 1, y + dy - 3, 3, 4, OUT); R(x + dx, y + dy - 2, 1, 2, c3); R(x + dx, y + dy - 2, 1, 1, '#d8463c'); } };
+    if (side && behind) { fletch(-11, -15); strip(-7, -3, -10, -14); }
+    if (front && behind) fletch(-11, -14);
+    if (back && over) { strip(-5, -3, 7, -12); fletch(9, -14); }
+    return;
+  }
+  if (kind === 'shell') {
+    const shell = (cx, cy, rx, ry) => {
+      for (let y = Math.floor(cy - ry - 1); y <= cy + ry + 1; y++) for (let x = Math.floor(cx - rx - 1); x <= cx + rx + 1; x++) {
+        const d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (d > 1.25) continue;
+        R(x, y, 1, 1, d > 1 ? OUT : d > 0.72 ? c3 : ((x - cx + 40) % 4 === 0 || (y - cy + 40) % 4 === 0) ? c2 : c1);
+      }
+    };
+    if (side && behind) shell(-8, -8, 4.5, 6.5);
+    if (front && behind) for (const x of [-9, 7]) { R(x - 1, -14, 4, 12, OUT); R(x, -13, 2, 10, c2); R(x + (x < 0 ? 0 : 1), -13, 1, 10, c3); }
+    if (back && over) shell(-0.5, -8, 7.5, 6.5);
+    return;
+  }
+  if (kind === 'banner') {
+    if (!(behind && !back) && !(over && back)) return;
+    const px = back ? -7 : -8;
+    R(px - 1, -34, 3, 32, OUT); R(px, -33, 1, 30, '#6b4a2a'); R(px - 1, -37, 3, 3, OUT); R(px, -36, 1, 2, c3);
+    const W = 10;
+    for (let i = 0; i < W; i++) { const dy = Math.round(Math.sin(t * (walking ? 9 : 4) - i * 0.7) * (i / W) * 1.6); R(px - 1 - i, -33 + dy, 1, 11, OUT); }
+    for (let i = 0; i < W; i++) {
+      const dy = Math.round(Math.sin(t * (walking ? 9 : 4) - i * 0.7) * (i / W) * 1.6), x = px - 1 - i;
+      R(x, -32 + dy, 1, 9, c1); R(x, -32 + dy, 1, 1, c2); if (i % 2 === 0) R(x, -23 + dy, 1, 1, c2);
+      if (i >= 3 && i <= 5) R(x, -29 + dy, 1, 3, c3);
+    }
+    return;
+  }
+  if (kind === 'wings' || kind === 'dragon') {
+    const flap = Math.sin(t * (walking ? 9 : 2.5)) * (walking ? 0.25 : 0.12) + (dashing ? -0.5 : 0), big = a.look.big ? 1.25 : 1;
+    const wing = (rx, ry, dir) => {
+      if (kind === 'wings') { // feathered: a fan of thick feathers, coloured tips, a soft covert blob at the root
+        const F = [[0.3, 11], [0.7, 14], [1.1, 13], [1.5, 9]];
+        for (const pass of [0, 1]) for (const [ang0, L0] of F) {
+          const ang = ang0 + flap, L = L0 * big;
+          for (let s = 0; s <= L; s++) {
+            const x = rx + dir * Math.cos(ang) * s, y = ry - Math.sin(ang) * s;
+            if (pass === 0) R(x - 1, y - 1, 4, 4, OUT); else R(x, y, 2, 2, s > L - 3 ? c2 : s < 3 ? c3 : c1);
+          }
+        }
+        R(rx - (dir < 0 ? 3 : 0), ry - 2, 4, 4, OUT); R(rx - (dir < 0 ? 2 : -1), ry - 1, 2, 2, c1);
+      } else { // dragon: bony fingers with leathery skin stretched between them
+        const B = [[0.1, 12], [0.65, 16], [1.15, 13]].map(([ang, L]) => [ang + flap, L * big]);
+        const tips = B.map(([ang, L]) => [rx + dir * Math.cos(ang) * L, ry - Math.sin(ang) * L]);
+        const pts = [[rx, ry], ...tips];
+        // the skin between two fingers sags toward the root: that gives the scalloped bat-wing edge
+        const webs = [];
+        for (let i = 0; i < tips.length - 1; i++) { const a0 = B[i][0], a1 = B[i + 1][0], am = (a0 + a1) / 2, Lm = Math.min(B[i][1], B[i + 1][1]) * 0.82;
+          const m = [rx + dir * Math.cos(am) * Lm, ry - Math.sin(am) * Lm]; webs.push([tips[i], m], [m, tips[i + 1]]); }
+        const inTri = (x, y, A, Bp, C) => { const s = (p, q, r) => (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1]); const d1 = s([x, y], A, Bp), d2 = s([x, y], Bp, C), d3 = s([x, y], C, A); return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)); };
+        const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+        for (const pass of [0, 1]) for (let y = Math.floor(Math.min(...ys)) - 1; y <= Math.max(...ys) + 1; y++) for (let x = Math.floor(Math.min(...xs)) - 1; x <= Math.max(...xs) + 1; x++) {
+          let inside = false;
+          for (const [p0, p1] of webs) if (inTri(x + 0.5, y + 0.5, [rx, ry], p0, p1)) inside = true;
+          if (!inside) continue;
+          if (pass === 0) R(x - 1, y - 1, 3, 3, OUT); else R(x, y, 1, 1, (x + y) % 5 === 0 ? c2 : c1);
+        }
+        for (const [tx, ty] of tips) { const n = Math.ceil(Math.hypot(tx - rx, ty - ry)); for (let s = 0; s <= n; s++) R(rx + (tx - rx) * s / n, ry + (ty - ry) * s / n, 1, 1, c2); R(tx, ty - 1, 1, 2, c3); }
+      }
+    };
+    if (side && behind) wing(-3, -11, -1);
+    if (front && behind) { wing(-4, -11, -1); wing(3, -11, 1); }
+    if (back && over) { wing(-3, -10, -1); wing(2, -10, 1); }
+  }
 }
 // A charm hanging from your belt (side and front views).
 export function drawCharm(ctx, { back, front, bob, walking, col }) {
@@ -246,12 +397,21 @@ const CHARM_ROWS = {
   jar: ['.BBB.', 'AAAAA', 'AWWAA', 'AWWWA', 'AAWAA', 'AAAAA', '.AAA.'],
   doll: ['.AAA.', 'ABABA', '.AAA.', 'BAAAB', '.AAA.', '.A.A.'],
 };
+const BACK_ROWS = {
+  pack: ['..CCCCCC..', '.CBBBBBBC.', 'AAAAAAAAAA', 'ABBBBBBBBA', 'ABBBTTBBBA', 'AAAAAAAAAA', 'AAAAAAAAAA', 'AABBBBBBAA', 'AABAAAABAA', 'AABBBBBBAA', 'AAAAAAAAAA', '.AAAAAAAA.'],
+  quiver: ['T.T.T...', 'TTTTT...', '.BBB....', '.AAAB...', '..AAAB..', '..BBBB..', '...AAAB.', '...AAAB.', '....AAAB', '....BBBB', '.....AAB', '.....AA.'],
+  shell: ['....AAAA....', '..AABBBBAA..', '.ABBAAAABBA.', '.ABAAAAAABA.', 'ABBAABBAABBA', 'ABAABAABAABA', 'ABBAABBAABBA', '.ABAAAAAABA.', '.ABBAAAABBA.', '..AABBBBAA..', '..TTTTTTTT..'],
+  banner: ['T.........', 'B.........', 'BAAAAAAA..', 'BAAAAAAAA.', 'BAATTAAAA.', 'BAATTAAA..', 'BAAAAAAAA.', 'BABABABA..', 'B.........', 'B.........', 'B.........', 'B.........'],
+  wings: ['BB..........BB', 'AAB........BAA', 'AAAB......BAAA', '.AAAA....AAAA.', '.BAAAA..AAAAB.', '..BAAATTAAAB..', '...BAATTAAB...', '....B.TT.B....'],
+  dragon: ['T............T', 'BB..........BB', 'BAB........BAB', 'BAAB......BAAB', 'BAAAB....BAAAB', 'BAAAAB..BAAAAB', '.BAAAABBBAAAB.', '..BABA.BABAB..'],
+};
+CHARM_ROWS.idol = ['.B.B.B.', '.BBBBB.', '..AAA..', '.AWAWA.', '.AAAAA.', '..AAA..', '.AAAAA.', 'AAAAAAA'];
 const iconCache = {};
 export function accIcon(type) {
   if (iconCache[type]) return iconCache[type];
   const a = ACCESSORIES[type], L = a.look;
-  const rows = a.slot === 'cape' ? CAPE_ROWS(L.jag) : a.slot === 'neck' ? NECK_ROWS : a.slot === 'ring' ? RING_ROWS : CHARM_ROWS[L.shape] || CHARM_ROWS.coin;
-  const pal = a.slot === 'cape' ? { A: L.c1, B: L.c2, C: L.c2, T: L.c3 } : a.slot === 'charm' ? { A: L.c1, B: L.c2, W: '#ffffff' } : { A: L.c1, B: L.c2, G: L.gem, W: '#ffffff' };
+  const rows = a.slot === 'cape' ? (BACK_ROWS[L.back] || CAPE_ROWS(L.jag)) : a.slot === 'neck' ? NECK_ROWS : a.slot === 'ring' ? RING_ROWS : CHARM_ROWS[L.shape] || CHARM_ROWS.coin;
+  const pal = a.slot === 'cape' ? { A: L.c1, B: L.c2, C: L.back === 'pack' ? L.c3 : L.c2, T: L.c3 } : a.slot === 'charm' ? { A: L.c1, B: L.c2, W: '#ffffff' } : { A: L.c1, B: L.c2, G: L.gem, W: '#ffffff' };
   const spr = makeSprite(outlineGrid(rows), pal);
   const c = document.createElement('canvas'); c.width = 40; c.height = 40;
   const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
