@@ -174,11 +174,13 @@ export function accRevive(p) {
 
 // ---------------- how they look
 // Capes hang from your shoulders. Called by Player.drawBody in local space (feet at 0,0, facing right).
-// part: 'behind' (side and front views, before the body) or 'over' (back view, over the torso).
+// part: 'behind' (side and front views, before the body), 'over' (back view, over the torso) or 'top' (back view, after the
+// head: wings, packs, quivers, shells and banners sit on your back, between you and the camera, so they cover the hood).
 export function drawCape(ctx, part, { back, front, bob, walking, dashing, col }) {
   const a = accIn('cape');
   if (!a) return;
   if (a.look.back && a.look.back !== 'cape') return drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col });
+  if (part === 'top') return; // plain capes hang from under the hood
   const { c1, c2, c3, jag } = a.look, t = G.t;
   if (part === 'over' && back) { // seen from behind: it covers your back
     const sw = Math.sin(t * (walking ? 11 : 3)) * (walking ? 1 : 0.5);
@@ -222,7 +224,7 @@ export function drawCape(ctx, part, { back, front, bob, walking, dashing, col })
 function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col }) {
   const { back: kind, c1, c2, c3 } = a.look, t = G.t, side = !back && !front;
   const R = (x, y, w, h, c) => { ctx.fillStyle = c === OUT ? OUT : col(c); ctx.fillRect(Math.round(x), Math.round(y + bob), w, h); };
-  const behind = part === 'behind', over = part === 'over';
+  const behind = part === 'behind', over = part === 'over', top = part === 'top'; // 'top': back view, after the head (it's nearer to you than the hood)
   if (kind === 'pack') {
     if (side && behind) {
       R(-11, -12, 7, 11, OUT); R(-10, -11, 5, 9, c1); R(-10, -11, 1, 9, c2); R(-10, -11, 5, 3, c2); R(-8, -9, 1, 1, c3); R(-10, -3, 5, 1, c2);
@@ -231,7 +233,7 @@ function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col })
     }
     if (front && behind) for (const x of [-8, 6]) { R(x, -12, 3, 8, OUT); R(x + 1, -11, 1, 6, c1); }
     if (front && over) for (const x of [-3, 2]) R(x, -12, 1, 5, c2);                                   // shoulder straps
-    if (back && over) {
+    if (back && top) {
       R(-6, -12, 12, 11, OUT); R(-5, -11, 10, 9, c1); R(-5, -11, 10, 3, c2); R(-1, -9, 2, 1, c3);
       R(-3, -6, 6, 3, c2); R(-2, -5, 4, 1, c1);
       if (a.look.bottles) { R(-6, -14, 3, 3, OUT); R(-5, -13, 1, 2, c3); R(3, -14, 3, 3, OUT); R(4, -13, 1, 2, '#f07a2a'); }
@@ -245,7 +247,7 @@ function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col })
     const fletch = (x, y) => { for (const [dx, dy] of [[0, 0], [2, -1], [-2, -1]]) { R(x + dx - 1, y + dy - 3, 3, 4, OUT); R(x + dx, y + dy - 2, 1, 2, c3); R(x + dx, y + dy - 2, 1, 1, '#d8463c'); } };
     if (side && behind) { fletch(-11, -15); strip(-7, -3, -10, -14); }
     if (front && behind) fletch(-11, -14);
-    if (back && over) { strip(-5, -3, 7, -12); fletch(9, -14); }
+    if (back && top) { strip(-5, -3, 7, -12); fletch(9, -14); }
     return;
   }
   if (kind === 'shell') {
@@ -258,11 +260,11 @@ function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col })
     };
     if (side && behind) shell(-8, -8, 4.5, 6.5);
     if (front && behind) for (const x of [-9, 7]) { R(x - 1, -14, 4, 12, OUT); R(x, -13, 2, 10, c2); R(x + (x < 0 ? 0 : 1), -13, 1, 10, c3); }
-    if (back && over) shell(-0.5, -8, 7.5, 6.5);
+    if (back && top) shell(-0.5, -8, 7.5, 6.5);
     return;
   }
   if (kind === 'banner') {
-    if (!(behind && !back) && !(over && back)) return;
+    if (!(behind && !back) && !(top && back)) return;
     const px = back ? -7 : -8;
     R(px - 1, -34, 3, 32, OUT); R(px, -33, 1, 30, '#6b4a2a'); R(px - 1, -37, 3, 3, OUT); R(px, -36, 1, 2, c3);
     const W = 10;
@@ -275,7 +277,7 @@ function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col })
     return;
   }
   if (kind === 'wings' || kind === 'dragon') {
-    const flap = Math.sin(t * (walking ? 9 : 2.5)) * (walking ? 0.25 : 0.12) + (dashing ? -0.5 : 0), big = a.look.big ? 1.25 : 1;
+    const flap = Math.sin(t * (walking ? 6 : 2)) * (walking ? 0.07 : 0.035) + (dashing ? -0.18 : 0), big = a.look.big ? 1.25 : 1;
     const wing = (rx, ry, dir) => {
       if (kind === 'wings') { // feathered: a fan of thick feathers, coloured tips, a soft covert blob at the root
         const F = [[0.3, 11], [0.7, 14], [1.1, 13], [1.5, 9]];
@@ -308,7 +310,7 @@ function drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col })
     };
     if (side && behind) wing(-3, -11, -1);
     if (front && behind) { wing(-4, -11, -1); wing(3, -11, 1); }
-    if (back && over) { wing(-3, -10, -1); wing(2, -10, 1); }
+    if (back && top) { wing(-3, -10, -1); wing(2, -10, 1); }
   }
 }
 // A charm hanging from your belt (side and front views).

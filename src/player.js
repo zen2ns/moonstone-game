@@ -1187,6 +1187,7 @@ export class Player {
     }
     ctx.drawImage(head, V.hx, V.hy + bob + (dashing ? 1 : 0));
     if (V.fx && !white && !tint) helmFx(ctx, helm, V.fx, V.hx, V.hy + bob + (dashing ? 1 : 0)); // flames, frost, sparks on grand helmets
+    if (back) drawCape(ctx, 'top', { back, front, bob, walking, dashing, col }); // wings, packs, banners: nearer to you than the head
   }
 
   drawAfterimages(ctx) {
