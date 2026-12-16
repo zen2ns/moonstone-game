@@ -136,7 +136,7 @@ const SINGLE = {
     'oooooo', 'oRRRRo', 'oFFFfo', 'oFFFfo', '.oFFfo', '.oFFo.', '.oFfo.', '..oFo.', '..oo..'] },
   core:  { names: ['Golem Heart'], color: '#9fe8ff', tier: 3, boss: 'golem', from: 'the Moon-Eater Golem', pal: { S: '#6b6680', s: '#4f4c60', C: '#9fe8ff', W: '#ffffff' }, rows: [
     '..oooooo..', '.oSSSSSSo.', 'oSSoCCoSso', 'oSoCWCCoso', 'oSoCCCCoso', 'oSSoCCoSso', '.osssssso.', '..oooooo..'] },
-  shard: { names: ['Moonstone Shard'], color: '#7fe8ff', tier: 2, from: 'bosses, elite monsters, treasure and ambush rooms', pal: { C: '#7fe8ff', c: '#3a9fd0', W: '#ffffff', d: '#235f8a' }, rows: [
+  shard: { names: ['Moonstone Shard'], color: '#7fe8ff', tier: 2, from: 'bosses, elite monsters, treasure and cleared rooms', pal: { C: '#7fe8ff', c: '#3a9fd0', W: '#ffffff', d: '#235f8a' }, rows: [
     '...oo...', '..oWCo..', '.oWCCco.', '.oCWCco.', 'oCCCCcco', 'oCWCCcdo', '.oCCcdo.', '..oCdo..', '...oo...'] },
 };
 for (const [k, m] of Object.entries(SINGLE)) MATERIALS[k] = { ...m, single: true };

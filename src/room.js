@@ -235,8 +235,7 @@ function buildLevel(layout, r, theme) {
   const plan = new Map(combats.map((s, i) => [s, isHz[i] ? pickHazard() : pickPlain()]));
   const trapAt = -1;
   // wave rooms: one per floor (sometimes two) fights in several waves; every other room is a single wave
-  const waveCand = combats.filter((s, i) => !isHz[i]).sort(() => r() - 0.5);
-  const waveSet = new Set(waveCand.slice(0, r() < 0.4 ? 2 : 1));
+  const waveSet = new Set(); // (ambush rooms with several waves are switched off: every room is one fight)
   layout.forEach((s, i) => {
     const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
     const tpl = tplOf(tplName), [w0, w1, h0, h1] = tpl.size;
@@ -864,7 +863,7 @@ function roomCleared(m) {
     for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(-0.5)), cx, cy);
     if (Math.random() < 0.3) spawnDrop('heal', cx, cy);
     for (let i = randi(1, 3) * party().length; i > 0; i--) spawnDrop('gold', cx, cy);
-    if (m.waveRoom) for (let i = party().length; i > 0; i--) spawnDrop(SHARD, cx, cy); // beat an ambush: a Moonstone Shard each
+    if (Math.random() < 0.25) for (let i = party().length; i > 0; i--) spawnDrop(SHARD, cx, cy); // sometimes: a Moonstone Shard each
   }
 }
 

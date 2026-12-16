@@ -158,7 +158,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 - **Basic materials**: Wood, Stone, Metal, Leather, String, plus an **essence** for each element. Each comes in 4 qualities. Common drops everywhere, Rare sometimes, Epic rarely; **Legendary materials only come from the final boss or from fusing**.
 - **Monster parts**: each kind of monster drops its own. Bone (skeletons, archers), Bat Wing, Slime Gel, Ectoplasm (ghosts), Mite Shell, Venom Gland (spitters), Brute Horn. Elite monsters always drop one.
 - **Boss trophies**: Drowned Crown (Warden), Hellhound Fang (Hound), Golem Heart (Golem). Every Legendary piece needs one.
-- **Moonstone Shards**: for upgrades. From bosses (one set per knight), elites (sometimes), treasure chests (often) and beating an ambush room.
+- **Moonstone Shards**: for upgrades. From bosses (one set per knight), elites (sometimes), treasure chests (often), and sometimes from clearing a room.
 
 **Recipes**: basic gear takes just two materials. Better gear takes 2 + 2 materials of its rarity plus monster parts (Rare: 1, Epic: 2) or a boss trophy (Legendary). Which part depends on the gear's theme: frost gear wants Ectoplasm, venom gear Slime Gel, storm gear Bat Wings and so on. The tooltip on every material says where it comes from. For now, the **developer chest** (in the Workshop) gives a pile of everything.
 
@@ -174,7 +174,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 A run is **3 random floors**. Floors 1 and 2 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 3 ends in the **final boss**, the Moon-Eater Golem. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Ready up at the Workshop portal to start a run.
 
 Press **F** to use things: chests, the moon spring, portals and forges.
-- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Most rooms are one wave, all at once. One or two rooms per floor are **ambush rooms** with 2-3 waves in a row (never a hazard room). The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
+- **Rooms are joined by short hallways.** When you walk into a combat room the doors slam shut (iron bars) until every enemy is dead. Every room is one fight, all the monsters at once. The top bar shows the wave and how many enemies are left. Clearing a room drops a few materials, and dropped items get pulled to you from a good distance.
 - **7 to 11 rooms per floor:** the start room, combat rooms, **2 special rooms** (3 if you're lucky, see below) and the **miniboss room**.
 - **Combat rooms** use random layouts: Colonnade (rows of pillars), Four Pillars, Graveyard (tombs), Flooded Hall, Storage (crate piles) and Scattered (fully random). No layout repeats on a floor. Sizes and details are random too.
 - **Hazard rooms** (about half the combat rooms, at least one per floor, no repeats until you've seen them all). Every hazard hurts monsters too, so use it on them:

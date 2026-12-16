@@ -446,7 +446,7 @@ function renderUpgrade() {
       `<div class="ups">${(it.upgrades || []).map(u => `<span style="color:${TIER_COLOR[u.rarity]}" title="${u.desc}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}</span>`).join('')}</div></div></div>` +
       (full ? '<div class="uprow"><span class="mname muted">no free slots</span></div>'
         : `<div class="uprow">${anvil}${shardChip()}<button class="fbtn" data-act="roll" ${F.mat && have(SHARD) >= SHARD_COST ? '' : 'disabled'}>FORGE</button></div>` +
-          (have(SHARD) < SHARD_COST ? '<p class="fempty">Upgrading takes a MOONSTONE SHARD. Find them on bosses, elite monsters, in treasure and ambush rooms.</p>' : '') +
+          (have(SHARD) < SHARD_COST ? '<p class="fempty">Upgrading takes a MOONSTONE SHARD. Find them on bosses, elite monsters, in treasure and cleared rooms.</p>' : '') +
           `<div class="mpick">${tiles}</div>`);
   }
   return `<div class="fleft"><div class="fgrid">${grid}</div></div><div class="fcenter ${it ? 'up' : ''}">${d}</div>`;
