@@ -25,11 +25,11 @@ export function iconURL(type, tier = 1) { // tier: for runes (I-III)
 
 const SLOTS = [
   { id: 'helmet', label: 'Helmet' },
-  { id: 'chest', label: 'Chestplate' },
+  { id: 'chest', label: 'Chest' },
   { id: 'boots', label: 'Boots' },
   { id: 'main', label: 'Weapon' },
-  { id: 'rune1', label: 'Rune · R-click' },
-  { id: 'rune2', label: 'Rune · E' },
+  { id: 'rune1', label: 'Rune (R)' },
+  { id: 'rune2', label: 'Rune (E)' },
   { id: 'cape', label: 'Cape' },
   { id: 'neck', label: 'Necklace' },
   { id: 'ring', label: 'Ring' },
@@ -60,7 +60,7 @@ function slotHTML(s) {
   if (it) inner = `<img src="${iconURL(it.type, it.tier)}" alt="">`;
   else if (s.locked) inner = '<span class="lock">SOON</span>';
   const cls = ['slot', s.locked ? 'locked' : '', it ? 'filled ' + rarCls(it) : ''].join(' ');
-  return `<div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}" ${rarStyle(it)}` : ''}>${inner}<label>${s.label}</label></div>`;
+  return `<div class="eslot"><div class="${cls}" data-slot="${s.id}" ${it ? `data-item="${it.id}" ${rarStyle(it)}` : ''}>${inner}</div><label>${s.label}</label></div>`;
 }
 
 export function renderInventory() {

@@ -102,22 +102,14 @@ for (const a of Object.values(ACCESSORIES)) {
 const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud', 'blizzard', 'tornado', 'plague_burst', 'granite_shell'];
 for (const [k, r] of Object.entries(RUNES)) RECIPES['rune_' + k] = { stone: 2, ['ess_' + r.el]: BIG_RUNES.includes(k) ? 3 : 2 };
 
-// The item a reforge would use up: one you own of a type it's made from (a spare one before the one in your hand).
-export function reforgeSource(type) {
-  const from = RECIPE_FROM[type];
-  if (!from?.length) return null;
-  const owned = G.items.filter(i => from.includes(i.type));
-  return owned.find(i => i.id !== G.equip.main) || owned[0] || null;
-}
-// Better weapons don't NEED the weaker one: forge them from scratch for about 1.5x the materials (single items like
-// a boss trophy stay at 1), or reforge the weaker one you own at the normal price and keep its upgrades.
+// Better weapons don't need the weaker one: they're forged from scratch for about 1.5x the materials (single items like
+// a boss trophy stay at 1).
 export const freshCost = type => {
   const c = { ...RECIPES[type] };
   if (RECIPE_FROM[type]?.length) for (const k in c) if (c[k] >= 2) c[k] = Math.ceil(c[k] * 1.5);
   return c;
 };
-const canReforge = type => !!RECIPE_FROM[type]?.length && !!reforgeSource(type) && canAfford(RECIPES[type]);
-const canCraft = type => canAfford(freshCost(type)) || canReforge(type);
+const canCraft = type => canAfford(freshCost(type));
 const canAfford = cost => Object.entries(cost).every(([t, n]) => have(matKey(t)) >= n);
 const pay = cost => { for (const [t, n] of Object.entries(cost)) G.materials[matKey(t)] -= n; };
 
@@ -420,16 +412,12 @@ function renderCraft() {
     `<div class="slot filled r${rarityOf(t)} ${F.sel === t ? 'sel' : ''} ${canCraft(t) ? '' : 'dim'}" data-recipe="${t}" title="${baseName(t)}" style="--rar:${TIER_COLOR[rarityOf(t)]}"><img src="${iconURL(t)}" alt=""></div>`).join('');
   let d = '<div class="big empty"></div>';
   if (F.sel) {
-    const r = rarityOf(F.sel), from = RECIPE_FROM[F.sel] || [], src = reforgeSource(F.sel);
-    const fromChip = from.length ? `<span class="chip ${src ? '' : 'short'}" title="reforge: uses up your ${from.map(baseName).join(' or ')} (its upgrades carry over)"><img src="${iconURL(src?.type || from[0])}" alt="">${src ? baseName(src.type) : from.map(baseName).join(' / ')}</span>` : '';
+    const r = rarityOf(F.sel);
     const inn = innateOf(F.sel);
     d = `${bigIcon(F.sel)}<h4 style="color:${TIER_COLOR[r]}">${baseName(F.sel)}</h4><p class="rar" style="color:${TIER_COLOR[r]}">${TIER_NAME[r]}</p>` +
       (ACCESSORIES[F.sel] ? `<p class="innate">${ACC_SLOTS[ACCESSORIES[F.sel].slot]}: ${[describeAcc(F.sel), ACCESSORIES[F.sel].adesc].filter(Boolean).join('. ')}</p>` : inn ? `<p class="innate">${describe(inn, F.cat)}</p>` : '') +
       `<div class="chips">${chips(freshCost(F.sel))}</div>` +
-      `<button class="fbtn" data-act="craft" ${canAfford(freshCost(F.sel)) ? '' : 'disabled'}>FORGE</button>` +
-      (from.length ? `<p class="muted">or reforge your ${from.map(baseName).join(' / ')} for less (its upgrades carry over):</p>` +
-        `<div class="chips">${fromChip}${chips(RECIPES[F.sel])}</div>` +
-        `<button class="fbtn" data-act="reforge" ${canReforge(F.sel) ? '' : 'disabled'}>REFORGE</button>` : '');
+      `<button class="fbtn" data-act="craft" ${canAfford(freshCost(F.sel)) ? '' : 'disabled'}>FORGE</button>`;
   }
   return `<div class="fleft"><div class="cats">${cats}${toggle}</div><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
 }
@@ -533,15 +521,8 @@ function onClick(e) {
   else if (d.recipe) F.sel = d.recipe;
   else if (d.item && !F.options) { F.item = Number(d.item); F.mat = null; }
   else if (d.mat) { F.mat = F.mat === d.mat ? null : d.mat; sfx.pickup(); }
-  else if ((d.act === 'craft' && F.sel && canAfford(freshCost(F.sel))) || (d.act === 'reforge' && F.sel && canReforge(F.sel))) {
-    const src = d.act === 'reforge' ? reforgeSource(F.sel) : null;
-    pay(src ? RECIPES[F.sel] : freshCost(F.sel)); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
-    if (src) { // reforge: the old weapon is used up, its upgrades and its place in your hand move to the new one
-      it.upgrades = (src.upgrades || []).slice(0, slotsOf(it));
-      if (G.equip.main === src.id) G.equip.main = it.id;
-      G.items = G.items.filter(i => i !== src);
-      sfx.chargeFull();
-    }
+  else if (d.act === 'craft' && F.sel && canAfford(freshCost(F.sel))) {
+    pay(freshCost(F.sel)); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
     if (WEAPONS[F.sel] && !G.equip.main) { G.equip.main = it.id; F.msg += ' (EQUIPPED)'; } // empty-handed: take it straight away
     G.player.refreshStats?.();
   } else if (d.act === 'roll' && F.item && F.mat) {

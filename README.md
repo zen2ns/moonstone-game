@@ -65,10 +65,8 @@ Rarer gear hits harder, holds more upgrades (3 / 4 / 5 / 6 slots), and has its o
 Chests, shops and bosses can drop rarer gear and materials; bosses and deeper floors drop better loot.
 
 ### Weapon variants
-Every weapon above is Common. Each one has stronger versions. You can **forge** any of them from scratch,
-even a Legendary with no Epic in your bag, but forging from scratch costs about 1.5× the materials.
-If you do have the weaker version, **reforge** it instead: it costs less and uses up that weapon (its upgrades carry over).
-Some families branch: at Epic you choose a path, and the Legendary can be reforged from either.
+Every weapon above is Common. Each one has stronger versions, and you can **forge** any of them straight away,
+even a Legendary with no Epic in your bag. Stronger versions cost more, and better materials.
 
 | Family | Rare | Epic | Legendary |
 |---|---|---|---|
