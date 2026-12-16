@@ -43,7 +43,7 @@ export const ROOM_LABEL = {
 // how high the "F  ..." prompt floats over each thing
 export const PROMPT_Y = { portal: 44, pedestal: -14, gamble: 50, obelisk: 52, duelstatue: 46, bloodaltar: 32, cursed: 26, goldpile: 20, npc: 30 };
 export const MAP_ICON = {
-  boss: '#ff4d5e', treasure: '#ffe066', mimic: '#ffe066', secret: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0',
+  boss: '#ff4d5e', portal: '#b77bff', treasure: '#ffe066', mimic: '#ffe066', secret: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0',
   shop: '#ffd34a', witch: '#9fe05a', gamble: '#ffb347', cursed: '#b05fd0', trial: '#ff6a4a', duel: '#d6d0cc',
   altar: '#c4f5ff', sacrifice: '#d0204a', adventurer: '#7fd6f0',
 };
@@ -59,7 +59,7 @@ function freshPicks(list, n) {
   while (out.length < n && pool.length) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
   return out;
 }
-const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + 5 * (Math.max(1, G.depth) - 1) + [0, 16, 36, 70][rarityOf(type)];
+const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
   if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal);
@@ -78,7 +78,7 @@ const me = () => G.player.kid ?? 0;
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
   n += partySize() - 1; // more knights, more monsters
-  const pool = POOL.filter(e => e[2] <= Math.max(1, G.depth) && e[0] !== 'mite'), out = [];
+  const pool = POOL.filter(e => e[2] <= G.tier + 0.5 && e[0] !== 'mite'), out = [];
   const tough = pool.filter(e => e[0] !== 'bat');
   for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
   return out;
@@ -98,7 +98,7 @@ export const SPECIAL_TEMPLATES = {
     for (let x = nx - 1; x <= nx + 1; x++) a.block(x, m.ty0 + 1);
     const first = rollGear({ boost: 0.5 }), wares = [first, rollGear({ boost: 0.5, exclude: [first] })];
     [m.dcx - 3, m.dcx].forEach((x, i) => a.thing({ kind: 'pedestal', item: wares[i], price: priceOf(wares[i]), x: x * TILE + 8, y: m.dcy * TILE + 10 }));
-    a.thing({ kind: 'pedestal', potion: true, price: 10 + 4 * (Math.max(1, G.depth) - 1), x: (m.dcx + 3) * TILE + 8, y: m.dcy * TILE + 10 });
+    a.thing({ kind: 'pedestal', potion: true, price: Math.round(10 + 4 * (G.tier - 1)), x: (m.dcx + 3) * TILE + 8, y: m.dcy * TILE + 10 });
     a.crate(m.tx0 + 1, m.ty0 + 1); a.crate(m.tx0 + 2, m.ty0 + 1); a.urn(m.tx0 + 1, m.ty0 + 2);
     a.candle(m.tx0 + 1, m.ty1 - 1); a.candle(m.tx1 - 1, m.ty1 - 1);
     a.carpet = true;
@@ -357,7 +357,7 @@ export const SPECIAL = {
       t.armed = true; t.t = 0;
       banner('A CURSE! THE GUARDIANS WAKE', 'red'); sfx.bruteWind(); shake3();
       ring(t.x, t.y - 6, '#b05fd0', 5, 60, 0.6);
-      startFight(t.room, [foesFor(2 + Math.min(2, G.depth - 1), 2)], () => {
+      startFight(t.room, [foesFor(2 + Math.min(2, Math.round(G.tier) - 1), 2)], () => {
         t.opened = true; t.t = 0; sfx.chest(); banner('THE CURSE IS BROKEN', 'gold');
         giveGear(rollGear({ boost: 1 }), t.x, t.y);
         coins(14, t.x, t.y); for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), t.x, t.y);
@@ -436,7 +436,7 @@ export const SPECIAL = {
       t.woke = true; t.t = 0;
       dust(t.x, t.y, 20, '#8a83a0'); spark(t.x, t.y, 20, '#c4bfd6', 20, 140); sfx.boom(); shake3();
       banner('THE CHAMPION AWAKENS', 'red');
-      G.glyphs.push({ kind: G.depth >= 2 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
+      G.glyphs.push({ kind: G.tier >= 1.5 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
       startFight(t.room, [], () => { banner('CHAMPION DEFEATED', 'gold'); reward(t, t.x, t.y + 24, { gold: 12 }); });
     },
     draw(ctx, t) {

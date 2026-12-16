@@ -1,5 +1,7 @@
 // The dungeon: random floor layouts, room templates, the Flooded Crypt look, traps, special rooms,
-// locking you in until a room is cleared, enemy waves, the miniboss and the portal to the next floor.
+// locking you in until a room is cleared, enemy waves, the minibosses and the portal to the next floor.
+// A run is FLOORS floors. Every third floor ends in a boss room (miniboss, and the final boss on the last
+// floor); every other floor has a portal room instead, with the portal already open: rush it or explore first.
 //
 // How a floor is made (generateFloor):
 //   1. LAYOUT  - rooms are placed on a 5x5 grid of cells by growing out from the start cell (a random tree,
@@ -148,6 +150,11 @@ const TEMPLATES = {
     a.puddle(m.px0 + 20, m.py1 - 14, 16, 7); a.puddle(m.px1 - 20, m.py0 + 16, 14, 6);
     a.moss = 0.6;
   } },
+  portal: { type: 'portal', size: [13, 13, 11, 11], build(m, a) { // the way down on floors without a boss: always open
+    a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: m.dcy * TILE + 2, to: 'next', t: 1 });
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+    a.puddle(m.px0 + 22, m.py1 - 14, 14, 6);
+  } },
   boss: { type: 'boss', size: [23, 23, 15, 15], build(m, a) {
     for (const [x, y] of [[m.tx0 + 3, m.ty0 + 2], [m.tx1 - 4, m.ty0 + 2], [m.tx0 + 3, m.ty1 - 3], [m.tx1 - 4, m.ty1 - 3]]) a.bigPillar(x, y);
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
@@ -168,7 +175,7 @@ const COMBAT_TEMPLATES = Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type ==
 const PLAIN_TEMPLATES = COMBAT_TEMPLATES.filter(k => !TEMPLATES[k].traps), TRAP_TEMPLATES = COMBAT_TEMPLATES.filter(k => TEMPLATES[k].traps);
 
 // ---------------- generation
-function layoutFloor(r) {
+function layoutFloor(r, bossFloor) {
   const at = new Map(), key = (x, y) => x + ',' + y;
   const rooms = [{ gx: 2, gy: 2, links: [] }];
   at.set(key(2, 2), rooms[0]);
@@ -198,12 +205,12 @@ function layoutFloor(r) {
   rooms[0].type = 'start';
   const leaves = rooms.filter(m => m !== rooms[0] && m.links.length === 1).sort((a, b) => b.depth - a.depth);
   const boss = leaves[0] || rooms.slice(1).sort((a, b) => b.depth - a.depth)[0];
-  boss.type = 'boss';
+  boss.type = bossFloor ? 'boss' : 'portal';
   const spare = shuffleR(r, leaves.filter(m => m !== boss));
   const others = shuffleR(r, rooms.filter(m => !m.type && !spare.includes(m)));
   for (const t of specials) if (t !== 'secret') { const m = spare.shift() || others.shift(); if (m) m.type = t; }
   for (const m of rooms) if (!m.type) m.type = 'combat';
-  // a few extra doors make loops (never into the boss room)
+  // a few extra doors make loops (never into the boss or portal room)
   for (const a of rooms) for (const [dx, dy] of DIRS) {
     const b = at.get(key(a.gx + dx, a.gy + dy));
     if (b && b !== boss && a !== boss && !a.links.includes(b) && r() < 0.25) { a.links.push(b); b.links.push(a); }
@@ -485,7 +492,7 @@ function paintLevel(L, r) {
 
 // ---------------- entering levels
 function setDifficulty() {
-  const d = Math.max(1, G.depth);
+  const d = G.tier; // (floor 9 is as tough as floor 3 was when a run was 3 floors)
   G.hpMul = 1 + 0.35 * (d - 1);
   G.dmgMul = 1 + 0.15 * (d - 1);
   G.spdMul = 1 + 0.05 * (d - 1);
@@ -548,10 +555,12 @@ export function enterHub(opts = {}) {
   banner('WORKSHOP');
 }
 // A fresh random floor of the crypt.
-// A run through the crypt is FLOORS floors: two minibosses in random order, then the final boss.
-export const FLOORS = 3;
+// A run through the crypt is FLOORS floors. Every BOSS_EVERY-th floor has a boss: the two minibosses in random
+// order (floors 3 and 6), then the final boss (floor 9). The other floors have an open portal room instead.
+export const FLOORS = 9, BOSS_EVERY = 3;
 const MINIBOSSES = ['warden', 'hound'];
-export const floorBoss = d => d >= FLOORS ? 'golem' : G.run ? G.run.order[d - 1] : 'warden';
+export const isBossFloor = d => d >= FLOORS || d % BOSS_EVERY === 0;
+export const floorBoss = d => d >= FLOORS ? 'golem' : G.run ? G.run.order[Math.max(0, Math.floor(d / BOSS_EVERY) - 1)] : 'warden';
 
 // opts.client: a joined player's browser builds the same floor from the host's seed (the host sends monsters,
 // chests and everything else that changes).
@@ -561,7 +570,7 @@ export function newFloor(depth, opts = {}) {
   resetWorld(); G.depth = depth; setDifficulty();
   G.seed = opts.client ? opts.seed : (Math.random() * 1e9) | 0;
   const r = mulberry32(G.seed);
-  const L = buildLevel(layoutFloor(r), r, THEME_CRYPT);
+  const L = buildLevel(layoutFloor(r, isBossFloor(depth)), r, THEME_CRYPT);
   finishLevel(L);
   const start = L.rooms.find(m => m.type === 'start');
   start.seen = start.visited = true;
@@ -571,7 +580,7 @@ export function newFloor(depth, opts = {}) {
     putPlayer(start);
     placeGifts(start);
   }
-  banner(depth >= FLOORS ? 'FLOODED CRYPT  ' + depth + '/' + FLOORS + '  -  THE DEPTHS' : 'FLOODED CRYPT  ' + depth + '/' + FLOORS);
+  banner('FLOODED CRYPT  ' + depth + '/' + FLOORS + (depth >= FLOORS ? '  -  THE DEPTHS' : isBossFloor(depth) ? '  -  MINIBOSS' : ''));
 }
 export function startRoom() { enterHub(); } // (called by main.js when the game starts)
 export function roomNetSetup() {
@@ -593,9 +602,9 @@ function buildWaves(m) {
   // Bigger and deeper rooms get a bigger budget.
   const n = m.waveRoom ? (m.w * m.h > 220 ? 3 : 2) : 1, waves = [];
   for (let i = 0; i < n; i++) {
-    let budget = m.waveRoom ? 4 + G.depth * 1.5 + m.depth * 0.6 + i : 6 + G.depth * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
+    let budget = m.waveRoom ? 4 + G.tier * 1.5 + m.depth * 0.6 + i : 6 + G.tier * 2 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
     budget *= 1 + 0.45 * (Math.max(1, G.knights.length) - 1);
-    const pool = POOL.filter(e => e[2] <= G.depth), list = [];
+    const pool = POOL.filter(e => e[2] <= G.tier + 0.5), list = []; // brutes and mites from floor 3
     while (budget > 0.9) {
       const opts = pool.filter(e => e[1] <= budget + 0.5);
       if (!opts.length) break;
@@ -874,8 +883,8 @@ function openChest(c) {
   spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
   ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
   if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
-  for (let i = 0; i < 4 + G.depth; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
-  if (!c.dev) for (let i = 0; i < 4 + G.depth * 2; i++) spawnDrop('gold', c.x, c.y - 2);
+  for (let i = 0; i < 4 + Math.round(G.tier); i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
+  if (!c.dev) for (let i = 0; i < 4 + Math.round(G.tier * 2); i++) spawnDrop('gold', c.x, c.y - 2);
   if (Math.random() < 0.5 + (c.boost || 0) * 0.25) spawnDrop(SHARD, c.x, c.y - 2);
   if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
     const type = rollGear({ kinds: ['weapon', 'armor', 'rune'], boost: c.boost || 0 });

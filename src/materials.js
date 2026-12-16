@@ -176,7 +176,7 @@ export const haveType = type => QUALITIES.reduce((a, q) => a + have(matKey(type,
 
 // Random material quality for loot: deeper floors (and `boost`) give better ones, Legendary is rare.
 export function rollQuality(boost = 0) {
-  const d = Math.max(1, G.depth || 1) + boost, r = Math.random();
+  const d = G.tier + boost, r = Math.random();
   return r < 0.025 * d ? 2 : r < 0.12 + 0.05 * d ? 1 : 0; // (Legendary materials come only from the final boss and from fusing)
 }
 

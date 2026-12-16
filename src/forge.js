@@ -307,7 +307,7 @@ export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], 
 
 // Random gear for chests and shops. Rarer gear gets likelier deeper in the crypt (`boost` = extra depth).
 export function rollGear({ kinds = ['weapon', 'armor'], boost = 0, exclude = [] } = {}) {
-  const d = Math.max(1, G.depth || 1) + boost;
+  const d = G.tier + boost;
   const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
   let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
   while (q < 3 && r >= weight[q]) r -= weight[q++];

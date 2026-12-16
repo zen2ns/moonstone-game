@@ -230,13 +230,13 @@ export class Enemy {
       }
       case 'charge':
         if (this.t < 0.35) this.aimA = Math.atan2(ny, nx);
-        this.warn = { shots: G.depth >= 2 ? 3 : 1, spread: 0.28, a: this.aimA, len: 120, k: this.t / 0.6 };
+        this.warn = { shots: G.tier >= 1.5 ? 3 : 1, spread: 0.28, a: this.aimA, len: 120, k: this.t / 0.6 };
         if (Math.random() < 0.6) {
           const a = rand(0, TAU);
           G.particles.push({ x: this.x + Math.cos(a) * 11, y: this.y + Math.sin(a) * 7, z: this.z + 6, vx: -Math.cos(a) * 45, vy: -Math.sin(a) * 28, vz: 0, grav: 0, life: 0.22, max: 0.22, color: '#e0b0ff', size: 1 });
         }
         if (this.t >= 0.6) {
-          const n = G.depth >= 2 ? 3 : 1, base = this.aimA;
+          const n = G.tier >= 1.5 ? 3 : 1, base = this.aimA;
           for (let i = 0; i < n; i++) shoot(this.x, this.y, this.z + 6, base + (i - (n - 1) / 2) * 0.28, 135, 3, Math.round(14 * G.dmgMul), '#d08cff');
           sfx.shoot();
           this.setState('chase');
@@ -967,7 +967,7 @@ export class Enemy {
     if (this.kind === 'golem') for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
     // Epic and Legendary materials (for the best weapons and armor), more on deeper floors
     const BM = ['metal', 'stone', 'leather', 'string', 'wood'], ES = ['ess_ember', 'ess_frost', 'ess_storm', 'ess_moon', 'ess_gale', 'ess_venom', 'ess_stone'];
-    for (let i = 0; i < 1 + G.depth; i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
+    for (let i = 0; i < 1 + Math.round(G.tier); i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
     if (this.kind === 'golem') for (let i = 0; i < 2; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final boss
     spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
     // its trophy (for Legendary gear) and Moonstone Shards (for upgrades): one each for every knight

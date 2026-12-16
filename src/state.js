@@ -19,6 +19,8 @@ export const G = {
   slashes: [], impacts: [], spells: [],
   shake: 0, hitstop: 0, vignette: 0, kickX: 0, kickY: 0,
   depth: 0,                 // 0 = the Workshop, 1+ = crypt floor number
+  // how tough this floor is: 1 on floor 1, 2 on floor 5, 3 on floor 9 (monster HP/damage, loot quality, prices)
+  get tier() { return 1 + (Math.max(1, this.depth || 1) - 1) / 4; },
   level: null, zone: null,  // the current dungeon floor (room.js) and the room/hallway you're in
   cam: { x: 0, y: 0 },      // camera (world pixel at the top-left of the screen)
   mouseS: { x: W / 2, y: H / 2 }, // mouse on screen (G.mouse is the same point in the world)
