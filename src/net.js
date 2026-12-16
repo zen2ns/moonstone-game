@@ -350,6 +350,7 @@ export function hostNetTick(dt) {
     th: L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)).map(t => { t.tid ??= ++tidN; return t; }) : [],
     rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0]) : [],
     tr: L ? L.traps.map(t => t.state === 'up' ? 2 : t.state === 'warn' ? 1 : 0) : [],
+    hz: L ? { sh: L.shooters.map(s => s.state === 'aim' ? 1 : 0), da: L.darts.map(d => [Math.round(d.x), Math.round(d.y), d.vx]), fa: L.falls.map(f => [f.x, f.y, f.t, f.fall, f.done ? 1 : 0]) } : null,
     sw: L?.secretWall?.broken ? 1 : 0,
     sfx: NET.sfxOut,
   };
@@ -423,6 +424,11 @@ function applySnap(s) {
     if (!!r[2] !== !!m.locked) NET.lockRoom && NET.lockRoom(m, !!r[2]);
   });
   s.tr.forEach((v, i) => { if (L.traps[i]) L.traps[i].state = v === 2 ? 'up' : v === 1 ? 'warn' : 'down'; });
+  if (s.hz) { // dart statues, darts, falling rocks
+    s.hz.sh.forEach((v, i) => { if (L.shooters[i]) L.shooters[i].state = v ? 'aim' : 'idle'; });
+    L.darts = s.hz.da.map(([x, y, vx]) => ({ x, y, vx }));
+    L.falls = s.hz.fa.map(([x, y, t, fall, done]) => ({ x, y, t, fall, done: !!done }));
+  }
   if (s.sw && L.secretWall && !L.secretWall.broken) NET.breakWall && NET.breakWall(L.secretWall);
   for (const [a, o] of s.fx) { if (a === 'slashes' && !o.owner) continue; o._s = 1; G[a].push(o); }
   for (const [name, a] of s.sfx) sfx[name]?.raw?.(...a);

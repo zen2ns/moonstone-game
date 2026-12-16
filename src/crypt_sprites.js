@@ -119,6 +119,21 @@ const URN = [
   '.cCCCCCcc.',
   '..cccccc..',
 ];
+// Powder keg: a dark barrel with iron hoops and a red skull mark.
+const KEG = [
+  '..wwwwwwww..',
+  '.wllllllllw.',
+  'wbbbbbbbbbbw',
+  'wWWWWWWWWWWw',
+  'wWWWrrrWWWWw',
+  'wWWrrkrrWWWw',
+  'wWWWrrrWWWWw',
+  'wbbbbbbbbbbw',
+  'wWWWWWWWWWWw',
+  'wWWWWWWWWWWw',
+  'wbbbbbbbbbbw',
+  '.wwwwwwwwww.',
+];
 // The Drowned Warden: left half, mirrored to make the whole body. The greatsword is drawn in code.
 const WARDEN_HALF = [
   '..H...........',
@@ -323,6 +338,7 @@ export function buildCryptSprites() {
   add('ghost', GHOST, { P: '#d6efff', p: '#8fb4d8' });
   add('crate', CRATE, { W: '#8a5a34', w: '#5e3a22', l: '#b07a48' });
   add('urn', URN, { C: '#7a6f9a', c: '#4f4769', L: '#a39db8', d: '#1b1626' });
+  add('keg', KEG, { W: '#6e4a2c', w: '#3e2818', l: '#9a6a40', b: '#5a5470', r: '#c0303a', k: '#1b1626' });
   const warden = WARDEN_HALF.map(r => r + [...r].reverse().join(''));
   // Crypt Hound: teal ghost-fire, then red when it frenzies
   const houndPal = { ...BONE, d: '#4a4434', o: '#1b1626', e: '#7fe8ff', t: '#f4efe0', F: '#7fe8ff', f: '#2f9fbf' }, houndRed = { ...houndPal, e: '#ff4d5e', F: '#ff6a4a', f: '#b0302a' };
@@ -336,5 +352,9 @@ export function buildCryptSprites() {
   add('pylon', PYLON, stone);
   const mimicPal = { B: '#8a5a34', b: '#5e3a22', y: '#e0b84a', W: '#fff3b0', k: '#120d0a', r: '#ff4d5e', t: '#f4efe0', T: '#d04a6a' };
   add('mimic', MIMIC, mimicPal); add('mimicOpen', MIMIC_OPEN, mimicPal);
-  add('warden', warden, { H: '#d8cfb0', A: '#4f5a6b', a: '#343c4a', L: '#8592a8', B: '#e6dfc8', b: '#aea48a', e: '#7fe8ff', C: '#2f5652', c: '#1d3634', M: '#5f9a52' });
+  // The Warden: standing, two walking frames (one leg lifted each), and red-eyed versions for when it rages.
+  const wPal = { H: '#d8cfb0', A: '#4f5a6b', a: '#343c4a', L: '#8592a8', B: '#e6dfc8', b: '#aea48a', e: '#7fe8ff', C: '#2f5652', c: '#1d3634', M: '#5f9a52' };
+  const lift = (g, c0, c1) => { const rows = g.map(r => [...r]); for (let y = 25; y < g.length; y++) for (let x = c0; x <= c1; x++) rows[y][x] = y + 2 < g.length ? g[y + 2][x] : '.'; return rows.map(r => r.join('')); };
+  const wA = lift(warden, 7, 11), wB = lift(warden, 16, 20);
+  for (const [sfx, pal] of [['', wPal], ['R', { ...wPal, e: '#ff4d5e' }]]) { add('warden' + sfx, warden, pal); add('wardenA' + sfx, wA, pal); add('wardenB' + sfx, wB, pal); }
 }

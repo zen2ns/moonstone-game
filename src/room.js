@@ -12,7 +12,7 @@
 // To add a new room type: add a template to TEMPLATES and give it a type; to add a new dungeon theme later,
 // swap THEME (colors) and the enemy pool in buildWaves.
 
-import { G, W, H, ROOM, clamp, dist, rand, randi, TAU } from './state.js';
+import { G, W, H, ROOM, clamp, dist, rand, randi, TAU, shake } from './state.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
@@ -25,7 +25,8 @@ import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS,
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
-const ROOMS_MIN = 8, ROOMS_MAX = 12;       // rooms per floor: start + combat rooms + 2 special (3 if lucky) + boss
+const ROOMS_MIN = 7, ROOMS_MAX = 11;       // rooms per floor: start + combat rooms + 2 special (3 if lucky) + boss
+const HAZARD_CHANCE = 0.5;                 // chance a combat room is a hazard room (traps, vents, darts, deep water, cave-in...)
 
 // ---------------- seeded random
 function mulberry32(a) {
@@ -74,6 +75,39 @@ const TEMPLATES = {
       for (let ty = m.ty0 + 1; ty <= m.ty1 - 1; ty++) if (ty < g0 || ty > g0 + 1) a.trap(tx, ty, i * 0.35);
     }
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.pillar(x, y);
+  } },
+  // ---- more hazard rooms
+  fire_hall: { type: 'combat', traps: true, size: [19, 23, 11, 13], build(m, a, r) {
+    // columns of flame vents that fire one after another, sweeping across the room
+    let i = 0;
+    for (let tx = m.tx0 + 3; tx <= m.tx1 - 3; tx += 3, i++) for (let ty = m.ty0 + 2; ty <= m.ty1 - 2; ty += 2) a.vent(tx, ty + (i % 2), i * 0.45);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty1 - 1]]) a.keg(x, y);
+  } },
+  dart_hall: { type: 'combat', traps: true, size: [17, 21, 11, 13], build(m, a, r) {
+    // dart statues on both side walls, staggered; pillars in the middle to hide behind
+    let i = 0;
+    for (let ty = m.ty0 + 2; ty <= m.ty1 - 2; ty += 2, i++) if (Math.abs(ty - m.dcy) > 2) a.shooter(ty, i % 2 ? 1 : -1, i * 0.6);
+    for (const [x, y] of [[m.dcx - 3, m.dcy - 2], [m.dcx + 3, m.dcy + 2], [m.dcx - 3, m.dcy + 2], [m.dcx + 3, m.dcy - 2]]) if (r() < 0.8) a.pillar(x, y);
+  } },
+  powder_store: { type: 'combat', traps: true, size: [17, 21, 11, 13], build(m, a, r) {
+    // crates and POWDER KEGS: hit a keg and it blows up, hurting monsters (and you) around it
+    for (let i = 0; i < 5; i++) {
+      const cx = RI(r, m.tx0 + 2, m.tx1 - 2), cy = RI(r, m.ty0 + 2, m.ty1 - 2);
+      for (let k = 0; k < 3; k++) { const x = cx + RI(r, -1, 1), y = cy + RI(r, -1, 1); r() < 0.55 ? a.keg(x, y) : a.crate(x, y); }
+    }
+    a.pillar(m.tx0 + 4, m.dcy - 3); a.pillar(m.tx1 - 4, m.dcy + 3);
+  } },
+  sunken_hall: { type: 'combat', traps: true, size: [19, 23, 11, 13], build(m, a, r) {
+    // deep water (slows everything that walks) around a few dry stone islands
+    for (let i = 0; i < 3; i++) a.deep(m.px0 + m.pw * (0.2 + i * 0.3), m.py0 + m.ph * (i % 2 ? 0.3 : 0.65), 34 + r() * 14, 20 + r() * 8);
+    for (const [x, y] of [[m.tx0 + 4, m.ty0 + 3], [m.tx1 - 4, m.ty1 - 3]]) a.bigPillar(x, y);
+    a.statue(m.dcx, m.ty0 + 1);
+  } },
+  cave_in: { type: 'combat', traps: true, size: [17, 21, 11, 13], build(m, a, r) {
+    // the ceiling is coming down: rocks keep falling while you fight (watch for the red circles)
+    a.caveIn();
+    for (let i = 0; i < 6; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.6 ? a.pillar(x, y) : a.urn(x, y); }
+    a.moss = 0.4;
   } },
   storage: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
     for (let i = 0; i < 4; i++) {
@@ -187,16 +221,21 @@ function layoutFloor(r) {
 function buildLevel(layout, r, theme) {
   const cols = GW * CW, rows = GH * CH;
   const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), locked: new Set(),
-    rooms: [], halls: [], zones: [], torches: [], traps: [], things: [], props: [], puddles: [], mosses: [], carpets: [], theme };
+    rooms: [], halls: [], zones: [], torches: [], traps: [], things: [], props: [], puddles: [], mosses: [], carpets: [], theme,
+    shooters: [], darts: [], deep: [], falls: [], deepT: new Uint8Array(cols * rows) };
   const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < cols && y < rows) L.tiles[y * cols + x] = v; };
   const id = new Map();
   // combat layouts for this floor: maybe one trap room, the rest plain, no repeats until all are used
   const combats = layout.filter(s => s.type === 'combat' && !s.tpl), deck = [];
-  const trapAt = r() < 0.7 ? Math.floor(r() * combats.length) : -1;
-  const pickPlain = () => { if (!deck.length) deck.push(...PLAIN_TEMPLATES); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
-  const plan = new Map(combats.map((s, i) => [s, i === trapAt ? pickR(r, TRAP_TEMPLATES) : pickPlain()]));
+  // about half the combat rooms are hazard rooms (never the same one twice in a row on a floor), the rest plain
+  const hz = [], pickPlain = () => { if (!deck.length) deck.push(...PLAIN_TEMPLATES); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
+  const pickHazard = () => { if (!hz.length) hz.push(...shuffleR(r, TRAP_TEMPLATES.slice())); return hz.pop(); };
+  const isHz = combats.map(() => r() < HAZARD_CHANCE);
+  if (combats.length && !isHz.some(Boolean)) isHz[Math.floor(r() * combats.length)] = true; // at least one per floor
+  const plan = new Map(combats.map((s, i) => [s, isHz[i] ? pickHazard() : pickPlain()]));
+  const trapAt = -1;
   // wave rooms: one per floor (sometimes two) fights in several waves; every other room is a single wave
-  const waveCand = combats.filter((s, i) => i !== trapAt).sort(() => r() - 0.5);
+  const waveCand = combats.filter((s, i) => !isHz[i]).sort(() => r() - 0.5);
   const waveSet = new Set(waveCand.slice(0, r() < 0.4 ? 2 : 1));
   layout.forEach((s, i) => {
     const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
@@ -245,6 +284,10 @@ function buildLevel(layout, r, theme) {
   }
   // furnish the rooms
   for (const m of L.rooms) furnish(m, L, r);
+  for (const p of L.deep) for (let y = Math.floor((p.y - p.ry) / TILE); y <= Math.floor((p.y + p.ry) / TILE); y++) for (let x = Math.floor((p.x - p.rx) / TILE); x <= Math.floor((p.x + p.rx) / TILE); x++) {
+    const cx = (x * TILE + 8 - p.x) / p.rx, cy = (y * TILE + 8 - p.y) / p.ry;
+    if (x >= 0 && y >= 0 && cx * cx + cy * cy <= 1 && tileAt(x, y) === T.FLOOR) L.deepT[y * L.cols + x] = 1;
+  }
   for (const m of L.rooms) if (m.w >= 11) { // torches on the north wall, away from doors
     for (const tx of [m.tx0 + 2, m.tx1 - 2, ...(m.w >= 19 ? [m.tx0 + Math.floor(m.w / 4), m.tx1 - Math.floor(m.w / 4)] : [])])
       if (Math.abs(tx - m.dcx) > 2) L.torches.push({ x: tx * TILE + 8, y: m.ty0 * TILE - 22 });
@@ -277,12 +320,23 @@ function furnish(m, L, r) {
     candle(x, y) { if (!inside(x, y)) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
     crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8, y * TILE + 12]); },
     urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8, y * TILE + 12]); },
-    trap(x, y, ph = 0) { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph, hit: false }); },
+    trap(x, y, ph = 0, kind = 'spike') { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph, hit: false, kind }); },
+    vent(x, y, ph = 0) { api.trap(x, y, ph, 'vent'); },
+    keg(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['keg', x * TILE + 8, y * TILE + 12]); },
+    // a dart statue against the west or east wall, shooting across the room
+    shooter(y, side, ph = 0) {
+      const x = side < 0 ? m.tx0 : m.tx1;
+      if (!okTile(x, y)) return; solid(x, y);
+      L.shooters.push({ tx: x, ty: y, x: x * TILE + 8 + side * -8, y: y * TILE + 8, dir: -side, room: m, ph, state: 'idle' });
+    },
+    deep(px, py, rx, ry) { L.deep.push({ x: px, y: py, rx, ry, room: m }); },
+    caveIn() { m.caveIn = true; },
     puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
     thing(t) { t.room = m; L.things.push(t); return t; },
   };
   const before = { things: L.things.length, props: L.props.length, traps: L.traps.length };
   tpl.build(m, api, r);
+  if (m.type === 'combat' && !tpl.traps && r() < 0.35) for (let i = RI(r, 1, 2); i > 0; i--) api.keg(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
   // every doorway must be reachable from every other: flood fill; if not, drop the obstacles
   const doorsIn = m.doors.map(d => d.side === 'N' ? [m.dcx, m.ty0] : d.side === 'S' ? [m.dcx, m.ty1] : d.side === 'W' ? [m.tx0, m.dcy] : [m.tx1, m.dcy]);
   if (doorsIn.length > 1) {
@@ -410,6 +464,16 @@ function paintLevel(L, r) {
       px(X, Y, d > wob * 0.82 ? th.waterEdge : d < 0.25 ? th.water[2] : (X + Y) % 7 === 0 ? th.water[0] : th.water[1]);
     }
     for (let i = 0; i < 4; i++) { const hx = Math.round(p.x + (r() - 0.5) * p.rx), hy = Math.round(p.y + (r() - 0.5) * p.ry); x.fillStyle = th.waterHi; x.fillRect(hx, hy, 2 + Math.floor(r() * 3), 1); }
+  }
+  // deep water: darker, with a rim of foam
+  for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
+    const X = tx * TILE, Y = ty * TILE, edge = (a, b) => !L.deepT[(ty + b) * L.cols + tx + a];
+    x.fillStyle = (tx + ty) % 3 ? '#14283a' : '#162d40'; x.fillRect(X, Y, 16, 16);
+    x.fillStyle = '#0e1c2a'; for (let i = 0; i < 3; i++) x.fillRect(X + Math.floor(r() * 14), Y + Math.floor(r() * 14), 3, 1);
+    x.fillStyle = '#4f86a8';
+    if (edge(0, -1)) x.fillRect(X, Y, 16, 2); if (edge(0, 1)) x.fillRect(X, Y + 14, 16, 2);
+    if (edge(-1, 0)) x.fillRect(X, Y, 2, 16); if (edge(1, 0)) x.fillRect(X + 14, Y, 2, 16);
+    x.fillStyle = '#9fd0ea'; if (edge(0, -1)) for (let i = 0; i < 16; i += 4) x.fillRect(X + i + Math.floor(r() * 2), Y, 2, 1);
   }
   // cobwebs in room corners
   for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
@@ -636,18 +700,21 @@ export function updateRoom(dt) {
     }
   }
 
-  // traps: only in rooms with a knight in them
+  // traps: only in rooms with a knight in them. Spikes: 2.6s cycle. Flame vents: glow, then a column of fire.
   for (const t of L.traps) {
     if (!occupied.has(t.room)) { t.state = 'down'; continue; }
-    const c = (G.t + t.ph) % 2.6, prev = t.state;
-    t.state = c < 1.5 ? 'down' : c < 1.95 ? 'warn' : 'up';
-    if (t.state === 'up' && prev !== 'up') { t.hit = new Set(); if (dist(p.x, p.y, t.tx * TILE + 8, t.ty * TILE + 8) < 120) sfx.block(); }
+    const vent = t.kind === 'vent', cyc = vent ? 3.2 : 2.6, c = (G.t + t.ph) % cyc, prev = t.state;
+    t.state = vent ? (c < 1.8 ? 'down' : c < 2.55 ? 'warn' : 'up') : (c < 1.5 ? 'down' : c < 1.95 ? 'warn' : 'up');
+    if (t.state === 'up' && prev !== 'up') { t.hit = new Set(); if (dist(p.x, p.y, t.tx * TILE + 8, t.ty * TILE + 8) < 120) vent ? sfx.fire() : sfx.block(); }
+    if (vent && t.state === 'up' && Math.random() < 0.6) G.particles.push({ x: t.tx * TILE + 8 + rand(-4, 4), y: t.ty * TILE + 9, z: rand(0, 6), vx: rand(-10, 10), vy: 0, vz: rand(60, 110), grav: -20, life: 0.35, max: 0.35, color: ['#ffd34a', '#ff8a3d', '#ff4d2a'][randi(0, 2)], size: randi(1, 2) });
     if (t.state === 'up') {
       const inT = (x, y) => Math.floor(x / TILE) === t.tx && Math.floor(y / TILE) === t.ty;
-      for (const k of knights) if (!k.dead && !t.hit.has(k) && inT(k.x, k.y) && k.state !== 'dash') { t.hit.add(k); ctxRun(k, () => k.hurt(Math.round(8 * G.dmgMul), t.tx * TILE + 8, t.ty * TILE + 4)); }
-      for (const e of G.enemies) if (!e.prop && !e.fly && !e.dead && !t.hit.has(e) && inT(e.x, e.y) && e.z < 2) { t.hit.add(e); e.hurt(8, 0, -1, 60, false); }
+      const dk = vent ? 14 : 12, de = vent ? 20 : 12;
+      for (const k of knights) if (!k.dead && !t.hit.has(k) && inT(k.x, k.y) && k.state !== 'dash') { t.hit.add(k); ctxRun(k, () => k.hurt(Math.round(dk * G.dmgMul), t.tx * TILE + 8, t.ty * TILE + 4)); }
+      for (const e of G.enemies) if (!e.dead && !t.hit.has(e) && inT(e.x, e.y) && ((!e.fly && e.z < 2) || vent) && (!e.prop || e.kind === 'keg')) { t.hit.add(e); e.hurt(de, 0, -1, 60, false); }
     }
   }
+  updateHazards(dt, occupied, knights);
 
   splashes(dt);
 
@@ -664,6 +731,52 @@ export function updateRoom(dt) {
     sfx.chime(); G.fadeDir = 1; broadcast(['fade']);
     G.onFade = () => { if (rp.to === 'home') enterHub(); else newFloor(rp.to === 'dungeon' ? 1 : G.depth + 1); sendLevel(rp.to === 'home'); };
   }
+}
+
+// Is (x, y) in deep water? (slows walking: knights and monsters that don't fly)
+G.deepAt = (x, y) => { const L = G.level; return !!L?.deepT?.[Math.floor(y / TILE) * L.cols + Math.floor(x / TILE)]; };
+
+// Dart statues, darts in flight, and the falling rocks of a cave-in. These hurt monsters as well as knights.
+function updateHazards(dt, occupied, knights) {
+  const L = G.level;
+  for (const s of L.shooters) {
+    if (!occupied.has(s.room) || (!s.room.active && s.room.cleared)) { s.state = 'idle'; continue; }
+    const c = (G.t + s.ph) % 3.2, prev = s.state;
+    s.state = c < 2.3 ? 'idle' : 'aim';
+    if (prev === 'aim' && s.state === 'idle') { // fire!
+      L.darts.push({ x: s.x, y: s.y, vx: s.dir * 260, life: 2, hit: [] });
+      if (dist(G.player.x, G.player.y, s.x, s.y) < 200) sfx.bow(false);
+    }
+  }
+  for (const d of L.darts) {
+    d.x += d.vx * dt; d.life -= dt;
+    if (tileAt(Math.floor(d.x / TILE), Math.floor(d.y / TILE)) !== T.FLOOR) { d.life = 0; spark(d.x, d.y, 6, '#c4bfd6', 4, 60); continue; }
+    for (const k of knights) if (!k.dead && !d.hit.includes(k) && Math.abs(k.x - d.x) < 6 && Math.abs(k.y - d.y) < 6 && k.state !== 'dash') {
+      d.hit.push(k); d.life = 0; ctxRun(k, () => k.hurt(Math.round(13 * G.dmgMul), d.x - Math.sign(d.vx) * 6, d.y));
+    }
+    for (const e of G.enemies) if (d.life > 0 && !e.dead && !d.hit.includes(e) && Math.abs(e.x - d.x) < e.r + 3 && Math.abs(e.y - d.y) < e.r + 3 && e.z < 14) {
+      d.hit.push(e); d.life = 0; e.hurt(22, Math.sign(d.vx), 0, 120, false);
+    }
+  }
+  L.darts = L.darts.filter(d => d.life > 0);
+  // cave-in: while a fight is on, rocks drop near the knights (and anywhere in the room)
+  const cave = L.rooms.find(m => m.caveIn && m.active && !m.cleared);
+  if (cave && (L.caveT = (L.caveT ?? 1.2) - dt) <= 0) {
+    L.caveT = rand(0.7, 1.2);
+    const k = knights.filter(o => !o.dead)[randi(0, Math.max(0, knights.filter(o => !o.dead).length - 1))], near = k && Math.random() < 0.6;
+    const x = near ? k.x + rand(-30, 30) : rand(cave.px0 + 16, cave.px1 - 16), y = near ? k.y + rand(-20, 20) : rand(cave.py0 + 16, cave.py1 - 10);
+    if (free(x, y, 6, false)) L.falls.push({ x: clamp(x, cave.px0 + 10, cave.px1 - 10), y: clamp(y, cave.py0 + 12, cave.py1 - 6), t: 0, fall: 1.0 });
+  }
+  if (!cave) L.caveT = 1.2;
+  for (const f of L.falls) {
+    f.t += dt;
+    if (f.t >= f.fall && !f.done) {
+      f.done = true; sfx.slam(); shake(2.5); dust(f.x, f.y, 10, '#8c7f78');
+      for (const k of knights) if (!k.dead && Math.hypot(k.x - f.x, (k.y - f.y) / 0.6) < 16) ctxRun(k, () => k.hurt(Math.round(16 * G.dmgMul), f.x, f.y - 4, { heavy: true }));
+      for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - f.x, (e.y - f.y) / 0.6) < 16 + e.r) e.hurt(30, e.x - f.x, e.y - f.y, 140, true, 0.5);
+    }
+  }
+  L.falls = L.falls.filter(f => f.t < f.fall + 0.4);
 }
 
 // Splashing through puddles and drips: just around you.
@@ -837,9 +950,59 @@ function drawSecretWall(ctx, sw, th) {
 // Spike traps sit on the floor under everyone.
 export function drawTraps(ctx, cam) {
   const L = G.level; if (!L) return;
+  // deep water shimmer
+  for (const p of L.deep || []) if (onScreen(p.x, p.y, cam, 60)) {
+    ctx.globalAlpha = 0.35; ctx.fillStyle = '#4f86a8';
+    for (let i = 0; i < 5; i++) { const a = G.t * 0.7 + i * 1.3, x = p.x + Math.cos(a + i) * p.rx * 0.6, y = p.y + Math.sin(a * 1.3) * p.ry * 0.5; ctx.fillRect(Math.round(x), Math.round(y), 4, 1); }
+    ctx.globalAlpha = 1;
+  }
+  // dart statues: a stone block with a skull face; its eyes glow and a red line shows where the dart will fly
+  for (const s of L.shooters || []) {
+    const X = s.tx * TILE, Y = s.ty * TILE;
+    if (!onScreen(X, Y, cam, 20)) continue;
+    if (s.state === 'aim') {
+      let ex = s.x; while (tileAt(Math.floor((ex + s.dir * 8) / TILE), s.ty) === T.FLOOR && Math.abs(ex - s.x) < 600) ex += s.dir * 8;
+      const k = ((G.t + s.ph) % 3.2 - 2.3) / 0.9;
+      ctx.globalAlpha = 0.25 + k * 0.5; ctx.fillStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a';
+      ctx.fillRect(Math.min(s.x, ex), s.y, Math.abs(ex - s.x), 1); ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = OUT; ctx.fillRect(X, Y - 8, 16, 24);
+    ctx.fillStyle = '#4f4c60'; ctx.fillRect(X + 1, Y - 7, 14, 22); ctx.fillStyle = '#6b6680'; ctx.fillRect(X + 1, Y - 7, 14, 2);
+    ctx.fillStyle = '#c4bfd6'; ctx.fillRect(X + 4, Y - 3, 8, 7); ctx.fillRect(X + 5, Y + 4, 6, 2);
+    const eye = s.state === 'aim' ? (Math.floor(G.t * 16) % 2 ? '#ff4d3d' : '#ffd34a') : '#1b1626';
+    ctx.fillStyle = eye; ctx.fillRect(X + 5, Y - 1, 2, 2); ctx.fillRect(X + 9, Y - 1, 2, 2);
+    ctx.fillStyle = '#121119'; ctx.fillRect(s.dir > 0 ? X + 14 : X, Y + 7, 2, 2); // the dart hole
+  }
+  for (const d of L.darts || []) { // darts
+    const x = Math.round(d.x), y = Math.round(d.y) - 1, s = Math.sign(d.vx);
+    ctx.fillStyle = OUT; ctx.fillRect(x - 5, y - 1, 11, 3);
+    ctx.fillStyle = '#c4bfd6'; ctx.fillRect(x - 4, y, 7, 1); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + s * 3, y, 2, 1);
+    ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x - s * 5, y - 1, 2, 1); ctx.fillRect(x - s * 5, y + 1, 2, 1);
+  }
+  for (const f of L.falls || []) { // cave-in: red circle, then a rock drops into it
+    const k = Math.min(1, f.t / f.fall);
+    if (!f.done) {
+      ctx.globalAlpha = 0.18 + k * 0.3; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(f.x, f.y, 16 * k, 10 * k, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.8; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(f.x, f.y, 16, 10, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+      if (k > 0.55) { const h = (1 - k) * 260, x = Math.round(f.x), y = Math.round(f.y - h - 5); ctx.fillStyle = OUT; ctx.fillRect(x - 5, y - 4, 11, 9); ctx.fillStyle = '#7a6448'; ctx.fillRect(x - 4, y - 3, 9, 7); ctx.fillStyle = '#a8865c'; ctx.fillRect(x - 3, y - 3, 4, 2); }
+    } else { ctx.globalAlpha = Math.max(0, 1 - (f.t - f.fall) / 0.4); ctx.fillStyle = '#5a4632'; ctx.fillRect(Math.round(f.x) - 6, Math.round(f.y) - 2, 12, 4); ctx.fillStyle = '#7a6448'; ctx.fillRect(Math.round(f.x) - 4, Math.round(f.y) - 4, 8, 3); ctx.globalAlpha = 1; }
+  }
   for (const t of L.traps) {
     const X = t.tx * TILE, Y = t.ty * TILE;
     if (!onScreen(X, Y, cam, 20)) continue;
+    if (t.kind === 'vent') { // flame vent: an iron grate that glows, then roars
+      ctx.fillStyle = '#1b1a24'; ctx.fillRect(X + 2, Y + 2, 12, 12);
+      const hot = t.state === 'warn' ? (Math.floor(G.t * 12) % 2 ? '#ff8a3d' : '#a3301d') : t.state === 'up' ? '#ffd34a' : '#2e2a38';
+      ctx.fillStyle = hot; for (let i = 0; i < 3; i++) ctx.fillRect(X + 4, Y + 4 + i * 3, 8, 2);
+      ctx.fillStyle = '#4f4c60'; ctx.fillRect(X + 2, Y + 2, 12, 1); ctx.fillRect(X + 2, Y + 13, 12, 1); ctx.fillRect(X + 2, Y + 2, 1, 12); ctx.fillRect(X + 13, Y + 2, 1, 12);
+      if (t.state === 'up') { // the fire column
+        const fl = Math.sin(G.t * 40 + X) * 2;
+        ctx.globalAlpha = 0.85; ctx.fillStyle = '#ff4d2a'; ctx.fillRect(X + 3, Y - 18 + fl, 10, 28);
+        ctx.fillStyle = '#ff8a3d'; ctx.fillRect(X + 4, Y - 14 + fl, 8, 24); ctx.fillStyle = '#ffd34a'; ctx.fillRect(X + 6, Y - 8 + fl, 4, 18);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(X + 7, Y, 2, 8); ctx.globalAlpha = 1;
+      }
+      continue;
+    }
     ctx.fillStyle = '#1b1a24'; ctx.fillRect(X + 1, Y + 1, 14, 14);
     ctx.fillStyle = '#3a3848'; ctx.fillRect(X + 2, Y + 2, 12, 12);
     ctx.fillStyle = '#4f4c60'; ctx.fillRect(X + 2, Y + 2, 12, 1);

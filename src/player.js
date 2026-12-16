@@ -191,6 +191,7 @@ export class Player {
         if (a && a.kind === 'whirl') spd *= a.w.alt.moveMult;              // you can walk while whirling the flail
         else if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
         if (this.guardBreak > 0) spd = 0;
+        if (G.deepAt?.(this.x, this.y)) spd *= 0.55; // wading through deep water (dashing still works)
         const acc = 1 - Math.exp(-20 * dt);
         this.vx += (mx * spd - this.vx) * acc;
         this.vy += (my * spd - this.vy) * acc;
