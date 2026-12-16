@@ -901,7 +901,7 @@ function openChest(c) {
   if (!c.dev) for (let i = 0; i < 4 + Math.round(G.tier * 2); i++) spawnDrop('gold', c.x, c.y - 2);
   if (Math.random() < 0.5 + (c.boost || 0) * 0.25) spawnDrop(SHARD, c.x, c.y - 2);
   if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
-    const type = rollGear({ kinds: ['weapon', 'armor', 'rune'], boost: c.boost || 0 });
+    const type = rollGear({ kinds: ['weapon', 'armor', 'rune', 'accessory'], boost: c.boost || 0 });
     addItem(type); if (G.run) G.run.items++;
     banner('FOUND: ' + baseName(type).toUpperCase(), 'gold');
     addText(c.x, c.y - 30, 'NEW GEAR! (I)', '#ffe066', true);

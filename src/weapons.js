@@ -511,7 +511,7 @@ export function initInventory() {
   G.items = [];
   // Every run starts with bare fists. Forge your first weapon in the Workshop (see starterMaterials); everything
   // else is found in the crypt.
-  G.equip = { main: null, helmet: null, chest: null, boots: null, acc1: null, acc2: null, rune1: null, rune2: null };
+  G.equip = { main: null, helmet: null, chest: null, boots: null, cape: null, neck: null, ring: null, charm: null, rune1: null, rune2: null };
 }
 
 export const itemById = id => G.items.find(i => i.id === id) || null;

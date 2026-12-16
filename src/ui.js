@@ -9,7 +9,9 @@ import { sfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
 import { MAT_TYPES, MATERIALS, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey, matTier } from './materials.js';
 import { requestDrop } from './net.js';
-import { itemRarity, innateOf, describe, byRarity } from './forge.js';
+import { itemRarity, innateOf, describe, byRarity, describeAcc } from './forge.js';
+import { ACCESSORIES, ACC_SLOTS } from './acc_data.js';
+import { accIcon } from './accessories.js';
 
 const $ = id => document.getElementById(id);
 const iconCache = {};
@@ -17,7 +19,7 @@ const iconCache = {};
 const rarCls = it => 'r' + itemRarity(it), rarStyle = it => `style="--rar:${TIER_COLOR[itemRarity(it)]}"`;
 export function iconURL(type, tier = 1) { // tier: for runes (I-III)
   const k = type + ':' + G.crystal + ':' + tier;
-  if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
+  if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
 }
 
@@ -28,10 +30,12 @@ const SLOTS = [
   { id: 'main', label: 'Weapon' },
   { id: 'rune1', label: 'Rune · R-click' },
   { id: 'rune2', label: 'Rune · E' },
-  { id: 'acc1', label: 'Accessory', locked: true },
-  { id: 'acc2', label: 'Accessory', locked: true },
+  { id: 'cape', label: 'Cape' },
+  { id: 'neck', label: 'Necklace' },
+  { id: 'ring', label: 'Ring' },
+  { id: 'charm', label: 'Charm' },
 ];
-const WEARABLE = ['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2'];
+const WEARABLE = ['main', 'helmet', 'chest', 'boots', 'rune1', 'rune2', 'cape', 'neck', 'ring', 'charm'];
 
 export function isInventoryOpen() { return G.invOpen; }
 let bagTab = 'gear'; // 'gear' (equipment) or 'mats' (materials)
@@ -39,7 +43,7 @@ let bagTab = 'gear'; // 'gear' (equipment) or 'mats' (materials)
 const groundIcons = {};
 export function itemIcon(it) {
   const k = it.type + ':' + (it.tier || 1);
-  if (!groundIcons[k]) groundIcons[k] = it.type.startsWith('rune_') ? runeIcon(it.type.slice(5), it.tier || 1) : ARMOR[it.type] ? armorIcon(it.type, ARMOR[it.type].slot, 'frost') : weaponIcon(it.type, 'frost');
+  if (!groundIcons[k]) groundIcons[k] = it.type.startsWith('rune_') ? runeIcon(it.type.slice(5), it.tier || 1) : ACCESSORIES[it.type] ? accIcon(it.type) : ARMOR[it.type] ? armorIcon(it.type, ARMOR[it.type].slot, 'frost') : weaponIcon(it.type, 'frost');
   return groundIcons[k];
 }
 
@@ -63,7 +67,7 @@ export function renderInventory() {
   const bySlot = Object.fromEntries(SLOTS.map(s => [s.id, slotHTML(s)]));
   $('equip-left').innerHTML = bySlot.helmet + bySlot.chest + bySlot.boots;
   $('equip-right').innerHTML = bySlot.main + bySlot.rune1 + bySlot.rune2;
-  $('equip-bottom').innerHTML = bySlot.acc1 + bySlot.acc2;
+  $('equip-bottom').innerHTML = bySlot.cape + bySlot.neck + bySlot.ring + bySlot.charm;
 
   for (const t of document.querySelectorAll('#bag-tabs span')) t.classList.toggle('on', t.dataset.bagtab === bagTab);
   let html = '', n = 0;
@@ -113,6 +117,7 @@ function onClick(e, button) {
       const slot = button === 2 ? 'rune2' : !G.equip.rune1 ? 'rune1' : !G.equip.rune2 ? 'rune2' : 'rune1';
       G.equip[slot] = id; sfx.chime();
     } else if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; sfx.block(); }
+    else if (ACCESSORIES[it.type]) { G.equip[ACCESSORIES[it.type].slot] = id; sfx.chime(); }
     else { equip(id); sfx.crystal(); }
   }
   G.player.action = null; G.player.blocking = false;
@@ -138,8 +143,8 @@ function showTip(el) {
     else hideTip();
     return;
   }
-  const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] ? 'Click to wear' : 'Click to equip';
-  const ar = ARMOR[it.type];
+  const action = el.dataset.slot ? 'Click to take off' : ARMOR[it.type] || ACCESSORIES[it.type] ? 'Click to wear' : 'Click to equip';
+  const ar = ARMOR[it.type], acc = ACCESSORIES[it.type];
   const ups = (it.upgrades || []).map(u => `<p style="color:${u.rarity ? TIER_COLOR[u.rarity] : '#e9e4f5'}"><img class="uicon sm" src="${upgradeIconURL(u)}" alt="">${u.name}: <span style="color:#cfc6e0">${u.desc}</span></p>`).join('');
   const plus = it.upgrades?.length ? ' +' + it.upgrades.length : '';
   if (it.type.startsWith('rune_')) {
@@ -149,6 +154,12 @@ function showTip(el) {
       (tier > 1 ? `<p style="color:#ffe066">${RUNE_TIERS[r.key].slice(1, tier).map(t => t[1]).join(', ')}</p>` : '') +
       `<p>${r.desc}</p>` + ups +
       `<p class="hint">${action === 'Click to take off' ? action : 'Click: Right-click slot · Right-click: E slot'}</p>`;
+  } else if (acc) {
+    const r = itemRarity(it), st = describeAcc(it.type);
+    tip.innerHTML = `<h4 style="color:${r ? TIER_COLOR[r] : '#fff'}">${acc.name}${plus}</h4><p class="hands"><span style="color:${TIER_COLOR[r]}">${MAT_TIER[r]}</span> · ${ACC_SLOTS[acc.slot]}</p>` +
+      (acc.lore ? `<p class="lore">${acc.lore}</p>` : '') + (st ? `<p class="innate">${st}</p>` : '') +
+      (acc.adesc ? `<p style="color:#ffe066">★ ${acc.adesc}</p>` : '') + ups +
+      `<p class="hint">${action}</p>`;
   } else if (ar) {
     const r = itemRarity(it), inn = innateOf(it.type);
     tip.innerHTML = `<h4 style="color:${r ? TIER_COLOR[r] : '#fff'}">${ar.name}${plus}</h4><p class="hands"><span style="color:${TIER_COLOR[r]}">${MAT_TIER[r]}</span> · ${TIER_NAME[ar.tier]}</p>` +

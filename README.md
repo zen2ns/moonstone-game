@@ -65,9 +65,10 @@ Rarer gear hits harder, holds more upgrades (3 / 4 / 5 / 6 slots), and has its o
 Chests, shops and bosses can drop rarer gear and materials; bosses and deeper floors drop better loot.
 
 ### Weapon variants
-Every weapon above is Common. Each one has stronger versions you **reforge** at the forge:
-pick the variant in the Craft list, and it uses up the weapon it comes from (upgrades carry over).
-Some families branch: at Epic you choose a path, and the Legendary can be reached from either.
+Every weapon above is Common. Each one has stronger versions. You can **forge** any of them from scratch,
+even a Legendary with no Epic in your bag, but forging from scratch costs about 1.5× the materials.
+If you do have the weaker version, **reforge** it instead: it costs less and uses up that weapon (its upgrades carry over).
+Some families branch: at Epic you choose a path, and the Legendary can be reforged from either.
 
 | Family | Rare | Epic | Legendary |
 |---|---|---|---|
@@ -113,7 +114,30 @@ Armor sets (wear all 3 pieces for the set bonus; each piece also has its own eff
 | Fire King | Legendary | Flame Crown / Mail / Sabatons | Fire effects +35%, more healing, once per room survive a fatal hit |
 | Storm Lord | Legendary | Storm Helm / Mail / Boots | Storm effects +30%, rune cooldowns -10%, dash zaps |
 
-Two accessory slots are placeholders for now.
+## Accessories
+Four accessory slots under your knight in the inventory: **Cape**, **Necklace**, **Ring** and **Charm** (one of each).
+Find them in chests and shops, or forge them on the forge's **Trinkets** tab. They take forge upgrades like armor.
+Capes hang off your back and sway as you run, and charms dangle from your belt. Necklaces and rings are too small to see.
+Rarer ones give an ability (★ in the tooltip):
+
+| Accessory | Slot | Ability |
+|---|---|---|
+| Bramble Cape | Cape | Thorns scratch monsters right next to you |
+| Cloak of Shadows | Cape | Dashing leaves a shadow that bursts after a moment |
+| Mantle of Embers | Cape | You leave burning footprints |
+| Winter's Shroud | Cape | Monsters near you are always chilled |
+| Pendant of Orbiting Stars | Necklace | Two small moons circle you and hit monsters |
+| Heart of the Mountain | Necklace | Stoneskin: after 4 s without being hit, the next hit is blocked |
+| Eye of the Storm | Necklace | Lightning strikes a nearby monster every few seconds |
+| Berserker Band | Ring | Under 40% health: +35% damage and faster movement |
+| Moonstone Ring | Ring | 20% chance runes cast twice, rune cooldowns -15% |
+| King's Ring | Ring | Every kill gives you guard |
+| Wisp in a Jar | Charm | A little wisp follows you and shoots homing bolts |
+| Cursed Doll | Charm | Whatever hits you is hexed: it takes +50% damage for 4 s |
+| Phoenix Feather | Charm | Once per floor, when you fall you rise again in a burst of fire |
+| Stasis Glass | Charm | Once per room, dropping below 30% health freezes every monster for 3 s |
+
+There are 41 in all. The plainer ones give stats: health, protection, speed, crit, dodge, element power, gold and more.
 
 ## Rune skills
 Rune stones give you magic skills. Equip one in the **Right-click** slot and one in the **E** slot (inventory: click a rune for the right-click slot, right-click it for the E slot). Each skill has a cooldown shown in the corner HUD. For now you start with every rune; later they're found and forged (and upgraded at the forge).
@@ -236,6 +260,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
 - `src/world.js`: tile collision, sliding along walls, steering around pillars.
 - `src/armor.js`: armor pieces, protection and speed.
+- `src/acc_data.js`: every accessory (stats, ability, colors). `src/accessories.js`: what the abilities do and how capes and charms are drawn.
 - `src/skills.js`: rune skills, spell effects and enemy statuses (burn, chill, freeze).
 - `src/forge.js`: forge menu, recipes, upgrade pools and rolling, scrapping.
 - `src/upicons.js`: small pixel icons for every forge upgrade.

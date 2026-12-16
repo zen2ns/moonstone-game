@@ -11,6 +11,7 @@
 
 import { G, upgradeStats } from './state.js';
 import { blessStats } from './blessings.js';
+import { accArmorStats } from './acc_data.js';
 
 export const ARMOR = {
   // ---- light: leather
@@ -102,6 +103,7 @@ export function armorStats() {
     if (a.innate) add(a.innate);
   }
   for (const set of Object.values(SETS)) if (set.pieces.every(p => worn.has(p))) add(set.bonus);
+  for (const s of accArmorStats()) add(s); // capes, necklaces, rings and charms (see acc_data.js)
   const b = blessStats(); // run blessings (moon / blood altars)
   o.def += b.def || 0; o.speed += b.speed || 0; o.cdr += b.cdr || 0; o.maxHp += b.maxHp || 0;
   for (const k of ['regen', 'dodge', 'dashCd']) if (b[k]) o[k] = (o[k] || 0) + b[k];

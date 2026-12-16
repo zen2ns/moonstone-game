@@ -8,6 +8,8 @@ import { slide, solidAt } from './world.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
+import { accWeaponStats } from './acc_data.js';
+import { accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
@@ -288,6 +290,7 @@ export class Player {
   wm() {
     const it = itemOf('main'), s = upgradeStats(it), inn = it && WEAPONS[it.type]?.innate;
     if (inn) for (const [k, v] of Object.entries(inn)) s[k] = (s[k] || 0) + v;
+    for (const [k, v] of Object.entries(accWeaponStats())) s[k] = (s[k] || 0) + v; // rings, capes...
     return s;
   }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
@@ -312,6 +315,7 @@ export class Player {
       if (s.lifeOnKill) this.heal(s.lifeOnKill);
       weaponKill(e, s);
       const st = armorStats();
+      accKill(this);
       if (st.killReset && Math.random() < st.killReset) { this.dashCd = 0; ring(this.x, this.y, '#a9a2ff', 1, 14, 0.2); } // Lunar Step
     }
     weaponElements(e, s, big);
@@ -704,9 +708,10 @@ export class Player {
     if (st.regen && this.hp < this.maxHp && !this.dead) this.hp = Math.min(this.maxHp, this.hp + st.regen * dt);
     this.sinceHit = (this.sinceHit || 0) + dt;
     if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
+    accTick(this, dt); // accessory abilities (orbiting stars, wisp, auras...)
   }
   // Multiplayer hooks (see net.js): a joined player's dash effects, rune casts and direct hits also go to the host.
-  dashFx(phase) { dashEffects(this, phase); G.netHook?.('dash', this, phase); }
+  dashFx(phase) { dashEffects(this, phase); accDash(this, phase); G.netHook?.('dash', this, phase); }
   cast(slot) { const ok = castRune(this, slot); if (ok) G.netHook?.('cast', this, slot); return ok; }
   hurtFoe(e, ...a) { if (G.netHook?.('ehurt', this, [e, a]) === 'sent') return; e.hurt(...a); }
 
@@ -714,6 +719,7 @@ export class Player {
   hurt(dmg, sx, sy, opts = {}) {
     if (this.dead || this.iframes > 0 || this.state === 'dash') return 'miss';
     { const dg = armorStats().dodge; if (dg && Math.random() < dg) { this.iframes = 0.3; addText(this.cx, this.cy - 20, 'DODGE', '#eafffa'); return 'miss'; } } // Lucky Charm
+    if (accBlock(this)) return 'miss'; // Stoneskin
     const away = Math.atan2(this.cy - sy, this.cx - sx);
 
     if (this.blocking) {
@@ -765,7 +771,8 @@ export class Player {
       this.windRoom = G.zone; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
     }
     if (st.thorns) for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, sx, sy) < e.r + 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
-    if (this.hp <= 0) this.die();
+    accHurt(this, sx, sy);
+    if (this.hp <= 0 && !accRevive(this)) this.die();
     else retaliate(this); // Shell upgrades on armor
     return 'hit';
   }
@@ -1067,6 +1074,7 @@ export class Player {
     }
 
     for (const h of held) if (!h.behind) h.draw();
+    drawAccWorld(ctx, this);
 
     if (this.guard >= 1) { // guard bar
       const w = Math.min(20, Math.ceil(this.guard / 2)), bx = x - Math.floor(w / 2), by = y - 33;
@@ -1091,6 +1099,7 @@ export class Player {
     const helm = armorDef('helmet')?.key, chest = armorDef('chest')?.key, boots = armorDef('boots')?.key || 'none';
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
 
+    drawCape(ctx, 'behind', { back, front, bob, walking, dashing, col });
     // legs: two little legs that step when walking and kick back when dashing
     const ph = Math.sin(this.walkT * 11);
     for (const [lx, sgn] of [[-4, 1], [0, -1]]) {
@@ -1144,6 +1153,8 @@ export class Player {
         if (!white && !tint) { ctx.fillStyle = moon ? '#eef4ff' : '#eef1f8'; ctx.fillRect(sx + 1, -11 + bob, 3, 1); }
       }
     }
+    drawCharm(ctx, { back, front, bob, walking, col });
+    drawCape(ctx, 'over', { back, front, bob, walking, dashing, col });
     // scarf wrapped around the neck, always on top of any armor (shows who is who)
     ctx.fillStyle = col(SCARF.mid); ctx.fillRect(-3, -11 + bob, 5, 1);
     ctx.fillStyle = col(SCARF.stripe); ctx.fillRect(-1, -11 + bob, 1, 1);

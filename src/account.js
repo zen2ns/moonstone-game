@@ -13,6 +13,7 @@
 import { G } from './state.js';
 import { WEAPONS, initInventory, setNextId } from './weapons.js';
 import { ARMOR } from './armor.js';
+import { ACCESSORIES } from './acc_data.js';
 import { RUNES } from './skills.js';
 import { startMaterials, starterMaterials } from './materials.js';
 
@@ -177,7 +178,7 @@ export async function resume() {
 
 // Put a save into the game (skipping anything that no longer exists in this version of the game).
 function loadSave(s) {
-  const known = t => WEAPONS[t] || ARMOR[t] || (t.startsWith('rune_') && RUNES[t.slice(5)]);
+  const known = t => WEAPONS[t] || ARMOR[t] || ACCESSORIES[t] || (t.startsWith('rune_') && RUNES[t.slice(5)]);
   initInventory(); startMaterials();
   G.items = (s.items || []).filter(it => it && known(it.type));
   const ids = new Set(G.items.map(i => i.id));

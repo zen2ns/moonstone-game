@@ -113,6 +113,7 @@ export class Enemy {
       if ((this.shieldTxt || 0) < G.t) { this.shieldTxt = G.t + 0.6; addText(this.x, this.y - this.h - 14, 'SHIELDED', '#9fe8ff'); }
       return;
     }
+    if (this.curseT > G.t) dmg = Math.round(dmg * 1.5); // hexed by a Cursed Doll
     this.hp -= dmg;
     this.flash = big ? 0.14 : 0.1;
     if (this.prop) {

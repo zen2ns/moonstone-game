@@ -15,21 +15,22 @@ import { G } from './state.js';
 import { MATERIALS, MAT_TYPES, ESSENCE_NAME, TIER_COLOR, TIER_NAME, QUALITIES, matIconURL, matKey, matName, have, PARTS, TROPHIES, SHARD, PART_OF, TROPHY_OF, fuseRecipe, matTier, splitKey } from './materials.js';
 import { WEAPONS, FAMILY, addItem, itemById } from './weapons.js';
 import { ARMOR } from './armor.js';
+import { ACCESSORIES, ACC_SLOTS } from './acc_data.js';
 import { RUNES, RUNE_TIERS, TIER_MUL, runeTierName } from './skills.js';
 import { iconURL, renderInventory } from './ui.js';
 import { sfx } from './sfx.js';
 import { upgradeIconURL } from './upicons.js';
 
 // ---------------- what things are
-export const kindOf = type => type.startsWith('rune_') ? 'rune' : ARMOR[type] ? 'armor' : WEAPONS[type] ? 'weapon' : null;
-export const baseName = type => kindOf(type) === 'rune' ? RUNES[type.slice(5)].name : (ARMOR[type] || WEAPONS[type]).name;
+export const kindOf = type => type.startsWith('rune_') ? 'rune' : ARMOR[type] ? 'armor' : WEAPONS[type] ? 'weapon' : ACCESSORIES[type] ? 'accessory' : null;
+export const baseName = type => kindOf(type) === 'rune' ? RUNES[type.slice(5)].name : (ARMOR[type] || WEAPONS[type] || ACCESSORIES[type]).name;
 export const itemName = it => kindOf(it.type) === 'rune' ? runeTierName(it.type.slice(5), it.tier || 1) : baseName(it.type) + (it.upgrades?.length ? ' +' + it.upgrades.length : '');
 // RUNES don't take normal upgrades: they go up in tier (I -> II -> III) with their own essence.
 // Tier II costs Pure essence, Tier III costs Radiant essence.
 export const RUNE_TIER_COST = 3; // (plus a Moonstone Shard)
 export const runeTierKey = it => matKey('ess_' + RUNES[it.type.slice(5)].el, it.tier || 1);
 // Rarity of a kind of gear: 0 Common, 1 Rare, 2 Epic, 3 Legendary. A rune's rarity is its tier.
-export const rarityOf = type => (kindOf(type) === 'rune' ? 0 : (WEAPONS[type] || ARMOR[type])?.rarity || 0);
+export const rarityOf = type => (kindOf(type) === 'rune' ? 0 : (WEAPONS[type] || ARMOR[type] || ACCESSORIES[type])?.rarity || 0);
 export const itemRarity = it => (kindOf(it.type) === 'rune' ? (it.tier || 1) - 1 : rarityOf(it.type));
 // Upgrade slots by rarity: Common 3, Rare 4, Epic 5, Legendary 6.
 export const slotsOf = it => 3 + rarityOf(it.type);
@@ -90,6 +91,13 @@ for (const a of Object.values(ARMOR)) if (a.set) {
   RECIPES[a.key] = { [matKey(m1, r)]: big ? 3 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };
   if (r === 3) RECIPES[a.key][matKey(TROPHY_OF[m2])] = 1; else if (r) RECIPES[a.key][matKey(PART_OF[m2])] = big ? 2 : 1;
 }
+// Accessories: [main material, second material] at their rarity, like armor sets. Common ones: 3 + 2 materials.
+for (const a of Object.values(ACCESSORIES)) {
+  const [m1, m2] = a.mats, r = a.rarity;
+  if (!r) { RECIPES[a.key] = { [m1]: 3, [m2.startsWith('ess_') ? m2 : m2]: 2 }; continue; }
+  RECIPES[a.key] = { [matKey(m1, r)]: 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };
+  if (r === 3) RECIPES[a.key][matKey(TROPHY_OF[m2] || TROPHY_OF[m1])] = 1; else RECIPES[a.key][matKey(PART_OF[m2] || PART_OF[m1])] = r;
+}
 const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud', 'blizzard', 'tornado', 'plague_burst', 'granite_shell'];
 for (const [k, r] of Object.entries(RUNES)) RECIPES['rune_' + k] = { stone: 2, ['ess_' + r.el]: BIG_RUNES.includes(k) ? 3 : 2 };
 
@@ -100,7 +108,15 @@ export function reforgeSource(type) {
   const owned = G.items.filter(i => from.includes(i.type));
   return owned.find(i => i.id !== G.equip.main) || owned[0] || null;
 }
-const canCraft = type => canAfford(RECIPES[type]) && (!RECIPE_FROM[type]?.length || !!reforgeSource(type));
+// Better weapons don't NEED the weaker one: forge them from scratch for about 1.5x the materials (single items like
+// a boss trophy stay at 1), or reforge the weaker one you own at the normal price and keep its upgrades.
+export const freshCost = type => {
+  const c = { ...RECIPES[type] };
+  if (RECIPE_FROM[type]?.length) for (const k in c) if (c[k] >= 2) c[k] = Math.ceil(c[k] * 1.5);
+  return c;
+};
+const canReforge = type => !!RECIPE_FROM[type]?.length && !!reforgeSource(type) && canAfford(RECIPES[type]);
+const canCraft = type => canAfford(freshCost(type)) || canReforge(type);
 const canAfford = cost => Object.entries(cost).every(([t, n]) => have(matKey(t)) >= n);
 const pay = cost => { for (const [t, n] of Object.entries(cost)) G.materials[matKey(t)] -= n; };
 
@@ -251,7 +267,9 @@ const gearKey = type => kindOf(type) === 'armor' ? ARMOR[type].slot : WEAPONS[ty
 export const hasSpecial = (it, matType) => !!SPECIAL[gearKey(it.type)]?.[matType];
 
 // Effects a piece of gear has on its own (better weapons, armor sets), as stats.
-export const innateOf = type => (WEAPONS[type] || ARMOR[type])?.innate || null;
+export const innateOf = type => (WEAPONS[type] || ARMOR[type] || ACCESSORIES[type])?.innate || null;
+// Everything an accessory does, in words (armor-like stats, weapon-like stats, its ability).
+export const describeAcc = type => { const a = ACCESSORIES[type]; return [a.innate && describe(Object.fromEntries(Object.entries(a.innate).filter(([k]) => k !== 'twin')), 'armor'), a.wstats && describe(a.wstats, 'weapon')].filter(Boolean).join(', '); };
 
 // ---------------- describing stats in words
 const pct = v => R(v * 100) + '%';
@@ -262,13 +280,13 @@ export function describe(stats, kind) {
     const [base, el] = k.split('_'), E = el && ESSENCE_NAME[el];
     const line = {
       dmg: `+${pct(v)} damage`, range: `+${pct(v)} reach`, kb: `+${pct(v)} knockback`,
-      speed: kind === 'armor' ? `${v > 0 ? '+' : ''}${pct(v)} move speed` : `attacks ${pct(v)} faster`,
+      speed: kind === 'armor' || kind === 'accessory' ? `${v > 0 ? '+' : ''}${pct(v)} move speed` : `attacks ${pct(v)} faster`,
       finisher: `big hits +${pct(v)} damage`, charge: `charge ${pct(v)} faster`, chargeDmg: `charged attacks +${pct(v)} damage`,
       burn: `hits burn (${sec(v)})`, chill: `hits slow (${sec(v)})`, poison: `hits poison (${sec(v)})`,
       static: `every 3rd hit zaps 2 enemies (${R(v)})`, lunar: `big hits burst with moonlight (${R(v)})`,
       gust: `+${pct(v)} knockback`, quake: `big hits quake and stun (${R(v)})`,
       def: `+${R(v)}% protection`, maxHp: `+${R(v)} max HP`, dashCd: `dash cooldown -${pct(v)}`,
-      cdr: kind === 'armor' ? `rune cooldowns -${R(v)}%` : `cooldown -${pct(v)}`, area: `+${pct(v)} area`,
+      cdr: kind === 'armor' || kind === 'accessory' ? `rune cooldowns -${R(v)}%` : `cooldown -${pct(v)}`, area: `+${pct(v)} area`,
       ward: `-${R(v)}% ${E} damage taken`, shell: `when hit: ${E} burst (${R(v)})`, attune: `${E} effects +${pct(v)}`,
       extra: { ember: `also burns (${sec(v)})`, frost: `also slows (${sec(v)})`, venom: `also poisons (${sec(v)})`, storm: `also shocks (${sec(v)})`,
         stone: `also staggers (${sec(v)})`, moon: `+${pct(v)} damage`, gale: `+${pct(v)} knockback` }[el],
@@ -306,7 +324,7 @@ export function describe(stats, kind) {
 export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5, 3.4][i] }));
 
 // Random gear for chests and shops. Rarer gear gets likelier deeper in the crypt (`boost` = extra depth).
-export function rollGear({ kinds = ['weapon', 'armor'], boost = 0, exclude = [] } = {}) {
+export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, exclude = [] } = {}) {
   const d = G.tier + boost;
   const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
   let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
@@ -329,7 +347,7 @@ const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).
 export function rollUpgrades(it, key) {
   const [type, q] = key.split('#'), rarity = Number(q), kind = kindOf(it.type);
   const taken = new Set((it.upgrades || []).map(u => u.name));
-  const gen = shuffle((kind === 'rune' ? runeGeneral(type, RUNES[it.type.slice(5)].el) : GENERAL[kind][type] || []).filter(t => !taken.has(t[0])));
+  const gen = shuffle((kind === 'rune' ? runeGeneral(type, RUNES[it.type.slice(5)].el) : GENERAL[kind === 'accessory' ? 'armor' : kind][type] || []).filter(t => !taken.has(t[0])));
   const sp = shuffle((SPECIAL[gearKey(it.type)]?.[type] || []).filter(t => !taken.has(t[0])));
   const picks = [];
   if (sp.length) picks.push(sp.pop());
@@ -391,7 +409,7 @@ function render() {
 }
 
 function renderCraft() {
-  const cats = ['weapon', 'armor', 'rune'].map(c => `<span class="cat ${F.cat === c ? 'on' : ''}" data-cat="${c}">${{ weapon: 'WEAPONS', armor: 'ARMOR', rune: 'RUNES' }[c]}</span>`).join('');
+  const cats = ['weapon', 'armor', 'accessory', 'rune'].map(c => `<span class="cat ${F.cat === c ? 'on' : ''}" data-cat="${c}">${{ weapon: 'WEAPONS', armor: 'ARMOR', accessory: 'TRINKETS', rune: 'RUNES' }[c]}</span>`).join('');
   const fam = t => WEAPONS[t] ? Object.keys(FAMILY).indexOf(WEAPONS[t].base) : 0;
   // rarest first, then by weapon family; "craftable only" hides what you can't make right now
   const types = Object.keys(RECIPES).filter(t => kindOf(t) === F.cat && (!F.only || canCraft(t)))
@@ -404,10 +422,13 @@ function renderCraft() {
     const r = rarityOf(F.sel), from = RECIPE_FROM[F.sel] || [], src = reforgeSource(F.sel);
     const fromChip = from.length ? `<span class="chip ${src ? '' : 'short'}" title="reforge: uses up your ${from.map(baseName).join(' or ')} (its upgrades carry over)"><img src="${iconURL(src?.type || from[0])}" alt="">${src ? baseName(src.type) : from.map(baseName).join(' / ')}</span>` : '';
     const inn = innateOf(F.sel);
-    d = `${bigIcon(F.sel)}<h4 style="color:${TIER_COLOR[r]}">${baseName(F.sel)}</h4><p class="rar" style="color:${TIER_COLOR[r]}">${TIER_NAME[r]}${from.length ? ' · reforged' : ''}</p>` +
-      (inn ? `<p class="innate">${describe(inn, F.cat)}</p>` : '') +
-      `<div class="chips">${fromChip}${chips(RECIPES[F.sel])}</div>` +
-      `<button class="fbtn" data-act="craft" ${canCraft(F.sel) ? '' : 'disabled'}>${from.length ? 'REFORGE' : 'FORGE'}</button>`;
+    d = `${bigIcon(F.sel)}<h4 style="color:${TIER_COLOR[r]}">${baseName(F.sel)}</h4><p class="rar" style="color:${TIER_COLOR[r]}">${TIER_NAME[r]}</p>` +
+      (ACCESSORIES[F.sel] ? `<p class="innate">${ACC_SLOTS[ACCESSORIES[F.sel].slot]}: ${[describeAcc(F.sel), ACCESSORIES[F.sel].adesc].filter(Boolean).join('. ')}</p>` : inn ? `<p class="innate">${describe(inn, F.cat)}</p>` : '') +
+      `<div class="chips">${chips(freshCost(F.sel))}</div>` +
+      `<button class="fbtn" data-act="craft" ${canAfford(freshCost(F.sel)) ? '' : 'disabled'}>FORGE</button>` +
+      (from.length ? `<p class="muted">or reforge your ${from.map(baseName).join(' / ')} for less (its upgrades carry over):</p>` +
+        `<div class="chips">${fromChip}${chips(RECIPES[F.sel])}</div>` +
+        `<button class="fbtn" data-act="reforge" ${canReforge(F.sel) ? '' : 'disabled'}>REFORGE</button>` : '');
   }
   return `<div class="fleft"><div class="cats">${cats}${toggle}</div><div class="fgrid">${grid}</div></div><div class="fcenter">${d}</div>`;
 }
@@ -511,9 +532,9 @@ function onClick(e) {
   else if (d.recipe) F.sel = d.recipe;
   else if (d.item && !F.options) { F.item = Number(d.item); F.mat = null; }
   else if (d.mat) { F.mat = F.mat === d.mat ? null : d.mat; sfx.pickup(); }
-  else if (d.act === 'craft' && F.sel && canCraft(F.sel)) {
-    const src = reforgeSource(F.sel);
-    pay(RECIPES[F.sel]); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
+  else if ((d.act === 'craft' && F.sel && canAfford(freshCost(F.sel))) || (d.act === 'reforge' && F.sel && canReforge(F.sel))) {
+    const src = d.act === 'reforge' ? reforgeSource(F.sel) : null;
+    pay(src ? RECIPES[F.sel] : freshCost(F.sel)); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
     if (src) { // reforge: the old weapon is used up, its upgrades and its place in your hand move to the new one
       it.upgrades = (src.upgrades || []).slice(0, slotsOf(it));
       if (G.equip.main === src.id) G.equip.main = it.id;

@@ -1058,7 +1058,7 @@ export function castRune(p, slot) {
     siphon: u.siphon || 0, rune: true, tier: r.tier, el: r.el,
   };
   const override = r.cast(p);
-  if (u.twin && Math.random() < u.twin) { // Twin Cast: the rune fires a second time
+  if ((u.twin || st.twin) && Math.random() < (u.twin || 0) + (st.twin || 0)) { // Twin Cast: the rune fires a second time
     const ctx2 = active;
     const T2 = T;
     spell({ update() { if (this.t < 0.25) return true; active = ctx2; T = T2; r.cast(p); T = 1; active = this.ctx; addText(p.x, p.y - 34, 'TWIN', ELEMENTS[r.el].light); return false; } });
@@ -1197,3 +1197,6 @@ export function runeIcon(key, tier = 1) {
   }
   return (iconCache[ck] = c);
 }
+
+// (used by accessories.js)
+export { spell, enemiesIn, strike, blast, hazard, chill, burn };
