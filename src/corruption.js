@@ -11,7 +11,7 @@
 //
 // Only the host changes corruption (it runs the world); everyone's bar is sent to the other players with their knight.
 
-import { G, dist, rand, randi, clamp, TAU, angDiff, shake, hitstop } from './state.js';
+import { G, input, dist, rand, randi, clamp, TAU, angDiff, shake, hitstop } from './state.js';
 import { Enemy, ENEMY_DEFS } from './enemies.js';
 import { Player } from './player.js';
 import { spark, ring, addText, banner, pixelText } from './fx.js';
@@ -22,8 +22,8 @@ import { ctxRun, knight, isClient, toHost, hostHandlers } from './net.js';
 import { lockRoom, reviveAll } from './room.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
 import { treeStats, corrMax } from './moontree.js';
-import { weapon } from './weapons.js';
-import { RUNES, ELEMENTS } from './skills.js';
+import { weapon, HOLD_TIME } from './weapons.js';
+import { RUNES, ELEMENTS, runeIn } from './skills.js';
 import { rarityOf } from './forge.js';
 
 export const SHARD_CORR = 8, SURGE_CORR = 20, DEVOUR_CORR = 12;
@@ -48,6 +48,7 @@ export function cleanse(k, frac) { k.corr = Math.max(0, (k.corr || 0) - maxOf(k)
 
 // Every frame, for each knight (player.js passive): timers, little violet motes, and the shadow when the bar is full.
 function corrTick(k, dt) {
+  { const f = foes.get(k); if (f) for (const st of ['frozen', 'chill', 'burn', 'poison', 'bleed', 'stun']) if (f[st] > 0) f[st] = Math.max(0, f[st] - dt); } // (a shadow's rune ice and fire wear off you)
   k.surgeT = Math.max(0, (k.surgeT || 0) - dt);
   k.surgeCd = Math.max(0, (k.surgeCd || 0) - dt);
   k.corrFlash = Math.max(0, (k.corrFlash || 0) - dt);
@@ -132,32 +133,216 @@ const REMAINS = {
 };
 
 // ---------------- YOUR SHADOW
-// The shadow copies whatever its knight is wearing and holding. Its moves:
-//   swing    - a 2-hit combo (3 when it's hurt) with your weapon; parry it to stun it
-//   volley   - (if you use a bow) a fan of shadow arrows
-//   dash     - your dash, as an attack: a red lane, then it cuts through
+// The shadow IS your knight: a copy of you (a real Player) that runs the same weapon and rune code you do
+// (player.js, skills.js), with your gear, upgrades and buffs, aimed at the party instead of at monsters.
+// A little brain (shadowBrain) presses its buttons like a player would:
+//   - your weapon: full combos when you're in reach, and your weapon's charged special (or flail spin) now and then
+//   - your runes: whichever you have equipped, on their real cooldowns
+//   - your dash: to dodge your swings and to close the gap (it can't be hit mid-dash, just like you)
+//   - your shield: it blocks your swings from the front, and a well-timed block is a parry
+// Every few seconds it uses a shadow move instead:
 //   orbs     - a ring of moon orbs (two rings when hurt)
-//   rune     - your rune's element, corrupted: a red circle under you, then it bursts
-//   eclipse  - sinks into the floor (can't be hit), slides under you, erupts in a ring of orbs. Then it's open.
+//   burst    - your rune's element, corrupted: a red circle under you, then it bursts
+//   eclipse  - sinks into the floor (can't be hit), slides under you, erupts. Then it's open.
 //   mirror   - (when hurt) two shadow copies appear beside you and all three dash through you at once
+// Its hits on you go through your own armor, dodge, block and parry like any monster's.
 ENEMY_DEFS.shadow = { hp: 300, r: 7, h: 18, kbRes: 0.6, blood: '#8a4dff', drops: [] };
+const SHADOW_DMG = 1; // its weapon and rune hits on you, times the floor's difficulty
+
+const bodies = new WeakMap(); // shadow -> its Player copy (on the host, where it fights)
+function bodyOf(e) {
+  let pp = bodies.get(e);
+  if (!pp) {
+    pp = new Player(e.x, e.y);
+    Object.assign(pp, { kid: e.ownerKid, name: e.ownerName, isShadow: true, face: e.face || 1 });
+    pp.passive = () => {}; pp.dashFx = () => {}; pp.hurt = () => 'miss'; // (the shadow Enemy takes the hits, not the copy)
+    pp.trail = function (dt) { this.afterT -= dt; if (this.afterT <= 0) { this.afterT = 0.03; (e.trail = e.trail || []).push({ x: this.x, y: this.y, life: 0.25 }); } };
+    bodies.set(e, pp);
+  }
+  return pp;
+}
+const ownerOf = e => knight(e.ownerKid) || (e.ownerKid === 0 && !isClient() ? G.me : null);
+
+// The knights, dressed up as monsters so your weapon and rune code can hit them.
+const foes = new WeakMap();
+function foeOf(k) {
+  let f = foes.get(k);
+  if (!f) {
+    f = { knight: k, kind: 'knightfoe', z: 0, h: 16, r: 7, flash: 0, stun: 0,
+      get x() { return k.x; }, set x(v) { if (free(v, k.y, 6, false)) k.x = v; },
+      get y() { return k.y; }, set y(v) { if (free(k.x, v, 6, false)) k.y = v; },
+      get hp() { return k.hp; }, set hp(v) {}, get maxHp() { return k.maxHp; }, get dead() { return k.dead; }, set dead(v) {},
+      hurt(n, dx, dy, kb, big) { // (sent to the knight once the shadow is done this frame: see flushHits)
+        pending.push({ k, e: curShadow, dmg: Math.max(1, Math.round(n * G.dmgMul * SHADOW_DMG)), sx: k.x - (dx || 0) * 12, sy: k.y - 14 - (dy || 0) * 12, big: !!big });
+      },
+      die() {} };
+    foes.set(k, f);
+  }
+  return f;
+}
+ENEMY_DEFS.knightfoe = { hp: 100, r: 7, h: 16, blood: '#e8435f', drops: [] };
+
+// Run fn as the shadow: its owner's gear, the copy as "the player", the knights as "the monsters".
+// Anything it makes (spells, arrows) keeps hitting knights after this, and its hits land on the knights at the end.
+let curShadow = null, pending = [], sbDepth = 0;
+function asShadow(e, fn) {
+  const owner = ownerOf(e);
+  sbDepth++;
+  try { return owner ? ctxRun(owner, () => inside(e, fn)) : inside(e, fn); }
+  finally { if (--sbDepth === 0) flushHits(); }
+}
+function inside(e, fn) {
+  const pp = bodyOf(e), keep = { enemies: G.enemies, player: G.player, shots: G.projectiles, kickX: G.kickX, kickY: G.kickY, flash: G.flash };
+  const nS = G.spells.length, nSl = G.slashes.length, cur = curShadow;
+  G.enemies = party().filter(k => !k.dead).map(foeOf); G.player = pp; G.projectiles = []; curShadow = e;
+  try { return fn(pp); } finally {
+    const made = G.projectiles;
+    G.enemies = keep.enemies; G.player = keep.player; G.projectiles = keep.shots; curShadow = cur;
+    G.kickX = keep.kickX; G.kickY = keep.kickY; G.flash = keep.flash; // (your screen doesn't kick when IT casts)
+    for (const b of made) { adoptShot(b); G.projectiles.push(b); }
+    for (let i = nS; i < G.spells.length; i++) adoptSpell(e, G.spells[i]);
+    for (let i = nSl; i < G.slashes.length; i++) G.slashes[i]._s = 1; // (its slashes are drawn with it, not sent as yours)
+  }
+}
+function adoptSpell(e, s) {
+  if (s._shadow) return;
+  s._shadow = true; s.kid = null;
+  const u = s.update;
+  if (u) s.update = function (dt) { return asShadow(e, () => u.call(this, dt)); };
+}
+function adoptShot(b) {
+  if (b.owner !== 'player') return;
+  Object.assign(b, { owner: 'enemy', mine: false, kid: undefined, shadow: true, dmg: Math.max(1, Math.round(b.dmg * G.dmgMul * SHADOW_DMG)) });
+  if (b.kind === 'arrow') b.color = VIOLET_L;
+}
+function flushHits() {
+  const list = pending; pending = [];
+  for (const h of list) {
+    if (h.k.dead) continue;
+    const r = ctxRun(h.k, () => h.k.hurt(h.dmg, h.sx, h.sy, { heavy: h.big }));
+    if (r === 'parry' && h.e && !h.e.dead) staggerShadow(h.e, 1.3);
+  }
+}
+function staggerShadow(e, t) {
+  e.stun = Math.max(e.stun, t); e.flash = 0.12;
+  const pp = bodies.get(e); if (pp) { pp.action = null; pp.blocking = false; }
+  if (e.b) { e.b.combo = 0; e.b.holdT = 0; }
+  ring(e.x, e.y, '#fff8c0', 2, 22, 0.3); addText(e.x, e.y - 30, 'STAGGERED', '#fff8b0');
+}
+
+// What your weapon wants: how close to stand, and how its buttons work.
+function weaponInfo(w) {
+  const p = w.primary || {}, alt = w.alt || {};
+  let reach = 34, ranged = false;
+  if (p.type === 'combo') { const s = p.swings[0]; reach = s.reach ? s.reach + (s.aoe || 16) * 0.7 : s.range; }
+  else if (p.type === 'shoot') { reach = 170; ranged = true; }
+  else if (p.type === 'throw') { reach = 110; ranged = true; }
+  else if (p.type === 'bash') reach = 42;
+  const n = (p.swings || p.steps || p.shots || p.throws || [0]).length;
+  return { reach, ranged, n, alt: alt.type || null, altMax: alt.max || 0.6 };
+}
+
+// The brain: where to walk, where to aim, which buttons to press this frame.
+function shadowBrain(e, pp, T, dt) {
+  const b = e.b, info = e.info, a = pp.action, keys = new Set();
+  let lmb = false;
+  b.runeWait -= dt; b.dodgeT -= dt; b.strafeT -= dt;
+  const dx = T.x - pp.x, dy = T.y - pp.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
+  const lead = info.ranged ? 0.22 : 0.06; // aim a little ahead of where you're going
+  b.mx = T.x + (T.vx || 0) * lead; b.my = T.y - 12 + (T.vy || 0) * lead;
+  // walking: keep your weapon's distance, circling a little
+  if (b.strafeT <= 0) { b.strafeT = rand(0.8, 2); b.strafe = Math.random() < 0.5 ? -1 : 1; }
+  const want = info.ranged ? info.reach * 0.6 : Math.max(14, info.reach * 0.6), side = info.ranged ? 0.8 : 0.4;
+  const push = clamp((d - want) / 22, -1, 1);
+  let mx = nx * push - ny * b.strafe * side, my = ny * push + nx * b.strafe * side;
+  const press = (x, y) => { if (x > 0.3) keys.add('KeyD'); if (x < -0.3) keys.add('KeyA'); if (y > 0.3) keys.add('KeyS'); if (y < -0.3) keys.add('KeyW'); };
+  // holding the button: a charge, a flail spin or the shield up
+  if (b.holdT > 0) {
+    b.holdT -= dt; lmb = b.holdT > 0;
+    if (!lmb) b.atkCd = rand(0.35, 0.7);
+    if (info.alt === 'whirl') press(nx, ny); // (it walks at you while the flail spins)
+    else if (info.alt !== 'block') { mx = my = 0; }
+    press(mx, my);
+    return { keys, lmb };
+  }
+  // in a combo: keep clicking while you're in reach
+  if (b.combo > 0) {
+    if (d > info.reach + 30) b.combo = 0;
+    else if (pp.atkBuffer <= 0 && (!a || (a.kind === 'swing' && a.t >= a.def.wind + a.def.active))) { pp.atkBuffer = 0.15; b.combo--; }
+    if (!b.combo) b.atkCd = rand(0.3, 0.75);
+    press(mx * 0.3, my * 0.3);
+    return { keys, lmb };
+  }
+  if (a || pp.state === 'dash') { press(mx, my); return { keys, lmb }; }
+  b.atkCd -= dt;
+  // your swing is coming: dash out of it (or put the shield up)
+  const tA = T.action, swinging = tA && (tA.kind === 'swing' || tA.kind === 'lunge') && d < 50;
+  if (swinging && b.dodgeT <= 0) {
+    b.dodgeT = 1.1;
+    if (info.alt === 'block' && Math.random() < 0.7) { b.holdT = rand(0.45, 0.7); pp.atkBuffer = 0.2; return { keys, lmb: true }; }
+    if (pp.dashCd <= 0 && Math.random() < 0.5) { const s = Math.random() < 0.5 ? 1 : -1; press(-nx * 0.5 - ny * s, -ny * 0.5 + nx * s); pp.dashBuffer = 0.12; return { keys, lmb }; }
+  }
+  // your runes, when they're ready
+  if (b.runeWait <= 0 && d < 190) {
+    const ready = ['rune1', 'rune2'].filter(s => runeIn(s) && !(pp.runeCd[s] > 0));
+    if (ready.length) {
+      const s = ready[Math.floor(Math.random() * ready.length)];
+      pp[s === 'rune1' ? 'rmbBuffer' : 'eBuffer'] = 0.2; b.runeWait = rand(1.1, 2.4);
+      return { keys, lmb };
+    }
+    b.runeWait = 0.5;
+  }
+  // too far: dash in
+  if (!info.ranged && d > want + 70 && pp.dashCd <= 0 && Math.random() < dt * 1.5) { press(nx, ny); pp.dashBuffer = 0.12; return { keys, lmb }; }
+  // in reach: attack
+  if (b.atkCd <= 0 && d < info.reach + (info.ranged ? 0 : 12)) {
+    const r = Math.random();
+    if (info.alt === 'charge' && r < 0.3) { b.holdT = HOLD_TIME + info.altMax * rand(0.85, 1.15) + 0.05; pp.atkBuffer = 0.2; return { keys, lmb: true }; }
+    if (info.alt === 'whirl' && r < 0.25) { b.holdT = HOLD_TIME + rand(1, 1.8); pp.atkBuffer = 0.2; return { keys, lmb: true }; }
+    b.combo = Math.random() < 0.25 ? Math.max(1, info.n - 1) : info.n;
+    return { keys, lmb };
+  }
+  press(mx, my);
+  return { keys, lmb };
+}
+// Press the brain's buttons for the copy: its own keys, mouse and click, put back right after.
+function withInput(b, ctl, fn) {
+  const keep = { keys: input.keys, pressed: input.pressed, lmb: input.lmb, rmb: input.rmb, lp: input.lmbPressed, rp: input.rmbPressed }, m = { x: G.mouse.x, y: G.mouse.y };
+  Object.assign(input, { keys: ctl.keys, pressed: new Set(), lmb: ctl.lmb, rmb: false, lmbPressed: false, rmbPressed: false });
+  G.mouse.x = b.mx; G.mouse.y = b.my;
+  try { fn(); } finally {
+    Object.assign(input, { keys: keep.keys, pressed: keep.pressed, lmb: keep.lmb, rmb: keep.rmb, lmbPressed: keep.lp, rmbPressed: keep.rp });
+    G.mouse.x = m.x; G.mouse.y = m.y;
+  }
+}
+// What other browsers need to draw the copy mid-swing (sent with the shadow).
+function poseOf(pp) {
+  const a = pp.action;
+  return { state: pp.state, face: pp.face, aim: pp.aim, lookAng: pp.lookAng, moving: pp.moving, walkT: pp.walkT, dashT: pp.dashT, dashDir: pp.dashDir,
+    castT: pp.castT, castColor: pp.castColor, blocking: pp.blocking, blockT: pp.blockT, bowSnap: pp.bowSnap, landT: pp.landT, guardBreak: pp.guardBreak,
+    action: a ? { kind: a.kind, t: a.t, dur: a.dur, angle: a.angle, ang: a.ang, dir: a.dir, step: a.step, n: a.n, src: a.src, full: a.full, slot: a.slot, btn: a.btn,
+      def: a.def, ab: a.ab && { max: a.ab.max }, w: a.w && { key: a.w.key } } : null };
+}
+
 function spawnShadow(k) {
   const a = rand(0, TAU);
   let x = k.x + Math.cos(a) * 26, y = k.y + Math.sin(a) * 16;
   if (!free(x, y, 7, false)) { x = k.x; y = k.y; }
   const e = new Enemy('shadow', x, y);
-  const r = ctxRun(k, () => { const it = G.items.find(i => i.id === G.equip.main); return { rare: it ? rarityOf(it.type) : 0, bow: weapon().base === 'bow', el: runeEl() }; });
+  const r = ctxRun(k, () => { const it = G.items.find(i => i.id === G.equip.main); return { rare: it ? rarityOf(it.type) : 0, el: runeEl(), info: weaponInfo(weapon()) }; });
   Object.assign(e, { ownerKid: k.kid ?? 0, ownerName: (k.name || 'YOUR').toUpperCase(), title: ((k.name || 'YOUR').toUpperCase() + "'S SHADOW").replace("YOUR'S", 'YOUR'),
-    bow: r.bow, el: r.el, power: 1 + 0.12 * r.rare, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1 });
+    el: r.el, info: r.info, power: 1 + 0.12 * r.rare, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1,
+    b: { mx: k.x, my: k.y, combo: 0, holdT: 0, atkCd: 0.6, runeWait: rand(1.5, 3), dodgeT: 0, strafe: 1, strafeT: 0, shadowCd: rand(4, 6) } });
   e.hp = e.maxHp = Math.round(300 * G.hpMul * (1 + 0.25 * r.rare));
   G.enemies.push(e);
+  const pp = bodyOf(e); pp.runeCd = { rune1: rand(0.5, 1.5), rune2: rand(1.5, 3) };
   const z = zoneAt(k.x, k.y);
   if (z && !z.hall && !z.active && !z.locked) { lockRoom(z, true); e.lockRoom = z.id; }
   banner(e.title + ' TEARS FREE', 'red');
   ring(k.x, k.y, VIOLET, 5, 60, 0.6); spark(k.x, k.y, 12, VIOLET, 30, 160, 0.8); spark(k.x, k.y, 12, '#1b1626', 20, 120, 0.8);
   shake(5); hitstop(0.12); sfx.bruteWind(); sfx.boom();
   e.onDeath = () => {
-    const o = knight(e.ownerKid) || (e.ownerKid === 0 ? G.me : null);
+    const o = ownerOf(e);
     if (o) { o.corr = 0; o.corrFlash = 0.6; }
     banner('THE SHADOW FADES', 'gold');
     if (o) addText(o.x, o.y - 34, 'CORRUPTION CLEANSED', VIOLET_L, true);
@@ -165,7 +350,7 @@ function spawnShadow(k) {
     if (e.lockRoom != null) { const m = G.level?.rooms[e.lockRoom]; if (m && !m.active) { lockRoom(m, false); reviveAll(m); } }
   };
 }
-function runeEl() { // the element of the rune you'd cast first (your shadow's corrupted rune)
+function runeEl() { // the element of the rune you'd cast first (for its corrupted burst)
   for (const s of ['rune1', 'rune2']) { const it = G.items.find(i => i.id === G.equip[s]); if (it && RUNES[it.type.slice(5)]) return RUNES[it.type.slice(5)].el; }
   return 'moon';
 }
@@ -182,97 +367,63 @@ function orbRing(e, n, off = 0, sp = 105) {
 }
 const pickW = o => { let r = Math.random() * Object.values(o).reduce((a, b) => a + b, 0); for (const [k, v] of Object.entries(o)) if ((r -= v) < 0) return k; return Object.keys(o)[0]; };
 
+function startShadowMove(e, p, nx, ny) {
+  const hurtK = e.phase === 2 ? 1.25 : 1;
+  e.b.shadowCd = rand(5.5, 8.5) / hurtK;
+  e.dir = { x: nx, y: ny };
+  const pick = pickW({ orbs: 1, burst: 0.9, eclipse: 1.1, mirror: e.phase === 2 ? 1.6 : 0 });
+  if (pick === 'orbs') { e.setState('cast'); e.superArmor = true; sfx.telegraph(); }
+  else if (pick === 'burst') { e.setState('charge'); e.spot = { x: p.x, y: p.y }; sfx.telegraph(); }
+  else if (pick === 'eclipse') { e.setState('sink'); sfx.bubble(); }
+  else {
+    e.setState('mirror'); e.superArmor = true; sfx.bruteWind();
+    const base = Math.atan2(e.y - p.y, e.x - p.x);
+    const z = G.zone && !G.zone.hall ? G.zone : null, cx = v => z ? clamp(v, z.px0 + 14, z.px1 - 14) : v, cy = v => z ? clamp(v, z.py0 + 16, z.py1 - 8) : v; // (copies stay inside the room)
+    e.clones = [base + 2.1, base - 2.1].map(a => ({ x: cx(p.x + Math.cos(a) * 95), y: cy(p.y + Math.sin(a) * 60), dir: { x: 0, y: 0 }, hit: false }));
+    for (const c of e.clones) { spark(c.x, c.y, 10, VIOLET, 12, 90); ring(c.x, c.y, VIOLET, 2, 18, 0.3); }
+  }
+}
+
 Enemy.prototype.shadow = function (dt) {
   const p = G.player, { dx, d, nx, ny } = this.toPlayer();
   const hurtK = this.phase === 2 ? 1.25 : 1;
   dt *= hurtK;
-  this.cd -= dt;
   this.moving = false;
   if (!['rise', 'sink', 'under', 'dive'].includes(this.state)) this.hidden = false; // (only those states hide it)
   if (this.phase === 1 && this.hp < this.maxHp * 0.5) {
     this.phase = 2; banner('THE SHADOW HUNGERS', 'red'); ring(this.x, this.y, VIOLET, 4, 50, 0.5); sfx.bruteWind();
   }
-  const dmg = n => Math.round(n * G.dmgMul * this.power);
+  const pp = bodyOf(this), dmg = n => Math.round(n * G.dmgMul * this.power);
   switch (this.state) {
     case 'rise': // claws its way out of you
       this.superArmor = true; this.hidden = this.t < 0.3;
       if (Math.random() < 0.6) spark(this.x, this.y, rand(0, 16), Math.random() < 0.5 ? VIOLET : '#1b1626', 1, 50);
-      if (this.t > 1.1) { this.hidden = false; this.superArmor = false; this.setState('chase'); this.cd = 0.5; }
+      if (this.t > 1.1) { this.hidden = false; this.superArmor = false; this.setState('fight'); }
       break;
-    case 'chase': {
+    case 'fight': { // it fights like you do: your weapon, your runes, your dash
       this.superArmor = false;
-      this.face = dx >= 0 ? 1 : -1;
-      const want = this.bow ? 110 : 26, push = clamp((d - want) / 30, -1, 1);
-      this.walk(nx * push - ny * this.strafe * 0.4, ny * push + nx * this.strafe * 0.4, 72 * G.spdMul, dt);
-      this.moving = Math.abs(push) > 0.1;
-      if (Math.random() < dt * 0.5) this.strafe *= -1;
-      if (this.cd > 0) break;
-      const near = d < 58;
-      const pick = pickW({
-        swing: this.bow ? 0 : near ? 4 : 0, volley: this.bow ? (near ? 1 : 3) : 0,
-        dash: near ? 1 : 3, orbs: 1.2, rune: near ? 1 : 2, eclipse: 1.2, mirror: this.phase === 2 ? 1.5 : 0,
+      const busy = pp.action || pp.state === 'dash' || this.b.holdT > 0 || this.b.combo > 0;
+      this.b.shadowCd -= dt;
+      if (this.b.shadowCd <= 0 && !busy) { startShadowMove(this, p, nx, ny); break; }
+      asShadow(this, body => {
+        body.x = this.x; body.y = this.y;
+        this.info = weaponInfo(weapon());
+        const ctl = shadowBrain(this, body, p, dt);
+        withInput(this.b, ctl, () => body.update(dt));
       });
-      this.dir = { x: nx, y: ny };
-      if (pick === 'swing') { this.combo = this.phase === 2 ? 3 : 2; this.hitDone = false; this.setState('swing'); this.superArmor = true; sfx.telegraph(); }
-      else if (pick === 'volley') { this.setState('aim'); sfx.telegraph(); }
-      else if (pick === 'dash') { this.setState('wind'); sfx.telegraph(); }
-      else if (pick === 'orbs') { this.setState('cast'); this.superArmor = true; sfx.telegraph(); }
-      else if (pick === 'rune') { this.setState('charge'); this.spot = { x: p.x, y: p.y }; sfx.telegraph(); }
-      else if (pick === 'eclipse') { this.setState('sink'); sfx.bubble(); }
-      else if (pick === 'mirror') {
-        this.setState('mirror'); this.superArmor = true; sfx.bruteWind();
-        const base = Math.atan2(this.y - p.y, this.x - p.x);
-        const z = G.zone && !G.zone.hall ? G.zone : null, cx = v => z ? clamp(v, z.px0 + 14, z.px1 - 14) : v, cy = v => z ? clamp(v, z.py0 + 16, z.py1 - 8) : v; // (copies stay inside the room)
-        this.clones = [base + 2.1, base - 2.1].map(a => ({ x: cx(p.x + Math.cos(a) * 95), y: cy(p.y + Math.sin(a) * 60), dir: { x: 0, y: 0 }, hit: false }));
-        for (const c of this.clones) { spark(c.x, c.y, 10, VIOLET, 12, 90); ring(c.x, c.y, VIOLET, 2, 18, 0.3); }
-      }
+      this.x = pp.x; this.y = pp.y; this.face = pp.face; this.moving = pp.moving;
+      this.dir = { x: Math.cos(pp.lookAng), y: Math.sin(pp.lookAng) };
       break;
     }
-    case 'swing': { // your weapon, corrupted: a wide violet arc. Parry it and it reels.
-      const wind = this.combo === (this.phase === 2 ? 3 : 2) ? 0.5 : 0.34;
-      if (this.t < wind * 0.6) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
-      this.warn = { arc: 1.2, R: 48, k: this.t / wind };
-      if (this.t >= wind && !this.hitDone) {
-        this.hitDone = true; this.slashT = 0.16; sfx.swing(true);
-        this.ivx += this.dir.x * 170; this.ivy += this.dir.y * 170;
-        const a = Math.atan2(this.dir.y, this.dir.x);
-        const res = hitKnights(k => dist(this.x, this.y, k.x, k.y) < 52 && Math.abs(angDiff(a, Math.atan2(k.y - this.y, k.x - this.x))) < 1.2, dmg(17), this.x, this.y - 10);
-        spark(this.x + this.dir.x * 22, this.y + this.dir.y * 14, 10, VIOLET, 8, 100);
-        if (res.some(r => r[1] === 'parry')) { this.superArmor = false; this.combo = 0; this.reactToGuard('parry', 1.5); break; }
-      }
-      if (this.t >= wind + 0.18) { if (--this.combo > 0) { this.setState('swing'); this.hitDone = false; } else { this.superArmor = false; this.setState('rest'); this.restT = 0.7; } }
-      break;
-    }
-    case 'aim': { // bow: a fan of shadow arrows
-      if (this.t < 0.45) this.aimA = Math.atan2(p.y - this.y, p.x - this.x);
-      this.face = Math.cos(this.aimA) >= 0 ? 1 : -1;
-      const n = this.phase === 2 ? 5 : 3;
-      this.warn = { shots: n, a: this.aimA, spread: 0.2, len: 160, k: this.t / 0.75 };
-      if (this.t >= 0.75) {
-        for (let i = 0; i < n; i++) { const a = this.aimA + (i - (n - 1) / 2) * 0.2; G.projectiles.push({ x: this.x, y: this.y, z: 10, vx: Math.cos(a) * 240, vy: Math.sin(a) * 240, r: 3, dmg: dmg(13), owner: 'enemy', life: 2.5, color: VIOLET, kind: 'bonearrow' }); }
-        sfx.bow(true); this.setState('rest'); this.restT = 0.6;
-      }
-      break;
-    }
-    case 'wind': // your dash, as an attack
-      if (this.t < 0.35) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
-      this.warn = { lane: 150, w: 16, k: this.t / 0.55 };
-      if (this.t >= 0.55) { this.setState('dash'); this.hitDone = false; sfx.dash(); sfx.whoosh(); }
-      break;
-    case 'dash':
-      this.superArmor = true;
-      this.x += this.dir.x * 520 * dt; this.y += this.dir.y * 520 * dt;
-      (this.trail = this.trail || []).push({ x: this.x, y: this.y, life: 0.25 });
-      if (!this.hitDone) { const r = hitKnights(k => dist(this.x, this.y, k.x, k.y) < this.r + k.r + 6, dmg(18), this.x - this.dir.x * 8, this.y - 8); if (r.length) this.hitDone = true; }
-      if (this.t >= 0.28) { this.superArmor = false; this.setState('rest'); this.restT = 0.55; }
-      break;
     case 'cast': // a ring of moon orbs
+      this.face = dx >= 0 ? 1 : -1;
       if (this.t >= 0.7 && !this.fired) { this.fired = 1; orbRing(this, 12, rand(0, 1)); sfx.runeCast(2); ring(this.x, this.y, VIOLET, 2, 24, 0.3); }
       if (this.phase === 2 && this.t >= 1.05 && this.fired === 1) { this.fired = 2; orbRing(this, 12, rand(0, 1), 85); sfx.runeCast(2); }
       if (this.t >= (this.phase === 2 ? 1.3 : 1.0)) { this.fired = 0; this.superArmor = false; this.setState('rest'); this.restT = 0.5; }
       break;
     case 'charge': { // your rune, corrupted: a red circle where you stood, then it bursts in your rune's color
       const R = 34;
+      this.face = dx >= 0 ? 1 : -1;
       if (this.t < 0.3) this.spot = { x: p.x, y: p.y };
       this.warn = { land: [this.spot.x, this.spot.y], r: R, k: this.t / 0.9 };
       if (this.t >= 0.9) {
@@ -329,41 +480,79 @@ Enemy.prototype.shadow = function (dt) {
       }
       break;
     }
-    case 'rest': this.superArmor = false; this.hidden = false; if (this.t > (this.restT || 0.6)) { this.setState('chase'); this.cd = rand(0.3, 0.8) / hurtK; } break;
-    default: this.superArmor = false; this.hidden = false; this.setState('chase');
+    case 'rest': this.superArmor = false; this.hidden = false; this.face = dx >= 0 ? 1 : -1; if (this.t > (this.restT || 0.6)) this.setState('fight'); break;
+    default: this.superArmor = false; this.hidden = false; this.setState('fight');
   }
+  if (this.state !== 'fight') { // (the copy stands where the shadow is, its cooldowns still ticking)
+    Object.assign(pp, { x: this.x, y: this.y, vx: 0, vy: 0, action: null, blocking: false, state: this.state === 'mirror' && this.go ? 'dash' : 'idle',
+      face: this.face || 1, lookAng: Math.atan2(this.dir?.y || 0, this.dir?.x || this.face || 1), moving: this.moving });
+    if (this.moving) pp.walkT += dt;
+    for (const s in pp.runeCd) pp.runeCd[s] = Math.max(0, pp.runeCd[s] - dt);
+    pp.dashCd = Math.max(0, pp.dashCd - dt);
+  }
+  this.pose = poseOf(pp);
   if (this.trail) { for (const s of this.trail) s.life -= dt; this.trail = this.trail.filter(s => s.life > 0); }
 };
+// Hitting the shadow: like hitting you. It can't be hit mid-dash, its shield blocks from the front, and it only
+// flinches every so often (like your own moment of safety after a hit), so you can't just lock it down.
+function shadowHurt(ohurt) {
+  return function (dmg, dx, dy, kb, big, stun = 0) {
+    if (this.kind !== 'shadow' || isClient()) return ohurt.apply(this, arguments);
+    const pp = bodies.get(this);
+    if (pp && this.state === 'fight') {
+      if (pp.state === 'dash') return;
+      if (pp.blocking && (dx || dy) && Math.abs(angDiff(pp.aim, Math.atan2(-dy, -dx))) < 1.3) {
+        const sx = this.x + Math.cos(pp.aim) * 10, sy = this.y + Math.sin(pp.aim) * 6;
+        if (pp.blockT < 0.2) { // a parry: it counters right away
+          hitstop(0.1); sfx.parry(); ring(sx, sy, '#ffffff', 2, 24, 0.25); spark(sx, sy, 12, '#fff8c0', 12, 130); addText(sx, sy - 22, 'PARRY!', '#fff8b0', true);
+          if (this.b) { this.b.holdT = 0; this.b.atkCd = 0; this.b.combo = this.info?.n || 3; }
+          return;
+        }
+        if (!big) { spark(sx, sy, 10, '#ffe7a0', 8, 110); sfx.block(); this.ivx += dx * 80; this.ivy += dy * 80; if ((this.blockTxt || 0) < G.t) { this.blockTxt = G.t + 0.5; addText(this.x, this.y - 30, 'BLOCKED', '#c4bfd6'); } return; }
+        pp.guardBreak = 0.55; pp.blocking = false; pp.action = null; if (this.b) this.b.holdT = 0; addText(this.x, this.y - 30, 'GUARD BREAK', '#ff9d5c'); sfx.guardBreak();
+      }
+    }
+    const st0 = this.stun;
+    const r = ohurt.call(this, dmg, dx, dy, kb, big, stun);
+    if (pp && this.stun > st0) {
+      if ((this.poiseT || 0) > G.t && stun < 0.9) this.stun = st0; // (still steady from the last flinch)
+      else { this.poiseT = G.t + 0.9; pp.action = null; pp.blocking = false; if (this.b) { this.b.combo = 0; this.b.holdT = 0; } }
+    }
+    return r;
+  };
+}
 
 // ---------------- drawing the shadow: your knight, drawn into a little canvas, then dyed dark violet
 const OFF = document.createElement('canvas'); OFF.width = 160; OFF.height = 120;
 const SIL = document.createElement('canvas'); SIL.width = 160; SIL.height = 120;
 const OX = 80, OY = 92; // where the knight's feet go in the little canvas
-const puppets = new Map();
-function renderPuppet(e, owner, pose) {
-  let pp = puppets.get(e.nid);
-  if (!pp) { pp = new Player(e.x, e.y); puppets.set(e.nid, pp); }
-  if (puppets.size > 8) for (const k of [...puppets.keys()].slice(0, 4)) if (k !== e.nid) puppets.delete(k);
-  const aim = Math.atan2(e.dir?.y || 0, e.dir?.x || e.face || 1);
-  Object.assign(pp, { x: pose.x, y: pose.y, face: (e.face || 1) >= 0 ? 1 : -1, aim, lookAng: aim, moving: !!e.moving || e.state === 'chase',
-    state: pose.dash ? 'dash' : 'idle', action: null, blocking: false, iframes: 0, flash: 0, dead: false, dashT: 0, kid: owner?.kid ?? 0, name: owner?.name,
-    walkT: (pp.walkT || 0) + 1 / 60, glaive: null, surgeT: 0 });
+const shows = new WeakMap(); // (other browsers: a copy posed from what the host sends)
+function displayBody(e) {
+  let pp = shows.get(e);
+  if (!pp) { pp = new Player(e.x, e.y); shows.set(e, pp); }
+  const s = e.pose || {};
+  Object.assign(pp, s, { x: e.x, y: e.y, kid: e.ownerKid, dead: false, glaive: null, iframes: 0, flash: 0, action: s.action ? { ...s.action } : null });
+  return pp;
+}
+function renderBody(e, owner, pp) {
   const x = OFF.getContext('2d');
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, OFF.width, OFF.height); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  x.setTransform(1, 0, 0, 1, OX - Math.round(pose.x), OY - Math.round(pose.y));
-  const parts = G.particles.length;
+  x.setTransform(1, 0, 0, 1, OX - Math.round(pp.x), OY - Math.round(pp.y));
+  const parts = G.particles.length, fl = pp.flash, ifr = pp.iframes;
+  pp.flash = 0; pp.iframes = 0;
   try { if (owner) ctxRun(owner, () => pp.draw(x)); else pp.draw(x); } catch (err) { /* nothing to draw */ }
+  pp.flash = fl; pp.iframes = ifr;
   G.particles.length = Math.min(G.particles.length, parts); // (no gear sparkles from the copy)
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;
-  // dye it: almost black violet, so the shape of your gear still reads
+  // dye it: almost black violet, so the shape of your gear and weapon still reads
   x.globalCompositeOperation = 'source-atop';
-  x.fillStyle = e.flash > 0 ? '#ffffff' : 'rgba(20,8,38,0.84)'; x.fillRect(0, 0, OFF.width, OFF.height);
+  x.fillStyle = e.flash > 0 ? '#ffffff' : 'rgba(20,8,38,0.76)'; x.fillRect(0, 0, OFF.width, OFF.height);
   x.globalCompositeOperation = 'source-over';
   const s = SIL.getContext('2d'); // a violet copy for the glowing outline
   s.globalCompositeOperation = 'source-over'; s.clearRect(0, 0, SIL.width, SIL.height); s.drawImage(OFF, 0, 0);
   s.globalCompositeOperation = 'source-in'; s.fillStyle = e.phase === 2 ? '#ff5ad0' : VIOLET; s.fillRect(0, 0, SIL.width, SIL.height);
 }
-function blitPuppet(ctx, x, y, alpha = 1) {
+function blitBody(ctx, x, y, alpha = 1) {
   const bx = Math.round(x) - OX, by = Math.round(y) - OY;
   ctx.save();
   ctx.globalAlpha = alpha * (0.6 + 0.3 * Math.sin(G.t * 7));
@@ -372,7 +561,7 @@ function blitPuppet(ctx, x, y, alpha = 1) {
   ctx.restore();
 }
 function drawShadowEnemy(ctx, e) {
-  const owner = knight(e.ownerKid) || (e.ownerKid === 0 && !isClient() ? G.me : null);
+  const owner = ownerOf(e);
   const x = Math.round(e.x), y = Math.round(e.y);
   // dash / mirror afterimages
   if (e.trail) for (const s of e.trail) { ctx.globalAlpha = Math.max(0, s.life / 0.25) * 0.35; ctx.fillStyle = VIOLET; ctx.fillRect(Math.round(s.x) - 4, Math.round(s.y) - 18, 8, 16); }
@@ -386,58 +575,73 @@ function drawShadowEnemy(ctx, e) {
     return;
   }
   const rise = e.state === 'rise' ? Math.min(1, e.t / 1.0) : 1;
-  renderPuppet(e, owner, { x: e.x, y: e.y, dash: e.state === 'dash' || (e.state === 'mirror' && e.go) });
-  for (const c of e.clones || []) blitPuppet(ctx, c.x, c.y, 0.5);
-  if (rise < 1) { ctx.save(); ctx.beginPath(); ctx.rect(x - 80, y - 90 + Math.round((1 - rise) * 30), 160, 120); ctx.clip(); blitPuppet(ctx, x, y, rise); ctx.restore(); }
-  else blitPuppet(ctx, x, y);
+  const pp = isClient() ? displayBody(e) : bodyOf(e);
+  if (!isClient()) { pp.x = e.x; pp.y = e.y; }
+  renderBody(e, owner, pp);
+  for (const c of e.clones || []) blitBody(ctx, c.x, c.y, 0.5);
+  if (rise < 1) { ctx.save(); ctx.beginPath(); ctx.rect(x - 80, y - 90 + Math.round((1 - rise) * 30), 160, 120); ctx.clip(); blitBody(ctx, x, y, rise); ctx.restore(); }
+  else blitBody(ctx, x, y);
   // glowing eyes (you can't see them from behind)
-  const back = Math.sin(Math.atan2(e.dir?.y || 0, e.dir?.x || 1)) < -0.45;
-  if (!back && rise >= 1) {
-    const eyeC = e.phase === 2 ? '#ff5ad0' : '#f1d8ff', ey = y - 19 + (e.moving ? -Math.round(Math.abs(Math.sin(G.t * 11))) : 0);
+  const look = e.pose?.lookAng ?? Math.atan2(e.dir?.y || 0, e.dir?.x || 1), face = e.pose?.face ?? e.face ?? 1;
+  if (Math.sin(look) >= -0.45 && rise >= 1) {
+    const eyeC = e.phase === 2 ? '#ff5ad0' : '#f1d8ff', ey = y - 19 + (e.moving && !e.pose?.action ? -Math.round(Math.abs(Math.sin(G.t * 11))) : 0);
     ctx.fillStyle = eyeC;
-    if (Math.sin(Math.atan2(e.dir?.y || 0, e.dir?.x || 1)) > 0.6) { ctx.fillRect(x - 3, ey, 1, 1); ctx.fillRect(x + 1, ey, 1, 1); }
-    else { const f = e.face >= 0 ? 1 : -1; ctx.fillRect(x + f * 2, ey, 1, 1); ctx.fillRect(x + f * 4, ey, 1, 1); }
-  }
-  if (e.slashT > 0) { // a violet slash arc
-    const a = Math.atan2(e.dir.y, e.dir.x);
-    ctx.strokeStyle = VIOLET_L; ctx.globalAlpha = Math.max(0, e.slashT / 0.16); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(e.x, e.y - 9, 34, 22, 0, a - 1.2, a + 1.2); ctx.stroke();
-    ctx.strokeStyle = VIOLET; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(e.x, e.y - 9, 30, 19, 0, a - 1.1, a + 1.1); ctx.stroke(); ctx.globalAlpha = 1;
+    if (Math.sin(look) > 0.6) { ctx.fillRect(x - 3, ey, 1, 1); ctx.fillRect(x + 1, ey, 1, 1); }
+    else { const f = face >= 0 ? 1 : -1; ctx.fillRect(x + f * 2, ey, 1, 1); ctx.fillRect(x + f * 4, ey, 1, 1); }
   }
   if (Math.random() < 0.35) G.particles.push({ x: e.x + rand(-6, 6), y: e.y, z: rand(0, 20), vx: 0, vy: 0, vz: rand(8, 18), grav: -4, life: 0.7, max: 0.7, color: Math.random() < 0.5 ? VIOLET : '#1b1626', size: 1, _s: 1 });
   if (e.stun > 0.25) for (let i = 0; i < 2; i++) { const a = G.t * 8 + i * Math.PI; ctx.fillStyle = '#ffe066'; ctx.fillRect(Math.round(e.x + Math.cos(a) * 6), Math.round(y - 30 + Math.sin(a) * 2), 1, 1); }
 }
 
-// ---------------- HUD: your corruption bar and Moon Surge, bottom-left above your weapons
+// ---------------- HUD (bottom-left, above your weapons): your corruption bar with Moon Surge, and your health under it
 export function drawCorruptionHUD(ctx) {
   const k = G.me;
   if (!k || G.state === 'title') return;
   const max = corrMax(), f = Math.min(1, (k.corr || 0) / max), full = f >= 1;
-  const x0 = 6, y0 = 236, w = 66;
+  const x0 = 6, y0 = 225, w = 66, blink = Math.floor(G.t * 6) % 2;
   // a little moon icon, then the bar
   ctx.fillStyle = OUT; ctx.fillRect(x0, y0 - 1, 9, 9);
-  ctx.fillStyle = full ? (Math.floor(G.t * 6) % 2 ? '#ff5ad0' : VIOLET) : VIOLET; ctx.fillRect(x0 + 1, y0, 7, 7);
+  ctx.fillStyle = full ? (blink ? '#ff5ad0' : VIOLET) : VIOLET; ctx.fillRect(x0 + 1, y0, 7, 7);
   ctx.fillStyle = OUT; ctx.fillRect(x0 + 4, y0 + 1, 3, 5); ctx.fillRect(x0 + 3, y0 + 2, 1, 3); // crescent cut
   const bx = x0 + 11, by = y0 + 1;
   ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 7);
   ctx.fillStyle = '#1e1430'; ctx.fillRect(bx, by, w, 5);
   const fw = Math.round(w * f);
-  ctx.fillStyle = full ? (Math.floor(G.t * 6) % 2 ? '#ff5ad0' : VIOLET) : k.corrFlash > 0 ? VIOLET_L : VIOLET; ctx.fillRect(bx, by, fw, 5);
+  ctx.fillStyle = full ? (blink ? '#ff5ad0' : VIOLET) : k.corrFlash > 0 ? VIOLET_L : VIOLET; ctx.fillRect(bx, by, fw, 5);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(bx, by, fw, 1);
   ctx.fillStyle = VIOLET_D; ctx.fillRect(bx, by + 4, fw, 1);
-  pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', bx + w / 2, by - 6, full ? '#ff8ae0' : '#a98ad0');
+  pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', bx + w / 2, by - 7, full ? '#ff8ae0' : '#a98ad0');
   // Moon Surge: the X key, dark while it recharges
   const sx = bx + w + 4, ready = !(k.surgeCd > 0);
   ctx.fillStyle = OUT; ctx.fillRect(sx, y0 - 1, 9, 9);
   ctx.fillStyle = k.surgeT > 0 ? VIOLET_L : ready ? '#6a2ab0' : '#2a2040'; ctx.fillRect(sx + 1, y0, 7, 7);
   if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(sx + 1, y0, 7, Math.ceil(7 * Math.min(1, k.surgeCd / SURGE_CD))); }
   pixelText(ctx, 'X', sx + 5, y0 + 2, ready ? '#ffffff' : '#857d97');
+  // your health: a big red bar under it (a heart, the bar, and the numbers on it)
+  const hy = y0 + 11, hw = sx + 9 - bx, hf = Math.max(0, Math.min(1, k.hp / (k.maxHp || 1)));
+  ctx.fillStyle = OUT; ctx.fillRect(x0, hy, 9, 10);
+  const hc = k.dead ? '#5d5671' : hf > 0.35 ? '#e8435f' : (blink ? '#ff7a3d' : '#e8435f');
+  ctx.fillStyle = hc; // pixel heart
+  ctx.fillRect(x0 + 1, hy + 2, 3, 3); ctx.fillRect(x0 + 5, hy + 2, 3, 3); ctx.fillRect(x0 + 2, hy + 5, 5, 1); ctx.fillRect(x0 + 3, hy + 6, 3, 1); ctx.fillRect(x0 + 4, hy + 7, 1, 1); ctx.fillRect(x0 + 2, hy + 1, 1, 1); ctx.fillRect(x0 + 6, hy + 1, 1, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x0 + 2, hy + 2, 1, 1);
+  ctx.fillStyle = OUT; ctx.fillRect(bx - 1, hy, hw + 2, 10);
+  ctx.fillStyle = '#3a1520'; ctx.fillRect(bx, hy + 1, hw, 8);
+  const lag = k._hpLag = Math.max(hf, (k._hpLag ?? hf) - 0.6 / 60); // the part you just lost drains away slowly
+  ctx.fillStyle = '#ffd0a0'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * lag), 8);
+  ctx.fillStyle = hf > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * hf), 8);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * hf), 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(bx, hy + 7, Math.ceil(hw * hf), 2);
+  if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(bx, hy + 8, Math.ceil(hw * Math.min(1, k.guard / 30)), 1); }
+  pixelText(ctx, k.dead ? 'DOWN' : Math.ceil(Math.max(0, k.hp)) + ' / ' + Math.round(k.maxHp), bx + hw / 2, hy + 3, '#ffffff');
 }
-// a small violet bar under each knight's health in the party panel
+// the small violet bar above each knight's health in the party panel (everyone can see everyone's corruption)
 export function drawPartyCorruption(ctx, k, x, y, w) {
   const f = Math.min(1, (k.corr || 0) / (k === G.me ? corrMax() : 100));
+  ctx.fillStyle = OUT; ctx.fillRect(x, y, w, 4);
+  ctx.fillStyle = '#1e1430'; ctx.fillRect(x + 1, y + 1, w - 2, 2);
   if (f <= 0) return;
-  ctx.fillStyle = f >= 1 ? (Math.floor(G.t * 6) % 2 ? '#ff5ad0' : VIOLET) : VIOLET; ctx.fillRect(x, y, Math.ceil(w * f), 1);
+  ctx.fillStyle = f >= 1 ? (Math.floor(G.t * 6) % 2 ? '#ff5ad0' : VIOLET) : k.corrFlash > 0 ? VIOLET_L : VIOLET; ctx.fillRect(x + 1, y + 1, Math.ceil((w - 2) * f), 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 1, y + 1, Math.ceil((w - 2) * f), 1);
 }
 
 // Picking up a shard (enemies.js): it's yours to spend at the Moonstone, and it corrupts you.
@@ -484,6 +688,7 @@ export function initCorruption() {
   G.onSpawn = onSpawn;
   G.onMoonDeath = onMoonDeath;
   G.drawShadowEnemy = drawShadowEnemy;
+  Enemy.prototype.hurt = shadowHurt(Enemy.prototype.hurt); // (hitting a shadow is like hitting a knight)
   G.cleanse = cleanse;
   hostHandlers.surge = doSurge;
   SPECIAL.moonremains = REMAINS;

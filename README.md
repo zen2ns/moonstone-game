@@ -52,14 +52,14 @@ The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open 
 - **Dark** (using corruption): Hunger (devouring heals twice as much), Blood Moon (3% lifesteal), Full Moon (Moon Surge lasts 50% longer), Dark Pact (moon altars offer a 4th pact), Eclipse (the fuller your bar, the harder you hit, up to +25%), Moon-Eaten (Moon Surge's blast is twice as big).
 - Each branch costs 2, 3, 4, 5, 6, then 8 shards, and opens in order.
 
-Every knight has a **corruption bar** (bottom left, the same size for everyone: 100). Being greedy with moon power fills it:
+Every knight has a **corruption bar** (bottom left, the same size for everyone: 100; your health is the big red bar right under it). Everyone's corruption also shows as a small violet bar above their health in the party panel at the bottom. Being greedy with moon power fills it:
 - **Picking up a Moonstone Shard: +8.** Shards don't fly to you like other drops, so taking one is a choice.
 - **Moon Surge (X): +20.** A violet blast around you, then 7 seconds of +40% damage and +20% speed. 14 second cooldown.
 - **Devouring: +12.** About 1 in 8 monsters is **moon-touched** (violet outline). When one dies it leaves glowing remains: press **F** to devour them and heal 30% of your max HP.
 - **Moon altar pacts: +30.** Each knight picks 1 of 3 pacts that last the run (Moon Fury +30% damage, Lunar Haste, Night Shell +15 armor, Blood Moon 7% lifesteal, Dark Arcana, Night Vigor +40 HP, Shadow Veil 15% dodge, Moonwell, Gilded Moon +80% gold).
 - **Moon springs** heal you fully and cleanse 40% of your bar (once per knight).
 
-When your bar fills, **your shadow tears free**: a dark copy of you with your weapon, your HP and your runes' element, and the room locks until it's beaten. It swings combos (parry them), shoots volleys if you carry a bow, dashes at you down a red lane, fires rings of moon orbs, bursts your rune's element under you, and sinks into the floor to erupt under you (**eclipse**). Below half health it gets faster and calls two copies of itself that all dash at once. **Beating it empties your bar.** Dying never costs you shards.
+When your bar fills, **your shadow tears free** and the room locks until it's beaten. It's like fighting yourself: a dark copy of your knight that runs the exact same weapon and rune code you do, with your gear, upgrades and buffs. It swings your weapon's real combos and charged special (or spins your flail, throws your glaive, shoots your bow), casts the runes you have equipped on their real cooldowns, dashes out of your swings (it can't be hit mid-dash, just like you), and blocks and parries with your shield. It only flinches every so often, so you can't lock it down. Every few seconds it uses a shadow move instead: a ring of moon orbs, a corrupted burst of your rune's element under you, or sinking into the floor to erupt under you (**eclipse**). Below half health it gets faster and calls two copies of itself that all dash at once. Its hits go through your armor, dodge and parry like any monster's (parry it and it staggers). **Beating it empties your bar.** Dying never costs you shards.
 
 Gear forge upgrades are switched off for now (`GEAR_UPGRADES` in `src/forge.js`, all the code is still there); runes still level up at the forge.
 

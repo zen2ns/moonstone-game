@@ -299,7 +299,11 @@ function step(dt) {
     return;
   }
   for (const k of G.knights) if (k !== p) ctxRun(k, () => k.passive(dt));
-  for (const e of G.enemies) { const k = nearestKnight(e.x, e.y); if (k) ctxRun(k, () => e.update(dt)); else e.update(dt); } // each monster goes after the closest knight
+  for (const e of G.enemies) { // each monster goes after the closest knight
+    const k = nearestKnight(e.x, e.y);
+    if (e.kind === 'shadow') { const pl = G.player; if (k) G.player = k; try { e.update(dt); } finally { G.player = pl; } } // (a shadow runs as its own knight: corruption.js)
+    else if (k) ctxRun(k, () => e.update(dt)); else e.update(dt);
+  }
   separate(G.knights.length ? G.knights : [p]);
   updateSpells(dt);
   updateProjectiles(dt);
@@ -476,14 +480,14 @@ function drawParty() {
     ctx.fillStyle = k === G.me ? c.light : c.dark; ctx.fillRect(x - 1, y0 - 1, 18, 1); ctx.fillRect(x - 1, y0 + 16, 18, 1);
     ctx.drawImage(img, x, y0);
     if (k.dead) { ctx.globalAlpha = 0.65; ctx.fillStyle = '#13101b'; ctx.fillRect(x, y0, 16, 16); ctx.globalAlpha = 1; pixelText(ctx, 'X', x + 8, y0 + 5, '#ff5c6c'); }
-    pixelText(ctx, (k.name || 'YOU').slice(0, 10), x + 19 + 20, y0 - 1, k === G.me ? '#ffffff' : c.light);
+    pixelText(ctx, (k.name || 'YOU').slice(0, 10), x + 19 + 20, y0 - 5, k === G.me ? '#ffffff' : c.light);
     const bw = 40, f = Math.max(0, k.hp / (k.maxHp || 1));
     ctx.fillStyle = OUT; ctx.fillRect(x + 18, y0 + 5, bw + 2, 5);
     ctx.fillStyle = '#3a1520'; ctx.fillRect(x + 19, y0 + 6, bw, 3);
     ctx.fillStyle = f > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 3);
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 1);
     if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(x + 19, y0 + 9, Math.ceil(bw * Math.min(1, k.guard / 30)), 1); }
-    drawPartyCorruption(ctx, k, x + 19, y0 + 5, bw); // corruption: a violet line on top of the health bar
+    drawPartyCorruption(ctx, k, x + 18, y0 + 1, bw + 2); // corruption: a small violet bar just above the health bar
     runes.forEach((it, j) => {
       const rx = x + 19 + j * 11, ry = y0 + 11;
       ctx.fillStyle = OUT; ctx.fillRect(rx - 1, ry - 1, 10, 10);
