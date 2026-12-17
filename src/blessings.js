@@ -33,6 +33,8 @@ export function blessStats() {
   const t = treeStats(); add(t);
   const p = G.player;
   if (p && p.surgeT > 0) add(SURGE);
+  if (p && t.lowHpDmg && p.hp < p.maxHp / 2) o.dmg = (o.dmg || 0) + t.lowHpDmg; // Rage (Berserker)
+  if (p && t.guardDmg && p.guard >= 1) o.dmg = (o.dmg || 0) + t.guardDmg;       // Stone Fist
   if (p && t.radiance && (p.corr || 0) < corrMax() / 2) o.dmg = (o.dmg || 0) + t.radiance; // Light: stay clean, hit harder
   if (p && t.eclipse) o.dmg = (o.dmg || 0) + t.eclipse * Math.min(1, (p.corr || 0) / corrMax());
   return o;

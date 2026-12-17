@@ -51,15 +51,22 @@ export function elemMul(e) {
   if (e.poison > 0 && PT.poisonDmg) m *= 1 + PT.poisonDmg;       // Virulence
   if (e.moonMarkT > G.t && PT.moonMark) m *= 1 + PT.moonMark;    // Moonmark
   if (e.crackT > G.t && PT.stoneCrack) m *= 1 + PT.stoneCrack;   // Cracked Armor
+  if (e.burn > 0 && PT.burnDmg) m *= 1 + PT.burnDmg;             // Scorch
+  if (e.shockT > G.t && PT.shockMark) m *= 1 + PT.shockMark;     // Shocked
   return m;
 }
 // After any hit: Flash Freeze.
 export function elemOnHit(e) {
+  if (PT.poisonStack && e.poison > 0) e.pStack = Math.min(PT.poisonStack, (e.pStack || 0) + 1); // Festering: every hit on a poisoned monster makes its poison hurt more
   if (PT.freezeChance && e.chill > 0 && !e.dead && !e.boss && !e.prop && !(e.frozen > 0) && Math.random() < PT.freezeChance) {
     freeze(e, 1.2); addText(e.x, e.y - e.z - e.h - 14, 'FROZEN', '#c4f5ff');
   }
 }
 export const kbMul = () => 1 + (PT.kbUp || 0); // Gale Force
+// A big weapon hit landed (player.js): Ice Lance.
+export function elemBigHit(p, e) {
+  if (PT.chillShards && e.chill > 0) iceShards(p, PT.chillShards, 5);
+}
 let moonBank = 0, guardT = 0;
 // What an element's hit leaves behind: marks, healing, guard.
 function elemAfter(e, el, n) {
@@ -67,6 +74,7 @@ function elemAfter(e, el, n) {
     if (PT.moonMark) e.moonMarkT = G.t + 3;
     if (PT.moonHeal && G.player && !G.player.dead) { moonBank += n * PT.moonHeal; if (moonBank >= 1) { const h = Math.floor(moonBank); moonBank -= h; G.player.heal(h); } }
   }
+  if (el === 'storm' && PT.shockMark) e.shockT = G.t + 3;
   if (el === 'stone') {
     if (PT.stoneCrack) e.crackT = G.t + 3;
     if (PT.stoneGuard && G.player?.addGuard && G.t > guardT) { guardT = G.t + 0.3; G.player.addGuard(1); }
@@ -82,6 +90,7 @@ G.elemDeath = e => {
     for (const o of enemiesIn(e.x, e.y, 34)) poison(o, 4);
     ring(e.x, e.y, '#86d84a', 2, 30, 0.35);
   }
+  if (PT.moonKillHeal && e._el === 'moon' && G.t - (e._elT || 0) < 0.25 && G.player && !G.player.dead) G.player.heal(PT.moonKillHeal); // Silver Blood
   if (PT.boltKill && e._el === 'storm' && !e._bolt && G.t - (e._elT || 0) < 0.25) skyBolt(e.x, e.y, 10);
   active = was; elNow = wasEl;
 };
@@ -92,9 +101,9 @@ G.elemKnock = (e, blocked) => {
   if (sp < 150) return;
   if (blocked && PT.wallSlam && !(e.slamT > G.t)) {
     e.slamT = G.t + 0.6;
-    const n = Math.round(4 + sp * 0.025);
+    const n = Math.round((4 + sp * 0.025) * (1 + (PT.slamUp || 0))); // Shatterwall
     e.ivx *= 0.2; e.ivy *= 0.2;
-    e.hurt(n, 0, 0, 0, true, 0.5);
+    e.hurt(n, 0, 0, 0, true, PT.slamUp ? 1 : 0.5);
     dust(e.x, e.y, 8, '#8a83a0'); shake(0.8); addText(e.x, e.y - e.z - e.h - 14, 'SLAM', '#eafffa');
   }
   if (PT.windBowl && !(e.bowlT > G.t)) {
@@ -102,7 +111,7 @@ G.elemKnock = (e, blocked) => {
       if (o === e || o.prop || o.boss || o.bowlT > G.t || dist(o.x, o.y, e.x, e.y) > e.r + o.r + 2) continue;
       o.bowlT = G.t + 0.5; e.bowlT = G.t + 0.3;
       const dx = o.x - e.x, dy = o.y - e.y, l = Math.hypot(dx, dy) || 1;
-      o.hurt(Math.round(3 + sp * 0.015), dx / l, dy / l, sp * 0.7, true, 0.4);
+      o.hurt(Math.round((3 + sp * 0.015) * (1 + (PT.bowlUp || 0))), dx / l, dy / l, sp * 0.7, true, PT.bowlUp ? 0.9 : 0.4); // (Strike!)
       ring(o.x, o.y, '#86e3d2', 2, 14, 0.2);
     }
   }
@@ -159,9 +168,11 @@ function tick(e, n, color) {
 // Siphon rune upgrade: rune damage slowly heals you.
 let siphonBank = 0;
 function siphon(v) { siphonBank += v; if (siphonBank >= 1) { const h = Math.floor(siphonBank); siphonBank -= h; G.player.heal(h); } }
-const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t * (1 + (PT.burnUp || 0))); };   // Stoke the Flames
+const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t * (1 + (PT.burnLong || 0))); }; // Stoke the Flames
 const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t * (1 + (PT.chillUp || 0))); }; // Permafrost
-const poison = (e, t) => { e.poison = Math.max(e.poison || 0, t * (1 + (PT.poisonUp || 0))); }; // Lingering Venom
+const poison = (e, t) => { // Lingering Venom: longer
+  e.poison = Math.max(e.poison || 0, t * (1 + (PT.poisonUp || 0)));
+};
 function freeze(e, t) {
   if (!(e.frozen > 0)) spell({ layer: 'air', e, update() { return e.frozen > 0 && !e.dead; }, draw: ctx => drawIce(ctx, e), end() { spark(e.x, e.y, e.h / 2, '#c4f5ff', 10, 90); } });
   e.frozen = Math.max(e.frozen || 0, t); e.stun = Math.max(e.stun, t); chill(e, t + 1.5);
@@ -173,6 +184,8 @@ function blast(x, y, r, dmg, el, o = {}) {
   const c = ELEMENTS[el];
   r *= active.area;
   if (el === 'moon' && PT.moonBig) r *= 1 + PT.moonBig;                                   // Full Bloom
+  if (el === 'moon' && PT.burstStar && !o.noStar) motes(x, y - 6, 1, 5);                // Shooting Stars
+  if (el === 'stone' && PT.quakeEcho && !o.echo) { const r0 = r, d0 = dmg, o0 = o; spell({ update() { if (this.t < 0.35) return; blast(x, y, r0 * 0.75, Math.max(1, Math.round(d0 * PT.quakeEcho)), 'stone', { ...o0, echo: true, shake: 0.8 }); return false; } }); } // Echo Quake
   if (el === 'stone' && PT.quakeUp) { r *= 1 + PT.quakeUp; o = { ...o, stun: (o.stun || 0) + 0.3 }; } // Aftershock
   let hit = 0;
   const wasEl = elNow; elNow = el;
@@ -964,6 +977,7 @@ export function weaponElements(e, s, big) {
 // ---- bigger element effects from forge upgrades
 // A patch of element on the ground that hurts enemies standing in it (fire trail, venom cloud...).
 function hazard(x, y, r, el, dur, dmg) {
+  if (el === 'venom' && PT.cloudUp) { r *= 1 + PT.cloudUp; dur *= 1 + PT.cloudUp; } // Pestilence
   const c = ELEMENTS[el];
   const spots = Array.from({ length: Math.max(2, Math.round(r / (el === 'ember' ? 3.5 : 4))) }, () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 0.75; return { x: Math.cos(a) * r * d, y: Math.sin(a) * r * d * 0.5, ph: rand(0, 10), s: rand(0.7, 1.2) }; });
   spell({ layer: 'ground', x, y, every: 0, spots, r, el, dur,
@@ -1148,6 +1162,7 @@ function fissure(p, ang, n, dmg) {
     } });
 }
 function iceShards(p, n, dmg) {
+  if (PT.icicleUp) { n += 1; dmg = Math.round(dmg * (1 + PT.icicleUp)); } // Shardstorm
   for (let i = 0; i < n; i++) {
     const a = p.aim + (i - (n - 1) / 2) * 0.22;
     const m = missile(p, { el: 'frost', speed: 320, r: 4, life: 0.55,
@@ -1160,7 +1175,8 @@ function iceShards(p, n, dmg) {
 function skyBolt(x, y, dmg) {
   sfx.zap();
   spell({ update() { return this.t < 0.18; }, draw(ctx) { drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
-  boltNow = true; blast(x, y, 30, dmg, 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 }); boltNow = false; // (a bolt's kills don't call more bolts)
+  const up = 1 + (PT.boltUp || 0); // Thunderhead
+  boltNow = true; blast(x, y, 30 * up, Math.round(dmg * up), 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 }); boltNow = false; // (a bolt's kills don't call more bolts)
 }
 
 // Things that happen when a weapon hit kills an enemy.
@@ -1274,7 +1290,7 @@ export function updateSpells(dt) {
     if (e.burn > 0) {
       e.burn -= dt; e.burnTick = (e.burnTick ?? 0.5) - dt;
       if (e.burnTick <= 0) {
-        e.burnTick = 0.5; tick(e, Math.round(2 * (1 + (PT.burnUp || 0))), '#ffb36b');
+        e.burnTick = 0.5; tick(e, Math.round(2 * (1 + (PT.burnHurt || 0))), '#ffb36b'); // Kindling
         if (PT.fireSpread && !e.dead && Math.random() < 0.4) { // Spreading Flames: catches the nearest monster that isn't burning yet
           const o = alive().find(o => o !== e && !o.prop && !(o.burn > 0) && dist(o.x, o.y, e.x, e.y) < e.r + o.r + 14);
           if (o) { o.burn = 2; spark(o.x, o.y, o.h / 2, '#f07a2a', 5, 60); }
@@ -1294,7 +1310,8 @@ export function updateSpells(dt) {
     }
     if (e.poison > 0) {
       e.poison -= dt; e.poisonTick = (e.poisonTick ?? 0.5) - dt;
-      if (e.poisonTick <= 0) { e.poisonTick = PT.poisonUp ? 0.35 : 0.5; tick(e, 2, '#c9ff8a'); }
+      if (e.poisonTick <= 0) { e.poisonTick = PT.poisonUp ? 0.35 : 0.5; tick(e, 2 + (e.pStack || 0), '#c9ff8a'); }
+      if (e.poison <= 0) e.pStack = 0;
       if (Math.random() < 0.25) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#86d84a' : '#2f7a1f', { vz: rand(5, 15), grav: -5, life: 0.5 });
     }
   }

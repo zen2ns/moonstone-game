@@ -7,7 +7,7 @@
 import { G } from './state.js';
 import { SHARD, have, matIconURL } from './materials.js';
 import { sfx } from './sfx.js';
-import { BRANCHES, NODES, NODE, owns, chosenSide, sealed, reachable, migrateTree } from './moontree.js';
+import { BRANCHES, NODES, NODE, CHOICES, owns, chosen, chosenSide, sealed, reachable, migrateTree } from './moontree.js';
 
 const U = 27, PAD = 22, DOT = 14; // one web step, the margin, a skill's size (game pixels)
 const minX = Math.min(...NODES.map(n => n.x)), maxX = Math.max(...NODES.map(n => n.x));
@@ -95,9 +95,15 @@ function iconURL(k) {
 
 // ---------------- the menu
 const $ = id => document.getElementById(id);
-let msg = '', focus = 'heart', confirmSide = null;
+let msg = '', focus = 'heart', confirmId = null;
 const state = n => owns(n.id) ? 'own' : sealed(n) ? 'sealed' : !reachable(n) ? 'locked' : have(SHARD) >= n.cost ? 'buy' : 'open';
-const sideName = s => s === 'light' ? 'Light' : 'Dark';
+const pathName = (c, p) => CHOICES[c].paths[p];
+const isForkStart = n => n.choice && CHOICES[n.choice].at === n.from; // the first skill of a path on a fork
+// The fork that sealed n (n's own, or one it grows from), and the path you took there.
+function sealer(n) {
+  for (let m = n; m; m = m.from && NODE[m.from]) if (m.choice) { const c = chosen(m.choice); if (c && c !== m.pick) return { c: m.choice, took: c, lost: m.pick }; }
+  return null;
+}
 
 function build() { // the web's shape never changes: build the DOM once, then render() only swaps classes
   const area = $('t-web');
@@ -105,20 +111,26 @@ function build() { // the web's shape never changes: build the DOM once, then re
   // a rift between Light and Dark
   const heart = NODE.heart, rx0 = px(heart) - 14, ry = py(heart);
   let rift = `M ${rx0} ${ry}`;
-  for (let i = 1, x = rx0; x > 2; i++) { x = rx0 - i * 9; rift += ` L ${Math.max(2, x)} ${ry + (i % 2 ? -2 : 2)}`; }
+  for (let i = 1, x = rx0; x > px(NODE.vessel) - 40; i++) { x = rx0 - i * 9; rift += ` L ${x} ${ry + (i % 2 ? -2 : 2)}`; }
   const lines = NODES.filter(n => n.from).map(n => { const p = NODE[n.from]; return `<line data-l="${n.id}" x1="${px(p)}" y1="${py(p)}" x2="${px(n)}" y2="${py(n)}"/>`; }).join('');
   const label = (t, x, y, c, cls = '') => `<span class="tlabel ${cls}" style="left:${S(x)};top:${S(y)};color:${c}">${t}</span>`;
+  // "PICK ONE" just past each fork, between its paths
+  const forks = Object.entries(CHOICES).filter(([c]) => c !== 'soul').map(([c, ch]) => {
+    const at = NODE[ch.at], starts = NODES.filter(n => n.choice === c && n.from === ch.at);
+    const mx = starts.reduce((s, n) => s + px(n), 0) / starts.length, my = starts.reduce((s, n) => s + py(n), 0) / starts.length;
+    return label('PICK ONE', px(at) + (mx - px(at)) * 0.55, py(at) + (my - py(at)) * 0.55, '#ffd34a', 'small center fork');
+  }).join('');
   area.innerHTML =
     `<svg viewBox="0 0 ${WW} ${WH}" preserveAspectRatio="none"><path class="trift" d="${rift}"/>${lines}</svg>` +
-    label('COMBAT', px(heart) + 18, py(NODE.fury) - 3, BRANCHES.combat.color) +
-    label('GENERAL', px(NODE.pockets) - 4, py(NODE.iron) + 8, BRANCHES.general.color) +
+    label('COMBAT', px(heart) + 10, py(NODE.fury) + 4, BRANCHES.combat.color) +
+    label('GENERAL', px(NODE.vigor) - 8, py(NODE.vigor) - 15, BRANCHES.general.color) +
     label('ELEMENTS', px(NODE.elements) - 11, py(NODE.elements) - 13, '#f1efff', 'small') +
-    label('SPECIAL ROOMS', px(NODE.sense) + 9, py(NODE.sense) - 1, BRANCHES.rooms.color) +
-    label('LIGHT', px(NODE.vessel) - 6, py(NODE.vessel) - 14, BRANCHES.light.color) +
-    label('DARK', px(NODE.blood) - 4, py(NODE.blood) + 8, BRANCHES.dark.color) +
-    ['ember', 'frost', 'storm', 'moon', 'gale', 'venom', 'stone'].map(el => { const h = NODE.elements, t = NODE[el + '4'], k = 1.2;
+    label('SPECIAL ROOMS', px(NODE.sense) + 6, py(NODE.sense) - 16, BRANCHES.rooms.color) +
+    label('LIGHT', px(NODE.steady) - 8, py(NODE.steady) - 14, BRANCHES.light.color) +
+    label('DARK', px(NODE.hunger) - 6, py(NODE.hunger) + 8, BRANCHES.dark.color) +
+    ['ember', 'frost', 'storm', 'moon', 'gale', 'venom', 'stone'].map(el => { const h = NODE.elements, t = NODE[el + 'H'], k = 1.18;
       return label({ ember: 'FIRE', frost: 'ICE', storm: 'LIGHTNING', moon: 'MOON', gale: 'WIND', venom: 'POISON', stone: 'EARTH' }[el], px(h) + (px(t) - px(h)) * k, py(h) + (py(t) - py(h)) * k, BRANCHES[el].color, 'center'); }).join('') +
-    label('CHOOSE ONE, FOREVER', 4, py(heart) + 3, '#857d97', 'small') +
+    label('LIGHT OR DARK: PICK ONE', px(NODE.vessel) - 40, py(heart) + 3, '#857d97', 'small') + forks +
     NODES.map(n => `<button class="tdot" data-node="${n.id}" style="left:${S(px(n) - DOT / 2)};top:${S(py(n) - DOT / 2)};--bc:${BRANCHES[n.b].color}">` +
       `<img src="${iconURL(n.icon)}" alt=""></button>`).join('');
 }
@@ -126,28 +138,29 @@ function render() {
   $('t-shards').innerHTML = `<img src="${matIconURL(SHARD)}" alt="">${have(SHARD)}`;
   for (const n of NODES) {
     const el = document.querySelector(`#t-web [data-node="${n.id}"]`);
-    el.className = 'tdot ' + state(n) + (n.id === focus ? ' focus' : '') + (n.side && confirmSide === n.id ? ' confirm' : '');
+    el.className = 'tdot ' + state(n) + (n.id === focus ? ' focus' : '') + (confirmId === n.id ? ' confirm' : '');
     const ln = document.querySelector(`#t-web [data-l="${n.id}"]`);
-    if (ln) { ln.setAttribute('class', owns(n.id) ? 'on' : sealed(n) ? 'sealed' : reachable(n) ? 'open' : ''); ln.style.setProperty('--bc', BRANCHES[n.b].color); }
+    if (ln) { ln.setAttribute('class', owns(n.id) ? 'on' : sealed(n) ? 'sealed' : (reachable(n) ? (isForkStart(n) && !chosen(n.choice) ? 'fork open' : 'open') : '')); ln.style.setProperty('--bc', BRANCHES[n.b].color); }
   }
   const side = chosenSide();
   document.querySelector('#t-web .trift').setAttribute('class', 'trift' + (side ? ' ' + side : ''));
   // the card
-  const n = NODE[focus], st = state(n), b = BRANCHES[n.b];
+  const n = NODE[focus], st = state(n), b = BRANCHES[n.b], sl = sealer(n);
   const why = st === 'own' ? '<span class="tok">UNLOCKED</span>'
-    : st === 'sealed' ? `<span class="tbad">SEALED: you chose the ${sideName(chosenSide())}</span>`
+    : st === 'sealed' ? `<span class="tbad">SEALED: you took ${pathName(sl.c, sl.took)}</span>`
     : st === 'locked' ? `<span class="tbad">Needs ${NODE[n.from].name} first</span>`
     : `<span class="tcost ${st === 'buy' ? '' : 'short'}"><img src="${matIconURL(SHARD)}" alt="">${n.cost}</span>${st === 'buy' ? '<span class="tok">CLICK TO BUY</span>' : ''}`;
+  const fork = n.choice && !chosen(n.choice) ? `<p class="tfork">PICK ONE: ${Object.values(CHOICES[n.choice].paths).join(' or ')}. The other${Object.keys(CHOICES[n.choice].paths).length > 2 ? 's close' : ' closes'} forever.</p>` : '';
   $('t-card').innerHTML = `<div class="tcard-ic" style="--bc:${b.color}"><img src="${iconURL(n.icon)}" alt=""></div>` +
-    `<h4 style="color:${b.color}">${n.name}</h4><p class="tbranch">${b.name}${n.side && !side ? ' &middot; CHOOSE ONE SIDE' : ''}</p>` +
-    `<p class="tdesc">${n.desc}</p><div class="twhy">${why}</div>`;
+    `<h4 style="color:${b.color}">${n.name}</h4><p class="tbranch">${b.name}</p>` +
+    `<p class="tdesc">${n.desc}</p>${fork}<div class="twhy">${why}</div>`;
   const total = NODES.filter(x => owns(x.id)).length;
-  $('t-hint').textContent = msg || `${total} / ${NODES.length} skills. Hover a skill to read it, click to buy it.`;
+  $('t-hint').textContent = msg || `${total} / ${NODES.length} skills. Drag to look around, hover a skill to read it, click to buy it.`;
 }
 export function openTree() {
-  G.treeOpen = true; msg = ''; confirmSide = null;
+  G.treeOpen = true; msg = ''; confirmId = null;
   const back = migrateTree() + (G.treeRefund || 0); G.treeRefund = 0;
-  if (back) msg = `The Moonstone has changed: your old skills were refunded (+${back} shards).`;
+  if (back) msg = `The Moonstone has changed: some of your skills were refunded (+${back} shards).`;
   if (!$('t-web').firstChild) build();
   render(); $('moontree').classList.add('show'); sfx.chime();
   const v = $('t-view'), k = $('t-web').offsetWidth / WW; // (game pixels -> screen pixels)
@@ -157,17 +170,19 @@ export function closeTree() { if (!G.treeOpen) return; G.treeOpen = false; $('mo
 function buy(n) {
   const st = state(n);
   if (st === 'own') { msg = n.name + ' is already yours.'; return; }
-  if (st === 'sealed') { msg = `You chose the ${sideName(chosenSide())}. The ${sideName(n.side)} is closed to you forever.`; sfx.fizzle(); return; }
+  if (st === 'sealed') { const s = sealer(n); msg = `You took ${pathName(s.c, s.took)}. ${pathName(s.c, s.lost)} is closed to you forever.`; sfx.fizzle(); return; }
   if (st === 'locked') { msg = `Unlock ${NODE[n.from].name} first.`; sfx.fizzle(); return; }
   if (st === 'open') { msg = `You need ${n.cost} Moonstone Shards for ${n.name}.`; sfx.fizzle(); return; }
-  if (n.side && !chosenSide() && confirmSide !== n.id) { // the big choice: ask once more
-    confirmSide = n.id;
-    msg = `This choice is forever: buying ${n.name} seals the ${sideName(n.side === 'light' ? 'dark' : 'light')} for good. Click it again to choose the ${sideName(n.side)}.`;
+  if (n.choice && !chosen(n.choice) && confirmId !== n.id) { // a fork: ask once more
+    confirmId = n.id;
+    const others = Object.entries(CHOICES[n.choice].paths).filter(([p]) => p !== n.pick).map(([, nm]) => nm).join(' and ');
+    msg = `This choice is forever: taking ${pathName(n.choice, n.pick)} seals ${others} for good. Click ${n.name} again to take it.`;
     sfx.telegraph?.(); return;
   }
-  confirmSide = null;
+  const first = n.choice && !chosen(n.choice);
+  confirmId = null;
   G.materials[SHARD] -= n.cost; (G.tree = G.tree || {})[n.id] = true;
-  msg = n.side && Object.keys(G.tree).filter(id => NODE[id]?.side).length === 1 ? `You chose the ${sideName(n.side).toUpperCase()}. ${n.name.toUpperCase()} UNLOCKED.` : `${n.name.toUpperCase()} UNLOCKED: ${n.desc}`;
+  msg = first ? `You took ${pathName(n.choice, n.pick).toUpperCase()}. ${n.name.toUpperCase()} UNLOCKED.` : `${n.name.toUpperCase()} UNLOCKED: ${n.desc}`;
   sfx.chargeFull(); sfx.crystal();
   G.player?.refreshStats?.();
 }
@@ -179,7 +194,7 @@ export function initTree() {
     const el = e.target.closest('[data-node]');
     if (!el) return;
     const n = NODE[el.dataset.node];
-    if (confirmSide && confirmSide !== n.id) confirmSide = null;
+    if (confirmId && confirmId !== n.id) confirmId = null;
     focus = n.id; buy(n); render();
   });
   const view = $('t-view');

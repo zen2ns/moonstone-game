@@ -339,3 +339,6 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #m-dev { position: absolute; right: calc(var(--s) * 4px); bottom: calc(var(--s) * 4px); font: inherit; font-size: calc(var(--s) * 3px); padding: calc(var(--s) * 1px) calc(var(--s) * 3px); background: transparent; color: #5d5671; border: calc(var(--s) * 1px) solid #3d3750; cursor: pointer; }
 #m-dev:hover { color: #c4bfd6; border-color: #6b6480; }
 #m-dev.on { color: #7fffa0; border-color: #3fa060; background: #0f2416; }
+#t-web line.fork { stroke: #ffd34a; stroke-dasharray: 1.5 1.5; }
+.tlabel.fork { opacity: .9; letter-spacing: .08em; }
+.tfork { margin: calc(var(--s) * 2px) 0 0; color: #ffd34a; font-size: calc(var(--s) * 2.6px); line-height: 1.4; }

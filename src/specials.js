@@ -302,11 +302,11 @@ export const SPECIAL = {
   // Gambling shrine: a golden idol. Feed it gold, it spins three reels.
   gamble: {
     range: 30,
-    label: t => t.spin > 0 ? null : t.uses >= 4 ? null : `GAMBLE  ${10 + t.uses * 5}G`,
+    label: t => t.spin > 0 ? null : t.uses >= (t.max || 4) ? null : `GAMBLE  ${10 + t.uses * 5}G`,
     use(t) {
       const cost = 10 + t.uses * 5;
       if (G.gold < cost) { addText(t.x, t.y - 40, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
-      G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; t.luck = !!treeStats().gambleLuck; sfx.chime();
+      G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; t.luck = !!treeStats().gambleLuck; t.max = Math.max(t.max || 4, 4 + (treeStats().gambleUses || 0)); // (Double or Nothing) sfx.chime();
     },
     update(t, dt) {
       if (t.spin <= 0) return;
@@ -322,11 +322,11 @@ export const SPECIAL = {
       else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(rollGear({ boost: 1.5 }), x, y, 'JACKPOT'); }
       else { t.result = 'A MOONSTONE SHARD!'; spawnDrop(SHARD, x, y); sfx.chime(); }
       addText(t.x, t.y - 46, t.result, '#ffd34a', true);
-      if (t.uses >= 4) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
+      if (t.uses >= (t.max || 4)) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
       ring(t.x, t.y - 20, '#ffd34a', 3, 30, 0.4);
     },
     draw(ctx, t) {
-      const x = Math.round(t.x), y = Math.round(t.y), on = t.uses < 4;
+      const x = Math.round(t.x), y = Math.round(t.y), on = t.uses < (t.max || 4);
       R(ctx, x - 15, y - 8, 30, 9, OUT); R(ctx, x - 14, y - 7, 28, 7, '#5e5872'); R(ctx, x - 14, y - 7, 28, 1, '#8a83a0'); // plinth
       // golden idol head
       R(ctx, x - 11, y - 34, 22, 27, OUT);
@@ -349,7 +349,7 @@ export const SPECIAL = {
       }
       if (on && Math.random() < 0.06) G.particles.push({ x: x + rand(-10, 10), y, z: rand(10, 34), vx: 0, vy: 0, vz: 6, grav: 0, life: 0.5, max: 0.5, color: '#fff3b0', size: 1 });
     },
-    light: t => [t.x, t.y - 22, 64, 0.8, '#ffd34a', t.uses < 4 ? 0.3 : 0.08],
+    light: t => [t.x, t.y - 22, 64, 0.8, '#ffd34a', t.uses < (t.max || 4) ? 0.3 : 0.08],
   },
 
   // Cursed chest: wrapped in chains, oozing purple. Opening it locks the doors and calls elite guardians.

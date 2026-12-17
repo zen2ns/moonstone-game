@@ -14,7 +14,7 @@ import { blessStats } from './blessings.js';
 import { treeWeaponStats } from './moontree.js';
 import { helmFx } from './helms.js';
 import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
-import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS, elemMul, elemOnHit, kbMul } from './skills.js';
+import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS, elemMul, elemOnHit, kbMul, elemBigHit } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
 const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone',
   emberKill: 'ember', firePatch: 'ember', shatter: 'frost', deepFreeze: 'frost', icicles: 'frost', chain: 'storm', thunderKill: 'storm',
@@ -319,6 +319,7 @@ export class Player {
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
     if (this.action && /swing|lunge|whirl/.test(this.action.kind)) { sigHit(this.action.w, e, big); accHit(this, e); } // the weapon's own hit burst, accessory on-hit powers
     elemOnHit(e);
+    if (big && !e.prop) elemBigHit(this, e);
     if (crit) { spark(e.x, e.y - e.z - e.h / 2, 0, '#ffe066', 8, 110); addText(e.x, e.y - e.z - e.h - 14, 'CRIT', '#ffe066'); }
     if (e.prop) return; // crates and urns: no on-kill or element effects
     if (wasAlive && e.dead) {
