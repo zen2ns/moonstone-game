@@ -297,7 +297,7 @@ export class Player {
     const it = itemOf('main'), s = upgradeStats(it), inn = it && WEAPONS[it.type]?.innate;
     if (inn) for (const [k, v] of Object.entries(inn)) s[k] = (s[k] || 0) + v;
     for (const [k, v] of Object.entries(accWeaponStats())) s[k] = (s[k] || 0) + v; // rings, capes...
-    if (it) for (const [k, v] of Object.entries(treeWeaponStats(WEAPONS[it.type]?.base || weapon().base))) s[k] = (s[k] || 0) + v; // the Moonstone's weapon skills
+    for (const [k, v] of Object.entries(treeWeaponStats((it && WEAPONS[it.type]?.base) || weapon().base))) s[k] = (s[k] || 0) + v; // the Moonstone's weapon skills
     return s;
   }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).

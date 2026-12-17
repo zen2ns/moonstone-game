@@ -13,6 +13,7 @@
 //   corrRes, corrCap, cleanse, lastLight, devour, surgeTime, surgeCdr, surgeBlast, eclipse, pactPick, radiance, shadowBane,
 //   moonMore, runeDmg, rune_<element>, chestMore, chestShard, shopDisc, gambleLuck, secretSight, witchPick, trialChest
 // wstats: weapon stats (the same names as forge upgrades, see player.js wm()), only for the weapons in fam (all if no fam).
+// astats: armor stats (the same names as armor upgrades: ward_<el>, attune_<el>, trail_<el>, dashZap...), see armor.js.
 
 import { G } from './state.js';
 
@@ -23,6 +24,13 @@ export const BRANCHES = {
   combat:  { name: 'COMBAT', color: '#ff8a5a' },
   general: { name: 'GENERAL', color: '#7dff9a' },
   rooms:   { name: 'SPECIAL ROOMS', color: '#ffd34a' },
+  ember: { name: 'COMBAT / FIRE', color: '#f07a2a' },
+  frost: { name: 'COMBAT / ICE', color: '#45c3ee' },
+  storm: { name: 'COMBAT / LIGHTNING', color: '#f2d43a' },
+  moon:  { name: 'COMBAT / MOON', color: '#a9a2ff' },
+  gale:  { name: 'COMBAT / WIND', color: '#86e3d2' },
+  venom: { name: 'COMBAT / POISON', color: '#86d84a' },
+  stone: { name: 'COMBAT / EARTH', color: '#c89a64' },
   light:   { name: 'LIGHT', color: '#c4f5ff' },
   dark:    { name: 'DARK', color: '#c48cff' },
 };
@@ -49,10 +57,30 @@ export const NODES = [
   { id: 'exec', b: 'combat', from: 'crit', x: -2.4, y: -2.6, cost: 4, icon: 'skull', name: 'Executioner', desc: '+20% damage to monsters below 40% health', wstats: { execute: 0.2 } },
   { id: 'attune', b: 'combat', from: 'fury', x: 1.3, y: -1.9, cost: 3, icon: 'rune', name: 'Attunement', desc: 'Runes deal 10% more damage', stats: { runeDmg: 0.1 } },
   { id: 'haste', b: 'combat', from: 'attune', x: 2.45, y: -2.5, cost: 4, icon: 'hourglass', name: 'Rune Haste', desc: 'Runes recharge 12% faster', stats: { cdr: 12 } },
-  { id: 'el1', b: 'combat', from: 'haste', x: 3.45, y: -3.35, cost: 5, icon: 'flame', name: 'Flame & Frost', desc: 'Ember and frost runes deal 25% more damage', stats: { rune_ember: 0.25, rune_frost: 0.25 } },
-  { id: 'el2', b: 'combat', from: 'haste', x: 3.8, y: -2.45, cost: 5, icon: 'bolt', name: 'Storm & Gale', desc: 'Storm and gale runes deal 25% more damage', stats: { rune_storm: 0.25, rune_gale: 0.25 } },
-  { id: 'el3', b: 'combat', from: 'haste', x: 3.8, y: -1.5, cost: 5, icon: 'venom', name: 'Venom & Stone', desc: 'Venom and stone runes deal 25% more damage', stats: { rune_venom: 0.25, rune_stone: 0.25 } },
-  { id: 'el4', b: 'combat', from: 'haste', x: 3.4, y: -0.65, cost: 5, icon: 'crescent', name: 'Moonlight', desc: 'Moon runes deal 35% more damage', stats: { rune_moon: 0.35 } },
+  { id: 'elements', b: 'combat', from: 'haste', x: 7, y: -3, cost: 4, icon: 'rune', name: 'Elemental Mastery', desc: 'Opens the seven elements. Runes deal 5% more damage', stats: { runeDmg: 0.05 } },
+  // Each element: TOUCH (your weapon carries it, and its runes and effects get stronger), POWER (its big-hit or kill effect),
+  // HEART (resist it, your dash carries it, and its runes and effects get stronger still). Built from the old forge element upgrades.
+  { id: 'ember1', b: 'ember', from: 'elements', x: 7.69, y: -4.10, cost: 4, icon: 'flame', name: 'Searing', desc: 'Your weapon hits burn. Ember runes and fire effects +10%', wstats: { burn: 1.5 }, astats: { attune_ember: 0.1 } },
+  { id: 'ember2', b: 'ember', from: 'ember1', x: 8.23, y: -4.94, cost: 5, icon: 'flame', name: 'Fireburst', desc: 'Kills explode in flames, and big hits leave burning ground', wstats: { emberKill: 8, firePatch: 1.5 } },
+  { id: 'ember3', b: 'ember', from: 'ember2', x: 8.76, y: -5.79, cost: 6, icon: 'heart_ember', name: 'Flame Heart', desc: 'Take 20% less fire damage, dashing leaves fire behind, and ember runes and fire effects +15%', astats: { ward_ember: 20, trail_ember: 2.5, attune_ember: 0.15 } },
+  { id: 'frost1', b: 'frost', from: 'elements', x: 8.29, y: -3.14, cost: 4, icon: 'snow', name: 'Frostbite', desc: 'Your weapon hits slow monsters. Frost runes and ice effects +10%', wstats: { chill: 1.5 }, astats: { attune_frost: 0.1 } },
+  { id: 'frost2', b: 'frost', from: 'frost1', x: 9.29, y: -3.25, cost: 5, icon: 'snow', name: 'Shatter', desc: '+20% damage to chilled monsters, and big hits fire 2 ice shards', wstats: { shatter: 0.2, icicles: 2 } },
+  { id: 'frost3', b: 'frost', from: 'frost2', x: 10.28, y: -3.36, cost: 6, icon: 'heart_frost', name: 'Frost Heart', desc: 'Take 20% less ice damage, dashing leaves frost behind, and frost runes and ice effects +15%', astats: { ward_frost: 20, trail_frost: 1.5, attune_frost: 0.15 } },
+  { id: 'storm1', b: 'storm', from: 'elements', x: 7.92, y: -2.08, cost: 4, icon: 'bolt', name: 'Static', desc: 'Every 3rd weapon hit zaps 2 monsters. Storm runes and lightning effects +10%', wstats: { static: 6 }, astats: { attune_storm: 0.1 } },
+  { id: 'storm2', b: 'storm', from: 'storm1', x: 8.62, y: -1.37, cost: 5, icon: 'bolt', name: 'Chain Lightning', desc: 'Big hits chain lightning to 2 monsters, and kills call lightning down', wstats: { chain: 2, thunderKill: 8 } },
+  { id: 'storm3', b: 'storm', from: 'storm2', x: 9.33, y: -0.66, cost: 6, icon: 'heart_storm', name: 'Storm Heart', desc: 'Take 20% less lightning damage, your dash ends in a zap, and storm runes and lightning effects +15%', astats: { ward_storm: 20, dashZap: 7, attune_storm: 0.15 } },
+  { id: 'moon1', b: 'moon', from: 'elements', x: 6.85, y: -1.71, cost: 4, icon: 'crescent', name: 'Moonlit', desc: 'Big weapon hits burst with moonlight. Moon runes and moon effects +10%', wstats: { lunar: 8 }, astats: { attune_moon: 0.1 } },
+  { id: 'moon2', b: 'moon', from: 'moon1', x: 6.74, y: -0.72, cost: 5, icon: 'crescent', name: 'Star Seekers', desc: 'Big hits release 2 homing stars, and hits sometimes heal you', wstats: { motes: 2, leech: 0.12 } },
+  { id: 'moon3', b: 'moon', from: 'moon2', x: 6.62, y: 0.28, cost: 6, icon: 'heart_moon', name: 'Moon Heart', desc: 'Take 20% less moon damage, kills often reset your dash, and moon runes and moon effects +15%', astats: { ward_moon: 20, killReset: 0.3, attune_moon: 0.15 } },
+  { id: 'gale1', b: 'gale', from: 'elements', x: 5.90, y: -2.31, cost: 4, icon: 'wind', name: 'Gusting', desc: 'Your weapon knocks monsters 40% farther. Gale runes and wind effects +10%', wstats: { gust: 0.4 }, astats: { attune_gale: 0.1 } },
+  { id: 'gale2', b: 'gale', from: 'gale1', x: 5.05, y: -1.78, cost: 5, icon: 'wind', name: 'Cyclone', desc: 'Big hits spawn a pulling whirlwind, and hits make you faster', wstats: { cyclone: 3, haste: 0.15 } },
+  { id: 'gale3', b: 'gale', from: 'gale2', x: 4.20, y: -1.25, cost: 6, icon: 'heart_gale', name: 'Gale Heart', desc: 'Take 20% less wind damage, dashing blasts monsters away, and gale runes and wind effects +15%', astats: { ward_gale: 20, dashGust: 4, attune_gale: 0.15 } },
+  { id: 'venom1', b: 'venom', from: 'elements', x: 5.77, y: -3.43, cost: 4, icon: 'venom', name: 'Venomous', desc: 'Your weapon hits poison. Venom runes and poison effects +10%', wstats: { poison: 2 }, astats: { attune_venom: 0.1 } },
+  { id: 'venom2', b: 'venom', from: 'venom1', x: 4.83, y: -3.77, cost: 5, icon: 'venom', name: 'Plague', desc: 'Poisoned monsters you kill burst into a toxic cloud, and you deal +20% to poisoned monsters', wstats: { plague: 3, corrode: 0.2 } },
+  { id: 'venom3', b: 'venom', from: 'venom2', x: 3.89, y: -4.10, cost: 6, icon: 'heart_venom', name: 'Venom Heart', desc: 'Take 20% less poison damage, dashing leaves poison behind, and venom runes and poison effects +15%', astats: { ward_venom: 20, trail_venom: 2, attune_venom: 0.15 } },
+  { id: 'stone1', b: 'stone', from: 'elements', x: 6.57, y: -4.23, cost: 4, icon: 'rock', name: 'Quaking', desc: 'Big weapon hits quake and stun. Stone runes and earth effects +10%', wstats: { quake: 9 }, astats: { attune_stone: 0.1 } },
+  { id: 'stone2', b: 'stone', from: 'stone1', x: 6.25, y: -5.17, cost: 5, icon: 'rock', name: 'Fissure', desc: 'Big hits crack the ground forward, and hits give you guard', wstats: { fissure: 6, guardOnHit: 1 } },
+  { id: 'stone3', b: 'stone', from: 'stone2', x: 5.92, y: -6.12, cost: 6, icon: 'heart_stone', name: 'Stone Heart', desc: 'Take 20% less earth damage, your dash ends in a quake, and stone runes and earth effects +15%', astats: { ward_stone: 20, dashQuake: 7, attune_stone: 0.15 } },
 
   // ---- GENERAL
   { id: 'vigor', b: 'general', from: 'heart', x: 1.3, y: 0.5, cost: 2, icon: 'heart', name: 'Vigor', desc: '+15 max HP', stats: { maxHp: 15 } },
@@ -114,6 +142,13 @@ export function treeStats() {
 export function treeWeaponStats(base) {
   const o = {};
   for (const id of Object.keys(G.tree || {})) { const n = NODE[id]; if (n?.wstats && (!n.fam || n.fam.includes(base))) for (const [k, v] of Object.entries(n.wstats)) o[k] = (o[k] || 0) + v; }
+  return o;
+}
+
+// Armor-side skills (element wards, dash effects, attunement), added up the same way armor upgrades are (see armor.js).
+export function treeArmorStats() {
+  const o = {};
+  for (const id of Object.keys(G.tree || {})) { const n = NODE[id]; if (n?.astats) for (const [k, v] of Object.entries(n.astats)) o[k] = (o[k] || 0) + v; }
   return o;
 }
 
