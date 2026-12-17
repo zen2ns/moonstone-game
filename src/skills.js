@@ -26,11 +26,98 @@ let active = PLAIN;
 const alive = () => G.enemies.filter(e => !e.dead);
 const foes = () => G.enemies.filter(e => !e.dead && !e.prop); // for auto-targeting: don't waste chains on crates
 const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.r);
+
+// ---- The Moonstone's element skills (moontree.js): they make what an element already does stronger.
+// Statuses don't remember who caused them, so these work for the whole party: the best of every knight's skills.
+let PT = {}, ptT = -1;
+export const partyTree = () => PT;
+function refreshPT() {
+  if (G.t - ptT < 0.25 && ptT >= 0) return;
+  ptT = G.t;
+  const o = {};
+  for (const k of (G.knights?.length ? G.knights : [G.player])) {
+    if (!k) continue;
+    const t = G.ctxRun ? G.ctxRun(k, () => treeStats()) : treeStats();
+    for (const [a, v] of Object.entries(t)) o[a] = Math.max(o[a] || 0, v);
+  }
+  PT = o;
+  G.chillSlow = PT.chillUp ? 0.3 : 0.45; // Permafrost: chilled monsters are slower still (enemies.js)
+}
+let elNow = null, boltNow = false; // the element of the effect hitting right now (a blast, a zap...), and "it's a thunderbolt"
+// Extra damage from statuses and marks (used by runes here and by weapon hits in player.js).
+export function elemMul(e) {
+  let m = 1;
+  if (e.chill > 0 && PT.chillDmg) m *= 1 + PT.chillDmg;          // Brittle
+  if (e.poison > 0 && PT.poisonDmg) m *= 1 + PT.poisonDmg;       // Virulence
+  if (e.moonMarkT > G.t && PT.moonMark) m *= 1 + PT.moonMark;    // Moonmark
+  if (e.crackT > G.t && PT.stoneCrack) m *= 1 + PT.stoneCrack;   // Cracked Armor
+  return m;
+}
+// After any hit: Flash Freeze.
+export function elemOnHit(e) {
+  if (PT.freezeChance && e.chill > 0 && !e.dead && !e.boss && !e.prop && !(e.frozen > 0) && Math.random() < PT.freezeChance) {
+    freeze(e, 1.2); addText(e.x, e.y - e.z - e.h - 14, 'FROZEN', '#c4f5ff');
+  }
+}
+export const kbMul = () => 1 + (PT.kbUp || 0); // Gale Force
+let moonBank = 0, guardT = 0;
+// What an element's hit leaves behind: marks, healing, guard.
+function elemAfter(e, el, n) {
+  if (el === 'moon') {
+    if (PT.moonMark) e.moonMarkT = G.t + 3;
+    if (PT.moonHeal && G.player && !G.player.dead) { moonBank += n * PT.moonHeal; if (moonBank >= 1) { const h = Math.floor(moonBank); moonBank -= h; G.player.heal(h); } }
+  }
+  if (el === 'stone') {
+    if (PT.stoneCrack) e.crackT = G.t + 3;
+    if (PT.stoneGuard && G.player?.addGuard && G.t > guardT) { guardT = G.t + 0.3; G.player.addGuard(1); }
+  }
+}
+// A monster died: Wildfire, Plague Burst, Thunderstruck (enemies.js calls this).
+G.elemDeath = e => {
+  if (e.prop || ['crack', 'pylon', 'slimelet'].includes(e.kind)) return;
+  const was = active, wasEl = elNow; active = PLAIN;
+  if (e.burn > 0 && PT.fireBurst) { blast(e.x, e.y, 30, 8, 'ember', { kb: 180, burn: 2, shake: 0.8, hitstop: 0.02 }); sfx.fire(); }
+  if (e.poison > 0 && PT.toxicBurst) {
+    hazard(e.x, e.y, 26, 'venom', 3, 2);
+    for (const o of enemiesIn(e.x, e.y, 34)) poison(o, 4);
+    ring(e.x, e.y, '#86d84a', 2, 30, 0.35);
+  }
+  if (PT.boltKill && e._el === 'storm' && !e._bolt && G.t - (e._elT || 0) < 0.25) skyBolt(e.x, e.y, 10);
+  active = was; elNow = wasEl;
+};
+// A monster moving fast from a hit: Wall Slam and Bowling (enemies.js calls this every frame).
+G.elemKnock = (e, blocked) => {
+  if (e.prop || e.dead || e.boss) return;
+  const sp = Math.hypot(e.ivx || 0, e.ivy || 0);
+  if (sp < 150) return;
+  if (blocked && PT.wallSlam && !(e.slamT > G.t)) {
+    e.slamT = G.t + 0.6;
+    const n = Math.round(4 + sp * 0.025);
+    e.ivx *= 0.2; e.ivy *= 0.2;
+    e.hurt(n, 0, 0, 0, true, 0.5);
+    dust(e.x, e.y, 8, '#8a83a0'); shake(0.8); addText(e.x, e.y - e.z - e.h - 14, 'SLAM', '#eafffa');
+  }
+  if (PT.windBowl && !(e.bowlT > G.t)) {
+    for (const o of alive()) {
+      if (o === e || o.prop || o.boss || o.bowlT > G.t || dist(o.x, o.y, e.x, e.y) > e.r + o.r + 2) continue;
+      o.bowlT = G.t + 0.5; e.bowlT = G.t + 0.3;
+      const dx = o.x - e.x, dy = o.y - e.y, l = Math.hypot(dx, dy) || 1;
+      o.hurt(Math.round(3 + sp * 0.015), dx / l, dy / l, sp * 0.7, true, 0.4);
+      ring(o.x, o.y, '#86e3d2', 2, 14, 0.2);
+    }
+  }
+};
 function strike(e, dmg, ax, ay, kb, big, stun = 0) {
-  const d = Math.hypot(ax, ay) || 1, x = active.extra;
+  const d = Math.hypot(ax, ay) || 1, x = active.extra, el = elNow || active.el;
   if (x) { stun += x.stun || 0; kb *= 1 + (x.kb || 0); }
-  const n = Math.max(1, Math.round(dmg * active.mul));
+  let mul = elemMul(e);
+  if (el === 'storm' && PT.stormUp) { mul *= 1 + PT.stormUp; stun += 0.2; } // Overcharge
+  kb *= kbMul();
+  const n = Math.max(1, Math.round(dmg * active.mul * mul));
+  if (el) { e._el = el; e._elT = G.t; e._bolt = boltNow; }
   e.hurt(n, ax / d, ay / d, kb, big, stun);
+  if (el) elemAfter(e, el, n);
+  elemOnHit(e);
   if (active.rune) runeHitFX(e, ax / d, ay / d, big);
   if (active.siphon) siphon(n * active.siphon);
   if (x) { if (x.burn) burn(e, x.burn); if (x.chill) chill(e, x.chill); if (x.poison) poison(e, x.poison); }
@@ -72,9 +159,9 @@ function tick(e, n, color) {
 // Siphon rune upgrade: rune damage slowly heals you.
 let siphonBank = 0;
 function siphon(v) { siphonBank += v; if (siphonBank >= 1) { const h = Math.floor(siphonBank); siphonBank -= h; G.player.heal(h); } }
-const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t); };
-const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t); };
-const poison = (e, t) => { e.poison = Math.max(e.poison || 0, t); };
+const burn = (e, t) => { e.burn = Math.max(e.burn || 0, t * (1 + (PT.burnUp || 0))); };   // Stoke the Flames
+const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t * (1 + (PT.chillUp || 0))); }; // Permafrost
+const poison = (e, t) => { e.poison = Math.max(e.poison || 0, t * (1 + (PT.poisonUp || 0))); }; // Lingering Venom
 function freeze(e, t) {
   if (!(e.frozen > 0)) spell({ layer: 'air', e, update() { return e.frozen > 0 && !e.dead; }, draw: ctx => drawIce(ctx, e), end() { spark(e.x, e.y, e.h / 2, '#c4f5ff', 10, 90); } });
   e.frozen = Math.max(e.frozen || 0, t); e.stun = Math.max(e.stun, t); chill(e, t + 1.5);
@@ -85,13 +172,17 @@ function particle(x, y, z, color, o = {}) {
 function blast(x, y, r, dmg, el, o = {}) {
   const c = ELEMENTS[el];
   r *= active.area;
+  if (el === 'moon' && PT.moonBig) r *= 1 + PT.moonBig;                                   // Full Bloom
+  if (el === 'stone' && PT.quakeUp) { r *= 1 + PT.quakeUp; o = { ...o, stun: (o.stun || 0) + 0.3 }; } // Aftershock
   let hit = 0;
+  const wasEl = elNow; elNow = el;
   for (const e of enemiesIn(x, y, r)) {
     strike(e, dmg, e.x - x, e.y - y, o.kb ?? 220, true, o.stun || 0);
     if (o.burn) burn(e, o.burn);
     if (o.chill) chill(e, o.chill);
     hit++;
   }
+  elNow = wasEl;
   ring(x, y, c.mid, 2, r, 0.3); ring(x, y, c.light, 2, r * 0.6, 0.22);
   spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
   const t = active.rune ? active.tier : 0;
@@ -835,10 +926,13 @@ for (const [k, r] of Object.entries(RUNES)) r.key = k;
 // ---------------- forge effects on weapons and armor
 // Lightning that jumps from enemy `e` to up to n others nearby.
 function zapFrom(e, n, dmg) {
+  n += PT.zapMore || 0; // Arc
   const others = alive().filter(o => o !== e && dist(o.x, o.y, e.x, e.y) < 75).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y)).slice(0, n);
   if (!others.length) return;
   const pts = [[e.x, e.y - e.z - e.h / 2]];
+  const wasEl = elNow; elNow = 'storm';
   for (const o of others) { strike(o, dmg, o.x - e.x, o.y - e.y, 60, false, 0.2); pts.push([o.x, o.y - o.z - o.h / 2]); }
+  elNow = wasEl;
   sfx.zap();
   spell({ pts, update() { return this.t < 0.16; }, draw(ctx) { drawBolt(ctx, this.pts, 'storm', 0); } });
 }
@@ -967,7 +1061,7 @@ function motes(x, y, n, dmg) {
         const sp = Math.hypot(this.vx, this.vy); if (sp > 220) { this.vx *= 220 / sp; this.vy *= 220 / sp; }
         this.x += this.vx * dt; this.y += this.vy * dt;
         if (Math.random() < 0.6) particle(this.x, this.y, this.z, '#a9a2ff', { vz: 0, grav: 0, life: 0.25 });
-        if (T && bd < T.r + 4) { strike(T, dmg, this.vx, this.vy, 60, false); spark(this.x, this.y, this.z, '#f1efff', 6, 80); return false; }
+        if (T && bd < T.r + 4) { const w = elNow; elNow = 'moon'; strike(T, dmg, this.vx, this.vy, 60, false); elNow = w; spark(this.x, this.y, this.z, '#f1efff', 6, 80); return false; }
       },
       draw(ctx) { ctx.fillStyle = '#f1efff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y - this.z) - 1, 3, 3); ctx.fillStyle = '#a9a2ff'; ctx.fillRect(Math.round(this.x), Math.round(this.y - this.z), 1, 1); },
       light() { return [this.x, this.y - this.z, 18, 0.7, '#a9a2ff', 0.35]; } });
@@ -1066,7 +1160,7 @@ function iceShards(p, n, dmg) {
 function skyBolt(x, y, dmg) {
   sfx.zap();
   spell({ update() { return this.t < 0.18; }, draw(ctx) { drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
-  blast(x, y, 30, dmg, 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 });
+  boltNow = true; blast(x, y, 30, dmg, 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 }); boltNow = false; // (a bolt's kills don't call more bolts)
 }
 
 // Things that happen when a weapon hit kills an enemy.
@@ -1174,11 +1268,18 @@ export function updateSpells(dt) {
   G.spells = G.spells.filter(s => !s.dead);
 
   // statuses on enemies
+  refreshPT();
   for (const e of G.enemies) {
     if (e.dead) continue;
     if (e.burn > 0) {
       e.burn -= dt; e.burnTick = (e.burnTick ?? 0.5) - dt;
-      if (e.burnTick <= 0) { e.burnTick = 0.5; tick(e, 2, '#ffb36b'); }
+      if (e.burnTick <= 0) {
+        e.burnTick = 0.5; tick(e, Math.round(2 * (1 + (PT.burnUp || 0))), '#ffb36b');
+        if (PT.fireSpread && !e.dead && Math.random() < 0.4) { // Spreading Flames: catches the nearest monster that isn't burning yet
+          const o = alive().find(o => o !== e && !o.prop && !(o.burn > 0) && dist(o.x, o.y, e.x, e.y) < e.r + o.r + 14);
+          if (o) { o.burn = 2; spark(o.x, o.y, o.h / 2, '#f07a2a', 5, 60); }
+        }
+      }
       if (Math.random() < 0.35) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#f07a2a' : '#ffd98a', { vz: rand(20, 40), grav: -10, life: 0.45 });
     }
     if (e.chill > 0) {
@@ -1193,7 +1294,7 @@ export function updateSpells(dt) {
     }
     if (e.poison > 0) {
       e.poison -= dt; e.poisonTick = (e.poisonTick ?? 0.5) - dt;
-      if (e.poisonTick <= 0) { e.poisonTick = 0.5; tick(e, 2, '#c9ff8a'); }
+      if (e.poisonTick <= 0) { e.poisonTick = PT.poisonUp ? 0.35 : 0.5; tick(e, 2, '#c9ff8a'); }
       if (Math.random() < 0.25) particle(e.x + rand(-e.r, e.r), e.y, e.z + rand(2, e.h), Math.random() < 0.5 ? '#86d84a' : '#2f7a1f', { vz: rand(5, 15), grav: -5, life: 0.5 });
     }
   }

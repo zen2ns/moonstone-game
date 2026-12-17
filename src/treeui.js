@@ -1,6 +1,7 @@
 // The Moonstone skill web menu (the skills themselves are in moontree.js).
 // The web is drawn in "game pixels" (the HUD's --s scale): lines in an SVG, skills as little round buttons with pixel icons.
 // Hover (or click) a skill to read it on the card to the right; click it again to buy it.
+// The web is bigger than its window: drag it (or use the mouse wheel; shift + wheel goes up and down) to look around.
 // The first Light or Dark skill asks you to click twice: that choice seals the other side forever.
 
 import { G } from './state.js';
@@ -8,7 +9,7 @@ import { SHARD, have, matIconURL } from './materials.js';
 import { sfx } from './sfx.js';
 import { BRANCHES, NODES, NODE, owns, chosenSide, sealed, reachable, migrateTree } from './moontree.js';
 
-const U = 18, PAD = 9, DOT = 12; // one web step, the margin, a skill's size (game pixels)
+const U = 27, PAD = 22, DOT = 14; // one web step, the margin, a skill's size (game pixels)
 const minX = Math.min(...NODES.map(n => n.x)), maxX = Math.max(...NODES.map(n => n.x));
 const minY = Math.min(...NODES.map(n => n.y)), maxY = Math.max(...NODES.map(n => n.y));
 const WW = Math.round((maxX - minX) * U + PAD * 2), WH = Math.round((maxY - minY) * U + PAD * 2);
@@ -115,6 +116,8 @@ function build() { // the web's shape never changes: build the DOM once, then re
     label('SPECIAL ROOMS', px(NODE.sense) + 9, py(NODE.sense) - 1, BRANCHES.rooms.color) +
     label('LIGHT', px(NODE.vessel) - 6, py(NODE.vessel) - 14, BRANCHES.light.color) +
     label('DARK', px(NODE.blood) - 4, py(NODE.blood) + 8, BRANCHES.dark.color) +
+    ['ember', 'frost', 'storm', 'moon', 'gale', 'venom', 'stone'].map(el => { const h = NODE.elements, t = NODE[el + '4'], k = 1.2;
+      return label({ ember: 'FIRE', frost: 'ICE', storm: 'LIGHTNING', moon: 'MOON', gale: 'WIND', venom: 'POISON', stone: 'EARTH' }[el], px(h) + (px(t) - px(h)) * k, py(h) + (py(t) - py(h)) * k, BRANCHES[el].color, 'center'); }).join('') +
     label('CHOOSE ONE, FOREVER', 4, py(heart) + 3, '#857d97', 'small') +
     NODES.map(n => `<button class="tdot" data-node="${n.id}" style="left:${S(px(n) - DOT / 2)};top:${S(py(n) - DOT / 2)};--bc:${BRANCHES[n.b].color}">` +
       `<img src="${iconURL(n.icon)}" alt=""></button>`).join('');
@@ -147,6 +150,8 @@ export function openTree() {
   if (back) msg = `The Moonstone has changed: your old skills were refunded (+${back} shards).`;
   if (!$('t-web').firstChild) build();
   render(); $('moontree').classList.add('show'); sfx.chime();
+  const v = $('t-view'), k = $('t-web').offsetWidth / WW; // (game pixels -> screen pixels)
+  v.scrollLeft = px(NODE.heart) * k - v.clientWidth * 0.42; v.scrollTop = py(NODE.heart) * k - v.clientHeight * 0.5;
 }
 export function closeTree() { if (!G.treeOpen) return; G.treeOpen = false; $('moontree').classList.remove('show'); G.onTreeClose?.(); }
 function buy(n) {
@@ -177,6 +182,12 @@ export function initTree() {
     if (confirmSide && confirmSide !== n.id) confirmSide = null;
     focus = n.id; buy(n); render();
   });
+  const view = $('t-view');
+  let drag = null;
+  view.addEventListener('mousedown', e => { if (e.target.closest('[data-node]')) return; drag = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop }; view.classList.add('drag'); });
+  window.addEventListener('mousemove', e => { if (!drag) return; view.scrollLeft = drag.l - (e.clientX - drag.x); view.scrollTop = drag.t - (e.clientY - drag.y); });
+  window.addEventListener('mouseup', () => { drag = null; view.classList.remove('drag'); });
+  view.addEventListener('wheel', e => { e.preventDefault(); if (e.shiftKey) view.scrollTop += e.deltaY; else { view.scrollLeft += e.deltaY + e.deltaX; } }, { passive: false });
   root.addEventListener('mouseover', e => {
     const el = e.target.closest('[data-node]');
     if (!el || el.dataset.node === focus) return;

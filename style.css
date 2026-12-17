@@ -45,7 +45,9 @@ body.playing #hud { opacity: 1; }
 #t-close { cursor: pointer; color: #857d97; font-family: sans-serif; font-size: calc(var(--s) * 6px); }
 #t-close:hover { color: #fff; }
 .tbody { display: flex; gap: calc(var(--s) * 5px); align-items: stretch; }
-#t-web { position: relative; flex: none; background: radial-gradient(circle at 48% 61%, #2a1d44 0, #140f1e 55%, #0f0c16 100%); border: calc(var(--s) * 1px) solid #2c2739; }
+#t-view { position: relative; flex: none; width: calc(var(--s) * 340px); height: calc(var(--s) * 200px); overflow: auto; border: calc(var(--s) * 1px) solid #2c2739; background: #0f0c16; cursor: grab; scrollbar-width: thin; scrollbar-color: #4f4769 #13101b; }
+#t-view.drag { cursor: grabbing; }
+#t-web { position: relative; flex: none; background: radial-gradient(circle at 40% 55%, #2a1d44 0, #140f1e 45%, #0f0c16 100%); }
 #t-web svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 #t-web line { stroke: #2c2739; stroke-width: 1.2; }
 #t-web line.open { stroke: #5d5671; stroke-dasharray: 2 1.5; }
@@ -55,8 +57,9 @@ body.playing #hud { opacity: 1; }
 #t-web .trift.light { stroke: #c4f5ff; opacity: .5; } #t-web .trift.dark { stroke: #c48cff; opacity: .5; }
 .tlabel { position: absolute; white-space: nowrap; font-size: calc(var(--s) * 3px); letter-spacing: .05em; text-shadow: 0 0 calc(var(--s) * 2px) #000, 0 calc(var(--s) * .5px) 0 #000; pointer-events: none; opacity: .85; }
 .tlabel.small { font-size: calc(var(--s) * 2.4px); }
-.tdot { position: absolute; width: calc(var(--s) * 12px); height: calc(var(--s) * 12px); padding: 0; border-radius: 50%; border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.tdot img { width: calc(var(--s) * 9px); height: calc(var(--s) * 9px); image-rendering: pixelated; pointer-events: none; }
+.tlabel.center { transform: translate(-50%, -50%); }
+.tdot { position: absolute; width: calc(var(--s) * 14px); height: calc(var(--s) * 14px); padding: 0; border-radius: 50%; border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.tdot img { width: calc(var(--s) * 11px); height: calc(var(--s) * 11px); image-rendering: pixelated; pointer-events: none; }
 .tdot.locked img { opacity: .3; filter: grayscale(1); }
 .tdot.open { border-color: #6b6480; } .tdot.open img { opacity: .7; }
 .tdot.buy { border-color: var(--bc); box-shadow: 0 0 calc(var(--s) * 3px) var(--bc); animation: tpulse 1.4s ease-in-out infinite; }

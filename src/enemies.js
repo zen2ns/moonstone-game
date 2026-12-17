@@ -188,6 +188,7 @@ export class Enemy {
       const e = new Enemy('slimelet', this.x + s * 5, this.y); e.ivx = s * 120; e.ivy = rand(-40, 40); G.enemies.push(e);
     }
     if (this.kind === 'priest') for (const e of G.enemies) if (e.master === this.nid && !e.dead) e.die(); // its skeletons fall apart
+    G.elemDeath?.(this); // the Moonstone's element skills: Wildfire, Plague Burst, Thunderstruck (skills.js)
     if (this.noLoot) return; // raised by a Bone Priest: no loot
     if (this.moon) G.onMoonDeath?.(this); // moon-touched: leaves remains you can devour (corruption.js)
     if (!this.prop && G.run) G.run.kills++;
@@ -224,10 +225,11 @@ export class Enemy {
     if (this.kind === 'banshee') this.bansheeFx(dt); // scream rings
     if (this.slashT > 0) this.slashT -= dt;
     if (this.stun > 0) this.stun -= dt;
-    else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * 0.45 : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
+    else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * (G.chillSlow ?? 0.45) : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
 
     if (!this.fly && this.kind !== 'lurker' && G.deepAt?.(this.x, this.y)) { this.x = ox + (this.x - ox) * 0.55; this.y = oy + (this.y - oy) * 0.55; } // wading
-    slide(this, ox, oy, this.r, this.fly);
+    const blocked = slide(this, ox, oy, this.r, this.fly);
+    G.elemKnock?.(this, blocked); // Wall Slam, Bowling (skills.js)
   }
 
   toPlayer() {
