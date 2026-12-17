@@ -215,10 +215,11 @@ export const SPECIAL = {
       if (t.sold || t.gone) return null;
       if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
       if (t.pact && (G.bless || []).includes(t.pact)) return null;
-      if (t.pact) return 'ACCEPT THE PACT';
+      if (t.pact) return G.shadowLoose?.(G.player) ? 'BEAT YOUR SHADOW FIRST' : 'ACCEPT THE PACT';
       return t.price ? 'BUY  ' + priceFor(t) + 'G' : 'TAKE';
     },
     use(t) {
+      if (t.pact && G.shadowLoose?.(G.player)) { addText(t.x, t.y - 34, 'BEAT YOUR SHADOW FIRST', '#ff8ae0', true); sfx.fizzle(); return; } // a pact would corrupt you more
       const price = priceFor(t);
       if (price && G.gold < price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
       G.gold -= price;

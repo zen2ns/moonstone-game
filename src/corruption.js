@@ -45,6 +45,13 @@ export function addCorruption(k, n) {
   return add;
 }
 const maxOf = k => ctxRun(k, () => corrMax());
+// Your shadow is loose (your bar is full, or it's still out fighting): nothing can corrupt you more until you beat it.
+export function shadowLoose(k) {
+  if (!k) return false;
+  return G.enemies.some(e => e.kind === 'shadow' && !e.dead && e.ownerKid === (k.kid ?? 0)) || (k.corr || 0) >= maxOf(k);
+}
+const LOOSE_MSG = 'BEAT YOUR SHADOW FIRST';
+function looseNo(k, x, y) { addText(x, y, LOOSE_MSG, '#ff8ae0', true); sfx.fizzle(); }
 export function cleanse(k, frac) { k.corr = Math.max(0, (k.corr || 0) - maxOf(k) * frac); }
 
 // Every frame, for each knight (player.js passive): timers, little violet motes, and the shadow when the bar is full.
@@ -67,12 +74,13 @@ function corrTick(k, dt) {
 export function requestSurge() {
   const k = G.me;
   if (!k || k.dead || k.ready || G.state !== 'play') return;
+  if (shadowLoose(k)) { looseNo(k, k.x, k.y - 32); return; }
   if (k.surgeCd > 0) { addText(k.x, k.y - 32, 'SURGE IN ' + Math.ceil(k.surgeCd), '#857d97'); sfx.fizzle(); return; }
   if (isClient()) { toHost(['surge']); k.surgeCd = surgeCdOf(); return; } // (the host does it for real and sends it back)
   doSurge(k);
 }
 export function doSurge(k) {
-  if (!k || k.dead || k.surgeCd > 0) return;
+  if (!k || k.dead || k.surgeCd > 0 || shadowLoose(k)) return;
   ctxRun(k, () => {
     const st = treeStats(), big = st.surgeBlast ? 2 : 1;
     k.surgeT = SURGE_TIME * (1 + (st.surgeTime || 0)); k.surgeCd = surgeCdOf();
@@ -104,9 +112,10 @@ function onMoonDeath(e) {
 }
 const REMAINS = {
   range: 22,
-  label: t => t.eaten ? null : 'DEVOUR',
+  label: t => t.eaten ? null : shadowLoose(G.player) ? LOOSE_MSG : 'DEVOUR',
   use(t) {
     const k = G.player;
+    if (shadowLoose(k)) { looseNo(k, t.x, t.y - 34); return; }
     t.eaten = true; t.t = 0;
     const st = treeStats(), heal = Math.round(k.maxHp * 0.3 * (1 + (st.devour || 0)));
     k.heal(heal);
@@ -615,7 +624,7 @@ export function drawCorruptionHUD(ctx) {
   ctx.fillStyle = VIOLET_D; ctx.fillRect(bx, by + 4, fw, 1);
   pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', bx + w / 2, by - 7, full ? '#ff8ae0' : '#a98ad0');
   // Moon Surge: the X key, dark while it recharges
-  const sx = bx + w + 4, ready = !(k.surgeCd > 0);
+  const sx = bx + w + 4, ready = !(k.surgeCd > 0) && !shadowLoose(k);
   ctx.fillStyle = OUT; ctx.fillRect(sx, y0 - 1, 9, 9);
   ctx.fillStyle = k.surgeT > 0 ? VIOLET_L : ready ? '#6a2ab0' : '#2a2040'; ctx.fillRect(sx + 1, y0, 7, 7);
   if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(sx + 1, y0, 7, Math.ceil(7 * Math.min(1, k.surgeCd / surgeCdOf()))); }
@@ -684,6 +693,7 @@ const MOONSTONE = {
 // ---------------- setup
 export function initCorruption() {
   G.onShard = onShard;
+  G.shadowLoose = shadowLoose;
   SPECIAL.moonstone = MOONSTONE;
   PROMPT_Y.moonstone = 58;
   G.addCorruption = addCorruption;

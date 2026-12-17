@@ -1889,6 +1889,7 @@ function updateStillDrop(d, dt) {
     if (k.dead) continue;
     const kd = dist(d.x, d.y, k.x, k.y);
     if ((k.kid ?? 0) === d.lockKid) { if (kd > 26) d.lockKid = -1; continue; }
+    if (d.type === SHARD && kd < 13 && G.shadowLoose?.(k)) { if (!(d.warnT > G.t)) { d.warnT = G.t + 2; addText(k.x, k.y - 30, 'BEAT YOUR SHADOW FIRST', '#ff8ae0'); } continue; } // a shard would corrupt you more
     if (d.t > 0.4 && kd < 13) { (G.ctxRun ? G.ctxRun(k, () => pickUp(d, k), { diff: true }) : pickUp(d, k)); break; }
   }
 }
