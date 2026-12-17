@@ -1,41 +1,43 @@
-// Run blessings: buffs that last until the run ends (death or returning to the Workshop).
-// Moon altars offer 1 of 3 BLESSINGS; blood altars give a random DARK blessing for some of your max HP.
+// Everything that changes your stats besides gear:
+//   - PACTS from moon altars: strong, last until the run ends, and each one costs corruption (see corruption.js)
+//   - the Moonstone skill tree (moontree.js): permanent
+//   - Moon Surge (X) while it's going
 // stats: dmg (weapon damage, fraction), speed (fraction), def (armor points), cdr (rune cooldown points),
 //        regen (HP/s), maxHp (flat), dodge (chance), dashCd (fraction), lifesteal (fraction of damage dealt), goldMul (fraction)
 
 import { G } from './state.js';
+import { treeStats, corrMax } from './moontree.js';
 
-export const BLESSINGS = {
-  fury:  { name: 'Moon Fury',   desc: '+15% weapon damage',          color: '#ff8a5a', stats: { dmg: 0.15 } },
-  swift: { name: 'Swift Tide',  desc: '+12% move speed',             color: '#7fe8ff', stats: { speed: 0.12 } },
-  stone: { name: 'Stone Skin',  desc: '+8 armor',                    color: '#b4aecb', stats: { def: 8 } },
-  leech: { name: 'Blood Moon',  desc: 'heal 4% of damage you deal',  color: '#ff4d6d', stats: { lifesteal: 0.04 } },
-  runes: { name: 'Rune Haste',  desc: 'runes recharge 15% faster',   color: '#b77bff', stats: { cdr: 15 } },
-  well:  { name: 'Moonwell',    desc: 'regenerate 0.6 HP a second',  color: '#7dff9a', stats: { regen: 0.6 } },
-  vigor: { name: 'Vigor',       desc: '+20 max HP',                  color: '#9fffb0', stats: { maxHp: 20 } },
-  luck:  { name: 'Lucky Star',  desc: '8% chance to dodge a hit',    color: '#ffe066', stats: { dodge: 0.08 } },
-  fleet: { name: 'Fleet Foot',  desc: 'dash recharges 25% faster',   color: '#eafffa', stats: { dashCd: 0.25 } },
-  greed: { name: 'Greed',       desc: '+50% gold',                   color: '#ffd34a', stats: { goldMul: 0.5 } },
+export const PACTS = {
+  fury:   { name: 'Moon Fury',     desc: '+30% weapon damage',               color: '#ff8a5a', stats: { dmg: 0.3 } },
+  haste:  { name: 'Lunar Haste',   desc: '+18% speed, dash 35% faster',      color: '#7fe8ff', stats: { speed: 0.18, dashCd: 0.35 } },
+  shell:  { name: 'Night Shell',   desc: '+15 armor',                        color: '#b4aecb', stats: { def: 15 } },
+  blood:  { name: 'Blood Moon',    desc: 'heal 7% of damage you deal',       color: '#ff4d6d', stats: { lifesteal: 0.07 } },
+  arcana: { name: 'Dark Arcana',   desc: 'runes recharge 30% faster',        color: '#b77bff', stats: { cdr: 30 } },
+  vigor:  { name: 'Night Vigor',   desc: '+40 max HP',                       color: '#9fffb0', stats: { maxHp: 40 } },
+  veil:   { name: 'Shadow Veil',   desc: '15% chance to dodge a hit',        color: '#eafffa', stats: { dodge: 0.15 } },
+  well:   { name: 'Moonwell',      desc: 'regenerate 1.2 HP a second',       color: '#7dff9a', stats: { regen: 1.2 } },
+  greed:  { name: 'Gilded Moon',   desc: '+80% gold',                        color: '#ffd34a', stats: { goldMul: 0.8 } },
 };
-export const DARK_BLESSINGS = {
-  wrath:   { name: 'Wrath',       desc: '+35% weapon damage',               color: '#ff3a2a', stats: { dmg: 0.35 } },
-  vampire: { name: 'Vampire',     desc: 'heal 9% of damage you deal',       color: '#d0204a', stats: { lifesteal: 0.09 } },
-  frenzy:  { name: 'Blood Haste', desc: '+25% speed, dash 40% faster',      color: '#ff6a8a', stats: { speed: 0.25, dashCd: 0.4 } },
-  arcana:  { name: 'Dark Arcana', desc: 'runes recharge 35% faster',        color: '#a03af0', stats: { cdr: 35 } },
-  iron:    { name: 'Iron Blood',  desc: '+18 armor',                        color: '#c4bfd6', stats: { def: 18 } },
-};
-export const SACRIFICE_HP = 15;
-export const blessingDef = k => BLESSINGS[k] || DARK_BLESSINGS[k];
+export const PACT_COST = 30; // corruption
+export const blessingDef = k => PACTS[k];
 
-// Sum of every blessing this run (plus the max HP the blood altars took).
+// Moon Surge (X): what it gives while it lasts.
+export const SURGE = { dmg: 0.4, speed: 0.2 };
+
+// Sum of your pacts, your skill tree, Moon Surge and Eclipse.
 export function blessStats() {
   const o = {};
-  for (const k of G.bless || []) for (const [s, v] of Object.entries(blessingDef(k).stats)) o[s] = (o[s] || 0) + v;
-  if (G.sacrificed) o.maxHp = (o.maxHp || 0) - G.sacrificed;
+  const add = st => { for (const [s, v] of Object.entries(st)) o[s] = (o[s] || 0) + v; };
+  for (const k of G.bless || []) if (PACTS[k]) add(PACTS[k].stats);
+  const t = treeStats(); add(t);
+  const p = G.player;
+  if (p && p.surgeT > 0) add(SURGE);
+  if (p && t.eclipse) o.dmg = (o.dmg || 0) + t.eclipse * Math.min(1, (p.corr || 0) / corrMax());
   return o;
 }
 export function addBlessing(k) {
   (G.bless = G.bless || []).push(k);
   const b = blessingDef(k);
-  if (b.stats.maxHp > 0 && G.player) G.player.hp += b.stats.maxHp; // Vigor also heals what it adds
+  if (b.stats.maxHp > 0 && G.player) G.player.hp += b.stats.maxHp; // Night Vigor also heals what it adds
 }

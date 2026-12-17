@@ -6,8 +6,7 @@
 //   cursed      - a cursed chest: opening it locks the room and calls elite guardians; beat them for the loot
 //   trial       - an obelisk: survive 30 seconds of endless monsters for a reward
 //   duel        - a champion statue: challenge it and it comes alive as an elite
-//   altar       - a moon altar: pick 1 of 3 blessings for the rest of the run
-//   sacrifice   - a blood altar: trade max HP for a strong dark blessing
+//   altar       - a moon altar: the Moonstone offers 3 pacts (strong, for the rest of the run); each costs corruption
 //   adventurer  - a lost adventurer asks for some materials and repays you on the next floor
 //   mimic       - looks exactly like a treasure room... until you open the chest
 //   secret      - hidden behind a cracked wall in another room; break the wall to find it
@@ -21,19 +20,20 @@ import { S, OUT, weaponIcon, armorIcon } from './sprites.js';
 import { Enemy, spawnDrop } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
-import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType, rollQuality } from './materials.js';
+import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType, rollQuality, SHARD } from './materials.js';
 import { TILE } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear, rarityOf } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
-import { BLESSINGS, DARK_BLESSINGS, SACRIFICE_HP, addBlessing, blessingDef } from './blessings.js';
+import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
+import { treeStats } from './moontree.js';
 import { startFight, lockRoom, poolHere, FLOORS, reviveAll } from './room.js';
 
 // ---------------- the pool of special rooms (weights: how often each shows up)
 export const SPECIAL_POOL = [
   ['shop', 3], ['witch', 2], ['treasure', 3], ['forge', 2], ['heal', 2], ['gamble', 1.5], ['cursed', 1.5], ['trial', 1.5],
-  ['duel', 1.5], ['altar', 2], ['sacrifice', 1], ['adventurer', 1.2], ['mimic', 1], ['secret', 1.5],
+  ['duel', 1.5], ['altar', 2.5], ['adventurer', 1.2], ['mimic', 1], ['secret', 1.5],
 ];
 export const ROOM_LABEL = {
   treasure: 'TREASURE', forge: 'FORGE', heal: 'MOON SPRING', boss: 'PORTAL OPEN', start: 'EXPLORE',
@@ -138,16 +138,12 @@ export const SPECIAL_TEMPLATES = {
   altar: { type: 'altar', size: [15, 15, 11, 11], build(m, a, r) {
     a.thing({ kind: 'moonaltar', x: m.dcx * TILE + 8, y: (m.dcy - 2) * TILE + 6 });
     for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 3);
-    const keys = Object.keys(BLESSINGS), picks = [];
-    while (picks.length < 4 && keys.length) picks.push(keys.splice(Math.floor(Math.random() * keys.length), 1)[0]);
-    picks.forEach((bk, i) => a.thing({ kind: 'pedestal', bless: bk, price: 0, group: 'altar' + m.id, x: m.dcx * TILE + 8 + (i - 1.5) * 44, y: (m.dcy + 1) * TILE + 10 }));
+    // 3 pacts (4 if someone in the party has the Dark Pact skill)
+    const n = 3 + ((G.knights?.length ? G.knights : [G.player]).some(k => G.ctxRun ? G.ctxRun(k, () => treeStats().pactPick) : treeStats().pactPick) ? 1 : 0);
+    const keys = Object.keys(PACTS), picks = [];
+    while (picks.length < n && keys.length) picks.push(keys.splice(Math.floor(Math.random() * keys.length), 1)[0]);
+    picks.forEach((bk, i) => a.thing({ kind: 'pedestal', pact: bk, price: 0, group: 'altar' + m.id, x: m.dcx * TILE + 8 + (i - (n - 1) / 2) * 44, y: (m.dcy + 1) * TILE + 10 }));
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
-  } },
-  sacrifice: { type: 'sacrifice', size: [13, 13, 11, 11], build(m, a) {
-    a.thing({ kind: 'bloodaltar', x: m.dcx * TILE + 8, y: (m.dcy - 1) * TILE + 6, used: false });
-    for (let x = m.dcx - 1; x <= m.dcx + 1; x++) a.block(x, m.dcy - 2);
-    for (const [x, y] of [[m.dcx - 3, m.dcy - 2], [m.dcx + 3, m.dcy - 2], [m.dcx - 3, m.dcy + 1], [m.dcx + 3, m.dcy + 1]]) a.candle(x, y);
-    a.moss = 0.1;
   } },
   adventurer: { type: 'adventurer', size: [13, 15, 11, 11], build(m, a, r) {
     const want = BASE_MATS[Math.floor(r() * BASE_MATS.length)];
@@ -209,14 +205,14 @@ export function specialHUD() {
 
 // ---------------- the things themselves
 export const SPECIAL = {
-  // A stone pedestal with something floating over it: gear to buy, a rune to take, a potion, or a blessing orb.
+  // A stone pedestal with something floating over it: gear to buy, a rune to take, a potion, or a pact orb.
   pedestal: {
     range: 20,
     label(t) {
       if (t.sold || t.gone) return null;
       if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
-      if (t.bless && (G.bless || []).includes(t.bless)) return null;
-      if (t.bless) return 'CHOOSE';
+      if (t.pact && (G.bless || []).includes(t.pact)) return null;
+      if (t.pact) return 'ACCEPT THE PACT';
       return t.price ? 'BUY  ' + t.price + 'G' : 'TAKE';
     },
     use(t) {
@@ -224,7 +220,7 @@ export const SPECIAL = {
       G.gold -= t.price || 0;
       t.sold = true; t.t = 0;
       if (t.potion) { G.player.heal(Math.round(G.player.maxHp * 0.5)); sfx.crystal(); addText(t.x, t.y - 34, 'HEALED', '#7dff9a', true); }
-      else if (t.bless) { addBlessing(t.bless); const b = blessingDef(t.bless); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); }
+      else if (t.pact) { addBlessing(t.pact); G.addCorruption?.(G.player, PACT_COST); const b = blessingDef(t.pact); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); ring(G.player.x, G.player.y, '#b05fff', 2, 28, 0.4); }
       else giveGear(t.item, t.x, t.y, t.price ? 'BOUGHT' : 'THE WITCH GIVES YOU');
       spark(t.x, t.y - 18, 4, '#ffe066', 16, 100);
       if (t.group) { const picked = [...(t.picked || []), me()]; for (const o of G.level.things) if (o.group === t.group) o.picked = picked;
@@ -242,22 +238,23 @@ export const SPECIAL = {
       const bob = Math.round(Math.sin(G.t * 3 + x) * 1.5), cy = y - 24 + bob;
       ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       // glow under the item
-      ctx.globalAlpha *= 0.35; ctx.fillStyle = t.bless ? blessingDef(t.bless).color : t.potion ? '#ff5c6c' : t.item.startsWith('rune_') ? '#b77bff' : '#ffe066';
+      ctx.globalAlpha *= 0.35; ctx.fillStyle = t.pact ? blessingDef(t.pact).color : t.potion ? '#ff5c6c' : t.item.startsWith('rune_') ? '#b77bff' : '#ffe066';
       ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
-      if (t.bless) drawBlessOrb(ctx, x, cy, blessingDef(t.bless).color);
+      if (t.pact) drawBlessOrb(ctx, x, cy, blessingDef(t.pact).color);
       else if (t.potion) drawPotion(ctx, x, cy);
       else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) pixelText(ctx, t.price + 'G', x, y + 3, G.gold >= t.price ? '#ffd34a' : '#ff5c6c');
       if (G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
-        const name = t.bless ? blessingDef(t.bless).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
-        const desc = t.bless ? blessingDef(t.bless).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;
-        pixelText(ctx, name, x, cy - 22, '#ffffff');
-        if (desc) pixelText(ctx, desc, x, cy - 15, t.bless ? blessingDef(t.bless).color : '#7dff9a');
+        const name = t.pact ? blessingDef(t.pact).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
+        const desc = t.pact ? blessingDef(t.pact).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;
+        pixelText(ctx, name, x, cy - (t.pact ? 29 : 22), '#ffffff');
+        if (desc) pixelText(ctx, desc, x, cy - (t.pact ? 22 : 15), t.pact ? blessingDef(t.pact).color : '#7dff9a');
+        if (t.pact) pixelText(ctx, 'COSTS ' + PACT_COST + ' CORRUPTION', x, cy - 15, '#c48cff');
       }
     },
-    light: t => (t.sold || t.gone) ? null : [t.x, t.y - 24, 34, 0.6, t.bless ? blessingDef(t.bless).color : t.potion ? '#ff5c6c' : '#ffe066', 0.2],
+    light: t => (t.sold || t.gone) ? null : [t.x, t.y - 24, 34, 0.6, t.pact ? blessingDef(t.pact).color : t.potion ? '#ff5c6c' : '#ffe066', 0.2],
   },
 
   // People. They talk when you come close.
@@ -317,7 +314,7 @@ export const SPECIAL = {
       else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }
       else if (r < 0.9) { t.result = 'ESSENCE!'; for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), x, y); sfx.crystal(); }
       else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(rollGear({ boost: 1.5 }), x, y, 'JACKPOT'); }
-      else { const ks = Object.keys(BLESSINGS).filter(k => !(G.bless || []).includes(k)); const k = ks[randi(0, ks.length - 1)]; if (k) { addBlessing(k); t.result = 'BLESSED: ' + BLESSINGS[k].name.toUpperCase(); sfx.chime(); } }
+      else { t.result = 'A MOONSTONE SHARD!'; spawnDrop(SHARD, x, y); sfx.chime(); }
       addText(t.x, t.y - 46, t.result, '#ffd34a', true);
       if (t.uses >= 4) setTimeout(() => addText(t.x, t.y - 56, 'THE IDOL GOES QUIET', '#857d97', true), 900);
       ring(t.x, t.y - 20, '#ffd34a', 3, 30, 0.4);
@@ -468,34 +465,6 @@ export const SPECIAL = {
       if (Math.random() < 0.15) G.particles.push({ x: x + rand(-18, 18), y, z: rand(0, 14), vx: 0, vy: 0, vz: 10, grav: 0, life: 0.8, max: 0.8, color: '#c4f5ff', size: 1 });
     },
     light: t => [t.x, t.y - 30, 90, 0.8, '#c4f5ff', 0.3],
-  },
-
-  // Blood altar: pay max HP, get a dark blessing.
-  bloodaltar: {
-    range: 30,
-    label: t => (t.usedBy || []).includes(me()) ? null : `SACRIFICE ${SACRIFICE_HP} MAX HP`,
-    use(t) {
-      const ks = Object.keys(DARK_BLESSINGS).filter(k => !(G.bless || []).includes(k));
-      if (!ks.length) { addText(t.x, t.y - 40, 'THE ALTAR IS SATED', '#ff5c6c', true); return; }
-      (t.usedBy = t.usedBy || []).push(me()); t.used = t.usedBy.length >= partySize(); t.t = 0;
-      const k = ks[randi(0, ks.length - 1)], b = DARK_BLESSINGS[k];
-      G.sacrificed = (G.sacrificed || 0) + SACRIFICE_HP;
-      addBlessing(k);
-      banner(b.name.toUpperCase(), 'red'); addText(t.x, t.y - 46, b.desc.toUpperCase(), b.color, true);
-      addText(G.player.x, G.player.y - 30, '-' + SACRIFICE_HP + ' MAX HP', '#ff5c6c', true);
-      sfx.hurt(); sfx.boom(); shake3();
-      ring(G.player.x, G.player.y, '#d0204a', 4, 46, 0.5); spark(G.player.x, G.player.y, 10, '#ff4d6d', 24, 130, 0.7);
-    },
-    draw(ctx, t) {
-      const x = Math.round(t.x), y = Math.round(t.y);
-      R(ctx, x - 20, y - 18, 40, 19, OUT); R(ctx, x - 19, y - 17, 38, 17, '#3a2a36'); R(ctx, x - 19, y - 17, 38, 3, '#5a3a4a');
-      const c = t.used ? '#5a2030' : (Math.floor(G.t * 3) % 2 ? '#ff4d5e' : '#d0204a');
-      for (const dx of [-14, -7, 0, 7, 14]) R(ctx, x + dx - 1, y - 10, 3, 4, c); // runes
-      R(ctx, x - 9, y - 24, 18, 7, OUT); R(ctx, x - 8, y - 23, 16, 5, '#6b4a5a'); R(ctx, x - 7, y - 23, 14, 2, t.used ? '#4a1828' : '#b0102a'); // bowl of blood
-      if (!t.used) { const k = (G.t * 1.2) % 1; R(ctx, x + 8, Math.round(y - 18 + k * 16), 1, 2, '#d0204a'); }
-      R(ctx, x - 20, y - 2, 40, 2, '#2a1a24');
-    },
-    light: t => [t.x, t.y - 16, 60, 0.8, '#d0204a', t.used ? 0.1 : 0.3],
   },
 
   campfire: {

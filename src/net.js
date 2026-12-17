@@ -36,16 +36,16 @@ export const isClient = () => NET.role === 'client';
 export const isHost = () => NET.role !== 'client';
 export const online = () => NET.role === 'client' || NET.conns.size > 0;
 const PEER_PREFIX = 'moonstone-knights-';
-const PROF = ['items', 'equip', 'materials', 'gold', 'bless', 'sacrificed', 'goldFrac', 'crystal'];
+const PROF = ['items', 'equip', 'materials', 'gold', 'bless', 'sacrificed', 'goldFrac', 'crystal', 'tree'];
 const FX = ['particles', 'rings', 'texts', 'slashes', 'impacts'];
-const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle', 'shrine']);
-const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom'];
+const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle', 'shrine', 'moonstone']);
+const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom', 'corr', 'surgeT', 'surgeCd', 'corrFlash', 'lastLit'];
 
 // ---------------- knights
 export function makeKnight(kid, name, color, local) {
   const k = new Player(240, 230);
   Object.assign(k, { kid, name, color, local, ready: false });
-  if (!local) k.p = { items: [], equip: {}, materials: {}, gold: 0, bless: [], sacrificed: 0, goldFrac: 0, crystal: color };
+  if (!local) k.p = { items: [], equip: {}, materials: {}, gold: 0, bless: [], sacrificed: 0, goldFrac: 0, crystal: color, tree: {} };
   return k;
 }
 export const knight = kid => G.knights.find(k => k.kid === kid) || null;
@@ -291,7 +291,7 @@ function onHostMessage(kid, msg) {
       Object.assign(k, s);
       if (msg[2]) { // their profile changed (forged something, equipped something, changed color)
         const p = msg[2];
-        k.p.items = p.items; k.p.equip = p.equip; k.p.materials = p.materials; k.p.crystal = p.crystal;
+        k.p.items = p.items; k.p.equip = p.equip; k.p.materials = p.materials; k.p.crystal = p.crystal; k.p.tree = p.tree || {};
       }
       break;
     }
@@ -305,6 +305,7 @@ function onHostMessage(kid, msg) {
       G.mouse.x = m.x; G.mouse.y = m.y;
     }, { diff: true, origin: true }); break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
+    case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'drop': dropFrom(k, msg[1] || {}); break;
     case 'fx': for (const [a, o] of msg[1]) {
       o._s = 1; o._o = kid;
@@ -446,7 +447,7 @@ export function clientNetTick(dt) {
   if (NET.stT > 0 || !NET.host?.open || G.waitLevel) return; // (between floors: wait for the new one)
   NET.stT = 1 / 30;
   const st = { ...G.me, seq: NET.levelSeq }; delete st.p; delete st.glaive; for (const f of HOST_OWNED) delete st[f];
-  const prof = { items: G.items, equip: G.equip, materials: G.materials, crystal: G.crystal };
+  const prof = { items: G.items, equip: G.equip, materials: G.materials, crystal: G.crystal, tree: G.tree };
   const ps = JSON.stringify(prof);
   toHost(['st', st, ps !== NET.profStr ? prof : null]);
   NET.profStr = ps;

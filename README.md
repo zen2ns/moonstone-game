@@ -18,7 +18,7 @@ On networks that block direct connections (like many school networks), the game 
 - **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
 - **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.
 - **Falling:** a knight who runs out of health becomes a gravestone and comes back with half health when the room is cleared. If **every** knight falls, the run is over and the party goes back to the Workshop.
-- **Loot:** everyone has their own gold, materials and gear. Drop gear or materials from the inventory (Q) to give them to a friend: dropped things stay where they land until someone walks over them. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **4 blessings**: each knight takes one, first come, first served. The blood altar takes one sacrifice from each knight.
+- **Loot:** everyone has their own gold, materials and gear. Drop gear or materials from the inventory (Q) to give them to a friend: dropped things stay where they land until someone walks over them. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **3 pacts**: each knight takes one, first come, first served. Moonstone Shards are a currency, not a material: you can't drop or trade them. Corruption is your own: nobody can take yours or give you theirs, but everyone fights your shadow.
 - **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
@@ -26,7 +26,7 @@ On networks that block direct connections (like many school networks), the game 
 The small **DEV** button in the bottom-right corner of the title screen turns on infinite materials (999 of everything, always topped up). It stays on until you click it again. Your real materials are set aside while it's on, and those are what your account saves, so turning it off gives you back exactly what you had. Anything you forge or upgrade in dev mode you keep.
 
 ## Accounts
-On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold and blessings reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
+On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold, pacts and corruption reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
 
 **Accounts are saved online** (Firebase), so you can log in from any computer or browser. Passwords need at least 6 characters. A ☁ next to your name means you're saved online.
 - **You stay logged in**: open the game again and you're already in. Press **LOG OUT** to stop that (do it on shared computers).
@@ -40,9 +40,28 @@ On the title screen, make an account (username + password) or log in. While you'
 | Left click | **Tap**: your weapon's attack. **Hold**: its charged special (shield: block) |
 | Right click / E | Cast your rune skills |
 | Space | Dash (you can't be hit while dashing) |
+| X | **Moon Surge** (costs corruption, see below) |
 | I / Tab | Inventory: an **Equipment** tab (click gear to equip it) and a **Materials** tab. **Q** drops what the mouse is over (**Shift+Q**: a whole stack of materials) |
 | F | Use things: forges, chests, shops, altars... Ready up at portals |
 | Esc | Pause (solo only) · M: mute |
+
+## Corruption and the Moonstone
+The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open its **skill tree**: three branches of buffs you buy with Moonstone Shards. What you unlock stays forever.
+- **Light** (resisting corruption): Steady Mind (20% less corruption), Stone Skin (+6 armor), Clear Spring (moon springs cleanse twice as much), Lucky Star (6% dodge), Deep Vessel (30% bigger bar), Last Light (once a run, a killing blow leaves you at 1 HP).
+- **Moon** (raw power): Vigor (+15 max HP), Swift Tide (+8% speed), Moon Fury (+10% damage), Fleet Foot (dash recharges 20% faster), Rune Haste (runes recharge 12% faster), Moonwell (regenerate 0.5 HP a second).
+- **Dark** (using corruption): Hunger (devouring heals twice as much), Blood Moon (3% lifesteal), Full Moon (Moon Surge lasts 50% longer), Dark Pact (moon altars offer a 4th pact), Eclipse (the fuller your bar, the harder you hit, up to +25%), Moon-Eaten (Moon Surge's blast is twice as big).
+- Each branch costs 2, 3, 4, 5, 6, then 8 shards, and opens in order.
+
+Every knight has a **corruption bar** (bottom left, the same size for everyone: 100). Being greedy with moon power fills it:
+- **Picking up a Moonstone Shard: +8.** Shards don't fly to you like other drops, so taking one is a choice.
+- **Moon Surge (X): +20.** A violet blast around you, then 7 seconds of +40% damage and +20% speed. 14 second cooldown.
+- **Devouring: +12.** About 1 in 8 monsters is **moon-touched** (violet outline). When one dies it leaves glowing remains: press **F** to devour them and heal 30% of your max HP.
+- **Moon altar pacts: +30.** Each knight picks 1 of 3 pacts that last the run (Moon Fury +30% damage, Lunar Haste, Night Shell +15 armor, Blood Moon 7% lifesteal, Dark Arcana, Night Vigor +40 HP, Shadow Veil 15% dodge, Moonwell, Gilded Moon +80% gold).
+- **Moon springs** heal you fully and cleanse 40% of your bar (once per knight).
+
+When your bar fills, **your shadow tears free**: a dark copy of you with your weapon, your HP and your runes' element, and the room locks until it's beaten. It swings combos (parry them), shoots volleys if you carry a bow, dashes at you down a red lane, fires rings of moon orbs, bursts your rune's element under you, and sinks into the floor to erupt under you (**eclipse**). Below half health it gets faster and calls two copies of itself that all dash at once. **Beating it empties your bar.** Dying never costs you shards.
+
+Gear forge upgrades are switched off for now (`GEAR_UPGRADES` in `src/forge.js`, all the code is still there); runes still level up at the forge.
 
 ## Weapons
 You carry one weapon, and everything is on left click. Every weapon has a 3-hit combo: keep tapping to go hit 1, 2, then a bigger 3rd hit. Stop tapping and it starts over.
@@ -235,7 +254,8 @@ You start in the **Workshop** (the hub): a forge, the mirror shrine (your color 
 The Workshop and every dungeon **forge room** have a forge. Walk up to it and press **F**. The game pauses while the menu is open.
 
 - **Craft**: forge new weapons, armor and runes (cost in red = not enough).
-- **Upgrade**: pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
+- **Runes**: level up your runes (see below). *Weapon and armor upgrades are shelved for now: the rest of this list describes them for when they come back (`GEAR_UPGRADES` in `src/forge.js`).*
+- **Upgrade** (shelved): pick an item, click one of your materials below it, press **Forge**, then choose 1 of 3 upgrades.
   - The material's **type** decides what kind of upgrade you get. A ★ next to a material means it has an upgrade made just for that item.
   - The material's **quality** decides how strong it is: gray = Common, blue = Rare, purple = Epic, orange = Legendary (e.g. Iron → Steel → Moonsteel → Sunsteel).
   - **Every upgrade costs one Moonstone Shard** plus the material (a little more material for each upgrade already on the item). Shards are rare, so pick which gear is worth it.
@@ -248,7 +268,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 - **Basic materials**: Wood, Stone, Metal, Leather, String, plus an **essence** for each element. Each comes in 4 qualities. Common drops everywhere, Rare sometimes, Epic rarely; **Legendary materials only come from the final boss or from fusing**.
 - **Monster parts**: each kind of monster drops its own. Bone (skeletons, archers), Bat Wing, Slime Gel, Ectoplasm (ghosts), Mite Shell, Venom Gland (spitters), Brute Horn. Elite monsters always drop one.
 - **Boss trophies**: Drowned Crown (Warden), Hellhound Fang (Hound), Golem Heart (Golem). Every Legendary piece needs one.
-- **Moonstone Shards**: for upgrades. From bosses (one set per knight), elites (sometimes), treasure chests (often), and sometimes from clearing a room.
+- **Moonstone Shards**: a currency for the Moonstone's skill tree, rune tiers and fusing (they show next to your gold, not in your bag). From bosses (one set per knight), elites (sometimes), treasure chests (often), and sometimes from clearing a room.
 
 **Recipes**: basic gear takes just two materials. Better gear takes 2 + 2 materials of its rarity plus monster parts (Rare: 1, Epic: 2) or a boss trophy (Legendary). Which part depends on the gear's theme: frost gear wants Ectoplasm, venom gear Slime Gel, storm gear Bat Wings and so on. The tooltip on every material says where it comes from. For now, the **developer chest** (in the Workshop) gives a pile of everything.
 
@@ -284,18 +304,17 @@ Monsters, crates, urns, chests and cleared rooms drop **gold coins** (shown next
 Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 - **Shop:** a merchant sells two pieces of gear or armor and a healing potion for gold.
 - **Witch's hut:** the witch offers four runes. Each knight takes one for free; the rest vanish once everyone has chosen.
-- **Treasure room:** a chest with new gear. **Forge room** and **Moon spring** (full heal once) are here too.
-- **Gambling shrine:** feed the golden idol gold (10, then 15, 20, 25) and it spins: nothing, double gold, materials, essences, gear, or a free blessing.
+- **Treasure room:** a chest with new gear. **Forge room** and **Moon spring** (full heal and cleanses 40% of your corruption, once per knight) are here too.
+- **Gambling shrine:** feed the golden idol gold (10, then 15, 20, 25) and it spins: nothing, double gold, materials, essences, gear, or a Moonstone Shard.
 - **Cursed vault:** a chained chest. Opening it locks the doors and calls glowing **elite** guardians. Beat them for gear, gold and essences.
 - **Arena trial:** touch the obelisk and survive 30 seconds of monsters that never stop coming, then claim a reward chest.
 - **Statue duel:** challenge the champion statue and it comes alive as an elite. Beat it for a reward chest.
-- **Moon altar:** each knight picks 1 of 4 **blessings** that last the whole run (more damage, speed, armor, lifesteal, regen, max HP, dodge, faster dash, faster runes, more gold).
-- **Blood altar:** each knight may give up 15 max HP for a strong dark blessing (Wrath, Vampire, Blood Haste, Dark Arcana, Iron Blood).
+- **Moon altar:** each knight picks 1 of 3 **pacts** that last the whole run, and each costs 30 corruption (see Corruption above).
 - **Lost adventurer:** asks for 3 of a material. Help them and a gift chest waits for you at the start of the next floor.
 - **Mimic:** looks exactly like a treasure room, until you open the chest and it bites back. Kill it for the real treasure.
 - **Secret room:** hidden behind a **cracked wall** in some room's north wall. Hit the crack to break it open and find a chest and a pile of gold.
 
-**Elites** are stronger, quicker versions of normal monsters with a gold glow and a little crown. Your blessings are listed under your gold in the top right.
+**Elites** are stronger, quicker versions of normal monsters with a gold glow and a little crown. Your pacts are listed under your gold in the top right.
 - **Monsters hit hard, but every attack is telegraphed**: the ground shows where the hit will land (a lane for lunges, a wedge for slashes, a circle for dives, lines for shots). It turns red right before the hit. Watch for it and dash.
 - **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword who rises out of the water. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), lunges forward in a long sword thrust (red lane), spins his sword around himself, drives it into the floor to send out a **tidal wave** you have to dash through, fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. His eyes turn red when he rages: two spins, waves going both ways. Below half health he rages: faster, double cleaves, double rings. Beating a miniboss drops a treasure chest and opens a **portal to the next floor**, which is harder.
 - **Miniboss: The Crypt Hound.** A huge skeletal dog with ghost-fire on its spine. It circles you fast, snaps when you're close (parry the bite), pounces (red circle), and from far away marks a red lane and charges. Dodge and it slams into the wall, **dazed**: your opening. It also breathes a cone of ghost-fire that follows you, and **burrows**: it vanishes into the floor, tunnels toward you, and bursts out under a red circle. It howls up bats at 2/3 and 1/3 health; below half it frenzies (red fire, double bites, double charges that leave burning ground, bone shards on landing).
@@ -331,7 +350,9 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/ui.js`: inventory screen and weapon HUD.
 - `src/room.js`: the dungeon generator, room templates, crypt art, traps, waves, minimap, the secret wall.
 - `src/specials.js`: the special rooms (shop, witch, gambling, cursed vault, trial, duel, altars, adventurer, mimic, secret room).
-- `src/blessings.js`: run blessings from the moon and blood altars.
+- `src/blessings.js`: moon altar pacts and adding up every buff (pacts, the tree, Moon Surge, Eclipse).
+- `src/corruption.js`: the corruption bar, Moon Surge, moon-touched monsters and their remains, the shadow (AI and drawing), the Moonstone in the Workshop.
+- `src/moontree.js`: the skill tree's nodes and stats. `src/treeui.js`: its menu.
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.

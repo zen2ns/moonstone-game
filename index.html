@@ -15,7 +15,7 @@
 
     <div id="hud">
           <div id="hud-top"><span id="roominfo">ROOM 1</span><span id="waveinfo"></span></div>
-      <div id="hud-right"><div id="gold"></div><div id="bless"></div></div>
+      <div id="hud-right"><div id="shards" title="Moonstone Shards: spend them at the Moonstone in the Workshop"></div><div id="gold"></div><div id="bless"></div></div>
       <div id="weapons"></div>
       <div id="mute"></div>
     </div>
@@ -28,6 +28,15 @@
         <div class="m-row"><label for="c-name">NAME</label><input id="c-name" maxlength="10" autocomplete="off" spellcheck="false"></div>
         <div class="m-row"><label>COLOR</label><div id="c-colors"></div><span id="c-cname"></span></div>
         <div class="m-row"><button id="c-done">DONE</button></div>
+      </div>
+    </div>
+
+    <div id="moontree">
+      <div class="inv-panel tree-panel">
+        <div class="inv-head"><h3>THE MOONSTONE</h3><span id="t-shards"></span><span id="t-close">✕</span></div>
+        <p class="tsub">Spend Moonstone Shards. What you unlock is yours forever.</p>
+        <div id="t-cols"></div>
+        <p class="inv-hint" id="t-hint"></p>
       </div>
     </div>
 
@@ -53,7 +62,7 @@
 
     <div id="forge">
       <div class="inv-panel forge-panel">
-        <div class="inv-head"><h3>FORGE</h3><div class="tabs"><span data-tab="craft">CRAFT</span><span data-tab="upgrade">UPGRADE</span><span data-tab="fuse">FUSE</span><span data-tab="scrap">SCRAP</span></div><span id="forge-close">✕</span></div>
+        <div class="inv-head"><h3>FORGE</h3><div class="tabs"><span data-tab="craft">CRAFT</span><span data-tab="upgrade">RUNES</span><span data-tab="fuse">FUSE</span><span data-tab="scrap">SCRAP</span></div><span id="forge-close">✕</span></div>
         <div class="forge-body">
           <div id="forge-mats"></div>
           <div id="forge-main"></div>

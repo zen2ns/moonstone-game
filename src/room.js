@@ -17,6 +17,7 @@
 import { G, W, H, ROOM, clamp, dist, rand, randi, TAU, shake } from './state.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
+import { treeStats } from './moontree.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
@@ -166,6 +167,7 @@ const TEMPLATES = {
     G.forge = f;
     a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon' });
     a.thing({ kind: 'shrine', x: (m.tx1 - 4) * TILE + 8, y: (m.ty0 + 3) * TILE }); // the mirror shrine: change your color and name
+    a.thing({ kind: 'moonstone', x: m.dcx * TILE + 8, y: m.dcy * TILE + 14 }); a.block(m.dcx, m.dcy); // the Moonstone: the skill tree (moontree.js)
     a.block(m.tx1 - 4, m.ty0 + 2);
     for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
@@ -547,7 +549,7 @@ export function enterHub(opts = {}) {
   const m = L.rooms[0]; m.seen = m.visited = true;
   if (!opts.client) {
     placeProps(L);
-    for (const k of party()) { k.dead = false; k.ready = false; if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } }
+    for (const k of party()) { k.dead = false; k.ready = false; Object.assign(k, { corr: 0, surgeT: 0, surgeCd: 0, lastLit: false }); if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } } // (corruption starts empty every run)
     G.onFreshStart?.();
     for (const k of party()) k.hp = k.maxHp;
     putPlayer(m, m.py1 - 20);
@@ -701,6 +703,7 @@ export function updateRoom(dt) {
       const e = new Enemy(g.kind, g.x, g.y);
       if (g.elite) e.makeElite();
       if (g.master) { e.master = g.master; e.noLoot = true; } // raised by a Bone Priest
+      G.onSpawn?.(e, g); // some monsters are moon-touched (corruption.js)
       G.enemies.push(e);
       spark(g.x, g.y, 4, '#7fe8ff', 10, 80);
       ring(g.x, g.y, '#7fe8ff', 2, g.big ? 40 : 16, 0.25);
@@ -823,7 +826,8 @@ export function computeInteract(k) {
   for (const t of L.things) {
     const d = dist(t.x, t.y, k.x, k.y), sp = SPECIAL[t.kind];
     if (t.kind === 'chest' && !t.opened) offer(t, d, 24, 'OPEN');
-    else if (t.kind === 'fountain' && !t.used) offer(t, d, 32, 'DRINK');
+    else if (t.kind === 'fountain' && !t.used && !(t.usedBy || []).includes(k.kid ?? 0)) offer(t, d, 32, 'DRINK');
+    else if (t.kind === 'moonstone') offer(t, d, 30, 'THE MOONSTONE');
     else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
     else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : party().length > 1 ? 'READY' : 'ENTER');
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
@@ -835,9 +839,11 @@ export function useThing(t, k) {
   ctxRun(k, () => {
     if (t.kind === 'chest') openChest(t);
     else if (t.kind === 'fountain') {
-      t.used = true; k.heal(k.maxHp); sfx.chime(); sfx.crystal();
+      (t.usedBy = t.usedBy || []).push(k.kid ?? 0); t.used = t.usedBy.length >= party().length; // (one drink for each knight)
+      k.heal(k.maxHp); sfx.chime(); sfx.crystal();
+      const had = k.corr || 0; G.cleanse?.(k, 0.4 * (1 + (treeStats().cleanse || 0))); // and it washes away some corruption (never all)
       ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(k.x, k.y, 10, '#7dff9a', 20, 100);
-      addText(k.x, k.y - 30, 'FULLY HEALED', '#7dff9a', true);
+      addText(k.x, k.y - 30, had > (k.corr || 0) ? 'HEALED AND CLEANSED' : 'FULLY HEALED', '#7dff9a', true);
     } else if (t.kind === 'portal') { // ready up: you stop moving until everyone is ready (or you un-ready)
       k.ready = !k.ready; k.action = null; k.blocking = false; G.readyPortal = t; sfx.chime();
       if (k.ready) { ring(k.x, k.y, '#b77bff', 3, 24, 0.4); k.x += (t.x - k.x) * 0.3; }

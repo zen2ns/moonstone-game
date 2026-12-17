@@ -31,6 +31,36 @@ body.playing #hud { opacity: 1; }
 #mats { display: flex; gap: calc(var(--s) * 4px); }
 #gold { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #ffd34a; }
 #gold i { display: inline-block; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); border-radius: 50%; background: #ffd34a; border: calc(var(--s) * 0.5px) solid #8a5a1a; }
+#shards { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #7fe8ff; }
+#shards i { display: inline-block; width: calc(var(--s) * 3px); height: calc(var(--s) * 4px); background: #7fe8ff; border: calc(var(--s) * 0.5px) solid #1d6fa3; transform: skewX(-12deg); }
+/* the Moonstone's skill tree */
+#moontree { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.75); font-size: calc(var(--s) * 3px); }
+#moontree.show { display: flex; }
+.tree-panel { width: calc(var(--s) * 300px); border-color: #6a2ab0; }
+.tree-panel .inv-head h3 { color: #e0b8ff; text-shadow: 0 calc(var(--s) * 1px) 0 #6a2ab0; }
+#t-shards { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #7fe8ff; font-size: calc(var(--s) * 5px); margin-left: auto; margin-right: calc(var(--s) * 8px); }
+#t-shards img { width: calc(var(--s) * 9px); height: calc(var(--s) * 9px); image-rendering: pixelated; }
+#t-close { cursor: pointer; color: #857d97; font-family: sans-serif; font-size: calc(var(--s) * 6px); }
+#t-close:hover { color: #fff; }
+.tsub { color: #a98ad0; margin: 0 0 calc(var(--s) * 4px); text-align: center; }
+#t-cols { display: flex; gap: calc(var(--s) * 6px); }
+.tcol { flex: 1; display: flex; flex-direction: column; align-items: stretch; }
+.tcol h4 { text-align: center; color: var(--bc); margin: 0 0 calc(var(--s) * 3px); font-size: calc(var(--s) * 4px); text-shadow: 0 0 calc(var(--s) * 3px) var(--bc); }
+.tnode { position: relative; border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626; padding: calc(var(--s) * 2px) calc(var(--s) * 3px); cursor: pointer; min-height: calc(var(--s) * 19px); }
+.tnode b { display: block; color: #857d97; margin-bottom: calc(var(--s) * 1px); }
+.tnode p { margin: 0; color: #5d5671; line-height: 1.35; padding-right: calc(var(--s) * 12px); }
+.tnode.open b { color: #e9e4f5; } .tnode.open p { color: #a39db8; }
+.tnode.open { border-color: #6b6480; }
+.tnode.buy { border-color: var(--bc); box-shadow: 0 0 calc(var(--s) * 3px) var(--bc); }
+.tnode.buy:hover { background: #2c2739; }
+.tnode.own { border-color: var(--bc); background: #241c36; }
+.tnode.own b { color: var(--bc); } .tnode.own p { color: #cfc6e0; }
+.tcost { position: absolute; right: calc(var(--s) * 2px); top: calc(var(--s) * 2px); display: flex; align-items: center; gap: calc(var(--s) * 1px); color: #7fe8ff; }
+.tcost img { width: calc(var(--s) * 6px); height: calc(var(--s) * 6px); image-rendering: pixelated; }
+.tcost.short { color: #ff7a7a; }
+.tcost.owned { color: var(--bc); font-size: .8em; top: auto; bottom: calc(var(--s) * 2px); }
+.tlink { display: block; width: calc(var(--s) * 1px); height: calc(var(--s) * 3px); margin: 0 auto; background: #3d3750; }
+.tlink.on { background: var(--bc); }
 #bless { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.8em; }
 .mat, #crystal { display: flex; align-items: center; gap: calc(var(--s) * 2px); }
 .mat i, #crystal i { display: inline-block; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); transform: rotate(45deg); border: calc(var(--s) * 0.5px) solid #1b1626; }

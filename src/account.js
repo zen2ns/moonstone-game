@@ -184,6 +184,7 @@ function loadSave(s) {
   const ids = new Set(G.items.map(i => i.id));
   for (const [slot, id] of Object.entries(s.equip || {})) if (slot in G.equip) G.equip[slot] = ids.has(id) ? id : null;
   for (const [k, n] of Object.entries(s.materials || {})) if (k in G.materials && n > 0) G.materials[k] = n;
+  G.tree = { ...(s.tree || {}) }; // the Moonstone skill tree
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }
@@ -195,7 +196,7 @@ export function saveNow() {
   if (!ACC.user || G.state !== 'play') return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
-  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials() }; // (not dev mode's 999s)
+  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), tree: G.tree || {} }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
   acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;

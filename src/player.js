@@ -719,6 +719,7 @@ export class Player {
     this.sinceHit = (this.sinceHit || 0) + dt;
     if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
     accTick(this, dt); // accessory abilities (orbiting stars, wisp, auras...)
+    G.corrTick?.(this, dt); // corruption, Moon Surge, your shadow (corruption.js)
   }
   // Multiplayer hooks (see net.js): a joined player's dash effects, rune casts and direct hits also go to the host.
   dashFx(phase) { dashEffects(this, phase); accDash(this, phase); G.netHook?.('dash', this, phase); }
@@ -778,6 +779,9 @@ export class Player {
     G.vignette = 1;
     addText(this.cx, this.cy - 18, dmg, '#ff5c6c');
     spark(this.cx, this.y, 12, CRYSTALS[G.crystal].mid, 8, 100);
+    if (this.hp <= 0 && !this.lastLit && blessStats().lastLight) { // Last Light (skill tree): once a run
+      this.lastLit = true; this.hp = 1; ring(this.x, this.y, '#c4f5ff', 3, 34, 0.5); addText(this.cx, this.cy - 26, 'LAST LIGHT', '#c4f5ff', true);
+    }
     if (this.hp <= 0 && st.secondWind && this.windRoom !== G.zone) { // Second Wind chest: survive once per room
       this.windRoom = G.zone; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
     }

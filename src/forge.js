@@ -1,4 +1,8 @@
-// The forge: craft new gear, upgrade gear, or scrap gear for a few parts.
+// The forge: craft new gear, upgrade runes, fuse materials, or scrap gear for a few parts.
+//
+// SHELVED: upgrading weapons and armor. Getting a new weapon is more fun than upgrading an old one, so the forge
+// only upgrades runes now. All of the gear-upgrade code below still works: set GEAR_UPGRADES to true to bring it
+// back. (Gear that already has upgrades keeps them.)
 //
 // UPGRADING: pick an item, then pick ONE material for the anvil.
 //   - The material's TYPE decides what kind of upgrades are offered (metal -> damage, wood -> speed, fire essence -> burn...),
@@ -356,6 +360,7 @@ export function rollUpgrades(it, key) {
 
 // ---------------- the menu
 const $ = id => document.getElementById(id);
+export const GEAR_UPGRADES = false;
 const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, options: null, msg: '', only: false, fuse: null };
 // Your items, rarest first (the sort keeps the order you got them in for items of the same rarity).
 export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - itemRarity(a));
@@ -430,7 +435,8 @@ function renderUpgrade() {
     return `<div class="cards">` + F.options.map((o, i) =>
       `<div class="card" data-pick="${i}" style="border-color:${TIER_COLOR[o.rarity]}"><img class="uicon" src="${upgradeIconURL(o)}" alt=""><b style="color:${TIER_COLOR[o.rarity]}">${o.special ? '★ ' : ''}${o.name}</b><p>${o.desc}</p></div>`).join('') + '</div>';
   }
-  const grid = byRarity(G.items).map(i => cell(i, i.id === F.item)).join('');
+  const list = GEAR_UPGRADES ? G.items : G.items.filter(i => kindOf(i.type) === 'rune'); // (only runes while gear upgrades are shelved)
+  const grid = byRarity(list).map(i => cell(i, i.id === F.item)).join('') || '<p class="fempty">No runes yet. Find them in the crypt, or forge one.</p>';
   let d = '<div class="big empty"></div>';
   if (it && kindOf(it.type) === 'rune') {
     const k = it.type.slice(5), tier = it.tier || 1, el = RUNES[k].el;
@@ -442,7 +448,7 @@ function renderUpgrade() {
         `<span class="mname" style="color:${TIER_COLOR[tier]}">${matName(key)} <span class="muted">(${n})</span></span>${shardChip()}<button class="fbtn" data-act="tierup" ${ok ? '' : 'disabled'}>FORGE</button></div>`;
     }
     d = `<div class="uphead">${bigIcon(it.type, it.tier)}<div class="upinfo"><h4>${itemName(it)}</h4><div class="pips">${pips(it)}</div><span class="muted">TIER ${['I', 'II', 'III'][tier - 1]}</span></div></div>` + next;
-  } else if (it) {
+  } else if (it && GEAR_UPGRADES) {
     const full = (it.upgrades?.length || 0) >= slotsOf(it);
     // every material you own, big enough to click; dimmed when you can't afford the next upgrade with it
     const tiles = MAT_TYPES.flatMap(t => QUALITIES.map(q => ({ t, q, k: matKey(t, q) }))).filter(m => have(m.k) > 0).map(m => {
@@ -533,7 +539,7 @@ function onClick(e) {
     pay(freshCost(F.sel)); const it = addItem(F.sel); sfx.chest(); F.msg = `+ ${baseName(F.sel)}`;
     if (WEAPONS[F.sel] && !G.equip.main) { G.equip.main = it.id; F.msg += ' (EQUIPPED)'; } // empty-handed: take it straight away
     G.player.refreshStats?.();
-  } else if (d.act === 'roll' && F.item && F.mat) {
+  } else if (d.act === 'roll' && F.item && F.mat && GEAR_UPGRADES) {
     const it = itemById(F.item), cost = upgradeCost(it, F.mat.split('#')[0]);
     if (have(F.mat) < cost || have(SHARD) < SHARD_COST) return;
     G.materials[F.mat] -= cost; G.materials[SHARD] -= SHARD_COST; F.options = rollUpgrades(it, F.mat); F.mat = null; sfx.crystal();

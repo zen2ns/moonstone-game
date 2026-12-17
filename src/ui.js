@@ -81,7 +81,7 @@ export function renderInventory() {
       html += it ? `<div class="slot filled ${rarCls(it)}" ${rarStyle(it)} data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
     }
   } else { // materials: every kind you have, rarest first, with how many
-    const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0)
+    const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0 && k !== 'shard#0') // (Moonstone Shards are money: top right, next to your gold)
       .sort((a, b) => matTier(b) - matTier(a) || MAT_TYPES.indexOf(splitKey(a).type) - MAT_TYPES.indexOf(splitKey(b).type));
     n = keys.length;
     for (let i = 0; i < Math.max(30, Math.ceil(n / 6) * 6); i++) {

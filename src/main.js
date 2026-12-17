@@ -20,6 +20,9 @@ import { initInventory, weapon } from './weapons.js';
 import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
+import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
+import { initTree, openTree, closeTree } from './treeui.js';
+import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 
 const canvas = document.getElementById('game');
@@ -39,6 +42,8 @@ startMaterials();
 initInventory();
 initUI();
 initForge();
+initCorruption();
+initTree();
 function $(id) { return document.getElementById(id); }
 initNet();
 roomNetSetup();
@@ -48,7 +53,7 @@ G.floor = null;
 // A fresh start (every visit to the Workshop): no gold or blessings. Guests also go back to bare fists and a few
 // materials; a logged-in account keeps all its gear and materials (account.js).
 function freshStart() {
-  if (!loggedIn()) { initInventory(); starterMaterials(); }
+  if (!loggedIn()) { initInventory(); starterMaterials(); G.tree = {}; } // (a guest's skill tree resets too)
   G.gold = 0; G.goldFrac = 0; G.bless = []; G.sacrificed = 0;
   G.me.refreshStats(); G.me.hp = G.me.maxHp; G.me.dead = false; G.me.ready = false;
 }
@@ -195,6 +200,9 @@ function onKey(code, repeat) {
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
+  if (G.treeOpen) { if (code === 'Escape' || code === 'KeyF') closeTree(); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonstone') { openTree(); input.lmb = input.rmb = false; return; }
+  if (code === 'KeyX' && G.state === 'play' && !G.paused && !G.invOpen) { requestSurge(); return; } // Moon Surge
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
@@ -272,7 +280,7 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen || G.custOpen;
+  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen;
   if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
 
@@ -426,6 +434,7 @@ function render() {
   drawMinimap(ctx);
   drawBossBar();
   drawParty();
+  drawCorruptionHUD(ctx);
   if (G.fade > 0) { ctx.fillStyle = `rgba(5,4,10,${G.fade})`; ctx.fillRect(0, 0, W, H); }
   drawCursor();
 }
@@ -474,6 +483,7 @@ function drawParty() {
     ctx.fillStyle = f > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 3);
     ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 1);
     if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(x + 19, y0 + 9, Math.ceil(bw * Math.min(1, k.guard / 30)), 1); }
+    drawPartyCorruption(ctx, k, x + 19, y0 + 5, bw); // corruption: a violet line on top of the health bar
     runes.forEach((it, j) => {
       const rx = x + 19 + j * 11, ry = y0 + 11;
       ctx.fillStyle = OUT; ctx.fillRect(rx - 1, ry - 1, 10, 10);
@@ -491,14 +501,14 @@ function drawParty() {
 
 // Big health bar for the miniboss.
 function drawBossBar() {
-  const b = G.enemies.find(e => e.boss && !e.dead);
+  const b = G.enemies.find(e => e.boss && !e.dead) || G.enemies.find(e => e.kind === 'shadow' && !e.dead); // (a knight's shadow gets one too)
   if (!b) return;
   const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = 30; // (top of the screen: the party's health bars are at the bottom)
-  const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2;
-  pixelText(ctx, ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, b.shield ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
+  const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2, sh = b.kind === 'shadow';
+  pixelText(ctx, b.title || ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, sh ? (angry ? '#ff8ae0' : '#e0b8ff') : b.shield ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
   ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, y0 - 2, w + 4, 8);
-  ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, y0, w, 4);
-  ctx.fillStyle = b.shield ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
+  ctx.fillStyle = sh ? '#1e1430' : '#3a1520'; ctx.fillRect(x0, y0, w, 4);
+  ctx.fillStyle = sh ? (angry ? '#ff5ad0' : '#b05fff') : b.shield ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 1);
   for (const f of [1 / 3, 2 / 3]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
 }
@@ -511,6 +521,8 @@ function drawLighting(sx, sy, cam) {
   const z = G.zone;
   if (z && !z.hall) lights.push([(z.px0 + z.px1) / 2, (z.py0 + z.py1) / 2, Math.max(z.pw, z.ph) * 0.85, 0.45]); // the room you're in is dimly lit
   for (const k of G.knights) if (k !== p && !k.dead) { lights.push([k.x, k.y - 14, 120, 0.4]); lights.push([k.x, k.y - 14, 70, 0.8, CRYSTALS[kColor(k)].glow, 0.2]); }
+  for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && k.surgeT > 0) lights.push([k.x, k.y - 12, 70, 0.8, '#b05fff', 0.35]); // Moon Surge
+  for (const e of G.enemies) if (e.kind === 'shadow' && !e.dead && !e.hidden) lights.push([e.x, e.y - 12, 50, 0.4, '#b05fff', 0.25]);
   if (!p.dead) lights.push([p.x, p.cy, 150, 0.45]);
   if (!p.dead) lights.push([p.x, p.cy, 80, 0.9, c.glow, 0.2]);
   if (!p.dead) for (const [el, n] of Object.entries(p.weaponElementLevels())) lights.push([p.x, p.cy, 18 + Math.min(n, 9) * 2.5, 0.8, ELEMENTS[el].mid, 0.07 + Math.min(n, 9) * 0.012]); // glow from weapon element upgrades
@@ -525,7 +537,7 @@ function drawLighting(sx, sy, cam) {
     if (e.kind === 'spitter') lights.push([e.x, e.y - e.z - 6, e.state === 'charge' ? 34 : 22, 0.6, '#b77bff', 0.25]);
   }
   for (const b of G.projectiles) lights.push([b.x, b.y - b.z, 22, 0.7, b.color, 0.3]);
-  for (const d of G.drops) lights.push([d.x, d.y - 2, 12, 0.5]);
+  for (const d of G.drops) lights.push(d.type === SHARD ? [d.x, d.y - 3, 26, 0.7, '#7fe8ff', 0.3] : [d.x, d.y - 2, 12, 0.5]); // (shards glow so you can find them)
   lights.push(...spellLights(), ...slashLights());
 
   lctx.globalCompositeOperation = 'source-over';
@@ -584,6 +596,8 @@ function updateHUD() {
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
   const gold = `<i></i>${G.gold}`;
   if ($('gold').innerHTML !== gold) $('gold').innerHTML = gold;
+  const sh = `<i></i>${have(SHARD)}`; // Moonstone Shards: money for the Moonstone's skill tree
+  if ($('shards').innerHTML !== sh) $('shards').innerHTML = sh;
   const bl = (G.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
   if ($('bless').innerHTML !== bl) $('bless').innerHTML = bl;
   document.body.classList.toggle('playing', G.state !== 'title');
@@ -595,8 +609,8 @@ function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
   devTick();
-  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen))) step(dt);
-  else if (G.invOpen || G.forgeOpen) G.t += dt; // keep the preview breathing
+  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen))) step(dt);
+  else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
   render();
   updateHUD();
   updateWeaponHUD();

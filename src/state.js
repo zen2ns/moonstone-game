@@ -10,7 +10,8 @@ export const G = {
   t: 0,
   gold: 0,                  // spent at shops and gambling shrines; lost when you die
   run: null,
-  bless: [], sacrificed: 0, // run blessings (moon / blood altars) and the max HP given to blood altars
+  bless: [], sacrificed: 0, // pacts taken at moon altars this run (blessings.js)
+  tree: {},                 // the Moonstone skill tree: what you've unlocked (moontree.js)
   knights: [], me: null,     // every knight in the game (multiplayer) and the one this browser controls                // the current crypt run: boss order, start time, kills, gear found
   state: 'title',           // title | play | dead
   paused: false,

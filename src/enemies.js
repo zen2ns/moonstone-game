@@ -49,6 +49,11 @@ function goldSil(img) {
   if (!GOLD.has(img)) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffd34a'; x.fillRect(0, 0, c.width, c.height); GOLD.set(img, c); }
   return GOLD.get(img);
 }
+const VIOLET = new Map(); // violet silhouettes for moon-touched monsters
+function violetSil(img) {
+  if (!VIOLET.has(img)) { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#b05fff'; x.fillRect(0, 0, c.width, c.height); VIOLET.set(img, c); }
+  return VIOLET.get(img);
+}
 // Every knight (multiplayer) or just you. Area attacks use hitAll so they hit everyone in range.
 const party = () => (G.knights && G.knights.length ? G.knights : [G.player]);
 function hitAll(test, fn) {
@@ -119,7 +124,7 @@ export class Enemy {
   }
 
   hurt(dmg, dx, dy, kb, big, stun = 0) {
-    if (this.dead) return;
+    if (this.dead || this.hidden) return; // (a shadow under the floor can't be hit)
     if (this.kind === 'ghost' && this.state === 'fade' && this.t > 0.25) return; // faded out: can't be hit
     if (this.kind === 'hound' && (this.state === 'under' || (this.state === 'dig' && this.t > 0.3))) return; // underground
     if (this.kind === 'lurker' && (this.state === 'under' || this.state === 'surface')) return; // under the floor
@@ -184,6 +189,7 @@ export class Enemy {
     }
     if (this.kind === 'priest') for (const e of G.enemies) if (e.master === this.nid && !e.dead) e.die(); // its skeletons fall apart
     if (this.noLoot) return; // raised by a Bone Priest: no loot
+    if (this.moon) G.onMoonDeath?.(this); // moon-touched: leaves remains you can devour (corruption.js)
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
     for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type), this.x, this.y);
@@ -1368,7 +1374,7 @@ export class Enemy {
     // Regular enemies' attack warnings (set during their wind-ups): a lane for lunges, a wedge for slashes, a circle
     // where a hop lands, lines for shots. They fill in as the attack gets closer.
     const w = this.warn;
-    if (w && !this.dead && ['wind', 'dive', 'hop', 'charge', 'swing'].includes(this.state)) {
+    if (w && !this.dead && (['wind', 'dive', 'hop', 'charge', 'swing'].includes(this.state) || (this.kind === 'shadow' && ['aim', 'mirror'].includes(this.state) && !this.go))) {
       const k = clamp(w.k, 0, 1), red = k > 0.82 ? '#ff2a1a' : '#ff6a4a';
       if (w.lane) {
         const a = Math.atan2(this.dir.y, this.dir.x), L = w.lane + this.r;
@@ -1393,6 +1399,7 @@ export class Enemy {
       ctx.globalAlpha = 1;
     }
     if (this.kind === 'imp') for (const b of this.bombs) warnEllipse(ctx, b.x, b.y, 24, 15, Math.min(1, b.t / b.fall));
+    if (this.kind === 'shadow' && this.state === 'mirror' && !this.go) for (const c of this.clones || []) warnLane(ctx, c.x, c.y, Math.atan2(c.dir.y, c.dir.x), 150, 16, this.t / 0.75);
     if (this.kind === 'lurker') {
       if (this.state === 'under' || this.state === 'surface' || this.state === 'dive' || this.state === 'sink') { // ripples and a fin cutting the water
         if (this.state === 'surface') warnEllipse(ctx, this.x, this.y, 26, 16, Math.min(1, this.t / 0.65));
@@ -1508,6 +1515,7 @@ export class Enemy {
 
   draw(ctx) {
     if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
+    if (this.kind === 'shadow') { G.drawShadowEnemy?.(ctx, this); return; } // a knight's shadow (corruption.js)
     if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc
       const k = Math.min(1, b.t / b.fall), bx = Math.round(b.x0 + (b.x - b.x0) * k), by = Math.round(b.y0 + (b.y - b.y0) * k - Math.sin(k * Math.PI) * 46 - 8);
       ctx.fillStyle = OUT; ctx.fillRect(bx - 3, by - 3, 6, 6); ctx.fillStyle = '#a3301d'; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = '#ffd34a'; ctx.fillRect(bx - 1, by - 4 - (Math.floor(G.t * 12) % 2), 2, 2);
@@ -1548,6 +1556,16 @@ export class Enemy {
       }
       ctx.restore();
       if (Math.random() < 0.15) G.particles.push({ x: this.x + rand(-this.r, this.r), y: this.y, z: rand(0, this.h), vx: 0, vy: 0, vz: 20, grav: 0, life: 0.5, max: 0.5, color: '#ffd34a', size: 1 });
+    }
+    if (this.moon) { // moon-touched: a pulsing violet outline and rising motes (devour it when it dies)
+      const vi = violetSil(S[base + 'W'] || img), a = 0.5 + 0.35 * Math.sin(G.t * 5 + this.seed);
+      ctx.save(); ctx.globalAlpha = a;
+      for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        ctx.save(); ctx.translate(Math.round(this.x + ox), Math.round(this.y - this.z + oy)); if (this.face < 0) ctx.scale(-1, 1); ctx.scale(sx, sy);
+        ctx.drawImage(vi, -Math.floor(vi.width / 2), -vi.height); ctx.restore();
+      }
+      ctx.restore();
+      if (Math.random() < 0.2) G.particles.push({ x: this.x + rand(-this.r, this.r), y: this.y, z: rand(0, this.h), vx: 0, vy: 0, vz: 16, grav: -4, life: 0.7, max: 0.7, color: Math.random() < 0.6 ? '#b05fff' : '#e0b8ff', size: 1 });
     }
     if (this.ghosts) { // the Hound's ghost-fire afterimages while charging
       const gi = S[this.phase === 2 ? 'houndT' : 'houndW'];
@@ -1842,7 +1860,7 @@ export function updateDrops(dt) {
     d.z += d.vz * dt; d.vz -= 260 * dt;
     if (d.z < 0) { d.z = 0; d.vz *= -0.4; d.vx *= 0.5; d.vy *= 0.5; }
     const pd = dist(d.x, d.y, p.x, p.y);
-    if (!p.dead && d.t > 0.5 && pd < 110) {
+    if (!p.dead && d.t > 0.5 && pd < 110 && d.type !== SHARD) { // (Moonstone Shards wait on the floor: taking one is your choice)
       const pull = 80 + 260 * (1 - pd / 120);
       d.vx += ((p.x - d.x) / pd) * pull * dt * 6;
       d.vy += ((p.y - d.y) / pd) * pull * dt * 6;
@@ -1851,7 +1869,7 @@ export function updateDrops(dt) {
     const ox = d.x, oy = d.y;
     d.x += d.vx * dt; d.y += d.vy * dt;
     if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx *= -0.5; d.vy *= -0.5; }
-    if (!p.dead && d.t > 0.5 && pd < 14) (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p));
+    if (!p.dead && d.t > 0.5 && pd < (d.type === SHARD ? 11 : 14)) (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p));
   }
   G.drops = G.drops.filter(d => !d.dead);
 }
@@ -1887,6 +1905,7 @@ function pickUp(d, p) {
       }
       const n = d.n || 1;
       G.materials[d.type] = (G.materials[d.type] || 0) + n;
+      if (d.type === SHARD) { G.onShard?.(p, n); return; } // corrupts you (corruption.js)
       sfx.pickup();
       addText(p.x, p.y - 22, '+' + n + (d.n ? ' ' + matName(d.type).toUpperCase() : ''), matColor(d.type));
   }
