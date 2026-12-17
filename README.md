@@ -18,7 +18,7 @@ On networks that block direct connections (like many school networks), the game 
 - **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
 - **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.
 - **Falling:** a knight who runs out of health becomes a gravestone and comes back with half health when the room is cleared. If **every** knight falls, the run is over and the party goes back to the Workshop.
-- **Loot:** everyone has their own gold, materials and gear. Drop gear or materials from the inventory (Q) to give them to a friend: dropped things stay where they land until someone walks over them. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** and the moon altar **3 pacts**: each knight takes one, first come, first served. Moonstone Shards are a currency, not a material: you can't drop or trade them. Corruption is your own: nobody can take yours or give you theirs, but everyone fights your shadow.
+- **Loot:** everyone has their own gold, materials and gear. Drop gear or materials from the inventory (Q) to give them to a friend: dropped things stay where they land until someone walks over them. Drops go to whoever grabs them, chests to whoever opens them first, and the shop's wares to whoever buys first. The witch offers **4 runes** (5 with Coven Friend) and the moon altar **3 pacts** (4 with Altar Seeker): each knight takes one, first come, first served. Moonstone Shards are a currency, not a material: you can't drop or trade them. Corruption is your own: nobody can take yours or give you theirs, but everyone fights your shadow.
 - **Scaling:** with more knights, monsters get more health (+50% per extra knight), hit a bit harder (+10%) and come in bigger waves (+45%).
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
@@ -46,11 +46,19 @@ On the title screen, make an account (username + password) or log in. While you'
 | Esc | Pause (solo only) · M: mute |
 
 ## Corruption and the Moonstone
-The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open its **skill tree**: three branches of buffs you buy with Moonstone Shards. What you unlock stays forever.
-- **Light** (resisting corruption): Steady Mind (20% less corruption), Stone Skin (+6 armor), Clear Spring (moon springs cleanse twice as much), Lucky Star (6% dodge), Deep Vessel (30% bigger bar), Last Light (once a run, a killing blow leaves you at 1 HP).
-- **Moon** (raw power): Vigor (+15 max HP), Swift Tide (+8% speed), Moon Fury (+10% damage), Fleet Foot (dash recharges 20% faster), Rune Haste (runes recharge 12% faster), Moonwell (regenerate 0.5 HP a second).
-- **Dark** (using corruption): Hunger (devouring heals twice as much), Blood Moon (3% lifesteal), Full Moon (Moon Surge lasts 50% longer), Dark Pact (moon altars offer a 4th pact), Eclipse (the fuller your bar, the harder you hit, up to +25%), Moon-Eaten (Moon Surge's blast is twice as big).
-- Each branch costs 2, 3, 4, 5, 6, then 8 shards, and opens in order.
+The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open its **skill web**: 53 skills you buy with Moonstone Shards, all growing out of the **Moonstone Heart** in the middle (1 shard). You can buy a skill once the one it grows from is yours. Hover a skill to read it, click it to buy it. What you unlock stays forever. (Skills from the old 3-column tree were refunded as shards.)
+- **Combat** (up): Moon Fury (+8% damage) → Weapon Training (every weapon 6% faster), which splits into four weapon families, 3 skills each:
+  - **Blades** (sword, daggers, greatsword, scythe): +12% damage, 12% faster swings, 10% crits.
+  - **Heavy** (hammer, gauntlets, flail): +12% damage, 40% more knockback and longer stuns, +30% damage to weakened monsters.
+  - **Reach** (spear, glaive, bow): +12% damage, 15% more reach and faster arrows, arrows pierce one more and glaives bounce once more.
+  - **Shield**: bashes hit 25% harder, a 60% longer parry window, bashes go 30% farther and stun longer.
+  - Off to the sides: Killer Instinct (5% crits with any weapon) → Executioner (+20% to monsters under 40% health), and Attunement (runes +10%) → Rune Haste (runes recharge 12% faster) → four element skills: Flame & Frost, Storm & Gale, Venom & Stone (+25% each), Moonlight (moon runes +35%).
+- **General** (right): Vigor (+15 HP) → Swift Tide (+8% speed) → Stone Skin (+6 armor) → Lucky Star (6% dodge) → Moonwell (0.5 HP/s regen); and Fleet Foot (dash 20% faster) → Deep Pockets (+25% gold) → Iron Heart (+25 HP).
+- **Special Rooms** (down): Treasure Sense (chests give 50% more gold and materials) → Silver Tongue (shop 20% cheaper) → Idol's Favor (the gambling idol almost never comes up empty); Clear Spring (springs cleanse twice as much) → Altar Seeker (altars offer a 4th pact); Secret Sight (cracked walls glow with a beacon) → Hoarder (chests more likely to hold a shard); Coven Friend (the witch offers a 5th rune) → Champion's Spoils (trials and statue duels give a second chest).
+- **Light or Dark** (left): you can only ever have one. The first Light or Dark skill asks you to click twice, then the other side is **sealed forever** (grayed out).
+  - **Light** resists the stone: Steady Mind (20% less corruption) → Deep Vessel (30% bigger bar) → Last Light (once a run, a killing blow leaves you at 1 HP) → Pure Heart (another 20% less corruption); and Radiance (+15% damage while your bar is under half) → Dawnbreaker (+30% damage to shadows).
+  - **Dark** feeds on it: Hunger (devouring heals twice as much) → Blood Moon (3% lifesteal) → Full Moon (Surge lasts 50% longer) → Moon-Eaten (twice the Surge blast) → Black Tide (Surge recharges 35% faster); and Moon Feast (twice as many moon-touched monsters) → Eclipse (the fuller your bar, the harder you hit, up to +25%).
+- Skills cost 2 to 6 shards, more the farther they are from the heart.
 
 Every knight has a **corruption bar** (bottom left, the same size for everyone: 100; your health is the big red bar right under it). Everyone's corruption also shows as a small violet bar above their health in the party panel at the bottom. Being greedy with moon power fills it:
 - **Picking up a Moonstone Shard: +8.** Shards don't fly to you like other drops, so taking one is a choice.
@@ -268,7 +276,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 - **Basic materials**: Wood, Stone, Metal, Leather, String, plus an **essence** for each element. Each comes in 4 qualities. Common drops everywhere, Rare sometimes, Epic rarely; **Legendary materials only come from the final boss or from fusing**.
 - **Monster parts**: each kind of monster drops its own. Bone (skeletons, archers), Bat Wing, Slime Gel, Ectoplasm (ghosts), Mite Shell, Venom Gland (spitters), Brute Horn. Elite monsters always drop one.
 - **Boss trophies**: Drowned Crown (Warden), Hellhound Fang (Hound), Golem Heart (Golem). Every Legendary piece needs one.
-- **Moonstone Shards**: a currency for the Moonstone's skill tree, rune tiers and fusing (they show next to your gold, not in your bag). From bosses (one set per knight), elites (sometimes), treasure chests (often), and sometimes from clearing a room.
+- **Moonstone Shards**: a currency for the Moonstone's skill web, rune tiers and fusing (they show next to your gold, not in your bag). From bosses (one set per knight), elites (sometimes), treasure chests (often), and sometimes from clearing a room.
 
 **Recipes**: basic gear takes just two materials. Better gear takes 2 + 2 materials of its rarity plus monster parts (Rare: 1, Epic: 2) or a boss trophy (Legendary). Which part depends on the gear's theme: frost gear wants Ectoplasm, venom gear Slime Gel, storm gear Bat Wings and so on. The tooltip on every material says where it comes from. For now, the **developer chest** (in the Workshop) gives a pile of everything.
 

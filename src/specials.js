@@ -75,6 +75,8 @@ const coins = (n, x, y) => { for (let i = 0; i < n; i++) spawnDrop('gold', x, y)
 const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], Math.max(q, rollQuality())), x, y); };
 const roomOf = t => t.room;
 const me = () => G.player.kid ?? 0;
+const anyone = key => (G.knights?.length ? G.knights : [G.player]).some(k => k && (G.ctxRun ? G.ctxRun(k, () => treeStats()[key]) : treeStats()[key])); // someone in the party has this skill
+const priceFor = t => t.price ? Math.max(1, Math.round(t.price * (1 - Math.min(0.6, treeStats().shopDisc || 0)))) : 0; // Silver Tongue
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
   n += partySize() - 1; // more knights, more monsters
@@ -85,6 +87,7 @@ const foesFor = (n, elites) => { // a list of monsters for this depth: some of t
 };
 function reward(t, x, y, { gear = true, gold = 10 } = {}) { // a chest pops up with gear, and gold spills out
   if (gear) G.level.things.push({ kind: 'chest', x, y, opened: false, t: 0, item: true, room: roomOf(t) });
+  if (gear && (t.kind === 'obelisk' || t.kind === 'duelstatue') && anyone('trialChest')) G.level.things.push({ kind: 'chest', x: x + 28, y, opened: false, t: 0, item: true, room: roomOf(t) }); // Champion's Spoils
   coins(gold, x, y);
   ring(x, y, '#ffe066', 4, 36, 0.4); spark(x, y, 8, '#ffe066', 20, 120, 0.7);
 }
@@ -108,8 +111,8 @@ export const SPECIAL_TEMPLATES = {
     a.thing({ kind: 'npc', who: 'witch', x: nx * TILE + 8, y: (m.ty0 + 2) * TILE + 2 });
     a.thing({ kind: 'cauldron', x: (nx + 2) * TILE + 8, y: (m.ty0 + 2) * TILE + 4 });
     a.block(nx, m.ty0 + 1); a.block(nx + 2, m.ty0 + 1);
-    const runes = freshPicks(RUNE_TYPES(), 4);
-    runes.forEach((rk, i) => a.thing({ kind: 'pedestal', item: rk, price: 0, group: 'witch' + m.id, x: m.dcx * TILE + 8 + (i - 1.5) * 44, y: m.dcy * TILE + 10 }));
+    const runes = freshPicks(RUNE_TYPES(), anyone('witchPick') ? 5 : 4); // Coven Friend: a 5th rune
+    runes.forEach((rk, i) => a.thing({ kind: 'pedestal', item: rk, price: 0, group: 'witch' + m.id, x: m.dcx * TILE + 8 + (i - (runes.length - 1) / 2) * (runes.length > 4 ? 38 : 44), y: m.dcy * TILE + 10 }));
     a.puddle(m.px0 + 22, m.py1 - 14, 16, 7); a.urn(m.tx1 - 1, m.ty0 + 1); a.urn(m.tx1 - 2, m.ty0 + 1);
     a.moss = 0.7;
   } },
@@ -213,11 +216,12 @@ export const SPECIAL = {
       if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
       if (t.pact && (G.bless || []).includes(t.pact)) return null;
       if (t.pact) return 'ACCEPT THE PACT';
-      return t.price ? 'BUY  ' + t.price + 'G' : 'TAKE';
+      return t.price ? 'BUY  ' + priceFor(t) + 'G' : 'TAKE';
     },
     use(t) {
-      if (t.price && G.gold < t.price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
-      G.gold -= t.price || 0;
+      const price = priceFor(t);
+      if (price && G.gold < price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
+      G.gold -= price;
       t.sold = true; t.t = 0;
       if (t.potion) { G.player.heal(Math.round(G.player.maxHp * 0.5)); sfx.crystal(); addText(t.x, t.y - 34, 'HEALED', '#7dff9a', true); }
       else if (t.pact) { addBlessing(t.pact); G.addCorruption?.(G.player, PACT_COST); const b = blessingDef(t.pact); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); ring(G.player.x, G.player.y, '#b05fff', 2, 28, 0.4); }
@@ -245,7 +249,7 @@ export const SPECIAL = {
       else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
-      if (t.price) pixelText(ctx, t.price + 'G', x, y + 3, G.gold >= t.price ? '#ffd34a' : '#ff5c6c');
+      if (t.price) { const p = priceFor(t); pixelText(ctx, p + 'G', x, y + 3, G.gold >= p ? '#ffd34a' : '#ff5c6c'); }
       if (G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
         const name = t.pact ? blessingDef(t.pact).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
         const desc = t.pact ? blessingDef(t.pact).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;
@@ -301,14 +305,15 @@ export const SPECIAL = {
     use(t) {
       const cost = 10 + t.uses * 5;
       if (G.gold < cost) { addText(t.x, t.y - 40, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
-      G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; sfx.chime();
+      G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; t.luck = !!treeStats().gambleLuck; sfx.chime();
     },
     update(t, dt) {
       if (t.spin <= 0) return;
       t.spin -= dt;
       if (Math.floor(t.spin * 12) !== Math.floor((t.spin + dt) * 12)) sfx.pickup();
       if (t.spin > 0) return;
-      const r = Math.random(), x = t.x, y = t.y + 14;
+      let r = Math.random(); const x = t.x, y = t.y + 14;
+      if (t.luck && r < 0.35) r = 0.35 + Math.random() * 0.65; // Idol's Favor: it almost never comes up empty
       if (r < 0.35) { t.result = 'NOTHING... THE IDOL LAUGHS'; sfx.fizzle(); }
       else if (r < 0.57) { t.result = 'DOUBLE GOLD!'; coins(t.cost * 2, x, y); sfx.crystal(); }
       else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }

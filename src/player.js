@@ -11,6 +11,7 @@ import { armorDef, armorStats } from './armor.js';
 import { accWeaponStats } from './acc_data.js';
 import { accHit, accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
+import { treeWeaponStats } from './moontree.js';
 import { helmFx } from './helms.js';
 import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS } from './skills.js';
@@ -296,6 +297,7 @@ export class Player {
     const it = itemOf('main'), s = upgradeStats(it), inn = it && WEAPONS[it.type]?.innate;
     if (inn) for (const [k, v] of Object.entries(inn)) s[k] = (s[k] || 0) + v;
     for (const [k, v] of Object.entries(accWeaponStats())) s[k] = (s[k] || 0) + v; // rings, capes...
+    if (it) for (const [k, v] of Object.entries(treeWeaponStats(WEAPONS[it.type]?.base || weapon().base))) s[k] = (s[k] || 0) + v; // the Moonstone's weapon skills
     return s;
   }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).

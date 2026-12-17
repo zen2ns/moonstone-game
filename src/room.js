@@ -903,9 +903,10 @@ function openChest(c) {
   spark(c.x, c.y, 8, '#ffe066', 24, 130, 0.7);
   ring(c.x, c.y, '#fff3b0', 4, 36, 0.4);
   if (c.dev) { devChestLoot(); addText(c.x, c.y - 24, '+ MATERIALS', '#7fd6f0', true); return; }
-  for (let i = 0; i < 4 + Math.round(G.tier); i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
-  if (!c.dev) for (let i = 0; i < 4 + Math.round(G.tier * 2); i++) spawnDrop('gold', c.x, c.y - 2);
-  if (Math.random() < 0.5 + (c.boost || 0) * 0.25) spawnDrop(SHARD, c.x, c.y - 2);
+  const more = 1 + (treeStats().chestMore || 0); // Treasure Sense
+  for (let i = 0; i < Math.round((4 + Math.round(G.tier)) * more); i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(0.5 + (c.boost || 0))), c.x, c.y - 2);
+  if (!c.dev) for (let i = 0; i < Math.round((4 + Math.round(G.tier * 2)) * more); i++) spawnDrop('gold', c.x, c.y - 2);
+  if (Math.random() < 0.5 + (c.boost || 0) * 0.25 + (treeStats().chestShard || 0)) spawnDrop(SHARD, c.x, c.y - 2);
   if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
     const type = rollGear({ kinds: ['weapon', 'armor', 'rune', 'accessory'], boost: c.boost || 0 });
     addItem(type); if (G.run) G.run.items++;
@@ -969,6 +970,11 @@ function drawSecretWall(ctx, sw, th) {
   ctx.fillStyle = `rgba(255,224,102,${glow})`;
   for (const [cx, cy] of pts) ctx.fillRect(X + cx - 1, yFace + cy - 1, 3, 3);
   ctx.fillStyle = '#0b0910';
+  if (treeStats().secretSight) { // Secret Sight: the crack burns bright, with a beacon above it
+    const p = 0.5 + 0.5 * Math.sin(G.t * 5);
+    ctx.fillStyle = `rgba(255,224,102,${0.35 + 0.35 * p})`; for (const [cx, cy] of pts) ctx.fillRect(X + cx - 2, yFace + cy - 2, 5, 5);
+    ctx.fillStyle = `rgba(255,240,170,${0.5 + 0.5 * p})`; ctx.fillRect(X + 22, yFace - 12 - Math.round(p * 3), 3, 6); ctx.fillRect(X + 22, yFace - 4 - Math.round(p * 3), 3, 2);
+  }
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
     for (let k = 0; k <= 4; k++) ctx.fillRect(Math.round(X + ax + (bx - ax) * k / 4), Math.round(yFace + ay + (by - ay) * k / 4), 1, 1);

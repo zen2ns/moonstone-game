@@ -11,6 +11,7 @@
 // In this browser the password is stored only as a salted SHA-256 hash (for offline logins).
 
 import { G } from './state.js';
+import { migrateTree } from './moontree.js';
 import { WEAPONS, initInventory, setNextId } from './weapons.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
@@ -185,6 +186,7 @@ function loadSave(s) {
   for (const [slot, id] of Object.entries(s.equip || {})) if (slot in G.equip) G.equip[slot] = ids.has(id) ? id : null;
   for (const [k, n] of Object.entries(s.materials || {})) if (k in G.materials && n > 0) G.materials[k] = n;
   G.tree = { ...(s.tree || {}) }; // the Moonstone skill tree
+  if (G.materials) G.treeRefund = migrateTree(); // skills from the old 3-column tree come back as shards
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }

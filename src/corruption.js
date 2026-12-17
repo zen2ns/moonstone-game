@@ -28,6 +28,7 @@ import { rarityOf } from './forge.js';
 
 export const SHARD_CORR = 8, SURGE_CORR = 20, DEVOUR_CORR = 12;
 export const SURGE_TIME = 7, SURGE_CD = 14;
+const surgeCdOf = () => SURGE_CD * (1 - (treeStats().surgeCdr || 0)); // Black Tide (Dark) makes it shorter
 const MOON_CHANCE = 0.12;   // how often a monster is moon-touched
 const SPRING_CLEANSE = 0.4; // a moon spring takes away this much of a full bar (Clear Spring: twice that)
 const VIOLET = '#b05fff', VIOLET_L = '#e0b8ff', VIOLET_D = '#3a1a66';
@@ -67,14 +68,14 @@ export function requestSurge() {
   const k = G.me;
   if (!k || k.dead || k.ready || G.state !== 'play') return;
   if (k.surgeCd > 0) { addText(k.x, k.y - 32, 'SURGE IN ' + Math.ceil(k.surgeCd), '#857d97'); sfx.fizzle(); return; }
-  if (isClient()) { toHost(['surge']); k.surgeCd = SURGE_CD; return; } // (the host does it for real and sends it back)
+  if (isClient()) { toHost(['surge']); k.surgeCd = surgeCdOf(); return; } // (the host does it for real and sends it back)
   doSurge(k);
 }
 export function doSurge(k) {
   if (!k || k.dead || k.surgeCd > 0) return;
   ctxRun(k, () => {
     const st = treeStats(), big = st.surgeBlast ? 2 : 1;
-    k.surgeT = SURGE_TIME * (1 + (st.surgeTime || 0)); k.surgeCd = SURGE_CD;
+    k.surgeT = SURGE_TIME * (1 + (st.surgeTime || 0)); k.surgeCd = surgeCdOf();
     const R = 56 * big;
     for (const e of G.enemies) {
       if (e.dead || e.prop || e.kind === 'shadow' && e.ownerKid === (k.kid ?? 0) && e.state === 'rise') continue;
@@ -94,7 +95,8 @@ export function doSurge(k) {
 // ---------------- moon-touched monsters: glow violet; when they die they leave remains you can DEVOUR (F)
 function onSpawn(e, g) {
   if (!G.depth || G.level?.hub || g.master || e.boss || e.prop || ['pylon', 'slimelet', 'shadow', 'crack'].includes(e.kind)) return;
-  if (Math.random() < MOON_CHANCE) e.moon = true;
+  const feast = (G.knights?.length ? G.knights : [G.player]).some(k => k && ctxRun(k, () => treeStats().moonMore)); // Moon Feast (Dark)
+  if (Math.random() < MOON_CHANCE * (feast ? 2 : 1)) e.moon = true;
 }
 function onMoonDeath(e) {
   const z = zoneAt(e.x, e.y);
@@ -498,6 +500,7 @@ Enemy.prototype.shadow = function (dt) {
 function shadowHurt(ohurt) {
   return function (dmg, dx, dy, kb, big, stun = 0) {
     if (this.kind !== 'shadow' || isClient()) return ohurt.apply(this, arguments);
+    const bane = treeStats().shadowBane; if (bane) { dmg = Math.round(dmg * (1 + bane)); arguments[0] = dmg; } // Dawnbreaker
     const pp = bodies.get(this);
     if (pp && this.state === 'fight') {
       if (pp.state === 'dash') return;
@@ -615,7 +618,7 @@ export function drawCorruptionHUD(ctx) {
   const sx = bx + w + 4, ready = !(k.surgeCd > 0);
   ctx.fillStyle = OUT; ctx.fillRect(sx, y0 - 1, 9, 9);
   ctx.fillStyle = k.surgeT > 0 ? VIOLET_L : ready ? '#6a2ab0' : '#2a2040'; ctx.fillRect(sx + 1, y0, 7, 7);
-  if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(sx + 1, y0, 7, Math.ceil(7 * Math.min(1, k.surgeCd / SURGE_CD))); }
+  if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(sx + 1, y0, 7, Math.ceil(7 * Math.min(1, k.surgeCd / surgeCdOf()))); }
   pixelText(ctx, 'X', sx + 5, y0 + 2, ready ? '#ffffff' : '#857d97');
   // your health: a big red bar under it (a heart, the bar, and the numbers on it)
   const hy = y0 + 11, hw = sx + 9 - bx, hf = Math.max(0, Math.min(1, k.hp / (k.maxHp || 1)));

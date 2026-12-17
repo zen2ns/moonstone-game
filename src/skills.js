@@ -7,6 +7,7 @@ import { spark, ring, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
 import { solidAt } from './world.js';
+import { treeStats } from './moontree.js';
 
 export const ELEMENTS = {
   ember: { name: 'Ember', dark: '#a3301d', mid: '#f07a2a', light: '#ffd98a' },
@@ -1142,10 +1143,10 @@ export function castRune(p, slot) {
     screenFlash(c.light, 0.03 + 0.03 * t);
   }
   // forge upgrades on this rune + armor attuned to its element
-  const u = upgradeStats(itemOf(slot)), st = armorStats(), ti = r.tier - 1;
+  const u = upgradeStats(itemOf(slot)), st = armorStats(), ti = r.tier - 1, tsk = treeStats();
   T = r.tier;
   active = {
-    mul: (1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0)) * TIER_MUL[ti], area: (1 + (u.area || 0)) * TIER_AREA[ti],
+    mul: (1 + (u.dmg || 0) + (st.attune[r.el] || 0) + (u.extra_moon || 0) + (tsk.runeDmg || 0) + (tsk['rune_' + r.el] || 0)) * TIER_MUL[ti], area: (1 + (u.area || 0)) * TIER_AREA[ti],
     extra: { burn: u.extra_ember, chill: u.extra_frost, poison: u.extra_venom, stun: (u.extra_storm || 0) + (u.extra_stone || 0) + (u.stagger || 0), kb: u.extra_gale },
     siphon: u.siphon || 0, rune: true, tier: r.tier, el: r.el,
   };
