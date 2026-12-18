@@ -21,12 +21,19 @@ export function addPictureWeapons(S) {
     pic.width = pic.height = 1;
     // rot: the picture points up-right, so turning it a further 45 degrees makes it point the way you aim.
     // snap: only ever turn it by whole quarter turns (see drawWeapon in player.js).
-    const entry = (S.weapons[key] = { img: pic, px: o.px || 0, py: o.py || 0, rot: o.rot ?? Math.PI / 4, snap: true, icon: pic, half: o.half, string: o.string });
+    // (a picture that turns freely gets a square icon: itself turned to the up-right diagonal, so it fits the item boxes)
+    const icon = o.turns ? document.createElement('canvas') : pic;
+    const entry = (S.weapons[key] = { img: pic, px: o.px || 0, py: o.py || 0, rot: o.rot ?? Math.PI / 4, snap: true, icon, half: o.half, string: o.string });
     const img = new Image();
     img.onload = () => {
       pic.width = img.naturalWidth; pic.height = img.naturalHeight;
       const x = pic.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0);
-      if (o.turns) entry.rots = rotations(pic, o.px, o.py, o.turns);
+      if (o.turns) {
+        entry.rots = rotations(pic, o.px, o.py, o.turns);
+        const R = entry.rots[(o.turns * 7) / 8], n = Math.max(R.img.width, R.img.height); // (7/8 of a full turn = pointing up-right)
+        icon.width = icon.height = n;
+        const ix = icon.getContext('2d'); ix.imageSmoothingEnabled = false; ix.drawImage(R.img, Math.floor((n - R.img.width) / 2), Math.floor((n - R.img.height) / 2));
+      }
       if (o.px != null) { entry.ready = true; return; } // (a bow: its hand spot is given)
       // the grip: start at the pommel (the solid pixel farthest down-left) and move `grip` pixels up the handle
       const W = pic.width, d = x.getImageData(0, 0, W, pic.height).data;
