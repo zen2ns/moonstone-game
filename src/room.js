@@ -617,6 +617,7 @@ function buildWaves(m) {
     // the budget barely grows with depth: deeper rooms get harder monsters, not more of them
     let budget = m.waveRoom ? 4 + m.depth * 0.6 + i : 6 + Math.min(9, G.depth) * 0.45 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
     const n = Math.max(1, G.knights.length);
+    budget *= 1.35; // (rooms felt a bit empty: 35% more monsters everywhere)
     budget *= 1 + 0.45 * (n - 1);
     const pool = poolHere(), list = [];
     const weight = e => (G.depth - e[2] <= 2 ? 2 : 1); // monsters new to this part of the crypt show up more
@@ -627,7 +628,7 @@ function buildWaves(m) {
       for (const e of opts) if ((r -= weight(e)) < 0) { pick = e; break; }
       list.push(pick[0]); budget -= pick[1];
       if (pick[0] === 'rat') list.push('rat', 'rat');
-      if (list.length >= 8 + 3 * (n - 1)) break;
+      if (list.length >= 11 + 3 * (n - 1)) break;
     }
     waves.push(list);
   }
