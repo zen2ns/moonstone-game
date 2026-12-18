@@ -17,8 +17,12 @@ export const CRYSTALS = {
   storm:    { name: 'STORM',    dark: '#a3861d', mid: '#f2d43a', light: '#fffbc2', glow: '#ffe45c' },
   amethyst: { name: 'AMETHYST', dark: '#5a2a99', mid: '#a35cf0', light: '#e6c9ff', glow: '#b77bff' },
   ruby:     { name: 'RUBY',     dark: '#8a1630', mid: '#e8435f', light: '#ffc2cc', glow: '#ff5c7a' },
+  // (black and white keep a visible glow: it colors your slashes, sparks and name)
+  onyx:     { name: 'ONYX',     dark: '#1a1720', mid: '#3a3544', light: '#77708a', glow: '#a89ec0' },
+  rose:     { name: 'ROSE',     dark: '#a8306f', mid: '#ff78c6', light: '#ffd6ee', glow: '#ff8fd3' },
+  pearl:    { name: 'PEARL',    dark: '#8e98ab', mid: '#e4e9f2', light: '#ffffff', glow: '#f2f6ff' },
 };
-export const CRYSTAL_ORDER = ['frost', 'ember', 'verdant', 'storm', 'amethyst', 'ruby'];
+export const CRYSTAL_ORDER = ['frost', 'ember', 'verdant', 'storm', 'amethyst', 'ruby', 'onyx', 'rose', 'pearl'];
 
 // --- The Geodling (faces right). Not used right now — kept so he can come back later.
 const GEODLING = [

@@ -13,7 +13,7 @@ There are **no servers to set up**. The players' browsers connect straight to ea
 
 On networks that block direct connections (like many school networks), the game automatically falls back to a **relay server** (a free Metered TURN server, 20 GB a month), which goes through the normal web port. Add `#relay` to the end of the address to force the relay, for testing.
 
-- **Colors:** everyone gets a random cloak color that nobody else in the lobby has. Change it (and your name) at the **mirror shrine** in the Workshop; colors other knights wear are greyed out.
+- **Colors:** nine cloak colors (Frost, Ember, Verdant, Storm, Amethyst, Ruby, Onyx black, Rose pink, Pearl white). Everyone gets a random one that nobody else in the lobby has. Change it (and your name) at the **mirror shrine** in the Workshop; colors other knights wear are greyed out.
 - **Fresh start every run:** everyone begins in the Workshop with bare fists and a few materials, enough to forge **one basic weapon of your choice** (sword, dagger, shield, spear, gauntlets, glaive or scythe). Nothing is saved between runs.
 - **Portals:** stand next to the portal and press **F** to ready up (you stop moving while ready; F again cancels). When every knight is ready, the whole party goes through.
 - **Rooms:** when one knight walks into a combat room the doors shut and everyone else is pulled in.
