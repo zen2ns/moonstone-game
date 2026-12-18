@@ -134,7 +134,7 @@ even a Legendary with no Epic in your bag. Stronger versions cost more, and bett
 
 | Family | Rare | Epic | Legendary |
 |---|---|---|---|
-| Sword | Twin Blades (dual-wield, 4-hit combo) | Frostbrand · Ember Saber (big swing throws a fire wave) | Moonblade (moon waves) · **Ember & Rime** (dual: fire saber in the right hand, ice saber in the left) |
+| Sword | Twin Blades (dual-wield, 4-hit combo) · Jade Scimitar (poison; big swing throws a venom wave) | Frostbrand · Ember Saber (big swing throws a fire wave) | Moonblade (moon waves) · **Ember & Rime** (dual: fire saber in the right hand, ice saber in the left) |
 | Daggers | Fang Knives | Venom Kris | Shadow Fangs |
 | Shield | Tower Shield | Storm Aegis | Sun Aegis |
 | Greatsword | Claymore | Obsidian Cleaver | Dragonfang (fire waves) |
@@ -147,6 +147,12 @@ even a Legendary with no Epic in your bag. Stronger versions cost more, and bett
 | Flail | Morning Star | Venom Flail | Comet Flail |
 
 **Ember & Rime** (Legendary sword): the Twin Blades' 4-hit combo with a fire saber in the right hand and an ice saber in the left. Right-hand slashes burn and leave fire on the ground, left-hand slashes chill and throw icicles, and the cross-slash throws a fire wave and an ice wave in an X. Hitting a monster that is burning AND chilled bursts it in **steam** for extra damage. Reforge it from the Ember Saber or the Frostbrand with 2 Legendary ember essence, 2 Radiant frost essence and a boss trophy.
+
+**Every bow shoots its own arrows** (`src/arrows.js`, bursts in `src/signature.js`): the Bow a plain wooden arrow; the
+Longbow a long arrow that hits up to 50% harder the farther it flies; the Frost Bow ice-crystal arrows that shatter into
+a chilling frost burst; the Arbalest thick iron bolts that stagger; the Moonbow crescent arrows trailing stars, with a moon
+pulse on every hit; the Storm Repeater crackling lightning bolts that arc to a second monster; the Heavenpiercer arrows of
+light that explode into light (rays and a flash that hurt everything nearby; up to 4 bursts per arrow, and one where it ends).
 
 **How better weapons feel different** (`src/signature.js`). Every Rare+ weapon leaves its own slash trail, and its hits burst
 in the same colors. The trail matches the weapon's element: flames, ice shards, crawling lightning, dripping venom, twinkling

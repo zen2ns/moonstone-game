@@ -14,6 +14,7 @@ import { blessStats } from './blessings.js';
 import { treeWeaponStats } from './moontree.js';
 import { helmFx } from './helms.js';
 import { slashStyle, sigHit, chargeSig, parrySig, whirlSig } from './signature.js';
+import { ARROW } from './arrows.js';
 import { castRune, weaponElements, weaponKill, dashEffects, retaliate, ELEMENTS, elemMul, elemOnHit, kbMul, elemBigHit } from './skills.js';
 // which element each weapon upgrade stat belongs to (for the visible effects on your weapon)
 const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moon', gust: 'gale', poison: 'venom', quake: 'stone',
@@ -707,11 +708,11 @@ export class Player {
   fireArrow(o) {
     const ws = this.wm();
     o = { ...o, speed: o.speed * (1 + (ws.arrowSpeed || 0)), pierce: (o.pierce || 1) + (ws.pierce || 0) };
-    const a = this.aim + (o.angOff || 0), c = CRYSTALS[G.crystal];
-    G.projectiles.push({
+    const a = this.aim + (o.angOff || 0), c = CRYSTALS[G.crystal], look = o.knife ? null : weapon()?.key, A = ARROW[look]; // (each bow has its own arrows: arrows.js)
+    G.projectiles.push({ look, x0: this.x, y0: this.y,
       kind: 'arrow', x: this.x + Math.cos(a) * 12, y: this.y + Math.sin(a) * 8, z: 13,
       vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, r: o.power ? 5 : 4,
-      dmg: o.dmg, kb: o.kb, owner: 'player', life: 1.4, color: o.power ? c.light : '#e8dcc0',
+      dmg: o.dmg, kb: o.kb, owner: 'player', life: 1.4, color: A ? A.trail : o.power ? c.light : '#e8dcc0',
       pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power, weapon: true, mine: true, kid: this.kid,
     });
     this.bowSnap = 0.12;

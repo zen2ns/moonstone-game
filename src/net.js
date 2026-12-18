@@ -16,10 +16,10 @@ import { Player } from './player.js';
 import { Enemy } from './enemies.js';
 import { sfx } from './sfx.js';
 import { dashEffects, castRune, runeIn } from './skills.js';
-import { addItem } from './weapons.js';
+import { addItem, WEAPONS } from './weapons.js';
 import { CRYSTAL_ORDER } from './sprites.js';
 import { banner, addText } from './fx.js';
-import { reviveStyle } from './signature.js';
+import { reviveStyle, SIG_RAW } from './signature.js';
 
 export const NET = {
   role: 'solo',              // solo | host | client
@@ -96,6 +96,7 @@ const rep = function (key, v) {
   if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 100) / 100;
   if (typeof v === 'function') return undefined;
   if (v && typeof v === 'object') {
+    if (v.key && WEAPONS[v.key] === v) return { $w: v.key }; // (a weapon's definition: just its name)
     if (v instanceof Player) return { $k: v.kid };
     if (v instanceof Enemy) return { $e: v.nid };
     if (v.doors && v.links && v.tpl) return { $r: v.id };
@@ -106,6 +107,7 @@ const rep = function (key, v) {
 let enemyMap = new Map(), knightMap = new Map();
 const rev = (k, v) => {
   if (v && typeof v === 'object' && !Array.isArray(v)) {
+    if (v.$w !== undefined) return WEAPONS[v.$w] || null;
     if (v.$k !== undefined) return knightMap.get(v.$k) || knight(v.$k);
     if (v.$e !== undefined) return enemyMap.get(v.$e) || G.enemies.find(e => e.nid === v.$e) || null;
     if (v.$r !== undefined) return G.level?.rooms[v.$r] || null;
@@ -121,7 +123,7 @@ function sendStr(conn, str) { if (conn && conn.open) { try { conn.send(str); } c
 // knight's current swing, which carries the whole weapon), only its changed fields go, as { $p: {...} }.
 // The channel is reliable and in order, so a delta always lands on top of the one before it. If anyone may have
 // missed one (just joined, skipped because their connection was backed up, between floors), they get a full copy.
-const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype && !(v.key && WEAPONS[v.key] === v);
 const recs = new WeakMap(); // thing -> Map(field -> { v, s, sub })
 function delta(obj, skip, key = obj) {
   let rec = recs.get(key); if (!rec) recs.set(key, rec = new Map());
@@ -181,12 +183,21 @@ export function initNet() {
   // clients never damage monsters themselves: their hits go to the host
   const ohit = Player.prototype.hitEnemy;
   Player.prototype.hitEnemy = function (e, ...a) {
+    if (G.noHurt) return; // (a copy of someone else's attack, just for looks)
     if (isClient()) { if (this === G.me && e && e.nid != null && !e.dead) toHost(['hit', e.nid, a, this.dashStrikeT || 0]); return; }
     return ohit.call(this, e, ...a);
   };
   const oeh = Enemy.prototype.hurt, oed = Enemy.prototype.die;
-  Enemy.prototype.hurt = function (...a) { if (isClient()) return; return oeh.apply(this, a); };
-  Enemy.prototype.die = function (...a) { if (isClient()) return; return oed.apply(this, a); };
+  Enemy.prototype.hurt = function (...a) {
+    if (G.noHurt) return;
+    // a guest's own special (an explosion, a lightning strike...): the damage goes to the host
+    if (isClient()) { if (G.hurtFwd && this.nid != null && !this.dead) toHost(['ehurt', this.nid, a]); return; }
+    return oeh.apply(this, a);
+  };
+  Enemy.prototype.die = function (...a) { if (isClient() || G.noHurt) return; return oed.apply(this, a); };
+  const ofire = Player.prototype.fireArrow;
+  Player.prototype.fireArrow = function (...a) { if (G.noHurt) return; return ofire.apply(this, a); }; // (the real arrows are sent as they are)
+
   // monsters hitting a remote knight: the host works out the hit, the knight's browser gets the knockback
   const oh = Player.prototype.hurt;
   Player.prototype.hurt = function (...a) {
@@ -201,16 +212,34 @@ export function initNet() {
   // browser casts everyone's runes itself, just for looks: only the host's copy does real damage (monsters
   // ignore hits on other browsers). Inside a rune, the sparks it makes are not sent (everyone makes their own),
   // except damage numbers, which only the host knows. Its sounds aren't sent either, for the same reason.
-  G.runeScope = fn => {
+  G.runeScope = (fn, mark) => {
     if (!online()) return fn();
     tagNew(NET.myKid, true); // (send whatever was made before the rune)
-    const q = G.ctxQuiet, n = G.spells.length; G.ctxQuiet = true;
+    const q = G.ctxQuiet, n = G.spells.length; G.ctxQuiet = true; G.inScope = (G.inScope || 0) + 1;
     try { return fn(); } finally {
-      G.ctxQuiet = q;
-      for (let i = n; i < G.spells.length; i++) G.spells[i].rune = 1; // (spells the rune made, so they're handled the same way)
+      G.ctxQuiet = q; G.inScope--;
+      for (let i = n; i < G.spells.length; i++) { G.spells[i].rune = 1; if (mark) G.spells[i][mark] = 1; } // (spells it made are handled the same way)
+
       for (const a of FX) for (const o of G[a]) if (!o._s) { o._s = 1; if (a === 'texts' && isHost()) NET.out.push([a, o, -1]); }
     }
   };
+  // WEAPON SPECIALS (waves, thrown glaives, signature charge attacks and on-hit bursts) are drawn by code too, so
+  // they work like runes: the knight who did it announces it ('mir'), and everyone else plays a copy for looks
+  // (a "ghost": it can't hurt anything). The real one still deals the damage: on the host as usual, or for a
+  // guest, its hits and explosions are sent to the host.
+  G.ghostScope = fn => { const g = G.noHurt; G.noHurt = true; try { return G.runeScope(fn, 'ghost'); } finally { G.noHurt = g; } };
+  G.fwdScope = fn => { const f = G.hurtFwd; G.hurtFwd = true; try { return G.runeScope(fn, 'fwd'); } finally { G.hurtFwd = f; } };
+  G.mirrored = (name, p, args, run) => {
+    if (!online() || G.inScope || !p || p.kid == null || (isClient() && p !== G.me)) return run();
+    const msg = ['mir', name, p.kid, args];
+    if (isClient()) { toHost(msg); return G.fwdScope(run); }
+    broadcast(msg); return G.runeScope(run);
+  };
+  for (const m of ['launchWave', 'throwGlaive']) {
+    const o = Player.prototype[m]; MIR[m] = (k, a) => o.apply(k, a);
+    Player.prototype[m] = function (...a) { return G.mirrored(m, this, a, () => o.apply(this, a)); };
+  }
+  Object.assign(MIR, SIG_RAW);
   const ocast = Player.prototype.cast;
   Player.prototype.cast = function (slot) { return G.runeScope(() => ocast.call(this, slot)); };
   G.netHook = (what, p, arg) => {
@@ -366,6 +395,7 @@ function onHostMessage(kid, msg) {
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'drop': dropFrom(k, msg[1] || {}); break;
+    case 'mir': replay(k, msg[1], msg[3]); broadcast(['mir', msg[1], kid, msg[3]], kid); break; // a guest's weapon special: show it here and to the others
     case 'full': { const c = NET.conns.get(kid); if (c) c.needFull = true; break; } // they missed something: send a full copy
     case 'fx': for (const [a, o] of msg[1]) {
       o._s = 1; o._o = kid;
@@ -376,6 +406,8 @@ function onHostMessage(kid, msg) {
   }
 }
 const enemyByNid = nid => G.enemies.find(e => e.nid === nid);
+const MIR = {}; // name -> (knight, args) => do it again, for looks
+function replay(k, name, args) { if (name === "sigHit" && !args?.[1]) return; if (MIR[name] && k) G.ghostScope(() => ctxRun(k, () => MIR[name](k, args || []))); }
 // cast knight k's rune as if they aimed at (mx, my)
 function castAs(k, slot, aim, mx, my, opt) {
   ctxRun(k, () => {
@@ -464,6 +496,7 @@ function onClientMessage(msg) {
       for (const o of msg[1].items) { const it = addItem(o.type); Object.assign(it, o, { id: it.id }); }
       break;
     }
+    case 'mir': { const k = msg[2] === NET.myKid ? G.me : knightMap.get(msg[2]); if (k && (k === G.me || k.p)) replay(k, msg[1], msg[3]); break; }
     case 'rcast': { const k = knightMap.get(msg[1]); if (k && k !== G.me && k.p) G.runeScope(() => castAs(k, msg[2], msg[3], msg[4], msg[5])); break; } // another knight's rune, just for looks
     case 'tp': G.me.x = msg[1]; G.me.y = msg[2]; G.me.ivx = G.me.ivy = 0; break;
     case 'respawn': Object.assign(G.me, { dead: false, x: msg[1], y: msg[2], hp: msg[3], iframes: 1.5, action: null, state: 'idle' }); break;
@@ -485,7 +518,6 @@ function applySnap(s) {
     if (kk.kid === NET.myKid) {
       const wasDead = me.dead;
       for (const f of HOST_OWNED) if (kk.s[f] !== undefined) me[f] = kk.s[f];
-      if (!kk.s.ready) me.ready = false;
       if (me.dead && !wasDead) { me.action = null; me.blocking = false; }
       G.gold = kk.gold; G.bless = kk.bless || []; G.sacrificed = kk.sac || 0;
       continue;

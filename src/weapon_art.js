@@ -111,6 +111,13 @@ export function variantArt() {
   // ---------------- SWORDS
   A.twin_blades = bladeArt({ handle: 3, len: 13, half: 1, guard: 2, curve: i => (i > 9 ? -(i - 9) * 0.5 : 0),
     pal: { H: '#e8f4ff', L: '#a9c8ea', S: '#5d7fae', W: '#ffffff', b: '#2a3f73', D: '#3b5aa0', p: '#5fb8ff', y: '#c9d4e8' } });
+  // Jade Scimitar (from a drawing by the game's designer): a broad curved green blade, light along the back edge,
+  // a silver guard and a brown grip
+  A.jade_scimitar = bladeArt({ handle: 4, len: 18, guard: 2,
+    half: i => (i < 3 ? 1 : i < 15 ? 2 : i < 17 ? 1 : 0), curve: i => -((i / 17) ** 2) * 5,
+    fill: (i, dy, h) => (dy === -h ? 'C' : dy < 0 ? 'H' : dy === 0 ? 'L' : 'S'),
+    extra: (g, mid, hd) => { put(g, hd, mid - 3, 'y'); put(g, hd, mid + 3, 'Y'); put(g, 0, mid, 'p'); },
+    grip: 'bD', pal: { C: '#b8f0a8', H: '#72d572', L: '#42bd41', S: '#259b24', W: '#e8ffe0', y: '#e0e0e0', Y: '#9e9e9e', b: '#3e2723', D: '#5d4037', p: '#eeeeee' } });
   A.frostbrand = bladeArt({ handle: 4, len: 19, guard: 3,
     half: i => (i >= 15 ? [2, 1, 1, 0][i - 15] : i % 4 === 1 ? 3 : 2),
     fill: (i, dy, h) => (Math.abs(dy) === 3 ? 'C' : dy < 0 ? 'H' : dy === 0 ? 'L' : 'S'),

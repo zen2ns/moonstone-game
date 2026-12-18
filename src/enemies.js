@@ -8,6 +8,7 @@ import { matColor, matKey, matName, PARTS, SHARD } from './materials.js';
 import { addItem } from './weapons.js';
 import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
 import { blessStats } from './blessings.js';
+import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
@@ -1864,6 +1865,7 @@ function shoot(x, y, z, a, sp, r, dmg, color, kind) {
   return b;
 }
 
+const arrowKnight = b => (b.kid != null && G.knightByKid ? G.knightByKid(b.kid) || G.player : G.player);
 export function updateProjectiles(dt) {
   for (const b of G.projectiles) {
     if (b.dead) continue;
@@ -1876,10 +1878,14 @@ export function updateProjectiles(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (Math.random() < 0.6) G.particles.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: b.color, size: 1 });
     if (solidAt(b.x, b.y) || b.life <= 0) {
-      b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60); continue;
+      b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60);
+      if (b.look === 'heavenpiercer' && !b.ghost && G.arrowHit && (b.bursts || 0) < 4) { const hk = arrowKnight(b); G.ctxRun ? G.ctxRun(hk, () => G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null), { diff: true }) : G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null); } // (it bursts into light wherever it ends)
+      continue;
     }
     const len = Math.hypot(b.vx, b.vy) || 1;
     if (b.ghost) continue; // another player's arrow: their own browser handles what it hits
+    if (b.look) arrowTrail(b);
+
     if (b.owner === 'enemy') {
       hitAll(k => !b.dead && b.owner === 'enemy' && dist(b.x, b.y, k.x, k.y) < b.r + k.r, k => {
         const res = k.hurt(b.dmg, b.x - (b.vx / len) * 12, b.y - b.z - (b.vy / len) * 12);
@@ -1896,8 +1902,15 @@ export function updateProjectiles(dt) {
         if (e.dead || b.hitSet.has(e)) continue;
         if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
           b.hitSet.add(e);
-          const hk = b.kid != null && G.knightByKid ? G.knightByKid(b.kid) || G.player : G.player;
-          if (b.weapon) (G.ctxRun ? G.ctxRun(hk, () => hk.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power), { diff: true }) : hk.hitEnemy(e, b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, !!b.power));
+          const hk = arrowKnight(b);
+          if (b.weapon) {
+            const hit = () => {
+              hk.hitEnemy(e, arrowDmg(b), b.vx / len, b.vy / len, b.kb ?? 160, !!b.power, arrowStun(b));
+              if (b.look && G.arrowHit && (b.bursts = (b.bursts || 0) + 1) <= 4) G.arrowHit(b.look, e.x, e.y, b.dmg, !!b.power, e); // the bow's own burst (at most 4 per arrow)
+            };
+            G.ctxRun ? G.ctxRun(hk, hit, { diff: true }) : hit();
+          }
+
           else e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: Math.atan2(b.vy, b.vx), t: 0, life: 0.1, big: !!b.power });
           hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4);
@@ -1916,6 +1929,7 @@ export function drawProjectile(ctx, b) {
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(b.vy, b.vx));
+    if (b.owner !== 'enemy' && b.look && drawArrow(ctx, b)) { ctx.restore(); return; } // (each bow's own arrow)
     const L = b.power ? 14 : 10, bone = b.kind === 'bonearrow' && b.owner === 'enemy';
     ctx.fillStyle = OUT; ctx.fillRect(-L / 2 - 1, -1, L + 4, 3);
     ctx.fillStyle = bone ? '#e6dfc8' : b.power ? b.color : '#c9a26b'; ctx.fillRect(-L / 2, 0, L, 1);

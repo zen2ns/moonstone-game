@@ -10,7 +10,7 @@
 
 import { G, rand, TAU, dist, shake, hitstop, ROOM } from './state.js';
 import { spark, ring, dust } from './fx.js';
-import { spell, blast, enemiesIn, burn, ELEMENTS } from './skills.js';
+import { spell, blast, enemiesIn, burn, chill, ELEMENTS } from './skills.js';
 import { solidAt } from './world.js';
 import { sfx } from './sfx.js';
 
@@ -24,7 +24,7 @@ const pal = k => (PALS ||= {
 
 // Which trail each weapon leaves ('glint' = its crystal color with a bright star at the blade tip).
 export const STYLE = {
-  twin_blades: 'glint', frostbrand: 'frost', ember_saber: 'ember', moonblade: 'moon', ember_rime: 'ember',
+  twin_blades: 'glint', jade_scimitar: 'venom', frostbrand: 'frost', ember_saber: 'ember', moonblade: 'moon', ember_rime: 'ember',
   fang_knives: 'blood', venom_kris: 'venom', shadow_fangs: 'void',
   claymore: 'glint', obsidian_cleaver: 'stone', dragonfang: 'ember', crimson_godslayer: 'crimson',
   iron_maul: 'glint', geode_crusher: 'stone', thunder_hammer: 'storm',
@@ -42,6 +42,56 @@ export function slashStyle(w, hand) {
 
 // A slash's style arriving from another player has lost its drawing functions on the way (functions can't be sent): put them back.
 export const reviveStyle = st => st && typeof st.draw !== 'function' ? { ...st, draw: drawSlashFx, stab: (...a) => STAB(...a) } : st;
+
+export const SIG_RAW = { arrowHit: (k, a) => arrowHit0(...a), sigHit: (k, a) => sigHit0(...a), chargeSig: (k, a) => chargeSig0(k, ...a.slice(1)), parrySig: (k, a) => parrySig0(k, ...a.slice(1)), whirlSig: (k, a) => whirlSig0(k, ...a.slice(1)) };
+
+// ---------------- ARROW BURSTS: what each bow's arrows do when they hit (see arrows.js for how they look).
+// e = the monster the arrow hit (it already took the arrow, so the burst skips it), or null where an arrow ended.
+export const arrowHit = (look, x, y, dmg, power, e) => G.mirrored ? G.mirrored('arrowHit', G.player, [look, x, y, dmg, power, e], () => arrowHit0(look, x, y, dmg, power, e)) : arrowHit0(look, x, y, dmg, power, e);
+G.arrowHit = arrowHit;
+function arrowHit0(look, x, y, dmg, power, e0) {
+  const P = G.player, big = power ? 1.5 : 1;
+  const around = (r, d, kb, stun = 0) => { for (const e of enemiesIn(x, y, r)) if (!e.dead && e !== e0) P.hitEnemy(e, Math.max(1, Math.round(d)), (e.x - x) || 1, e.y - y, kb, false, stun); };
+  if (look === 'longbow') spark(x, y, 6, '#ffffff', 6, 110, 0.25);
+  if (look === 'frost_bow') { // shatters into a little frost burst
+    ring(x, y, '#bff0ff', 2, 16 * big, 0.25); spark(x, y, 6, '#e8fbff', 10, 120, 0.4); spark(x, y, 6, '#8fe3ff', 6, 80, 0.3);
+    around(16 * big, dmg * 0.35, 60);
+    for (const e of enemiesIn(x, y, 16 * big)) if (!e.dead) chill(e, 1.5);
+  }
+  if (look === 'arbalest') { spark(x, y, 6, '#eef1f8', 10, 150, 0.3); spark(x, y, 6, '#ffd34a', 4, 120, 0.2); ring(x, y, '#c8ccd8', 2, 10 * big, 0.15); }
+  if (look === 'moonbow') { // a pulse of moonlight
+    ring(x, y, '#b9b2ff', 2, 15 * big, 0.3); ring(x, y, '#f1efff', 1, 9 * big, 0.2); spark(x, y, 8, '#f1efff', 8, 90, 0.45);
+    around(15 * big, dmg * 0.3, 50);
+  }
+  if (look === 'storm_repeater') { // arcs on to the nearest other monster
+    let to = null, bd = 70; for (const e of G.enemies) { if (e.dead || e === e0 || e.prop) continue; const d = dist(e.x, e.y, x, y); if (d < bd) { bd = d; to = e; } }
+    if (to) {
+      const pts = [[x, y - 8]]; for (let i = 1; i < 5; i++) pts.push([x + (to.x - x) * i / 5 + rand(-4, 4), y - 8 + (to.y - y) * i / 5 + rand(-4, 4)]); pts.push([to.x, to.y - 8]);
+      spell({ layer: 'air', life: 0.14, update() { return this.t < this.life; }, draw(ctx) { const a = 1 - this.t / this.life; ctx.globalAlpha = 0.6 * a; zig(ctx, pts, '#f2d43a', 3); ctx.globalAlpha = a; zig(ctx, pts, '#ffffff', 1); ctx.globalAlpha = 1; }, light() { return [to.x, to.y, 40, 0.8, '#fffbc2', 0.4]; } });
+      P.hitEnemy(to, Math.max(1, Math.round(dmg * 0.5)), (to.x - x) || 1, to.y - y, 60, false, 0.2);
+      spark(to.x, to.y, 8, '#f2d43a', 6, 100, 0.25);
+    }
+  }
+  if (look === 'heavenpiercer') { lightBurst(x, y, 24 * big); around(24 * big, dmg * 0.5, 160, 0.15); }
+}
+// An explosion of light: a white flash, a gold ring and rays shooting out.
+function lightBurst(x, y, r) {
+  const spin = rand(0, TAU);
+  spell({ layer: 'air', life: 0.32, update() { return this.t < this.life; },
+    draw(ctx) {
+      const k = this.t / this.life, a = 1 - k, cy = y - 8;
+      ctx.globalAlpha = 0.55 * a; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, cy, r * (0.35 + 0.5 * k), 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.9 * a; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, cy, r * (0.5 + 0.7 * k), 0, TAU); ctx.stroke();
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 8; i++) { // rays
+        const an = spin + i * TAU / 8, r0 = r * (0.3 + 0.6 * k), r1 = r * (0.7 + 1.1 * k);
+        ctx.strokeStyle = i % 2 ? '#fff3c4' : '#ffffff'; ctx.beginPath(); ctx.moveTo(x + Math.cos(an) * r0, cy + Math.sin(an) * r0 * 0.8); ctx.lineTo(x + Math.cos(an) * r1, cy + Math.sin(an) * r1 * 0.8); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    },
+    light() { return [x, y - 8, r * 3, 1, '#fff3c4', 0.6 * (1 - this.t / this.life)]; } });
+  spark(x, y, 8, '#ffe066', 10, 140, 0.4); spark(x, y, 8, '#ffffff', 8, 100, 0.3);
+}
 
 // ---------------- little helpers
 let EMIT = true; // (a slash is drawn in two halves; only one of them spawns particles)
@@ -192,7 +242,8 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
 }
 
 // Hits with a styled weapon get a burst in its colors (void: a small tear across the enemy).
-export function sigHit(w, e, big) {
+export const sigHit = (w, e, big) => G.mirrored ? G.mirrored('sigHit', G.player, [w, e, big], () => sigHit0(w, e, big)) : sigHit0(w, e, big); // (co-op: everyone sees it, see net.js)
+function sigHit0(w, e, big) {
   const st = slashStyle(w);
   if (!st || e.prop) return;
   const hy = e.y - e.z - e.h / 2;
@@ -210,7 +261,8 @@ export function sigHit(w, e, big) {
 
 // ---------------- 2. signature charge attacks
 // P = the knight, ab = the charged attack (already built), k = charge 0.25..1. Called right after the release.
-export function chargeSig(P, ab, k) {
+export const chargeSig = (P, ab, k) => G.mirrored ? G.mirrored('chargeSig', P, [P, ab, k], () => chargeSig0(P, ab, k)) : chargeSig0(P, ab, k); // (co-op: everyone sees it, see net.js)
+function chargeSig0(P, ab, k) {
   const sig = ab.sig, ang = P.aim, x0 = P.x, y0 = P.y, ca = Math.cos(ang), sa = Math.sin(ang);
   const when = ab.hitAt === 'end' ? (ab.wind || 0) + (ab.active || 0) : ab.wind || 0;
   const D = f => Math.max(1, Math.round((ab.dmg || 10) * f));
@@ -388,12 +440,14 @@ function fallingStar(x, y, land) {
 }
 
 // Shields: a perfect parry with the Sun Aegis bursts into sunfire; the Storm Aegis calls lightning on nearby enemies.
-export function parrySig(P, w) {
+export const parrySig = (P, w) => G.mirrored ? G.mirrored('parrySig', P, [P, w], () => parrySig0(P, w)) : parrySig0(P, w); // (co-op: everyone sees it, see net.js)
+function parrySig0(P, w) {
   if (w?.key === 'sun_aegis') { blast(P.x + Math.cos(P.aim) * 14, P.y + Math.sin(P.aim) * 10, 40, 22, 'ember', { burn: 3, shake: 2, kb: 320 }); if (!G.flash || G.flash.a < 0.08) G.flash = { color: '#ffd98a', a: 0.08, max: 0.08 }; }
   if (w?.key === 'storm_aegis') chargeSig(P, { sig: 'thunder_call', dmg: 22, boltN: 2, boltK: 0 }, 1);
 }
 // Flails: letting go of a long whirl hurls the ball. The Comet Flail throws a burning comet; the Venom Flail splashes poison.
-export function whirlSig(P, w, held) {
+export const whirlSig = (P, w, held) => G.mirrored ? G.mirrored('whirlSig', P, [P, w, held], () => whirlSig0(P, w, held)) : whirlSig0(P, w, held); // (co-op: everyone sees it, see net.js)
+function whirlSig0(P, w, held) {
   if (held < 0.6) return;
   const ca = Math.cos(P.aim), sa = Math.sin(P.aim), x = P.x + ca * 64, y = P.y + sa * 54;
   if (w?.key === 'comet_flail') {

@@ -256,6 +256,13 @@ const VARIANTS = {
     altMod: s => ({ ...s, hand: 'both' }),
     innate: { speed: 0.08, crit: 0.06 },
   }),
+  jade_scimitar: variant('sword', {
+    name: 'Jade Scimitar', rarity: 1, sprite: 'jade_scimitar', from: 'sword', element: 'venom',
+    lore: 'A curved blade of green crypt-glass. Its edge sweats poison.',
+    info: { primary: '3-hit combo: slash, backslash, a big slash that throws a venom wave' },
+    mod: onBig({ wave: wave(10, 110, 'venom') }),
+    innate: { poison: 2, crit: 0.05 },
+  }),
   frostbrand: variant('sword', {
     name: 'Frostbrand', rarity: 2, sprite: 'frostbrand', from: 'twin_blades', element: 'frost',
     lore: 'A blade of never-melting ice.',
