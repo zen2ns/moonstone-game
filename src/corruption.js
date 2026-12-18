@@ -93,7 +93,7 @@ export function doSurge(k) {
     }
     ring(k.x, k.y, VIOLET, 6, R, 0.5); ring(k.x, k.y, VIOLET_L, 2, R * 0.7, 0.35);
     spark(k.x, k.y, 12, VIOLET, 26, 170, 0.7); spark(k.x, k.y, 12, VIOLET_L, 12, 120, 0.5);
-    shake(4); hitstop(0.08); sfx.boom(); sfx.chargeFull();
+    shake(4); hitstop(0.08); sfx.surge();
     addText(k.x, k.y - 34, 'MOON SURGE', VIOLET_L, true);
     G.flash = { a: 0.25, max: 0.25, color: VIOLET };
     addCorruption(k, SURGE_CORR);
@@ -122,7 +122,7 @@ const REMAINS = {
     addCorruption(k, DEVOUR_CORR);
     spark(t.x, t.y, 4, VIOLET, 14, 90, 0.6); ring(t.x, t.y, VIOLET, 2, 22, 0.3);
     spark(k.x, k.y, 10, '#7dff9a', 8, 80);
-    sfx.bubble(); sfx.crystal();
+    sfx.devour();
   },
   update(t, dt) { if (!t.eaten && t.t > t.life) t.eaten = true; },
   draw(ctx, t) {
@@ -351,7 +351,7 @@ function spawnShadow(k) {
   if (z && !z.hall && !z.active && !z.locked) { lockRoom(z, true); e.lockRoom = z.id; }
   banner(e.title + ' TEARS FREE', 'red');
   ring(k.x, k.y, VIOLET, 5, 60, 0.6); spark(k.x, k.y, 12, VIOLET, 30, 160, 0.8); spark(k.x, k.y, 12, '#1b1626', 20, 120, 0.8);
-  shake(5); hitstop(0.12); sfx.bruteWind(); sfx.boom();
+  shake(5); hitstop(0.12); sfx.shadowRise();
   e.onDeath = () => {
     const o = ownerOf(e);
     if (o) { o.corr = 0; o.corrFlash = 0.6; }

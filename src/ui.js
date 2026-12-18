@@ -5,7 +5,7 @@ import { upgradeIconURL } from './upicons.js';
 import { S, weaponIcon, armorIcon } from './sprites.js';
 import { ARMOR, TIER_NAME, SETS, armorDef, armorStats } from './armor.js';
 import { WEAPONS, itemById, equip, unequip, weapon } from './weapons.js';
-import { sfx } from './sfx.js';
+import { sfx, uiSfx } from './sfx.js';
 import { RUNES, ELEMENTS, runeIcon, runeIn , runeTierName, RUNE_TIERS, TIER_CD } from './skills.js';
 import { MAT_TYPES, MATERIALS, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, matName, splitKey, matTier } from './materials.js';
 import { requestDrop } from './net.js';
@@ -49,7 +49,9 @@ export function itemIcon(it) {
 }
 
 export function toggleInventory(force) {
+  const was = G.invOpen;
   G.invOpen = force ?? !G.invOpen;
+  if (G.invOpen !== was) uiSfx(G.invOpen ? 'open' : 'close');
   $('inventory').classList.toggle('show', G.invOpen);
   if (G.invOpen) renderInventory();
   hideTip();
@@ -116,10 +118,10 @@ function onClick(e, button) {
     if (it.type.startsWith('rune_')) {
       // Click: the right-click slot (or E if that's the empty one). Right-click: the E slot.
       const slot = button === 2 ? 'rune2' : !G.equip.rune1 ? 'rune1' : !G.equip.rune2 ? 'rune2' : 'rune1';
-      G.equip[slot] = id; sfx.chime();
-    } else if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; sfx.block(); }
-    else if (ACCESSORIES[it.type]) { G.equip[ACCESSORIES[it.type].slot] = id; sfx.chime(); }
-    else { equip(id); sfx.crystal(); }
+      G.equip[slot] = id; uiSfx('equip', 'weapon');
+    } else if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; uiSfx('equip', 'armor'); }
+    else if (ACCESSORIES[it.type]) { G.equip[ACCESSORIES[it.type].slot] = id; uiSfx('equip'); }
+    else { equip(id); uiSfx('equip', 'weapon'); }
   }
   G.player.action = null; G.player.blocking = false;
   G.player.refreshStats();

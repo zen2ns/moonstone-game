@@ -174,13 +174,13 @@ export class Enemy {
     this.dead = true;
     const def = ENEMY_DEFS[this.kind], col = def.blood;
     if (this.prop) { // splinters / shards
-      sfx.block();
+      if (this.kind !== 'keg') sfx.breakProp(this.kind);
       for (let i = 0; i < 12; i++) { const a = rand(0, TAU), s = rand(40, 110); G.particles.push({ x: this.x, y: this.y, z: rand(2, this.h), vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(30, 90), grav: 300, life: 0.6, max: 0.6, color: i % 3 ? col : '#3a2416', size: i % 4 ? 1 : 2 }); }
     } else {
       spark(this.x, this.y, this.z + this.h / 2, col, 18, 150, 0.6);
       spark(this.x, this.y, this.z + this.h / 2, '#ffffff', 6, 110, 0.3);
       ring(this.x, this.y, col, 3, this.r + 16, 0.3);
-      sfx.kill();
+      sfx.kill(this.kind);
     }
     if (this.kind === 'brute') { shake(3); hitstop(0.12); }
     if (this.kind === 'keg') this.explode();
@@ -1348,7 +1348,7 @@ export class Enemy {
     for (let i = 0; i < n; i++) shoot(this.x, this.y, 16, off + i / n * TAU, 110, 3, Math.round(12 * G.dmgMul), '#e6dfc8', 'bone');
   }
   bossDeath() {
-    shake(10); hitstop(0.25); sfx.death();
+    shake(10); hitstop(0.25); sfx.bossDie();
     banner(ENEMY_DEFS[this.kind].title.replace('THE ', '') + ' DEFEATED', 'gold');
     for (const e of G.enemies) if (e !== this && !e.dead && !e.prop) e.die(); // its minions crumble with it
     G.glyphs = G.glyphs.filter(g => g.big);
@@ -1896,14 +1896,14 @@ function updateStillDrop(d, dt) {
 function pickUp(d, p) {
   {
       d.dead = true;
-      if (d.type === 'heal') { p.heal(8); sfx.pickup(); addText(p.x, p.y - 22, '+8', '#7dff9a'); return; }
+      if (d.type === 'heal') { p.heal(8); sfx.heal(); addText(p.x, p.y - 22, '+8', '#7dff9a'); return; }
       if (d.type === 'gold') {
         G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
-        G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.pickup(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
+        G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.coin(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
       }
       if (d.type === 'item') {
         const it = addItem(d.item.type); Object.assign(it, d.item, { id: it.id });
-        sfx.chime(); addText(p.x, p.y - 26, 'GOT IT! (I)', '#ffe066', true);
+        sfx.item(); addText(p.x, p.y - 26, 'GOT IT! (I)', '#ffe066', true);
         return;
       }
       const n = d.n || 1;

@@ -15,7 +15,10 @@ import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
 import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
 import { updateFx, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
-import { initAudio, toggleMute, sfx } from './sfx.js';
+import { initAudio, toggleMute, toggleMusic, sfx, uiSfx } from './sfx.js';
+import { audioTick } from './music.js';
+import { isMuted } from './sfx.js';
+if (isMuted()) setTimeout(() => { document.getElementById('mute').textContent = 'SOUND OFF'; });
 import { initInventory, weapon } from './weapons.js';
 import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
@@ -103,6 +106,7 @@ const BLOCKED = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Ta
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return; // typing a name or lobby code
   if (BLOCKED.includes(e.code)) e.preventDefault();
+  initAudio();
   if (!e.repeat) input.pressed.add(e.code);
   input.keys.add(e.code);
   onKey(e.code, e.repeat);
@@ -122,6 +126,8 @@ addEventListener('mousedown', e => {
   if (e.button === 2) { input.rmb = true; input.rmbPressed = true; }
 });
 addEventListener('contextmenu', e => e.preventDefault());
+// every button in every menu clicks (capture: menus stop their clicks from reaching the game)
+addEventListener('mousedown', e => { initAudio(); if (e.target.closest?.('button, .tdot, [data-bagtab], .slot, .bagcell')) uiSfx('click'); }, true);
 addEventListener('mouseup', e => {
   if (e.button === 0) input.lmb = false;
   if (e.button === 2) input.rmb = false;
@@ -198,6 +204,7 @@ $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); 
 function onKey(code, repeat) {
   if (repeat) return;
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
+  if (code === 'KeyN') { const on = toggleMusic(); const m = document.getElementById('mute'); m.textContent = on ? 'MUSIC ON' : 'MUSIC OFF'; clearTimeout(m._t); m._t = setTimeout(() => { if (m.textContent.startsWith('MUSIC')) m.textContent = ''; }, 1500); }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
   if (G.treeOpen) { if (code === 'Escape' || code === 'KeyF') closeTree(); return; }
@@ -241,7 +248,7 @@ function drawCustom() {
 function openCustom() {
   G.custOpen = true; input.lmb = input.rmb = false;
   $('c-name').value = G.me.name || '';
-  drawCustom(); $('custom').classList.add('show'); sfx.chime();
+  drawCustom(); $('custom').classList.add('show'); uiSfx('open');
 }
 function closeCustom() {
   if (!G.custOpen) return;
@@ -613,6 +620,7 @@ function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
   devTick();
+  audioTick(dt);
   if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen))) step(dt);
   else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
   render();

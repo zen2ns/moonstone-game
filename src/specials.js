@@ -222,9 +222,9 @@ export const SPECIAL = {
       if (t.pact && G.shadowLoose?.(G.player)) { addText(t.x, t.y - 34, 'BEAT YOUR SHADOW FIRST', '#ff8ae0', true); sfx.fizzle(); return; } // a pact would corrupt you more
       const price = priceFor(t);
       if (price && G.gold < price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
-      G.gold -= price;
+      G.gold -= price; if (price) sfx.buy();
       t.sold = true; t.t = 0;
-      if (t.potion) { G.player.heal(Math.round(G.player.maxHp * 0.5)); sfx.crystal(); addText(t.x, t.y - 34, 'HEALED', '#7dff9a', true); }
+      if (t.potion) { G.player.heal(Math.round(G.player.maxHp * 0.5)); sfx.heal(); addText(t.x, t.y - 34, 'HEALED', '#7dff9a', true); }
       else if (t.pact) { addBlessing(t.pact); G.addCorruption?.(G.player, PACT_COST); const b = blessingDef(t.pact); banner(b.name.toUpperCase(), 'gold'); addText(t.x, t.y - 36, b.desc.toUpperCase(), b.color, true); sfx.chime(); sfx.crystal(); ring(G.player.x, G.player.y, b.color, 4, 40, 0.5); ring(G.player.x, G.player.y, '#b05fff', 2, 28, 0.4); }
       else giveGear(t.item, t.x, t.y, t.price ? 'BOUGHT' : 'THE WITCH GIVES YOU');
       spark(t.x, t.y - 18, 4, '#ffe066', 16, 100);

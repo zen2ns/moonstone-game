@@ -6,7 +6,7 @@
 
 import { G } from './state.js';
 import { SHARD, have, matIconURL } from './materials.js';
-import { sfx } from './sfx.js';
+import { sfx, uiSfx } from './sfx.js';
 import { BRANCHES, NODES, NODE, CHOICES, owns, chosen, chosenSide, sealed, reachable, migrateTree } from './moontree.js';
 
 const U = 27, PAD = 22, DOT = 14; // one web step, the margin, a skill's size (game pixels)
@@ -162,11 +162,11 @@ export function openTree() {
   const back = migrateTree() + (G.treeRefund || 0); G.treeRefund = 0;
   if (back) msg = `The Moonstone has changed: some of your skills were refunded (+${back} shards).`;
   if (!$('t-web').firstChild) build();
-  render(); $('moontree').classList.add('show'); sfx.chime();
+  render(); $('moontree').classList.add('show'); uiSfx('open'); uiSfx('chime');
   const v = $('t-view'), k = $('t-web').offsetWidth / WW; // (game pixels -> screen pixels)
   v.scrollLeft = px(NODE.heart) * k - v.clientWidth * 0.42; v.scrollTop = py(NODE.heart) * k - v.clientHeight * 0.5;
 }
-export function closeTree() { if (!G.treeOpen) return; G.treeOpen = false; $('moontree').classList.remove('show'); G.onTreeClose?.(); }
+export function closeTree() { if (!G.treeOpen) return; G.treeOpen = false; $('moontree').classList.remove('show'); uiSfx('close'); G.onTreeClose?.(); }
 function buy(n) {
   const st = state(n);
   if (st === 'own') { msg = n.name + ' is already yours.'; return; }

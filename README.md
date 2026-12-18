@@ -43,7 +43,19 @@ On the title screen, make an account (username + password) or log in. While you'
 | X | **Moon Surge** (costs corruption, see below) |
 | I / Tab | Inventory: an **Equipment** tab (click gear to equip it) and a **Materials** tab. **Q** drops what the mouse is over (**Shift+Q**: a whole stack of materials) |
 | F | Use things: forges, chests, shops, altars... Ready up at portals |
-| Esc | Pause (solo only) · M: mute |
+| Esc | Pause (solo only) · M: mute · N: music on/off |
+
+## Sound and music
+Everything is synthesized in the browser (no audio files). Sound effects are layered like real foley instead of chiptune beeps: whooshing swings, meaty impacts, ringing metal on blocks and parries, bones that rattle apart, slimes that squelch, spirits that wail, heavy monsters that crash down, crackling fire, glassy ice, sparking lightning, coins, footsteps, creaking chests and grinding doors, all in a shared crypt reverb. Menu clicks stay simple.
+
+Five music tracks loop seamlessly and crossfade as you play:
+- **Lobby** (title screen): slow harp and bells over a soft pad.
+- **Workshop**: a warm strummed guitar, bass, shaker and a flute tune.
+- **Dungeon**: a low drone, a slow cello, distant taiko drums and eerie bells.
+- **Shadow** (whenever a shadow is loose): a heartbeat, pulsing low strings and a dissonant choir.
+- **Boss**: driving taiko, a bass ostinato, brass stabs and a brass melody.
+
+The tracks are rendered once in the background when the page loads (about 5 seconds each), so the first one starts a moment after your first click. **M** mutes everything, **N** turns just the music on or off (both are remembered).
 
 ## Corruption and the Moonstone
 The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open its **skill web**: 121 skills you buy with Moonstone Shards, all growing out of the **Moonstone Heart** in the middle (1 shard). You can buy a skill once the one it grows from is yours. The web is bigger than its window: drag it around (or use the mouse wheel; shift + wheel scrolls up and down). Hover a skill to read it, click it to buy it. What you unlock stays forever. Skills cost 2 to 8 shards, more the deeper they are: a full web is a late-game goal.
@@ -374,6 +386,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/moontree.js`: the skill tree's nodes and stats. `src/treeui.js`: its menu.
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
-- `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sounds.
+- `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sound effects (layered foley: noise, impacts, metal, bells, reverb; no audio files).
+- `src/music.js`: five looping music tracks composed in code (lobby, Workshop, dungeon, shadow, boss), rendered once in the background and picked every frame.
 
 No build step. To run it locally, serve the folder with any static web server (ES modules don't load from `file://`).

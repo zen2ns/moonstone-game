@@ -22,7 +22,7 @@ import { ARMOR } from './armor.js';
 import { ACCESSORIES, ACC_SLOTS } from './acc_data.js';
 import { RUNES, RUNE_TIERS, TIER_MUL, runeTierName } from './skills.js';
 import { iconURL, renderInventory } from './ui.js';
-import { sfx } from './sfx.js';
+import { sfx, uiSfx } from './sfx.js';
 import { upgradeIconURL } from './upicons.js';
 
 // ---------------- what things are
@@ -368,11 +368,11 @@ export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - it
 export function nearForge() { const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 30; }
 export function openForge() {
   G.forgeOpen = true; F.options = null; F.mat = null; F.msg = '';
-  $('forge').classList.add('show'); render(); sfx.chest();
+  $('forge').classList.add('show'); render(); uiSfx('open'); uiSfx('block');
 }
 export function closeForge() {
   if (F.options) return; // pick one of the offered upgrades first
-  G.forgeOpen = false; $('forge').classList.remove('show');
+  G.forgeOpen = false; $('forge').classList.remove('show'); uiSfx('close');
 }
 
 const chips = (cost, check = true) => Object.entries(cost).map(([t, n]) =>

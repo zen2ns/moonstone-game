@@ -687,7 +687,7 @@ export function updateRoom(dt) {
         m.waves = [];
         const kind = floorBoss(G.depth);
         G.glyphs.push({ kind, x: m.dcx * TILE + 8, y: m.dcy * TILE - 10, t: -0.6, spawned: false, big: true });
-        banner(ENEMY_DEFS[kind].title, 'red'); sfx.bruteWind();
+        banner(ENEMY_DEFS[kind].title, 'red'); sfx.roar();
       } else { m.waves = buildWaves(m); m.wave = 0; m.delay = m.waveRoom ? 0.9 : 0.5; if (m.waveRoom) banner('AMBUSH!  ' + m.waves.length + ' WAVES', 'red'); }
     }
   }
@@ -753,7 +753,7 @@ export function updateRoom(dt) {
   if (rp && G.fadeDir === 0 && knights.length && knights.every(k => k.ready)) {
     G.readyPortal = null;
     for (const k of knights) k.ready = false;
-    sfx.chime(); G.fadeDir = 1; broadcast(['fade']);
+    sfx.portal(); G.fadeDir = 1; broadcast(['fade']);
     G.onFade = () => { if (rp.to === 'home') enterHub(); else newFloor(rp.to === 'dungeon' ? 1 : G.depth + 1); sendLevel(rp.to === 'home'); };
   }
 }
@@ -840,7 +840,7 @@ export function useThing(t, k) {
     if (t.kind === 'chest') openChest(t);
     else if (t.kind === 'fountain') {
       (t.usedBy = t.usedBy || []).push(k.kid ?? 0); t.used = t.usedBy.length >= party().length; // (one drink for each knight)
-      k.heal(k.maxHp); sfx.chime(); sfx.crystal();
+      k.heal(k.maxHp); sfx.heal(); sfx.bubble();
       const had = k.corr || 0; G.cleanse?.(k, 0.4 * (1 + (treeStats().cleanse || 0))); // and it washes away some corruption (never all)
       ring(t.x, t.y - 8, '#7fd6f0', 4, 40, 0.5); spark(k.x, k.y, 10, '#7dff9a', 20, 100);
       addText(k.x, k.y - 30, had > (k.corr || 0) ? 'HEALED AND CLEANSED' : 'FULLY HEALED', '#7dff9a', true);
@@ -858,7 +858,7 @@ export function reviveAll(m) {
     if (!k.dead) return;
     const x = cx + (i - 1.5) * 16, y = cy;
     Object.assign(k, { dead: false, x, y, hp: Math.max(1, Math.round(k.maxHp * 0.5)), iframes: 1.5, action: null, state: 'idle' });
-    ring(x, y, '#7dff9a', 3, 30, 0.5); spark(x, y, 10, '#7dff9a', 16, 100);
+    ring(x, y, '#7dff9a', 3, 30, 0.5); spark(x, y, 10, '#7dff9a', 16, 100); sfx.heal();
     addText(x, y - 30, (k.name || '').toUpperCase() + ' IS BACK', '#7dff9a', true);
     if (k !== G.me && k.kid != null) sendTo(k.kid, ['respawn', x, y, k.hp]);
   });
