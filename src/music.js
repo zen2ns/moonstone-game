@@ -284,7 +284,7 @@ export function audioTick(dt) {
   const p = G.me || G.player;
   if (G.state === 'play' && p && !p.dead && px !== null && !(p.dashT > 0) && !G.paused) {
     const d = Math.hypot(p.x - px, p.y - py);
-    if (d > 0.05 && d < 20) { stepD += d; if (stepD > 17) { stepD = 0; footstep(G.depth ? 1 : 0.8); } } else stepD = Math.min(stepD, 12);
+    if (d > 0.05 && d < 20) { stepD += d; if (stepD > 17) { stepD = 0; footstep(G.depth ? 0.5 : 0.4); } } else stepD = Math.min(stepD, 12);
   }
   if (p) { px = p.x; py = p.y; }
 }
