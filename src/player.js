@@ -302,7 +302,9 @@ export class Player {
   }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
   hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
-    const s = this.wm();
+    let s = this.wm();
+    const hs = this.action?.w?.handStats, hd = this.action?.def?.hand; // a blade's own element (Ember & Rime)
+    if (hs && hd) { s = { ...s }; for (const h of hd === 'both' ? ['main', 'off'] : [hd]) for (const [k, v] of Object.entries(hs[h] || {})) s[k] = (s[k] || 0) + v; }
     let m = e.hp < e.maxHp * 0.4 ? 1 + (s.execute || 0) : 1;
     if (e.chill > 0 && s.shatter) m *= 1 + s.shatter;          // Shatter: more damage to chilled enemies
     if (e.poison > 0 && s.corrode) m *= 1 + s.corrode;         // Corrode: more damage to poisoned enemies
@@ -487,7 +489,8 @@ export class Player {
         ring(fx, fy, '#ffffff', 2, d.shock, 0.22); ring(fx, fy, CRYSTALS[G.crystal].mid, 2, d.shock * 0.7, 0.3); dust(fx, fy, 6);
       }
       if (d.wave) this.launchWave(a.angle, d.wave);
-      const sty = slashStyle(a.w); // a better weapon's own trail (signature.js)
+      if (d.waves) for (const [da, wv] of d.waves) this.launchWave(a.angle + da, wv); // (two waves in an X)
+      const sty = slashStyle(a.w, d.hand); // a better weapon's own trail (signature.js)
       if (d.fx) {
         const { from, to } = this.swingRange(a), life0 = d.active + (d.big ? 0.18 : 0.13) + (sty && sty.lvl >= 3 ? 0.06 : 0);
         G.slashes.push({ owner: this, from, to, R: d.fx, w: d.fxW, t: 0, active: d.active, life0, life: life0 + (sty?.linger || 0), big: !!d.big, style: sty });
@@ -947,8 +950,8 @@ export class Player {
     }
   }
 
-  drawWeapon(ctx, w, pose) {
-    const spr = S.weapons[w.sprite];
+  drawWeapon(ctx, w, pose, hand) {
+    const spr = S.weapons[(hand === 'off' && w.spriteOff) || w.sprite]; // (Ember & Rime: a different blade in each hand)
     if (!spr) return;
     if (pose.whirl) { // flail: chain from your hand out to the spinning ball
       const a = this.action, al = a.w.alt, c = CRYSTALS[G.crystal]; // the action's copy has Long Chain etc. applied
@@ -1065,7 +1068,7 @@ export class Player {
     } else if (w.sprite && !(w.base === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.weaponPose(w, hand);
-        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.base !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose) });
+        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.base !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose, hand) });
       }
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];

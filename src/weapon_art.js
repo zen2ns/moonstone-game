@@ -119,7 +119,14 @@ export function variantArt() {
   A.ember_saber = bladeArt({ handle: 4, len: 17, guard: 2, half: i => (i < 15 ? 1 : 0), curve: i => -((i / 16) ** 2) * 4,
     extra: (g, mid) => { put(g, 0, mid + 1, 'O'); put(g, 0, mid + 2, 'O'); },
     pal: { H: '#ffe9a8', L: '#f07a2a', S: '#a3301d', W: '#fff3c4', y: '#e0b84a', b: '#2a1a1a', D: '#4a2a20', p: '#f07a2a', O: '#ffb36b' } });
-  A.moonblade = bladeArt({ handle: 5, len: 21, half: 1, guard: 3,
+  const rime = { handle: 4, len: 18, guard: 3, half: i => (i < 16 ? (i % 5 === 2 ? 2 : 1) : 0), curve: i => -((i / 17) ** 2) * 3,
+    fill: (i, dy) => (dy < 0 ? 'H' : dy === 0 ? 'L' : 'S') };
+  A.ember_rime_f = bladeArt({ ...rime, extra: (g, mid, hd) => { put(g, hd - 1, mid - 3, 'O'); put(g, hd + 1, mid + 3, 'O'); put(g, 0, mid + 1, 'O'); },
+    pal: { H: '#ffe9a8', L: '#ff8a2a', S: '#b8301a', O: '#ffd34a', W: '#fff3c4', y: '#e0b84a', b: '#2a1a1a', D: '#5a2418', p: '#ff6a2a' } });
+  A.ember_rime_i = bladeArt({ ...rime, extra: (g, mid, hd) => { put(g, hd - 1, mid - 3, 'C'); put(g, hd + 1, mid + 3, 'C'); put(g, 0, mid + 1, 'C'); },
+    pal: { H: '#f2fdff', L: '#7fd6f0', S: '#2f7ab8', C: '#bff0ff', W: '#ffffff', y: '#dff6ff', b: '#16283f', D: '#2f5a8a', p: '#8fe3ff' } });
+  A.moonblade = bladeArt(
+{ handle: 5, len: 21, half: 1, guard: 3,
     fill: (i, dy) => (dy < 0 ? 'H' : dy === 0 ? 'C' : 'S'),
     extra: (g, mid, hd) => { put(g, hd - 1, mid - 3, 'y'); put(g, hd - 1, mid + 3, 'y'); put(g, hd - 2, mid - 3, 'y'); put(g, hd - 2, mid + 3, 'y'); put(g, 0, mid - 1, 'p'); put(g, 0, mid + 1, 'p'); },
     pal: { H: '#f1efff', C: '#b9b2ff', S: '#7d74c8', W: '#ffffff', y: '#e0b84a', b: '#2c2450', D: '#4b3f8f', p: '#f1efff' } });

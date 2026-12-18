@@ -24,7 +24,7 @@ const pal = k => (PALS ||= {
 
 // Which trail each weapon leaves ('glint' = its crystal color with a bright star at the blade tip).
 export const STYLE = {
-  twin_blades: 'glint', frostbrand: 'frost', ember_saber: 'ember', moonblade: 'moon',
+  twin_blades: 'glint', frostbrand: 'frost', ember_saber: 'ember', moonblade: 'moon', ember_rime: 'ember',
   fang_knives: 'blood', venom_kris: 'venom', shadow_fangs: 'void',
   claymore: 'glint', obsidian_cleaver: 'stone', dragonfang: 'ember', crimson_godslayer: 'crimson',
   iron_maul: 'glint', geode_crusher: 'stone', thunder_hammer: 'storm',
@@ -34,8 +34,8 @@ export const STYLE = {
   morning_star: 'blood', venom_flail: 'venom', comet_flail: 'ember',
 };
 
-export function slashStyle(w) {
-  const kind = w && STYLE[w.key];
+export function slashStyle(w, hand) {
+  const kind = w && ((hand && w.handStyle?.[hand]) || STYLE[w.key]); // (Ember & Rime: a fire trail and an ice trail)
   if (!kind) return null;
   return { kind, lvl: w.rarity || 1, pal: kind === 'glint' ? null : pal(kind), linger: kind === 'void' ? 0.45 : 0, draw: drawSlashFx, stab: (...a) => STAB(...a) };
 }
@@ -212,7 +212,17 @@ export function chargeSig(P, ab, k) {
   const when = ab.hitAt === 'end' ? (ab.wind || 0) + (ab.active || 0) : ab.wind || 0;
   const D = f => Math.max(1, Math.round((ab.dmg || 10) * f));
   switch (sig) {
-    case 'lunar_fan': // Moonblade: a fan of moon crescents, five at full charge
+    case 'frostfire': // Ember & Rime: a ring of alternating fire and ice waves, eight at full charge
+      later(when, () => {
+        const n = k >= 1 ? 8 : 6;
+        for (let i = 0; i < n; i++) P.launchWave(ang + i * TAU / n, { dmg: D(0.55), speed: 330, range: 140 + 40 * k, kb: 200, el: i % 2 ? 'frost' : 'ember', big: true });
+        for (let i = 0; i < 16; i++) { const a = rand(0, TAU); part(P.x + Math.cos(a) * 16, P.y + Math.sin(a) * 10, 8, Math.cos(a) * 60, Math.sin(a) * 36, 30, 0, 0.6, i % 2 ? '#bff0ff' : '#ffb36b', 1); }
+        sfx.fire(); sfx.ice();
+      });
+      break;
+
+    case 'lunar_fan':
+ // Moonblade: a fan of moon crescents, five at full charge
       later(when, () => {
         const n = k >= 1 ? 5 : 3;
         for (let i = 0; i < n; i++) P.launchWave(ang + (i - (n - 1) / 2) * 0.32, { dmg: D(0.6), speed: 360, range: 160 + 40 * k, kb: 180, el: 'moon', big: true });

@@ -427,8 +427,9 @@ export function weaponIcon(key, crystalKey) {
   }
   if (def.dual) { // a crossed pair
     for (const [ang, ox] of [[-Math.PI / 4, -4], [-Math.PI * 3 / 4, 4]]) {
+      const wi = ang < -Math.PI / 2 && def.spriteOff ? S.weapons[def.spriteOff] : w;
       x.save(); x.translate(ox, 2); x.rotate(ang); if (ang < -Math.PI / 2) x.scale(1, -1);
-      x.drawImage(w.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2)); x.restore();
+      x.drawImage(wi.img, -Math.floor(w.img.width / 2), -Math.floor(w.img.height / 2)); x.restore();
     }
     return c;
   }

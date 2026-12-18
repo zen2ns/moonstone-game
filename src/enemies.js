@@ -10,37 +10,37 @@ import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
 import { blessStats } from './blessings.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
-//   size: drawn this many times bigger than its sprite (default 1); its height and body grow with it (elites are 15% bigger again).
+//   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
 export const ENEMY_DEFS = {
-  mite:     { hp: 24, size: 1.2,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
-  spitter:  { hp: 30, size: 1.3,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
-  brute:    { hp: 140, size: 1.6, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4], ['horn', 0.6]] },
+  mite:     { hp: 24, size: 1,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
+  spitter:  { hp: 30, size: 1.5,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
+  brute:    { hp: 140, size: 2, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4], ['horn', 0.6]] },
   // ---- Flooded Crypt
   skeleton: { hp: 42, size: 1.5,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35], ['bone', 0.25]] },
-  archer:   { hp: 30, size: 1.4,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
-  slime:    { hp: 40, size: 1.25,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', el: 'venom', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
+  archer:   { hp: 30, size: 1.5,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
+  slime:    { hp: 40, size: 1,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', el: 'venom', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
   slimelet: { hp: 12,  r: 4,  h: 5,  kbRes: 0,    blood: '#5fd3a8', drops: [] },
-  bat:      { hp: 14, size: 1.2,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
+  bat:      { hp: 14, size: 1,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
   // the two newest first-crypt monsters
   rat:      { hp: 11,  r: 4,  h: 6,  kbRes: 0,    blood: '#b05a5a', drops: [['leather', 0.12]] },
-  thrall:   { hp: 120, size: 2, r: 7, h: 18, kbRes: 0.65, blood: '#7d9a86', drops: [['gel', 0.3], ['bone', 0.3], ['metal', 0.2]] },
+  thrall:   { hp: 120, size: 2.5, r: 7, h: 18, kbRes: 0.65, blood: '#7d9a86', drops: [['gel', 0.3], ['bone', 0.3], ['metal', 0.2]] },
   ghost:    { hp: 34, size: 1.5,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', el: 'moon', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
   // ---- newer crypt monsters. el = its element: it drops that essence often, and its elites always do.
-  bulwark:  { hp: 50, size: 1.55,  r: 7,  h: 16, kbRes: 0.4,  blood: '#e6dfc8', el: 'stone', drops: [['ess_stone', 0.3], ['metal', 0.35], ['bone', 0.3]] },
-  imp:      { hp: 26, size: 1.3,  r: 6,  h: 12, kbRes: 0.1,  blood: '#f07a2a', el: 'ember', drops: [['ess_ember', 0.3], ['leather', 0.3]] },
-  wraith:   { hp: 55, size: 1.6,  r: 6,  h: 14, kbRes: 0.3,  blood: '#86e3d2', el: 'gale',  drops: [['ess_gale', 0.3], ['ecto', 0.35]], fly: true },
+  bulwark:  { hp: 50, size: 1.5,  r: 7,  h: 16, kbRes: 0.4,  blood: '#e6dfc8', el: 'stone', drops: [['ess_stone', 0.3], ['metal', 0.35], ['bone', 0.3]] },
+  imp:      { hp: 26, size: 1.5,  r: 6,  h: 12, kbRes: 0.1,  blood: '#f07a2a', el: 'ember', drops: [['ess_ember', 0.3], ['leather', 0.3]] },
+  wraith:   { hp: 55, size: 1.5,  r: 6,  h: 14, kbRes: 0.3,  blood: '#86e3d2', el: 'gale',  drops: [['ess_gale', 0.3], ['ecto', 0.35]], fly: true },
   lurker:   { hp: 75, size: 1.5,  r: 8,  h: 11, kbRes: 0.5,  blood: '#86d84a', el: 'venom', drops: [['ess_venom', 0.3], ['gel', 0.35], ['leather', 0.3]] },
-  priest:   { hp: 60, size: 1.6,  r: 6,  h: 15, kbRes: 0.2,  blood: '#a9a2ff', el: 'moon',  drops: [['ess_moon', 0.3], ['bone', 0.4], ['ecto', 0.2]] },
-  revenant: { hp: 170, size: 1.75, r: 9,  h: 17, kbRes: 0.75, blood: '#f2d43a', el: 'storm', drops: [['ess_storm', 0.35], ['metal', 0.7], ['bone', 0.4]] },
-  gargoyle: { hp: 95, size: 1.7,  r: 8,  h: 13, kbRes: 0.6,  blood: '#a8865c', el: 'stone', drops: [['ess_stone', 0.35], ['stone', 0.7], ['wing', 0.35]], fly: true },
-  banshee:  { hp: 80, size: 1.6,  r: 6,  h: 15, kbRes: 0.4,  blood: '#45c3ee', el: 'frost', drops: [['ess_frost', 0.35], ['ecto', 0.4]], fly: true },
+  priest:   { hp: 60, size: 1.5,  r: 6,  h: 15, kbRes: 0.2,  blood: '#a9a2ff', el: 'moon',  drops: [['ess_moon', 0.3], ['bone', 0.4], ['ecto', 0.2]] },
+  revenant: { hp: 170, size: 2, r: 9,  h: 17, kbRes: 0.75, blood: '#f2d43a', el: 'storm', drops: [['ess_storm', 0.35], ['metal', 0.7], ['bone', 0.4]] },
+  gargoyle: { hp: 95, size: 2,  r: 8,  h: 13, kbRes: 0.6,  blood: '#a8865c', el: 'stone', drops: [['ess_stone', 0.35], ['stone', 0.7], ['wing', 0.35]], fly: true },
+  banshee:  { hp: 80, size: 1.5,  r: 6,  h: 15, kbRes: 0.4,  blood: '#45c3ee', el: 'frost', drops: [['ess_frost', 0.35], ['ecto', 0.4]], fly: true },
   // ---- bosses (title = the name on the health bar)
   warden:   { hp: 950, r: 14, h: 34, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE DROWNED WARDEN' },
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
   golem:    { hp: 1300, r: 18, h: 34, kbRes: 1, blood: '#8a84a0', drops: [], boss: true, title: 'THE MOON-EATER GOLEM' },
-  pylon:    { hp: 60, size: 1.3,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
-  mimic:    { hp: 230, size: 1.4, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
+  pylon:    { hp: 60, size: 1.5,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
+  mimic:    { hp: 230, size: 1.5, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
   // ---- props
   crack:    { hp: 1,   r: 10, h: 16, kbRes: 1,    blood: '#6b6480', drops: [], prop: true }, // the cracked wall hiding a secret room
   crate:    { hp: 8,   r: 7,  h: 13, kbRes: 1,    blood: '#b07a48', drops: [['wood', 0.35]], prop: true },
@@ -1625,7 +1625,7 @@ export class Enemy {
     if (this.kind === 'warden' && this.state === 'land' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
     if (this.flash > 0 && !this.boss && !this.prop) { sx *= 1.25; sy *= 0.78; } // squash when struck
     if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
-    const K = (this.k || 1) * (this.elite ? 1.15 : 1); sx *= K; sy *= K; // its size
+    const K = (this.k || 1) + (this.elite ? 0.5 : 0); sx *= K; sy *= K; // its size
 
     if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, false);
     if (this.elite) { // elite glow: a pulsing golden outline

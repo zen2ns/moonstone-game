@@ -962,6 +962,11 @@ export function weaponElements(e, s, big) {
   if (s.haste) { G.player.hasteT = 1.5; G.player.haste = s.haste; }
   if (s.guardOnHit) G.player.addGuard(s.guardOnHit);
   if (s.bleed) { e.bleed = 3; e.bleedDmg = Math.max(e.bleedDmg || 0, s.bleed); }
+  if (s.thermal && e.burn > 0 && e.chill > 0 && !e.dead && !(e.thermT > G.t)) { // Thermal Shock (Ember & Rime): fire meets ice, the monster bursts in steam
+    e.thermT = G.t + 1.2; e.chill = 0;
+    blast(e.x, e.y, 26, Math.round(s.thermal * Math.max(A('ember'), A('frost'))), 'ember', { kb: 160, shake: 1.2, hitstop: 0.04 });
+    spark(e.x, e.y, e.h / 2, '#f4fbff', 14, 120, 0.6); addText(e.x, e.y - e.h - 14, 'STEAM', '#f4fbff'); sfx.bubble();
+  }
   if (big) {
     if (s.deepFreeze && e.chill > 0 && !e.dead) freeze(e, s.deepFreeze);
     if (s.chain) zapFrom(e, Math.round(s.chain), Math.round(6 * A('storm')));

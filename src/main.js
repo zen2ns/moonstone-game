@@ -28,7 +28,11 @@ import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 
+// The game is laid out in 480 x 270 game pixels but drawn at 2x (960 x 540), so monsters drawn 1.5x or 2.5x their
+// sprite size still land every art pixel on whole screen pixels (crisp, not smeared). Everything else draws exactly as before.
+const SS = 2;
 const canvas = document.getElementById('game');
+canvas.width = W * SS; canvas.height = H * SS;
 const ctx = canvas.getContext('2d');
 ctx.imageSmoothingEnabled = false;
 const wrap = document.getElementById('wrap');
@@ -376,7 +380,7 @@ function shadow(x, y, rx, a = 0.35) {
 }
 
 function render() {
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.fillStyle = '#0b0910';
   ctx.fillRect(0, 0, W, H);
   if (!G.level) return;
@@ -434,7 +438,7 @@ function render() {
   if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26), '#ffe066');
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(SS, 0, 0, SS, 0, 0);
   if (G.vignette > 0) {
     const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9);
     g.addColorStop(0, 'rgba(255,40,60,0)');
@@ -566,7 +570,7 @@ function drawLighting(sx, sy, cam) {
     lctx.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
   }
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(light, 0, 0, W, H);
   // colored glow on top

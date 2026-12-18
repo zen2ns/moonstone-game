@@ -63,7 +63,7 @@ export const RECIPES = {
 // [main material, second material]. Rare: Rare-quality materials. Epic: Epic material + Pure essence.
 // Legendary: Legendary material + Radiant essence.
 const VARIANT_MATS = {
-  twin_blades: ['metal', 'leather'], frostbrand: ['metal', 'ess_frost'], ember_saber: ['metal', 'ess_ember'], moonblade: ['metal', 'ess_moon'],
+  twin_blades: ['metal', 'leather'], frostbrand: ['metal', 'ess_frost'], ember_saber: ['metal', 'ess_ember'], moonblade: ['metal', 'ess_moon'], ember_rime: ['ess_ember', 'ess_frost'],
   fang_knives: ['metal', 'leather'], venom_kris: ['metal', 'ess_venom'], shadow_fangs: ['leather', 'ess_moon'],
   tower_shield: ['metal', 'wood'], storm_aegis: ['metal', 'ess_storm'], sun_aegis: ['metal', 'ess_ember'],
   claymore: ['metal', 'leather'], obsidian_cleaver: ['stone', 'ess_stone'], dragonfang: ['metal', 'ess_ember'],

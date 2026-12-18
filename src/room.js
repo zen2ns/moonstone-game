@@ -610,25 +610,26 @@ const POOL = [
 export const poolHere = (d = G.depth) => POOL.filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
 const CAP = { priest: 1, banshee: 2, revenant: 2 }; // at most this many in one room (twice that with friends)
 function buildWaves(m) {
-  // Most rooms: one wave, everything at once. Wave rooms: 2-3 smaller waves, one after another.
-  // Bigger and deeper rooms get a bigger budget.
-  const n = m.waveRoom ? (m.w * m.h > 220 ? 3 : 2) : 1, waves = [];
-  for (let i = 0; i < n; i++) {
-    // the budget barely grows with depth: deeper rooms get harder monsters, not more of them
-    let budget = m.waveRoom ? 4 + m.depth * 0.6 + i : 6 + Math.min(9, G.depth) * 0.45 + m.depth * 0.6 + (m.w * m.h > 220 ? 2 : 0);
-    const n = Math.max(1, G.knights.length);
-    budget *= 1.35; // (rooms felt a bit empty: 35% more monsters everywhere)
-    budget *= 1 + 0.45 * (n - 1);
-    const pool = poolHere(), list = [];
-    const weight = e => (G.depth - e[2] <= 2 ? 2 : 1); // monsters new to this part of the crypt show up more
-    while (budget > 0.9) {
-      const opts = pool.filter(e => e[1] <= budget + 0.5 && !(CAP[e[0]] && list.filter(k => k === e[0]).length >= CAP[e[0]] * (n > 1 ? 2 : 1)));
+  // How many monsters: set by the floor, so the crypt ramps up as you go down. Floor 1 opens with 3-5 in a small room;
+  // by floor 9 a room holds 10-13 (and they're tougher kinds). Rooms deeper into a floor get a couple more, big rooms
+  // a couple more, and friends add 45% each. A pack of rats counts as 2.
+  // Wave rooms: the same idea spread over 2-3 smaller waves (about 30% more in total).
+  const d = Math.max(1, Math.min(9, G.depth)), big = m.w * m.h > 220, n = Math.max(1, G.knights.length);
+  let total = 2.6 + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (big ? 1.5 : 0) + Math.random();
+  total *= 1 + 0.45 * (n - 1);
+  const nw = m.waveRoom ? (big ? 3 : 2) : 1, waves = [];
+  if (m.waveRoom) total *= 1.3;
+  const pool = poolHere();
+  const weight = e => (G.depth - e[2] <= 2 ? 2 : 1); // monsters new to this part of the crypt show up more
+  for (let i = 0; i < nw; i++) {
+    let left = Math.max(2, Math.round(total / nw)); const list = [];
+    while (left > 0) {
+      const opts = pool.filter(e => !(CAP[e[0]] && list.filter(k => k === e[0]).length >= CAP[e[0]] * (n > 1 ? 2 : 1)) && !(e[0] === 'rat' && left < 2));
       if (!opts.length) break;
       let r = Math.random() * opts.reduce((a, e) => a + weight(e), 0), pick = opts[0];
       for (const e of opts) if ((r -= weight(e)) < 0) { pick = e; break; }
-      list.push(pick[0]); budget -= pick[1];
-      if (pick[0] === 'rat') list.push('rat', 'rat');
-      if (list.length >= 11 + 3 * (n - 1)) break;
+      list.push(pick[0]); left -= 1;
+      if (pick[0] === 'rat') { list.push('rat', 'rat'); left -= 1; }
     }
     waves.push(list);
   }

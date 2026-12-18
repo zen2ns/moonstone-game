@@ -239,18 +239,20 @@ const wave = (dmg, range, el, big = false) => ({ dmg, speed: 340, range, kb: 200
 const CRIMSON = { dark: '#5a0f20', mid: '#e8304a', light: '#ffb0bc', glow: '#ff3050' }; // the Crimson Godslayer's waves
 const onBig = extra => (s, i) => (s.big ? { ...s, ...extra } : s);
 
+// The Twin Blades' 4-hit combo (Ember & Rime swings the same way, harder).
+const TWIN_SWINGS = [
+  { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
+  { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: -1, hand: 'off' },
+  { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
+  { wind: 0.08, active: 0.09, recover: 0.18, arc: 1.9, range: 40, dmg: 24, kb: 270, lunge: 50, hitstop: 0.07, shake: 1.4, kick: 1.8, fx: 30, fxW: 14, dir: -1, hand: 'both', big: true },
+];
 const VARIANTS = {
   // ---- sword
   twin_blades: variant('sword', {
     name: 'Twin Blades', rarity: 1, sprite: 'twin_blades', hands: 2, dual: true, from: 'sword',
     lore: 'A matched pair of blue-steel sabers.',
     info: { primary: '4-hit combo: slash, slash, slash, cross-slash with both blades', alt: 'Charge a spin with both blades' },
-    primary: { type: 'combo', swings: [
-      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
-      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: -1, hand: 'off' },
-      { wind: 0.04, active: 0.06, recover: 0.09, arc: 1.2, range: 36, dmg: 10, kb: 130, lunge: 26, hitstop: 0.04, shake: 0.5, kick: 0.9, fx: 26, fxW: 9, dir: 1, hand: 'main' },
-      { wind: 0.08, active: 0.09, recover: 0.18, arc: 1.9, range: 40, dmg: 24, kb: 270, lunge: 50, hitstop: 0.07, shake: 1.4, kick: 1.8, fx: 30, fxW: 14, dir: -1, hand: 'both', big: true },
-    ] },
+    primary: { type: 'combo', swings: TWIN_SWINGS },
     altMod: s => ({ ...s, hand: 'both' }),
     innate: { speed: 0.08, crit: 0.06 },
   }),
@@ -273,6 +275,20 @@ const VARIANTS = {
     mod: onBig({ wave: wave(18, 170, 'moon', true) }),
     altMod: s => ({ ...s, sig: 'lunar_fan' }),
     innate: { lunar: 10, motes: 2, leech: 0.1 },
+  }),
+
+  // Ember & Rime: a legendary pair of sabers, fire in the right hand and ice in the left. The Twin Blades' 4-hit combo;
+  // each blade brings its own element (handStats, by the hand that swings), and the cross-slash throws a fire wave and an
+  // ice wave in an X. Hitting something that is burning AND chilled bursts it in steam (thermal).
+  ember_rime: variant('sword', {
+    name: 'Ember & Rime', rarity: 3, sprite: 'ember_rime_f', spriteOff: 'ember_rime_i', hands: 2, dual: true, from: 'ember_saber', from2: 'frostbrand', element: 'ember',
+    lore: 'Twin sabers, one forged in a volcano and one in a glacier. Where they cross, steam screams.',
+    info: { primary: '4-hit combo: fire slash, ice slash, fire slash, then a cross-slash with both blades that throws a fire wave and an ice wave', alt: 'FROSTFIRE: a spin with both blades that throws a ring of fire and ice waves (eight at full charge)' },
+    primary: { type: 'combo', swings: TWIN_SWINGS.map((s, i) => ({ ...scaleAtk(s, MULT[3] / MULT[1]), ...(i === 3 ? { waves: [[-0.2, wave(20, 180, 'ember', true)], [0.2, wave(20, 180, 'frost', true)]] } : {}) })) },
+    altMod: s => ({ ...s, hand: 'both', sig: 'frostfire' }),
+    handStats: { main: { burn: 3, firePatch: 1.5 }, off: { chill: 2.5, icicles: 2 } },
+    handStyle: { main: 'ember', off: 'frost', both: 'ember' },
+    innate: { speed: 0.08, crit: 0.08, shatter: 0.3, thermal: 12 },
   }),
 
   // ---- twin daggers

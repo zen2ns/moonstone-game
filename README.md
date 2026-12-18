@@ -133,7 +133,7 @@ even a Legendary with no Epic in your bag. Stronger versions cost more, and bett
 
 | Family | Rare | Epic | Legendary |
 |---|---|---|---|
-| Sword | Twin Blades (dual-wield, 4-hit combo) | Frostbrand · Ember Saber (big swing throws a fire wave) | Moonblade (moon waves) |
+| Sword | Twin Blades (dual-wield, 4-hit combo) | Frostbrand · Ember Saber (big swing throws a fire wave) | Moonblade (moon waves) · **Ember & Rime** (dual: fire saber in the right hand, ice saber in the left) |
 | Daggers | Fang Knives | Venom Kris | Shadow Fangs |
 | Shield | Tower Shield | Storm Aegis | Sun Aegis |
 | Greatsword | Claymore | Obsidian Cleaver | Dragonfang (fire waves) |
@@ -145,6 +145,8 @@ even a Legendary with no Epic in your bag. Stronger versions cost more, and bett
 | Scythe | Bone Reaper | Shadow Scythe · Venom Sickles (dual) | Soul Harvester |
 | Flail | Morning Star | Venom Flail | Comet Flail |
 
+**Ember & Rime** (Legendary sword): the Twin Blades' 4-hit combo with a fire saber in the right hand and an ice saber in the left. Right-hand slashes burn and leave fire on the ground, left-hand slashes chill and throw icicles, and the cross-slash throws a fire wave and an ice wave in an X. Hitting a monster that is burning AND chilled bursts it in **steam** for extra damage. Reforge it from the Ember Saber or the Frostbrand with 2 Legendary ember essence, 2 Radiant frost essence and a boss trophy.
+
 **How better weapons feel different** (`src/signature.js`). Every Rare+ weapon leaves its own slash trail, and its hits burst
 in the same colors. The trail matches the weapon's element: flames, ice shards, crawling lightning, dripping venom, twinkling
 moon stars, wind lines, rock chips or blood. Shadow Fangs and the Shadow Scythe rip **void tears** in the air that snap shut.
@@ -155,6 +157,7 @@ Legendary weapons also get their own **charge attack**:
 | Weapon | Charge attack |
 |---|---|
 | Moonblade | Lunar Fan: a spin that throws a fan of moon crescents (5 at full charge) |
+| Ember & Rime | Frostfire: a spin with both blades that throws a ring of alternating fire and ice waves (8 at full charge) |
 | Shadow Fangs | Void Step: a longer shadow dash that leaves tears in space; they snap shut and hurt anything inside |
 | Dragonfang | Dragon's Wrath: an overhead cleave, then fire pillars march out ahead of you |
 | Thunder Hammer | Thundercall: the slam calls lightning down on up to 6 nearby enemies |
@@ -352,9 +355,9 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 - **Miniboss: The Drowned Warden.** A giant armored skeleton with a rusted greatsword who rises out of the water. He cleaves up close (red arc warning; parry it to stagger him), leaps onto you (red circle), lunges forward in a long sword thrust (red lane), spins his sword around himself, drives it into the floor to send out a **tidal wave** you have to dash through, fires rings of bone shards, and raises skeletons at 2/3 and 1/3 health. His eyes turn red when he rages: two spins, waves going both ways. Below half health he rages: faster, double cleaves, double rings. Beating a miniboss drops a treasure chest and opens a **portal to the next floor**, which is harder.
 - **Miniboss: The Crypt Hound.** A huge skeletal dog with ghost-fire on its spine. It circles you fast, snaps when you're close (parry the bite), pounces (red circle), and from far away marks a red lane and charges. Dodge and it slams into the wall, **dazed**: your opening. It also breathes a cone of ghost-fire that follows you, and **burrows**: it vanishes into the floor, tunnels toward you, and bursts out under a red circle. It howls up bats at 2/3 and 1/3 health; below half it frenzies (red fire, double bites, double charges that leave burning ground, bone shards on landing).
 - **Final boss: The Moon-Eater Golem.** A stone giant with a moonstone core. It sweeps an **eye beam** across the room (pillars block it; or dash through), drops **rocks** (red circles), and pounds the ground to send out **quake rings** (dash through them). At 2/3 and 1/3 health it raises a **crystal shield**: break the pylons around the room to shatter it and stun the Golem. In its last phase the moonstone burns violet: the beam sweeps both ways, it throws rings of moon orbs, and everything is faster.
-- **Monster sizes:** monsters come in different sizes (rats and slimelets are tiny, skeletons and ghosts about half again your size, brutes, revenants and gargoyles much bigger, the Drowned Thrall twice its sprite size). Their bodies and hitboxes grow with them. Elites are 15% bigger again.
+- **Monster sizes:** monsters come in different sizes (rats and slimelets are tiny, skeletons and ghosts about half again your size, brutes, revenants and gargoyles much bigger, the Drowned Thrall two and a half times its sprite size). Their bodies and hitboxes grow with them. Elites are half a size bigger again. Sizes come in steps of a half, and the game draws at twice its pixel resolution, so every art pixel stays a crisp square at any size.
 - **Crypt monsters:** **Skeleton** (raises its sword, then slashes), **Skeleton Archer** (aim line, then a fast bone arrow), **Slime** (hops at you, splits into two slimelets), **Bat** (flutters, then dives), **Ghost** (floats through pillars, fades out, reappears and casts slow homing wisps). Older monsters (Brute, Mite) show up from floor 3.
-- **Deeper floors swap in harder monsters instead of sending more of them.** A room on floor 9 has fewer monsters than one on floor 1, but they're much nastier. Easy monsters (bats, slimes...) stop showing up as you go down.
+- **Monster numbers ramp up as you go down.** Floor 1's first room has about 4 monsters (5 at most); later and bigger rooms on a floor get a few more; by floor 9 a room holds about 11-14. Wave rooms spread about 30% more over 2-3 waves. Each extra player adds 45%. Deeper floors also swap in harder monsters. Easy monsters (bats, slimes...) stop showing up as you go down.
   - **Floors 1-4, Crypt Rat**: tiny and quick, always in a pack of three. Zigzags around you, crouches for a split second (it flashes), then darts in for a small bite.
   - **Floors 2-6, Drowned Thrall**: a huge bloated corpse, the biggest normal monster. Shambles slowly; up close it raises both arms and smashes the floor in front of it (a circle shows where; parry it to stun it), from farther away it retches a slow glob of black water.
   - **Floors 1-7, Shieldbearer** (Earth): a skeleton behind a tower shield. Hits from the front bounce off (charged hits break through). Its shield turns slowly, so circle behind it, or wait out its shield bash and hit it while the shield is down.
