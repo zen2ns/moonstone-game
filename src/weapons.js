@@ -369,7 +369,7 @@ const VARIANTS = {
   heavenpiercer: variant('bow', {
     name: 'Heavenpiercer', rarity: 4, sprite: 'heavenpiercer',
     lore: 'A bow of silver and starlight. Its arrows do not stop for anything.',
-    info: { primary: '3-shot combo: piercing arrow, piercing arrow, a fan of five that goes through everything', alt: 'HEAVEN\'S VERDICT: a huge arrow that pierces everything, then silver arrows rain down along its path (ten at full charge)' },
+    info: { primary: '3-shot combo: piercing arrow, piercing arrow, a fan of five that goes through everything', alt: 'HEAVEN\'S VERDICT: a huge arrow that brands runes of light along its path. They explode one after another, then a judgment burst at the end throws exploding light arrows in every direction' },
     mod: (s, i) => (i === 2 ? { ...s, multi: 5, spread: 0.12, pierce: 99, speed: 460 } : { ...s, pierce: 3, speed: s.speed + 80 }),
     altMod: (s, k) => ({ ...s, pierce: 99, sig: 'verdict' }),
     innate: { crit: 0.2, execute: 0.4, finisher: 0.25, leech: 0.1 },

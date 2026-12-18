@@ -708,13 +708,15 @@ export class Player {
   fireArrow(o) {
     const ws = this.wm();
     o = { ...o, speed: o.speed * (1 + (ws.arrowSpeed || 0)), pierce: (o.pierce || 1) + (ws.pierce || 0) };
-    const a = this.aim + (o.angOff || 0), c = CRYSTALS[G.crystal], look = o.knife ? null : weapon()?.key, A = ARROW[look]; // (each bow has its own arrows: arrows.js)
-    G.projectiles.push({ look, x0: this.x, y0: this.y,
-      kind: 'arrow', x: this.x + Math.cos(a) * 12, y: this.y + Math.sin(a) * 8, z: 13,
+    const a = o.ang ?? this.aim + (o.angOff || 0), c = CRYSTALS[G.crystal], look = o.knife ? null : weapon()?.key, A = ARROW[look]; // (each bow has its own arrows: arrows.js)
+    const ox = o.at ? o.at[0] : this.x + Math.cos(a) * 12, oy = o.at ? o.at[1] : this.y + Math.sin(a) * 8;
+    G.projectiles.push({ look, x0: ox, y0: oy,
+      kind: 'arrow', x: ox, y: oy, z: o.at ? 8 : 13,
       vx: Math.cos(a) * o.speed, vy: Math.sin(a) * o.speed, r: o.power ? 5 : 4,
-      dmg: o.dmg, kb: o.kb, owner: 'player', life: 1.4, color: A ? A.trail : o.power ? c.light : '#e8dcc0',
+      dmg: o.dmg, kb: o.kb, owner: 'player', life: o.life || 1.4, color: A ? A.trail : o.power ? c.light : '#e8dcc0',
       pierce: o.pierce || 1, hitSet: new Set(), power: !!o.power, weapon: true, mine: true, kid: this.kid,
     });
+    if (o.at) return; // (a spell shot it, not your bow)
     this.bowSnap = 0.12;
     this.ivx -= Math.cos(a) * (o.power ? 60 : 15);
     this.ivy -= Math.sin(a) * (o.power ? 60 : 15);

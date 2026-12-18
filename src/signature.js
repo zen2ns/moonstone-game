@@ -344,12 +344,35 @@ function chargeSig0(P, ab, k) {
         for (let i = 0; i < n; i++) later(0.12 + i * 0.08, () => { const x = x0 + ca * (50 + i * 32), y = y0 + sa * (50 + i * 32) * 0.85; if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) return; fallingStar(x, y, () => blast(x, y, 18, D(0.5), 'moon', { shake: 0.8 })); }); }
       break;
 
-    case 'verdict': { // Heavenpiercer: silver arrows rain down along the shot's path, then one more at the end of it
-      const n = 4 + Math.round(6 * k);
-      for (let i = 0; i < n; i++) later(0.1 + i * 0.06, () => {
-        const d = 40 + i * 26, x = x0 + ca * d + rand(-10, 10), y = y0 + sa * d * 0.85 + rand(-8, 8);
-        if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) return;
-        skyArrow(x, y, () => { blast(x, y, 20, D(0.45), 'moon', { kb: 120, shake: 0.8, hitstop: 0.02 }); spark(x, y, 4, '#ffffff', 8, 120, 0.4); });
+    case 'verdict': { // Heavenpiercer, HEAVEN'S VERDICT: the great arrow brands a line of light runes on the floor as it
+      // flies. A moment later they explode into light one after another down the line, and where the arrow ends a
+      // great judgment burst goes off and throws a ring of exploding light arrows out in every direction.
+      let end = 0; // how far the arrow gets before a wall
+      while (end < 420) { const x = x0 + ca * (end + 8), y = y0 + sa * (end + 8); if (solidAt(x, y) || x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) break; end += 8; }
+      const sp = ab.speed || 560, n = Math.max(2, Math.min(4 + Math.round(4 * k), Math.floor(end / 30))), runes = [];
+      for (let i = 0; i < n; i++) {
+        const d = 30 + (end - 30) * i / Math.max(1, n - 1) * 0.92;
+        runes.push([x0 + ca * d, y0 + sa * d * 0.85, d / sp]);
+      }
+      const ex = x0 + ca * end, ey = y0 + sa * end * 0.85, t0 = end / sp;
+      spell({ layer: 'ground', life: t0 + 0.4 + n * 0.06, update() { return this.t < this.life; },
+        draw(ctx) { // the runes, glowing brighter until they go off
+          runes.forEach(([x, y, at], i) => {
+            const age = this.t - at, boom = t0 + 0.3 + i * 0.06; if (age < 0 || this.t > boom) return;
+            const p = Math.min(1, age / 0.1), f = 0.5 + 0.5 * Math.min(1, age / (boom - at)), r = 9 * p;
+            ctx.globalAlpha = 0.35 * f; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.ellipse(x, y, r + 3, (r + 3) * 0.5, 0, 0, TAU); ctx.fill();
+            ctx.globalAlpha = f; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.stroke();
+            ctx.fillStyle = '#ffffff'; const s = Math.round(r * 0.6); ctx.fillRect(Math.round(x) - s, Math.round(y), s * 2 + 1, 1); ctx.fillRect(Math.round(x), Math.round(y - s * 0.5), 1, Math.round(s) + 1);
+          });
+          ctx.globalAlpha = 1;
+        },
+        light() { return [ex, ey, 40, 0.5, '#fff3c4', 0.4]; } });
+      runes.forEach(([x, y], i) => later(t0 + 0.3 + i * 0.06, () => { lightBurst(x, y, 22 + 6 * k); blast(x, y, 22 + 6 * k, D(0.45), 'moon', { kb: 140, shake: 0.6, hitstop: 0.02, stun: 0.15, noStar: true }); sfx.hit(false); }));
+      later(t0 + 0.36 + n * 0.06, () => { // the judgment burst at the end
+        lightBurst(ex, ey, 40 + 14 * k); lightBurst(ex, ey, 22);
+        blast(ex, ey, 40 + 14 * k, D(0.9), 'moon', { kb: 260, shake: 2.2, hitstop: 0.07, stun: 0.35 }); sfx.hit(true);
+        const m = 6 + Math.round(4 * k), spin = rand(0, TAU);
+        for (let i = 0; i < m; i++) P.fireArrow({ at: [ex - ca * 6, ey - sa * 6], ang: spin + i * TAU / m, dmg: D(0.3), speed: 300, kb: 90, pierce: 2, life: 0.45 });
       });
       break;
     }
