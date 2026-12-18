@@ -381,7 +381,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 
 ## Project layout
 - `src/account.js`: accounts: online saves (Firebase) with a copy kept in the browser, staying logged in.
-- `src/net.js`: multiplayer. Lobbies, the host's world snapshots, joined players' knights and hits, and running code "as" another knight (`ctxRun`).
+- `src/net.js`: multiplayer. Lobbies, the host's world snapshots (after a first full copy, only what changed is sent), joined players' knights and hits, and running code "as" another knight (`ctxRun`).
 - `src/weapons.js`: every weapon's moves and numbers, plus equip rules. **Start here to tune combat.**
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.

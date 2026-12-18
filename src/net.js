@@ -111,7 +111,53 @@ const rev = (k, v) => {
   }
   return v;
 };
-function sendRaw(conn, msg) { if (conn && conn.open) { try { conn.send(JSON.stringify(msg, rep)); } catch (e) { console.warn('send failed', e); } } }
+function sendRaw(conn, msg) { sendStr(conn, JSON.stringify(msg, rep)); }
+function sendStr(conn, str) { if (conn && conn.open) { try { conn.send(str); } catch (e) { console.warn('send failed', e); } } }
+
+// ---------------- deltas (the big lag fix)
+// Sending every monster's and knight's whole state 20 times a second was most of the traffic. Now, after the
+// first full copy, only the fields that CHANGED are sent. For an object that is still the same object (like a
+// knight's current swing, which carries the whole weapon), only its changed fields go, as { $p: {...} }.
+// The channel is reliable and in order, so a delta always lands on top of the one before it. If anyone may have
+// missed one (just joined, skipped because their connection was backed up, between floors), they get a full copy.
+const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
+const recs = new WeakMap(); // thing -> Map(field -> { v, s, sub })
+function delta(obj, skip, key = obj) {
+  let rec = recs.get(key); if (!rec) recs.set(key, rec = new Map());
+  const out = {};
+  for (const f of Object.keys(obj)) {
+    if (skip && skip.has(f)) continue;
+    const v = obj[f]; if (typeof v === 'function') continue;
+    const r = rec.get(f);
+    if (r && r.v === v && isPlain(v)) {                     // same object as last time: just its changed fields
+      let d = null;
+      for (const sf of Object.keys(v)) {
+        const s = JSON.stringify(v[sf], rep); if (s === undefined) continue;
+        if (r.sub.get(sf) !== s) { r.sub.set(sf, s); (d ||= {})[sf] = v[sf]; }
+      }
+      if (d) out[f] = { $p: d };
+      continue;
+    }
+    const s = JSON.stringify(v, rep); if (s === undefined) continue;
+    if (r && r.s === s && !isPlain(v)) continue;           // unchanged
+    const sub = new Map();
+    if (isPlain(v)) for (const sf of Object.keys(v)) { const ss = JSON.stringify(v[sf], rep); if (ss !== undefined) sub.set(sf, ss); }
+    rec.set(f, { v, s, sub });
+    out[f] = v;
+  }
+  return out;
+}
+// apply a delta (or a full copy) onto a thing. Returns false if a patch had nothing to land on (then ask for a full copy).
+function patch(t, d) {
+  let ok = true;
+  for (const f of Object.keys(d)) {
+    const v = d[f];
+    if (v && typeof v === 'object' && v.$p) { if (t[f] && typeof t[f] === 'object') Object.assign(t[f], v.$p); else ok = false; }
+    else t[f] = v;
+  }
+  return ok;
+}
+
 export function sendTo(kid, msg) { sendRaw(NET.conns.get(kid), msg); }
 export function broadcast(msg, except) { for (const [kid, c] of NET.conns) if (kid !== except) sendRaw(c, msg); }
 export function toHost(msg) { sendRaw(NET.host, msg); }
@@ -216,7 +262,7 @@ function onClientConnection(conn) {
       const k = makeKnight(kid, String(msg[1].name || 'KNIGHT').slice(0, 10), color, false);
       k.x = G.me.x + 14; k.y = G.me.y;
       G.knights.push(k);
-      NET.conns.set(kid, conn);
+      NET.conns.set(kid, conn); conn.needFull = true;
       sendRaw(conn, ['welcome', kid, color]);
       sendRaw(conn, ['level', levelInfo(false)]);
       banner(k.name.toUpperCase() + ' JOINED', 'gold');
@@ -288,7 +334,7 @@ function onHostMessage(kid, msg) {
       if (stale) for (const f of ['x', 'y', 'vx', 'vy', 'ivx', 'ivy', 'state', 'action', 'dashDir']) delete s[f];
       for (const f of [...HOST_OWNED, 'local', 'kid', 'p', 'color']) delete s[f];
       if (s.name !== undefined) s.name = String(s.name).slice(0, 10) || k.name; // (renamed at the mirror shrine)
-      Object.assign(k, s);
+      if (!patch(k, s) && performance.now() - (k._askSt || 0) > 500) { k._askSt = performance.now(); sendTo(kid, ['fullst']); } // (we lost track: ask for all of it)
       if (msg[2]) { // their profile changed (forged something, equipped something, changed color)
         const p = msg[2];
         k.p.items = p.items; k.p.equip = p.equip; k.p.materials = p.materials; k.p.crystal = p.crystal; k.p.tree = p.tree || {};
@@ -307,6 +353,7 @@ function onHostMessage(kid, msg) {
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'drop': dropFrom(k, msg[1] || {}); break;
+    case 'full': { const c = NET.conns.get(kid); if (c) c.needFull = true; break; } // they missed something: send a full copy
     case 'fx': for (const [a, o] of msg[1]) {
       o._s = 1; o._o = kid;
       if (a === 'slashes' && !o.owner) continue;
@@ -322,13 +369,21 @@ export function levelInfo(fresh) {
   for (const k of G.knights) pos[k.kid] = [k.x, k.y];
   return { seq: NET.levelSeq, hub: !G.depth, depth: G.depth, seed: G.seed, run: G.run, pos, fresh };
 }
-export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); }
+export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
-const packKnight = k => {
-  const s = { ...k }; delete s.p; delete s.glaive;
-  return { kid: k.kid, name: k.name, s, gold: kGold(k), bless: k === G.me ? G.bless : k.p.bless, sac: k === G.me ? G.sacrificed : k.p.sacrificed,
-    p: k === G.me ? equipProfile(G.items, G.equip, G.crystal) : equipProfile(k.p.items, k.p.equip, k.p.crystal) };
+const KNIGHT_SKIP = new Set(['p', 'glaive']);
+// full: everything; otherwise only what changed (the gear list only when it changed)
+const packKnight = (k, full) => {
+  let s; if (full) { s = { ...k }; delete s.p; delete s.glaive; } else s = delta(k, KNIGHT_SKIP);
+  const p = k === G.me ? equipProfile(G.items, G.equip, G.crystal) : equipProfile(k.p.items, k.p.equip, k.p.crystal);
+  const ps = JSON.stringify(p), o = { kid: k.kid, name: k.name, s, gold: kGold(k), bless: k === G.me ? G.bless : k.p.bless, sac: k === G.me ? G.sacrificed : k.p.sacrificed };
+  if (full || ps !== k._ps) o.p = p;
+  if (!full) k._ps = ps;
+  return o;
 };
+const packEnemy = (e, full) => full ? { ...e } : Object.assign(delta(e), { nid: e.nid });
+const MAX_FX_PARTICLES = 70; // a big fight can make hundreds of sparks; friends get a sample (they're just sparks)
+
 // what other browsers need to draw a knight: their color and the gear they have on
 function equipProfile(items, equip, crystal) {
   const ids = new Set(Object.values(equip || {}).filter(Boolean));
@@ -345,8 +400,8 @@ export function hostNetTick(dt) {
   const L = G.level;
   const base = {
     seq: NET.levelSeq,
-    k: G.knights.map(packKnight),
-    e: G.enemies.map(e => ({ ...e })),
+    k: G.knights.map(k => packKnight(k, false)),
+    e: G.enemies.map(e => packEnemy(e, false)),
     p: G.projectiles, d: G.drops, g: G.glyphs,
     th: L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)).map(t => { t.tid ??= ++tidN; return t; }) : [],
     rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0]) : [],
@@ -355,8 +410,20 @@ export function hostNetTick(dt) {
     sw: L?.secretWall?.broken ? 1 : 0,
     sfx: NET.sfxOut,
   };
-  for (const [kid, c] of NET.conns) sendRaw(c, ['snap', { ...base, fx: NET.out.filter(o => o[2] !== kid).map(o => [o[0], o[1]]) }]);
+  // the shared part is turned into text once (it used to be done again for every friend)
+  const bs = JSON.stringify(base, rep);
+  let fs = null; // the full copy, made only if someone needs it
+  let parts = 0; const out = NET.out.filter(o => o[0] !== 'particles' || ++parts <= MAX_FX_PARTICLES || Math.random() < MAX_FX_PARTICLES / NET.out.length);
+  for (const [kid, c] of NET.conns) {
+    // their connection is backed up (slow Wi-Fi): skip this one instead of piling up lag, and catch them up after
+    if ((c.dataChannel?.bufferedAmount || 0) > 96 * 1024) { c.needFull = true; continue; }
+    const fx = JSON.stringify(out.filter(o => o[2] !== kid).map(o => [o[0], o[1]]), rep);
+    let b = bs;
+    if (c.needFull) { fs ??= JSON.stringify({ ...base, f: 1, k: G.knights.map(k => packKnight(k, true)), e: G.enemies.map(e => packEnemy(e, true)) }, rep); b = fs; c.needFull = false; }
+    sendStr(c, '["snap",' + b.slice(0, -1) + ',"fx":' + fx + '}]');
+  }
   NET.out = []; NET.sfxOut = [];
+
 }
 let tidN = 0;
 
@@ -365,7 +432,8 @@ let pendingLevel = null;
 function onClientMessage(msg) {
   switch (msg[0]) {
     case 'level': NET.levelSeq = msg[1].seq; NET.onLevel && NET.onLevel(msg[1]); break;
-    case 'snap': if (msg[1].seq === NET.levelSeq && G.level) applySnap(msg[1]); break;
+    case 'snap': if (msg[1].seq === NET.levelSeq && G.level) applySnap(msg[1]); else NET.missed = true; break;
+    case 'fullst': stRec = null; break; // the host lost track of our knight: send all of it next time
     case 'hurt': { const h = msg[1], p = G.me; p.ivx += h.dvx; p.ivy += h.dvy; p.iframes = Math.max(p.iframes, h.iframes); p.flash = h.flash;
       if (h.r === 'break') { p.guardBreak = h.guardBreak; p.blocking = false; p.action = null; }
       if (h.r === 'hit') { p.action = null; G.vignette = 1; G.shake = Math.max(G.shake, 4); G.hitstop = Math.max(G.hitstop, 0.06); }
@@ -385,6 +453,9 @@ function onClientMessage(msg) {
 
 function applySnap(s) {
   const L = G.level, me = G.me;
+  if (s.f) NET.missed = false;
+  let lost = NET.missed; // a delta arrived for something we never got a full copy of
+
   // knights
   const seen = new Set();
   for (const kk of s.k) {
@@ -398,11 +469,14 @@ function applySnap(s) {
       continue;
     }
     let k = knightMap.get(kk.kid);
-    if (!k) { k = Object.create(Player.prototype); knightMap.set(kk.kid, k); Object.assign(k, kk.s); }
+    if (!k) { if (!s.f && !kk.p) { lost = true; continue; } k = Object.create(Player.prototype); knightMap.set(kk.kid, k); Object.assign(k, kk.s); }
     const { x, y, ...rest } = kk.s;
-    Object.assign(k, rest);
-    k._tx = x; k._ty = y; if (k.x === undefined || Math.hypot(k.x - x, k.y - y) > 80) { k.x = x; k.y = y; }
-    k.kid = kk.kid; k.name = kk.name; k.local = false; k.p = { ...kk.p, gold: kk.gold, bless: kk.bless, sacrificed: kk.sac, materials: {}, goldFrac: 0 };
+    if (!patch(k, rest)) lost = true;
+    if (x !== undefined) { k._tx = x; k._ty = y ?? k._ty; } else if (y !== undefined) k._ty = y;
+    if (k.x === undefined || Math.hypot(k.x - k._tx, k.y - k._ty) > 80) { k.x = k._tx; k.y = k._ty; }
+    if (kk.p) k._eq = kk.p;
+    k.kid = kk.kid; k.name = kk.name; k.local = false; k.p = { ...k._eq, gold: kk.gold, bless: kk.bless, sacrificed: kk.sac, materials: {}, goldFrac: 0 };
+
   }
   for (const kid of [...knightMap.keys()]) if (!seen.has(kid) && kid !== NET.myKid) knightMap.delete(kid);
   G.knights = [...knightMap.values()].sort((a, b) => a.kid - b.kid);
@@ -410,8 +484,13 @@ function applySnap(s) {
   const next = new Map();
   for (const d of s.e) {
     let e = enemyMap.get(d.nid);
-    if (!e) { e = Object.create(Enemy.prototype); Object.assign(e, d); }
-    else { const { x, y, ...rest } = d; Object.assign(e, rest); e._tx = x; e._ty = y; if (Math.hypot(e.x - x, e.y - y) > 60) { e.x = x; e.y = y; } }
+    if (!e) { if (d.kind === undefined) { lost = true; continue; } e = Object.create(Enemy.prototype); Object.assign(e, d); e._tx = e.x; e._ty = e.y; }
+    else {
+      const { x, y, ...rest } = d; if (!patch(e, rest)) lost = true;
+      if (x !== undefined) e._tx = x; if (y !== undefined) e._ty = y;
+      if (Math.hypot(e.x - e._tx, e.y - e._ty) > 60) { e.x = e._tx; e.y = e._ty; }
+    }
+
     next.set(d.nid, e);
   }
   enemyMap = next; G.enemies = [...next.values()];
@@ -433,7 +512,9 @@ function applySnap(s) {
   if (s.sw && L.secretWall && !L.secretWall.broken) NET.breakWall && NET.breakWall(L.secretWall);
   for (const [a, o] of s.fx) { if (a === 'slashes' && !o.owner) continue; o._s = 1; G[a].push(o); }
   for (const [name, a] of s.sfx) sfx[name]?.raw?.(...a);
+  if (lost && !s.f && performance.now() - askedFull > 500) { askedFull = performance.now(); NET.missed = false; toHost(['full']); }
 }
+let askedFull = 0, stRec = null;
 
 // Client: every frame. Moves other knights and monsters smoothly, and sends our knight's state ~30 times a second.
 export function clientNetTick(dt) {
@@ -446,12 +527,19 @@ export function clientNetTick(dt) {
   NET.stT -= dt;
   if (NET.stT > 0 || !NET.host?.open || G.waitLevel) return; // (between floors: wait for the new one)
   NET.stT = 1 / 30;
-  const st = { ...G.me, seq: NET.levelSeq }; delete st.p; delete st.glaive; for (const f of HOST_OWNED) delete st[f];
-  const prof = { items: G.items, equip: G.equip, materials: G.materials, crystal: G.crystal, tree: G.tree };
-  const ps = JSON.stringify(prof);
-  toHost(['st', st, ps !== NET.profStr ? prof : null]);
-  NET.profStr = ps;
+  if (!stRec) { stRec = {}; recs.delete(stRec); } // (a fresh key = a full copy)
+  const st = delta(G.me, ST_SKIP, stRec); st.seq = NET.levelSeq;
+  // the whole inventory is only checked for changes 4 times a second (turning it into text is the slow part)
+  let prof = null;
+  if ((NET.profT = (NET.profT || 0) - 1) <= 0) {
+    NET.profT = 8;
+    const p = { items: G.items, equip: G.equip, materials: G.materials, crystal: G.crystal, tree: G.tree }, ps = JSON.stringify(p);
+    if (ps !== NET.profStr) { prof = p; NET.profStr = ps; }
+  }
+  toHost(['st', st, prof]);
+
   if (NET.out.length) { toHost(['fx', NET.out.map(o => [o[0], o[1]])]); NET.out = []; }
 }
+const ST_SKIP = new Set(['p', 'glaive', ...HOST_OWNED]);
 export function clientUse(t) { toHost(['use', t.tid]); }
 export { STATIC_THINGS };
