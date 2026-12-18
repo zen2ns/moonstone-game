@@ -19,6 +19,7 @@ import { dashEffects, castRune, runeIn } from './skills.js';
 import { addItem } from './weapons.js';
 import { CRYSTAL_ORDER } from './sprites.js';
 import { banner, addText } from './fx.js';
+import { reviveStyle } from './signature.js';
 
 export const NET = {
   role: 'solo',              // solo | host | client
@@ -196,7 +197,24 @@ export function initNet() {
     if (r !== 'miss') sendTo(this.kid, ['hurt', { dvx: this.ivx - b.ivx, dvy: this.ivy - b.ivy, iframes: this.iframes, guardBreak: this.guardBreak, flash: this.flash, r }]);
     return r;
   };
+  // RUNES: a rune's spell (the firebolt itself, the nova...) is drawn by code, which can't be sent. So every
+  // browser casts everyone's runes itself, just for looks: only the host's copy does real damage (monsters
+  // ignore hits on other browsers). Inside a rune, the sparks it makes are not sent (everyone makes their own),
+  // except damage numbers, which only the host knows. Its sounds aren't sent either, for the same reason.
+  G.runeScope = fn => {
+    if (!online()) return fn();
+    tagNew(NET.myKid, true); // (send whatever was made before the rune)
+    const q = G.ctxQuiet, n = G.spells.length; G.ctxQuiet = true;
+    try { return fn(); } finally {
+      G.ctxQuiet = q;
+      for (let i = n; i < G.spells.length; i++) G.spells[i].rune = 1; // (spells the rune made, so they're handled the same way)
+      for (const a of FX) for (const o of G[a]) if (!o._s) { o._s = 1; if (a === 'texts' && isHost()) NET.out.push([a, o, -1]); }
+    }
+  };
+  const ocast = Player.prototype.cast;
+  Player.prototype.cast = function (slot) { return G.runeScope(() => ocast.call(this, slot)); };
   G.netHook = (what, p, arg) => {
+    if (what === 'cast' && isHost() && online() && runeIn(arg)) { broadcast(['rcast', p.kid, arg, p.aim, G.mouse.x, G.mouse.y]); return; } // everyone draws the host's rune themselves
     if (!isClient() || p !== G.me) return;
     if (what === 'dash') toHost(['dash', arg]);
     if (what === 'ehurt') { if (arg[0].nid != null && !arg[0].dead) toHost(['ehurt', arg[0].nid, arg[1]]); return 'sent'; }
@@ -344,25 +362,28 @@ function onHostMessage(kid, msg) {
     case 'hit': { const e = enemyByNid(msg[1]); if (e && !e.dead) ctxRun(k, () => { k.dashStrikeT = msg[3]; Player.prototype.hitEnemy.call(k, e, ...msg[2]); }, { diff: true }); break; }
     case 'ehurt': { const e = enemyByNid(msg[1]); if (e && !e.dead) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
     case 'dash': ctxRun(k, () => dashEffects(k, msg[1]), { origin: true }); break;
-    case 'cast': ctxRun(k, () => {
-      const m = { x: G.mouse.x, y: G.mouse.y };
-      G.mouse.x = msg[3]; G.mouse.y = msg[4]; k.aim = msg[2]; k.runeCd[msg[1]] = 0;
-      G.ctxQuiet = true; castRune(k, msg[1]); G.ctxQuiet = false;
-      G.mouse.x = m.x; G.mouse.y = m.y;
-    }, { diff: true, origin: true }); break;
+    case 'cast': if (runeIn(msg[1])) { G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'drop': dropFrom(k, msg[1] || {}); break;
     case 'full': { const c = NET.conns.get(kid); if (c) c.needFull = true; break; } // they missed something: send a full copy
     case 'fx': for (const [a, o] of msg[1]) {
       o._s = 1; o._o = kid;
-      if (a === 'slashes' && !o.owner) continue;
+      if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); }
       if (a === 'projectiles') { o.ghost = true; o.mine = false; o.kid = kid; }
       G[a].push(o); NET.out.push([a, o, kid]);
     } break;
   }
 }
 const enemyByNid = nid => G.enemies.find(e => e.nid === nid);
+// cast knight k's rune as if they aimed at (mx, my)
+function castAs(k, slot, aim, mx, my, opt) {
+  ctxRun(k, () => {
+    const m = { x: G.mouse.x, y: G.mouse.y };
+    G.mouse.x = mx; G.mouse.y = my; k.aim = aim; k.runeCd = k.runeCd || {}; k.runeCd[slot] = 0;
+    try { castRune(k, slot); } finally { G.mouse.x = m.x; G.mouse.y = m.y; }
+  }, opt);
+}
 
 export function levelInfo(fresh) {
   const pos = {};
@@ -375,7 +396,7 @@ const KNIGHT_SKIP = new Set(['p', 'glaive']);
 // full: everything; otherwise only what changed (the gear list only when it changed)
 const packKnight = (k, full) => {
   let s; if (full) { s = { ...k }; delete s.p; delete s.glaive; } else s = delta(k, KNIGHT_SKIP);
-  const p = k === G.me ? equipProfile(G.items, G.equip, G.crystal) : equipProfile(k.p.items, k.p.equip, k.p.crystal);
+  const p = k === G.me ? equipProfile(G.items, G.equip, G.crystal, G.tree) : equipProfile(k.p.items, k.p.equip, k.p.crystal, k.p.tree);
   const ps = JSON.stringify(p), o = { kid: k.kid, name: k.name, s, gold: kGold(k), bless: k === G.me ? G.bless : k.p.bless, sac: k === G.me ? G.sacrificed : k.p.sacrificed };
   if (full || ps !== k._ps) o.p = p;
   if (!full) k._ps = ps;
@@ -385,9 +406,9 @@ const packEnemy = (e, full) => full ? { ...e } : Object.assign(delta(e), { nid: 
 const MAX_FX_PARTICLES = 70; // a big fight can make hundreds of sparks; friends get a sample (they're just sparks)
 
 // what other browsers need to draw a knight: their color and the gear they have on
-function equipProfile(items, equip, crystal) {
+function equipProfile(items, equip, crystal, tree) {
   const ids = new Set(Object.values(equip || {}).filter(Boolean));
-  return { crystal, equip, items: (items || []).filter(i => ids.has(i.id)) };
+  return { crystal, equip, items: (items || []).filter(i => ids.has(i.id)), tree };
 }
 
 // Host: every frame. Sends snapshots ~20 times a second.
@@ -443,6 +464,7 @@ function onClientMessage(msg) {
       for (const o of msg[1].items) { const it = addItem(o.type); Object.assign(it, o, { id: it.id }); }
       break;
     }
+    case 'rcast': { const k = knightMap.get(msg[1]); if (k && k !== G.me && k.p) G.runeScope(() => castAs(k, msg[2], msg[3], msg[4], msg[5])); break; } // another knight's rune, just for looks
     case 'tp': G.me.x = msg[1]; G.me.y = msg[2]; G.me.ivx = G.me.ivy = 0; break;
     case 'respawn': Object.assign(G.me, { dead: false, x: msg[1], y: msg[2], hp: msg[3], iframes: 1.5, action: null, state: 'idle' }); break;
     case 'fade': G.fadeDir = 1; G.onFade = null; G.waitLevel = true; break;
@@ -475,7 +497,7 @@ function applySnap(s) {
     if (x !== undefined) { k._tx = x; k._ty = y ?? k._ty; } else if (y !== undefined) k._ty = y;
     if (k.x === undefined || Math.hypot(k.x - k._tx, k.y - k._ty) > 80) { k.x = k._tx; k.y = k._ty; }
     if (kk.p) k._eq = kk.p;
-    k.kid = kk.kid; k.name = kk.name; k.local = false; k.p = { ...k._eq, gold: kk.gold, bless: kk.bless, sacrificed: kk.sac, materials: {}, goldFrac: 0 };
+    k.kid = kk.kid; k.name = kk.name; k.local = false; k.p = { tree: {}, ...k._eq, gold: kk.gold, bless: kk.bless, sacrificed: kk.sac, materials: {}, goldFrac: 0 };
 
   }
   for (const kid of [...knightMap.keys()]) if (!seen.has(kid) && kid !== NET.myKid) knightMap.delete(kid);
@@ -510,7 +532,7 @@ function applySnap(s) {
     L.falls = s.hz.fa.map(([x, y, t, fall, done]) => ({ x, y, t, fall, done: !!done }));
   }
   if (s.sw && L.secretWall && !L.secretWall.broken) NET.breakWall && NET.breakWall(L.secretWall);
-  for (const [a, o] of s.fx) { if (a === 'slashes' && !o.owner) continue; o._s = 1; G[a].push(o); }
+  for (const [a, o] of s.fx) { if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); } o._s = 1; G[a].push(o); }
   for (const [name, a] of s.sfx) sfx[name]?.raw?.(...a);
   if (lost && !s.f && performance.now() - askedFull > 500) { askedFull = performance.now(); NET.missed = false; toHost(['full']); }
 }

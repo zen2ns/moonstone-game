@@ -40,6 +40,9 @@ export function slashStyle(w, hand) {
   return { kind, lvl: w.rarity || 1, pal: kind === 'glint' ? null : pal(kind), linger: kind === 'void' ? 0.45 : 0, draw: drawSlashFx, stab: (...a) => STAB(...a) };
 }
 
+// A slash's style arriving from another player has lost its drawing functions on the way (functions can't be sent): put them back.
+export const reviveStyle = st => st && typeof st.draw !== 'function' ? { ...st, draw: drawSlashFx, stab: (...a) => STAB(...a) } : st;
+
 // ---------------- little helpers
 let EMIT = true; // (a slash is drawn in two halves; only one of them spawns particles)
 const part = (x, y, z, vx, vy, vz, grav, life, color, size = 1) => EMIT && G.particles.push({ x, y, z, vx, vy, vz, grav, life, max: life, color, size });

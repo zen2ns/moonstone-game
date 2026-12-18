@@ -101,7 +101,7 @@ export function drawSlashes(ctx, cr, owner, side) {
   for (const s of G.slashes) {
     const p = s.owner;
     if (!p || p !== owner) continue;
-    if (s.stab) { if ((Math.sin(s.ang) < -0.2) === (side < 0)) s.style.stab(ctx, s); continue; }
+    if (s.stab) { if ((Math.sin(s.ang) < -0.2) === (side < 0)) s.style?.stab?.(ctx, s); continue; }
     ctx.save(); ctx.beginPath();
     if (side < 0) ctx.rect(p.cx - 300, p.cy - 300, 600, 300); else ctx.rect(p.cx - 300, p.cy, 600, 300);
     ctx.clip();
@@ -141,7 +141,7 @@ function drawSlash(ctx, s, cr, emit) {
         crescent(ctx, cx, cy, R, from, to, tail, head, s.w * 0.45, '#ffffff', fade);
       }
     }
-    if (st) st.draw(ctx, s, cx, cy, tail, head, R, fade, emit);
+    if (st?.draw) st.draw(ctx, s, cx, cy, tail, head, R, fade, emit);
   }
   ctx.globalAlpha = 1;
 }

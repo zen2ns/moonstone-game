@@ -1283,7 +1283,8 @@ export function updateSpells(dt) {
   for (const s of G.spells) {
     s.t += dt;
     const run = () => { active = s.ctx || PLAIN; if (s.update(dt) === false) { s.dead = true; s.end?.(); } };
-    if (s.kid != null && G.ctxRun && G.knightByKid?.(s.kid)) G.ctxRun(s.kid, run, { origin: true, diff: true }); else run(); // another knight's rune
+    const go = () => { if (s.kid != null && G.ctxRun && G.knightByKid?.(s.kid)) G.ctxRun(s.kid, run, { origin: !s.rune, diff: true }); else run(); }; // another knight's rune
+    if (s.rune && G.runeScope) G.runeScope(go); else go(); // (a rune: every browser runs its own copy, see net.js)
   }
   active = PLAIN;
   G.spells = G.spells.filter(s => !s.dead);
