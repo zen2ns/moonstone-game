@@ -90,6 +90,7 @@ for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
   RECIPE_FROM[k] = [w.from, w.from2].filter(Boolean);
 }
 // Godlike: no Godlike materials. It's just a LOT of Legendary ones, every boss trophy and Moonstone Shards.
+RECIPES.heavenpiercer = { 'wood#3': 6, 'string#3': 4, 'ess_storm#3': 3, 'ess_moon#3': 4, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 RECIPES.crimson_godslayer = { 'metal#3': 6, 'leather#3': 4, 'ess_ember#3': 4, 'ess_moon#3': 3, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 // Armor sets: [main material, second material] at the set's rarity (chestplates cost more).
 const SET_MATS = { wolf: ['leather', 'metal'], plague: ['leather', 'ess_venom'], void: ['metal', 'ess_moon'], ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };

@@ -289,7 +289,18 @@ export function chargeSig(P, ab, k) {
         for (let i = 0; i < n; i++) later(0.12 + i * 0.08, () => { const x = x0 + ca * (50 + i * 32), y = y0 + sa * (50 + i * 32) * 0.85; if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) return; fallingStar(x, y, () => blast(x, y, 18, D(0.5), 'moon', { shake: 0.8 })); }); }
       break;
 
-    case 'storm_volley': // Storm Repeater: the thunder bolt brings four more with it
+    case 'verdict': { // Heavenpiercer: silver arrows rain down along the shot's path, then one more at the end of it
+      const n = 4 + Math.round(6 * k);
+      for (let i = 0; i < n; i++) later(0.1 + i * 0.06, () => {
+        const d = 40 + i * 26, x = x0 + ca * d + rand(-10, 10), y = y0 + sa * d * 0.85 + rand(-8, 8);
+        if (x < ROOM.x0 || x > ROOM.x1 || y < ROOM.y0 || y > ROOM.y1) return;
+        skyArrow(x, y, () => { blast(x, y, 20, D(0.45), 'moon', { kb: 120, shake: 0.8, hitstop: 0.02 }); spark(x, y, 4, '#ffffff', 8, 120, 0.4); });
+      });
+      break;
+    }
+
+    case 'storm_volley':
+ // Storm Repeater: the thunder bolt brings four more with it
       for (let i = 0; i < 4; i++) later(0.04 + i * 0.03, () => P.fireArrow({ dmg: D(0.35), speed: 520, kb: 80, pierce: 2, angOff: (i < 2 ? -1 : 1) * (0.12 + (i % 2) * 0.12) }));
       break;
 
@@ -350,6 +361,18 @@ function bolt(x, y) {
   sfx.hit(true);
 }
 // A star streaking down onto a spot, then `land()`.
+// A silver arrow dropping straight down out of the sky (Heavenpiercer).
+function skyArrow(x, y, land) {
+  spell({ layer: 'air', life: 0.2, update() { if (this.t >= this.life) { land(); return false; } return true; },
+    draw(ctx) {
+      const k = this.t / this.life, ay = Math.round(y - 120 * (1 - k)), ax = Math.round(x);
+      ctx.globalAlpha = 0.35; ctx.fillStyle = '#dfe6ff'; ctx.fillRect(ax - 1, ay - 40, 3, 40);
+      ctx.globalAlpha = 1; ctx.fillStyle = '#000000'; ctx.fillRect(ax - 1, ay - 16, 3, 18);
+      ctx.fillStyle = '#c0c0c0'; ctx.fillRect(ax, ay - 15, 1, 12); ctx.fillStyle = '#f0f0f0'; ctx.fillRect(ax, ay - 3, 1, 3);
+      ctx.fillStyle = '#0020ff'; ctx.fillRect(ax - 1, ay - 16, 1, 2); ctx.fillRect(ax + 1, ay - 16, 1, 2);
+      ctx.globalAlpha = 0.3; ctx.fillStyle = '#dfe6ff'; ctx.beginPath(); ctx.ellipse(x, y, 8 * k + 2, 4 * k + 1, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    } });
+}
 function fallingStar(x, y, land) {
   spell({ layer: 'air', life: 0.22, update() { if (this.t >= this.life) { land(); return false; } return true; },
     draw(ctx) {

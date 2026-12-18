@@ -25,6 +25,7 @@ import { treeStats, corrMax } from './moontree.js';
 import { weapon, HOLD_TIME } from './weapons.js';
 import { RUNES, ELEMENTS, runeIn } from './skills.js';
 import { rarityOf } from './forge.js';
+import { armorStats } from './armor.js';
 
 export const SHARD_CORR = 8, SURGE_CORR = 20, DEVOUR_CORR = 12;
 export const SURGE_TIME = 7, SURGE_CD = 14;
@@ -167,6 +168,7 @@ function bodyOf(e) {
     pp = new Player(e.x, e.y);
     Object.assign(pp, { kid: e.ownerKid, name: e.ownerName, isShadow: true, face: e.face || 1 });
     pp.passive = () => {}; pp.dashFx = () => {}; pp.hurt = () => 'miss'; // (the shadow Enemy takes the hits, not the copy)
+    pp.heal = n => { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + n * 4); }; // your lifesteal skills heal it too (it has 8x your health)
     pp.trail = function (dt) { this.afterT -= dt; if (this.afterT <= 0) { this.afterT = 0.03; (e.trail = e.trail || []).push({ x: this.x, y: this.y, life: 0.25 }); } };
     bodies.set(e, pp);
   }
@@ -340,11 +342,13 @@ function spawnShadow(k) {
   let x = k.x + Math.cos(a) * 26, y = k.y + Math.sin(a) * 16;
   if (!free(x, y, 7, false)) { x = k.x; y = k.y; }
   const e = new Enemy('shadow', x, y);
-  const r = ctxRun(k, () => { const it = G.items.find(i => i.id === G.equip.main); return { rare: it ? rarityOf(it.type) : 0, el: runeEl(), info: weaponInfo(weapon()) }; });
+  const r = ctxRun(k, () => { const it = G.items.find(i => i.id === G.equip.main); return { rare: it ? rarityOf(it.type) : 0, el: runeEl(), info: weaponInfo(weapon()), def: armorStats().def || 0 }; });
   Object.assign(e, { ownerKid: k.kid ?? 0, ownerName: (k.name || 'YOUR').toUpperCase(), title: ((k.name || 'YOUR').toUpperCase() + "'S SHADOW").replace("YOUR'S", 'YOUR'),
     el: r.el, info: r.info, power: 1 + 0.12 * r.rare, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1,
     b: { mx: k.x, my: k.y, combo: 0, holdT: 0, atkCd: 0.6, runeWait: rand(1.5, 3), dodgeT: 0, strafe: 1, strafeT: 0, shadowCd: rand(4, 6) } });
-  e.hp = e.maxHp = Math.round(300 * G.hpMul * (1 + 0.25 * r.rare));
+  // It's you: 8 times your max health (so your armor and skill tree make it tougher too), your armor's damage reduction.
+  e.hp = e.maxHp = Math.round((k.maxHp || 100) * 8 * G.hpMul * (1 + 0.25 * r.rare));
+  e.def = Math.min(0.6, r.def);
   G.enemies.push(e);
   const pp = bodyOf(e); pp.runeCd = { rune1: rand(0.5, 1.5), rune2: rand(1.5, 3) };
   const z = zoneAt(k.x, k.y);
@@ -364,6 +368,17 @@ function spawnShadow(k) {
 function runeEl() { // the element of the rune you'd cast first (for its corrupted burst)
   for (const s of ['rune1', 'rune2']) { const it = G.items.find(i => i.id === G.equip[s]); if (it && RUNES[it.type.slice(5)]) return RUNES[it.type.slice(5)].el; }
   return 'moon';
+}
+// The shadow's counter-burst: a violet blast that hurts and throws back every knight close to it.
+function shadowRepel(e) {
+  e.repelT = G.t + 0.3; e.stun = 0;
+  const pp = bodies.get(e); if (pp) { pp.action = null; pp.blocking = false; }
+  if (e.b) { e.b.combo = 0; e.b.holdT = 0; e.b.atkCd = 0.25; }
+  ring(e.x, e.y, VIOLET, 3, 46, 0.35); ring(e.x, e.y, VIOLET_L, 2, 30, 0.25); spark(e.x, e.y, 10, VIOLET, 22, 170, 0.6);
+  addText(e.x, e.y - 30, 'REPEL', VIOLET_L, true); shake(3); hitstop(0.06); sfx.surge();
+  for (const [k] of hitKnights(k => Math.hypot(k.x - e.x, (k.y - e.y) / 0.7) < 40, Math.round(16 * G.dmgMul * e.power), e.x, e.y - 8, { heavy: true })) {
+    const d = Math.hypot(k.x - e.x, k.y - e.y) || 1; k.ivx = (k.ivx || 0) + (k.x - e.x) / d * 320; k.ivy = (k.ivy || 0) + (k.y - e.y) / d * 240;
+  }
 }
 function hitKnights(test, dmg, sx, sy, opts) { // hurt every knight the test says is hit; returns what happened to each
   const out = [];
@@ -524,11 +539,18 @@ function shadowHurt(ohurt) {
         pp.guardBreak = 0.55; pp.blocking = false; pp.action = null; if (this.b) this.b.holdT = 0; addText(this.x, this.y - 30, 'GUARD BREAK', '#ff9d5c'); sfx.guardBreak();
       }
     }
+    if ((this.repelT || 0) > G.t) return; // (mid counter-burst)
+    if (this.def) { dmg = Math.max(1, Math.round(dmg * (1 - this.def))); arguments[0] = dmg; } // your armor protects it too
     const st0 = this.stun;
     const r = ohurt.call(this, dmg, dx, dy, kb, big, stun);
+    if (pp && this.state === 'fight' && !this.dead) { // you can't just stand there and wail on it: 5 hits in under 2s and it bursts you away
+      this.hitLog = (this.hitLog || []).filter(t => G.t - t < 1.8); this.hitLog.push(G.t);
+      if (this.hitLog.length >= 5 && !((this.repelCd || 0) > G.t)) { this.hitLog = []; this.repelCd = G.t + 3.5; shadowRepel(this); }
+    }
     if (pp && this.stun > st0) {
-      if ((this.poiseT || 0) > G.t && stun < 0.9) this.stun = st0; // (still steady from the last flinch)
-      else { this.poiseT = G.t + 0.9; pp.action = null; pp.blocking = false; if (this.b) { this.b.combo = 0; this.b.holdT = 0; } }
+      if (!big && stun < 0.9) this.stun = st0; // small hits never make it flinch
+      else if ((this.poiseT || 0) > G.t && stun < 0.9) this.stun = st0; // (still steady from the last flinch)
+      else { this.poiseT = G.t + 1.6; pp.action = null; pp.blocking = false; if (this.b) { this.b.combo = 0; this.b.holdT = 0; } }
     }
     return r;
   };
