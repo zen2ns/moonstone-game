@@ -26,6 +26,8 @@ import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear, rarityOf } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
+import { ACCESSORIES } from './acc_data.js';
+import { accIcon } from './accessories.js';
 import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
 import { treeStats } from './moontree.js';
 import { startFight, lockRoom, poolHere, FLOORS, reviveAll } from './room.js';
@@ -62,7 +64,7 @@ function freshPicks(list, n) {
 const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70, 140][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
-  if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal);
+  if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal); // (shops can sell accessories too)
   return iconCache[type + G.crystal];
 }
 export function giveGear(type, x, y, verb = 'FOUND') {
@@ -247,7 +249,7 @@ export const SPECIAL = {
       ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.pact) drawBlessOrb(ctx, x, cy, blessingDef(t.pact).color);
       else if (t.potion) drawPotion(ctx, x, cy);
-      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
+      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] ? 20 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) { const p = priceFor(t); pixelText(ctx, p + 'G', x, y + 3, G.gold >= p ? '#ffd34a' : '#ff5c6c'); }

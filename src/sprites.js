@@ -422,6 +422,7 @@ export function weaponIcon(key, crystalKey) {
   if (base === 'gauntlets') { const gs = S.weapons[def.sprite].img; x.drawImage(gs, 6, 10, gs.width * 2, gs.height * 2); x.drawImage(gs, 18, 18, gs.width * 2, gs.height * 2); return c; }
   if (base === 'glaive') { const gl = S.weapons[def.sprite].img, k = gl.width > 18 ? 1.8 : 2; x.drawImage(gl, 20 - gl.width * k / 2, 20 - gl.height * k / 2, gl.width * k, gl.height * k); return c; }
   const w = S.weapons[def.sprite];
+  if (!w) return c; // (not a weapon we have a picture for: draw nothing instead of crashing)
   if (w.icon) return w.icon; // a picture weapon's icon is the picture itself, unchanged
   const fit = Math.min(1, 52 / Math.hypot(w.img.width, w.img.height)); // very long weapons are shrunk a bit to fit
   x.translate(20, 20);
