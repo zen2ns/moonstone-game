@@ -600,6 +600,7 @@ export function roomNetSetup() {
 // Which monsters live on which floors: [kind, cost, first floor, last floor]. Deeper floors don't send MORE monsters,
 // they swap the easy ones out for harder ones (which cost more of the room's budget).
 const POOL = [
+  ['rat', 1.5, 1, 4], ['thrall', 4, 2, 6],                                      // (rats come in packs of 3)
   ['bat', 1, 1, 4], ['slime', 2, 1, 5], ['skeleton', 2, 1, 6], ['archer', 2.5, 1, 6], ['ghost', 3, 1, 7],
   ['bulwark', 3, 1, 7], ['imp', 2.5, 1, 7],                                   // easy floors
   ['mite', 1.5, 3, 6], ['brute', 5, 3, 9],
@@ -625,6 +626,7 @@ function buildWaves(m) {
       let r = Math.random() * opts.reduce((a, e) => a + weight(e), 0), pick = opts[0];
       for (const e of opts) if ((r -= weight(e)) < 0) { pick = e; break; }
       list.push(pick[0]); budget -= pick[1];
+      if (pick[0] === 'rat') list.push('rat', 'rat');
       if (list.length >= 8 + 3 * (n - 1)) break;
     }
     waves.push(list);

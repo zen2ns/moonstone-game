@@ -105,7 +105,7 @@ const ok = () => !!ac && ac.state === 'running';
 const BONES = ['skeleton', 'archer', 'bulwark', 'priest', 'revenant', 'warden', 'hound'];
 const GOO = ['slime', 'slimelet', 'lurker'];
 const SPIRIT = ['ghost', 'wraith', 'banshee', 'shadow'];
-const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem'];
+const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem', 'thrall'];
 
 export const sfx = {
   // ---- weapons and combat

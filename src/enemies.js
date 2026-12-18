@@ -6,37 +6,41 @@ import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { matColor, matKey, matName, PARTS, SHARD } from './materials.js';
 import { addItem } from './weapons.js';
-import { slide, steer, solidAt, free, clearLine } from './world.js';
+import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
 import { blessStats } from './blessings.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
+//   size: drawn this many times bigger than its sprite (default 1); its height and body grow with it (elites are 15% bigger again).
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
 export const ENEMY_DEFS = {
-  mite:     { hp: 24,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
-  spitter:  { hp: 30,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
-  brute:    { hp: 140, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4], ['horn', 0.6]] },
+  mite:     { hp: 24, size: 1.2,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
+  spitter:  { hp: 30, size: 1.3,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
+  brute:    { hp: 140, size: 1.6, r: 11, h: 19, kbRes: 0.75, blood: '#ff7a2a', drops: [['stone', 0.6], ['metal', 0.4], ['horn', 0.6]] },
   // ---- Flooded Crypt
-  skeleton: { hp: 42,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35], ['bone', 0.25]] },
-  archer:   { hp: 30,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
-  slime:    { hp: 40,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', el: 'venom', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
+  skeleton: { hp: 42, size: 1.5,  r: 6,  h: 16, kbRes: 0.1,  blood: '#e6dfc8', drops: [['metal', 0.35], ['bone', 0.25]] },
+  archer:   { hp: 30, size: 1.4,  r: 6,  h: 15, kbRes: 0.1,  blood: '#e6dfc8', drops: [['string', 0.35], ['wood', 0.2], ['bone', 0.15]] },
+  slime:    { hp: 40, size: 1.25,  r: 7,  h: 9,  kbRes: 0.3,  blood: '#5fd3a8', el: 'venom', drops: [['ess_venom', 0.12], ['gel', 0.25]] },
   slimelet: { hp: 12,  r: 4,  h: 5,  kbRes: 0,    blood: '#5fd3a8', drops: [] },
-  bat:      { hp: 14,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
-  ghost:    { hp: 34,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', el: 'moon', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
+  bat:      { hp: 14, size: 1.2,  r: 5,  h: 7,  kbRes: 0,    blood: '#8a6ab8', drops: [['leather', 0.25], ['wing', 0.25]], fly: true },
+  // the two newest first-crypt monsters
+  rat:      { hp: 11,  r: 4,  h: 6,  kbRes: 0,    blood: '#b05a5a', drops: [['leather', 0.12]] },
+  thrall:   { hp: 120, size: 2, r: 7, h: 18, kbRes: 0.65, blood: '#7d9a86', drops: [['gel', 0.3], ['bone', 0.3], ['metal', 0.2]] },
+  ghost:    { hp: 34, size: 1.5,  r: 6,  h: 12, kbRes: 0.4,  blood: '#bfe6ff', el: 'moon', drops: [['ess_moon', 0.15], ['ecto', 0.3]], fly: true },
   // ---- newer crypt monsters. el = its element: it drops that essence often, and its elites always do.
-  bulwark:  { hp: 50,  r: 7,  h: 16, kbRes: 0.4,  blood: '#e6dfc8', el: 'stone', drops: [['ess_stone', 0.3], ['metal', 0.35], ['bone', 0.3]] },
-  imp:      { hp: 26,  r: 6,  h: 12, kbRes: 0.1,  blood: '#f07a2a', el: 'ember', drops: [['ess_ember', 0.3], ['leather', 0.3]] },
-  wraith:   { hp: 55,  r: 6,  h: 14, kbRes: 0.3,  blood: '#86e3d2', el: 'gale',  drops: [['ess_gale', 0.3], ['ecto', 0.35]], fly: true },
-  lurker:   { hp: 75,  r: 8,  h: 11, kbRes: 0.5,  blood: '#86d84a', el: 'venom', drops: [['ess_venom', 0.3], ['gel', 0.35], ['leather', 0.3]] },
-  priest:   { hp: 60,  r: 6,  h: 15, kbRes: 0.2,  blood: '#a9a2ff', el: 'moon',  drops: [['ess_moon', 0.3], ['bone', 0.4], ['ecto', 0.2]] },
-  revenant: { hp: 170, r: 9,  h: 17, kbRes: 0.75, blood: '#f2d43a', el: 'storm', drops: [['ess_storm', 0.35], ['metal', 0.7], ['bone', 0.4]] },
-  gargoyle: { hp: 95,  r: 8,  h: 13, kbRes: 0.6,  blood: '#a8865c', el: 'stone', drops: [['ess_stone', 0.35], ['stone', 0.7], ['wing', 0.35]], fly: true },
-  banshee:  { hp: 80,  r: 6,  h: 15, kbRes: 0.4,  blood: '#45c3ee', el: 'frost', drops: [['ess_frost', 0.35], ['ecto', 0.4]], fly: true },
+  bulwark:  { hp: 50, size: 1.55,  r: 7,  h: 16, kbRes: 0.4,  blood: '#e6dfc8', el: 'stone', drops: [['ess_stone', 0.3], ['metal', 0.35], ['bone', 0.3]] },
+  imp:      { hp: 26, size: 1.3,  r: 6,  h: 12, kbRes: 0.1,  blood: '#f07a2a', el: 'ember', drops: [['ess_ember', 0.3], ['leather', 0.3]] },
+  wraith:   { hp: 55, size: 1.6,  r: 6,  h: 14, kbRes: 0.3,  blood: '#86e3d2', el: 'gale',  drops: [['ess_gale', 0.3], ['ecto', 0.35]], fly: true },
+  lurker:   { hp: 75, size: 1.5,  r: 8,  h: 11, kbRes: 0.5,  blood: '#86d84a', el: 'venom', drops: [['ess_venom', 0.3], ['gel', 0.35], ['leather', 0.3]] },
+  priest:   { hp: 60, size: 1.6,  r: 6,  h: 15, kbRes: 0.2,  blood: '#a9a2ff', el: 'moon',  drops: [['ess_moon', 0.3], ['bone', 0.4], ['ecto', 0.2]] },
+  revenant: { hp: 170, size: 1.75, r: 9,  h: 17, kbRes: 0.75, blood: '#f2d43a', el: 'storm', drops: [['ess_storm', 0.35], ['metal', 0.7], ['bone', 0.4]] },
+  gargoyle: { hp: 95, size: 1.7,  r: 8,  h: 13, kbRes: 0.6,  blood: '#a8865c', el: 'stone', drops: [['ess_stone', 0.35], ['stone', 0.7], ['wing', 0.35]], fly: true },
+  banshee:  { hp: 80, size: 1.6,  r: 6,  h: 15, kbRes: 0.4,  blood: '#45c3ee', el: 'frost', drops: [['ess_frost', 0.35], ['ecto', 0.4]], fly: true },
   // ---- bosses (title = the name on the health bar)
   warden:   { hp: 950, r: 14, h: 34, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE DROWNED WARDEN' },
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
   golem:    { hp: 1300, r: 18, h: 34, kbRes: 1, blood: '#8a84a0', drops: [], boss: true, title: 'THE MOON-EATER GOLEM' },
-  pylon:    { hp: 60,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
-  mimic:    { hp: 230, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
+  pylon:    { hp: 60, size: 1.3,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
+  mimic:    { hp: 230, size: 1.4, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
   // ---- props
   crack:    { hp: 1,   r: 10, h: 16, kbRes: 1,    blood: '#6b6480', drops: [], prop: true }, // the cracked wall hiding a secret room
   crate:    { hp: 8,   r: 7,  h: 13, kbRes: 1,    blood: '#b07a48', drops: [['wood', 0.35]], prop: true },
@@ -89,9 +93,9 @@ function drawShockwave(ctx, q, maxR, P) {
 
 export class Enemy {
   constructor(kind, x, y) {
-    const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul);
+    const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul), k = d.size || 1;
     Object.assign(this, {
-      nid: ++NID, kind, x, y, z: 0, ivx: 0, ivy: 0, r: d.r, h: d.h, kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
+      nid: ++NID, kind, x, y, z: 0, ivx: 0, ivy: 0, k, r: Math.min(12, d.r * (1 + (k - 1) * 0.5)), h: Math.round(d.h * k), kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
       hp, maxHp: hp,
       state: 'chase', t: 0, cd: rand(0.6, 1.4), flash: 0, stun: 0, face: 1, alpha: 1,
       dead: false, superArmor: !!d.boss, seed: rand(0, TAU), strafe: Math.random() < 0.5 ? -1 : 1,
@@ -112,6 +116,7 @@ export class Enemy {
     if (kind === 'banshee') { this.z = 6; this.rings = []; }
     if (kind === 'pylon') { this.state = 'idle'; this.cd = rand(1.2, 2.4); }
     if (kind === 'mimic') { this.state = 'wake'; this.cd = 1; }
+    if (kind === 'rat') this.cd = rand(0.2, 0.8);
   }
 
   setState(s) { this.state = s; this.t = 0; }
@@ -237,6 +242,79 @@ export class Enemy {
     return { dx, dy, d, nx: dx / d, ny: dy / d };
   }
   walk(nx, ny, sp, dt) { const l = Math.hypot(nx, ny); if (l > 0.01) steer(this, nx / l, ny / l, sp * Math.min(1, l), dt, this.fly); }
+
+  // Crypt Rat: tiny and quick, always in a pack. Skitters around you in little zigzags, then darts in for a nip.
+  rat(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.cd -= dt;
+    switch (this.state) {
+      case 'chase': {
+        const zig = Math.sin(G.t * 9 + this.seed * 3) * 0.8, close = d < 34 ? -0.4 : 1;
+        this.walk(nx * close - ny * zig * this.strafe, ny * close + nx * zig * this.strafe, 74 * G.spdMul, dt);
+        this.face = dx >= 0 ? 1 : -1;
+        if (d < 44 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; }
+        break;
+      }
+      case 'wind': // a quick crouch (it flashes): short, so watch for it
+        if (this.t < 0.15) this.dir = { x: nx, y: ny };
+        this.warn = { lane: 230 * 0.16, w: 10, k: this.t / 0.3 };
+        if (this.t >= 0.3) { this.setState('lunge'); this.hitDone = false; sfx.skid(); }
+        break;
+      case 'lunge':
+        this.x += this.dir.x * 230 * dt; this.y += this.dir.y * 230 * dt;
+        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 3) {
+          this.hitDone = true;
+          this.reactToGuard(p.hurt(Math.round(6 * G.dmgMul), this.x, this.y - 3), 1.2);
+        }
+        if (this.t >= 0.16 && this.state === 'lunge') this.setState('rest');
+        break;
+      case 'rest':
+        if (this.t > 0.45) { this.setState('chase'); this.cd = rand(0.7, 1.5); this.strafe *= -1; }
+        break;
+    }
+  }
+
+  // Drowned Thrall: a huge, bloated corpse from the flooded halls. Shambles slowly; up close it raises both arms
+  // and smashes the floor in front of it (a big splash), from farther away it retches up a glob of black water.
+  thrall(dt) {
+    const p = G.player, { dx, d, nx, ny } = this.toPlayer();
+    this.cd -= dt;
+    switch (this.state) {
+      case 'chase': {
+        this.walk(nx, ny, 22 * G.spdMul, dt);
+        this.face = dx >= 0 ? 1 : -1;
+        if (d < 58 && this.cd <= 0) {
+          this.setState('wind'); this.superArmor = true; this.dir = { x: nx, y: ny };
+          this.slam = { x: this.x + nx * 22, y: this.y + ny * 14, r: 34 };
+          sfx.bruteWind();
+        } else if (d > 90 && d < 200 && this.cd <= 0 && Math.random() < dt * 1.5) { this.setState('aim'); this.aimA = Math.atan2(ny, nx); sfx.telegraph(); }
+        break;
+      }
+      case 'wind': {
+        const s = this.slam;
+        this.warn = { land: [s.x, s.y], r: s.r, k: this.t / 0.95 };
+        if (this.t >= 0.95) {
+          shake(5); hitstop(0.04); sfx.slam(); sfx.bubble();
+          ring(s.x, s.y, '#7fd6f0', 5, s.r + 4, 0.35); spark(s.x, s.y, 0, '#7fd6f0', 14, 120); dust(s.x, s.y, 10, '#4f6a5a');
+          const ex = (p.x - s.x) / s.r, ey = (p.y - s.y) / (s.r * 0.6);
+          if (ex * ex + ey * ey <= 1) {
+            const res = p.hurt(Math.round(24 * G.dmgMul), this.x, this.y - 12, { heavy: true });
+            if (res === 'parry') { this.stun = 1.8; this.flash = 0.12; addText(this.x, this.y - this.h - 10, 'STUN', '#ffe066'); }
+          }
+          this.superArmor = false; this.setState('recover');
+        }
+        break;
+      }
+      case 'aim': // tracks you, then locks and retches
+        if (this.t < 0.4) this.aimA = Math.atan2(ny, nx);
+        this.warn = { shots: 1, spread: 0, a: this.aimA, len: 110, k: this.t / 0.6 };
+        if (this.t >= 0.6) { shoot(this.x, this.y, 14, this.aimA, 120, 4, Math.round(12 * G.dmgMul), '#2f5652'); sfx.bubble(); this.setState('recover'); }
+        break;
+      case 'recover':
+        if (this.t > 0.9) { this.setState('chase'); this.cd = rand(1.4, 2.2); }
+        break;
+    }
+  }
 
   // Slag Mite: scuttles at you, flashes, then lunges.
   mite(dt) {
@@ -1547,6 +1625,7 @@ export class Enemy {
     if (this.kind === 'warden' && this.state === 'land' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
     if (this.flash > 0 && !this.boss && !this.prop) { sx *= 1.25; sy *= 0.78; } // squash when struck
     if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
+    const K = (this.k || 1) * (this.elite ? 1.15 : 1); sx *= K; sy *= K; // its size
 
     if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, false);
     if (this.elite) { // elite glow: a pulsing golden outline
@@ -1602,7 +1681,7 @@ export class Enemy {
     }
     if (this.prop) return;
 
-    const top = Math.round(this.y - this.z - img.height - 4);
+    const top = Math.round(this.y - this.z - img.height * K - 4);
     if (this.stun > 0.25) {
       for (let i = 0; i < 2; i++) {
         const a = G.t * 8 + i * Math.PI;
@@ -1612,7 +1691,7 @@ export class Enemy {
     }
     if (this.elite) { ctx.fillStyle = OUT; ctx.fillRect(Math.round(this.x) - 4, top - 7, 9, 5); ctx.fillStyle = '#ffd34a'; ctx.fillRect(Math.round(this.x) - 3, top - 5, 7, 2); ctx.fillRect(Math.round(this.x) - 3, top - 6, 1, 1); ctx.fillRect(Math.round(this.x), top - 6, 1, 1); ctx.fillRect(Math.round(this.x) + 3, top - 6, 1, 1); } // crown
     if (this.hp < this.maxHp && !this.boss) {
-      const w = ['brute', 'revenant', 'gargoyle'].includes(this.kind) || this.elite ? 22 : 12, x0 = Math.round(this.x - w / 2);
+      const w = Math.round(12 * K * (['brute', 'revenant', 'gargoyle', 'thrall'].includes(this.kind) ? 1.3 : 1)), x0 = Math.round(this.x - w / 2);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 1, top - 1, w + 2, 4);
       ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, top, w, 2);
       ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x0, top, Math.ceil(w * this.hp / this.maxHp), 2);
@@ -1868,9 +1947,18 @@ export function updateDrops(dt) {
       d.vy += ((p.y - d.y) / pd) * pull * dt * 6;
       d.vx *= Math.exp(-4 * dt); d.vy *= Math.exp(-4 * dt);
     } else { d.vx *= Math.exp(-3 * dt); d.vy *= Math.exp(-3 * dt); }
-    const ox = d.x, oy = d.y;
-    d.x += d.vx * dt; d.y += d.vy * dt;
-    if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx *= -0.5; d.vy *= -0.5; }
+    // left behind (you walked out of the room, or far away): it flies straight to you, through anything
+    if (!d.home && d.type !== SHARD && !p.dead && d.t > 0.6 && (pd > 170 || zoneAt(p.x, p.y) !== zoneAt(d.x, d.y))) d.home = G.t;
+    if (d.home) {
+      const sp = Math.min(700, 220 + (G.t - d.home) * 900), k = Math.min(1, sp * dt / (pd || 1));
+      d.x += (p.x - d.x) * k; d.y += (p.y - d.y) * k; d.z = Math.max(d.z, 6); d.vx = d.vy = 0;
+    } else {
+      // pillars, tombs and other obstacles never catch a drop (it hops over them); only real walls and locked doors do
+      const ox = d.x, oy = d.y;
+      d.x += d.vx * dt; if (solidAt(d.x, d.y, true)) { d.x = ox; d.vx *= -0.4; }
+      d.y += d.vy * dt; if (solidAt(d.x, d.y, true)) { d.y = oy; d.vy *= -0.4; }
+      if (solidAt(d.x, d.y)) { const q = Math.hypot(p.x - d.x, p.y - d.y) || 1; d.vx += (p.x - d.x) / q * 200 * dt; d.vy += (p.y - d.y) / q * 200 * dt; d.z = Math.max(d.z, 4); } // resting on one: slide off toward you
+    }
     if (!p.dead && d.t > 0.5 && pd < (d.type === SHARD ? 11 : 14)) (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p));
   }
   G.drops = G.drops.filter(d => !d.dead);
@@ -1884,7 +1972,7 @@ function updateStillDrop(d, dt) {
   d.vx *= Math.exp(-4 * dt); d.vy *= Math.exp(-4 * dt);
   const ox = d.x, oy = d.y;
   d.x += d.vx * dt; d.y += d.vy * dt;
-  if (solidAt(d.x, d.y)) { d.x = ox; d.y = oy; d.vx = d.vy = 0; }
+  if (solidAt(d.x, d.y, true)) { d.x = ox; d.y = oy; d.vx = d.vy = 0; }
   for (const k of party()) {
     if (k.dead) continue;
     const kd = dist(d.x, d.y, k.x, k.y);

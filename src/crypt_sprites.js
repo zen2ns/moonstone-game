@@ -451,11 +451,44 @@ const BANSHEE = [
   '.w...w...w..',
 ];
 
+// Crypt Rat: a scrawny grey-brown rat with a long pink tail.
+const RAT = [
+  '......RRqR...',
+  '.....RRRRRRe.',
+  'tt..RRRRRRRRp',
+  '..tRRrrRRRRR.',
+  '...rRrrrrRr..',
+  '....p.p..p.p.',
+];
+// Drowned Thrall: a bloated, waterlogged corpse in rotted rags, trailing seaweed and a broken chain.
+const THRALL = [
+  '.....wSSSw......',
+  '....SSSSSSs.....',
+  '....SeSSeSs.....',
+  '....SSmmSSs.....',
+  '.....SmmSs......',
+  '..ssSSSSSSss....',
+  '.sSSSSSSSSSSs...',
+  'SSsSSSSSSSSsSS..',
+  'SS.sSSSSSSSs.SS.',
+  'Ss.rrrrrrrrr.sS.',
+  'Ss.rrRrrrRrr.sSc',
+  'ss.rrrrrrrrr.ssc',
+  'w..rRrrrrrRr..wc',
+  '...sSSs.sSSs...c',
+  '...sSSs.sSSs....',
+  '...sSs...sSs....',
+  '...ss....ss.....',
+  '..wss....ssw....',
+];
+
 export function buildCryptSprites() {
   const add = (name, rows, pal, white = true) => {
     S[name] = makeSprite(outlineGrid(rows), pal);
     if (white) { S[name + 'W'] = silhouette(S[name], '#ffffff'); S[name + 'T'] = silhouette(S[name], '#ffb347'); }
   };
+  add('rat', RAT, { R: '#6b5a52', r: '#45382f', q: '#d08a8a', p: '#d08a8a', t: '#c07a7a', e: '#ff4d5e' });
+  add('thrall', THRALL, { S: '#7d9a86', s: '#4f6a5a', e: '#c4f5ff', m: '#1b1626', w: '#3f6a2f', c: '#8a8478', r: '#4a4458', R: '#5d5670' });
   add('skeleton', SKELETON, { ...BONE, S: '#9a8f88', s: '#d6d0cc', h: '#5a3a22' });
   add('archer', ARCHER, { ...BONE, H: '#4a5a48', h: '#33402f', w: '#8a5a34', t: '#efe6d2' });
   const slimePal = { G: '#5fd3a8', g: '#2f8a6e', L: '#d4fff0' };
