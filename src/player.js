@@ -972,9 +972,15 @@ export class Player {
     // picture weapons are drawn diagonally (rot turns them to face forward), and only turn in whole quarter turns (snap)
     // so their pixels stay exactly as drawn
     const turn = pose.ang + (spr.rot || 0);
-    ctx.rotate(spr.snap ? Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) : turn);
-    if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
-    this.elDraw(ctx, spr.img, -spr.px, -spr.py);
+    if (spr.rots) { // pre-turned at many angles (custom_art.js): pick the nearest, then turn the string to match it
+      const N = spr.rots.length, i = ((Math.round(turn / (TAU / N)) % N) + N) % N, R = spr.rots[i];
+      this.elDraw(ctx, R.img, -R.ox, -R.oy);
+      ctx.rotate(i * TAU / N);
+    } else {
+      ctx.rotate(spr.snap ? Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) : turn);
+      if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
+      this.elDraw(ctx, spr.img, -spr.px, -spr.py);
+    }
     if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string);
     ctx.restore();
     this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.base === 'bow' ? 6 : 2);
