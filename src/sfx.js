@@ -97,6 +97,12 @@ function clicks(o, n, span, v, { f = 2500, spread = 0.5, q = 6, delay = 0, d = 0
 }
 // The body of an impact: a falling sine thump with a little crunch.
 function thump(o, f, d, v, delay = 0) { tone(o, 'sine', f, f * 0.38, d, v, { delay }); tone(o, 'triangle', f * 1.5, f * 0.5, d * 0.5, v * 0.3, { delay }); }
+// Grit: soft-clips what goes through it, for the crunch of a solid hit.
+let crushCurve = null;
+function grit(o, drive = 4) {
+  if (!crushCurve) { crushCurve = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; crushCurve[i] = Math.tanh(x * drive); } }
+  const w = ac.createWaveShaper(); w.curve = crushCurve; w.oversample = '2x'; w.connect(o); return w;
+}
 // Don't stack the same sound many times in one instant (big AoE hits, many arrows).
 const last = {};
 const busy = (name, ms) => { const n = performance.now(); if (n - (last[name] || 0) < ms) return true; last[name] = n; return false; };
@@ -109,14 +115,26 @@ const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem', 'thrall'];
 
 export const sfx = {
   // ---- weapons and combat
-  swing: big => { if (!ok() || busy('swing', 30)) return; const o = out(1, 0.08);
-    if (big) { noise(o, 0.3, 0.42, { f: vary(380), f2: vary(1400), q: 1.3, a: 0.11 }); tone(o, 'sine', 130, 70, 0.26, 0.1, { a: 0.08 }); }
-    else noise(o, 0.17, 0.32, { f: vary(800), f2: vary(2800), q: 1.5, a: 0.05 }); },
-  hit: big => { if (!ok() || busy('hit', 28)) return; const o = out(1, 0.12);
-    thump(o, vary(big ? 115 : 150), big ? 0.24 : 0.12, big ? 0.75 : 0.5);
-    noise(o, big ? 0.16 : 0.09, big ? 0.6 : 0.45, { type: 'lowpass', f: vary(2800), f2: 500, q: 0.8 });
-    noise(o, 0.025, 0.25, { type: 'highpass', f: 3500 });
-    if (big) clicks(o, 4, 0.06, 0.12, { f: 1800 }); },
+  // A weapon swing: a tight, fast-falling "swish" (the dash is a wide rising rush, so they never sound alike),
+  // with a thin steely edge on top and some weight underneath. Big swings are slower, lower and heavier.
+  swing: big => { if (!ok() || busy('swing', 30)) return; const o = out(1, 0.1);
+    if (big) {
+      noise(o, 0.26, 0.5, { f: vary(2600), f2: vary(420), q: 3.2, a: 0.05 });
+      noise(o, 0.2, 0.18, { type: 'highpass', f: 5200, f2: 2600, a: 0.04 });
+      tone(o, 'sine', vary(170), 55, 0.24, 0.28, { a: 0.04 });
+    } else {
+      noise(o, 0.11, 0.46, { f: vary(4200), f2: vary(900), q: 3.5, a: 0.018 });
+      noise(o, 0.08, 0.14, { type: 'highpass', f: 6500, f2: 3500, a: 0.012 });
+      tone(o, 'sine', vary(240), 110, 0.08, 0.1, { a: 0.01 });
+    } },
+  // A weapon connecting: a sharp crack, a gritty slicing thwack, and a deep punch you feel. Big hits add a sub-boom,
+  // more crunch and flying debris.
+  hit: big => { if (!ok() || busy('hit', 28)) return; const o = out(1, big ? 0.2 : 0.12), g = grit(o, big ? 6 : 4);
+    noise(o, 0.014, big ? 0.7 : 0.55, { type: 'highpass', f: 3000 });                                        // the crack
+    noise(g, big ? 0.14 : 0.09, big ? 0.55 : 0.45, { f: vary(big ? 1400 : 1900), f2: 380, q: 1.3 });        // the slice / thwack
+    tone(g, 'sine', vary(big ? 160 : 200), big ? 40 : 55, big ? 0.2 : 0.12, big ? 0.8 : 0.6);                // the punch
+    tone(o, 'triangle', vary(big ? 320 : 420), 120, 0.05, 0.18);
+    if (big) { tone(o, 'sine', 85, 30, 0.38, 0.6, { delay: 0.005 }); clicks(o, 7, 0.12, 0.18, { f: 1700 }); noise(o, 0.3, 0.25, { type: 'lowpass', f: 900, f2: 120 }); } },
   kill: kind => { if (!ok() || busy('kill', 40)) return; const o = out(1, 0.25);
     if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(120), 0.18, 0.4); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
     else if (GOO.includes(kind)) { noise(o, 0.3, 0.55, { type: 'lowpass', f: 1800, f2: 220, q: 9 }); tone(o, 'sine', vary(320), 90, 0.2, 0.3); noise(o, 0.12, 0.25, { type: 'lowpass', f: 700, q: 6, delay: 0.1 }); }
@@ -162,9 +180,14 @@ export const sfx = {
     noise(o, 0.5, 0.55, { f: 400, f2: 1300, q: 0.8, a: 0.05 }); clicks(o, 10, 0.45, 0.14, { f: 3000, spread: 0.6, q: 3 }); thump(o, 80, 0.3, 0.3); },
   ice: () => { if (!ok() || busy('ice', 60)) return; const o = out(1, 0.35);
     ring(o, vary(2600), 0.35, 0.12, { ratios: GLASS }); noise(o, 0.16, 0.3, { type: 'highpass', f: 6000 }); clicks(o, 6, 0.15, 0.15, { f: 5000, q: 4 }); },
-  zap: () => { if (!ok() || busy('zap', 50)) return; const o = out(1, 0.2);
-    clicks(o, 16, 0.2, 0.25, { f: 4500, spread: 0.7, q: 1.5, d: 0.012 }); noise(o, 0.18, 0.35, { f: 3000, f2: 1200, q: 0.6 });
-    tone(o, 'sawtooth', 58, 55, 0.18, 0.07, { filter: 2500 }); },
+  // Lightning: a tearing crack, an electric fizz, then thunder that rolls away. big = a full thunderbolt from the sky.
+  zap: big => { if (!ok() || busy(big ? 'bolt' : 'zap', big ? 120 : 70)) return; const o = out(1, big ? 0.55 : 0.3), g = grit(o, 5);
+    noise(o, 0.03, big ? 0.75 : 0.55, { type: 'highpass', f: 1800 });                                     // the crack
+    noise(g, big ? 0.12 : 0.08, big ? 0.5 : 0.35, { f: 2600, f2: 900, q: 0.7 });                                  // tearing air
+    for (let i = 0; i < (big ? 6 : 4); i++) noise(o, 0.035, 0.12, { f: rnd(3000, 5500), q: 0.8, delay: 0.02 + i * rnd(0.018, 0.03) }); // fizz
+    noise(o, big ? 1.6 : 0.6, big ? 0.7 : 0.4, { type: 'lowpass', f: big ? 500 : 650, f2: 70, a: 0.04 });   // the thunder...
+    if (big) { noise(o, 1.6, 0.55, { type: 'lowpass', f: 280, f2: 60, a: 0.25, delay: 0.3 }); noise(o, 1.2, 0.35, { type: 'lowpass', f: 220, f2: 50, a: 0.3, delay: 0.85 }); tone(o, 'sine', 62, 32, 1.4, 0.45, { a: 0.03 }); } // ...rolling away
+    else tone(o, 'sine', 80, 40, 0.45, 0.25, { a: 0.02 }); },
   whoosh: () => { if (!ok() || busy('whoosh', 50)) return; const o = out(1, 0.2);
     noise(o, 0.4, 0.5, { f: 300, f2: 1800, q: 1, a: 0.12 }); noise(o, 0.3, 0.2, { f: 900, f2: 3200, q: 2, a: 0.1, delay: 0.04 }); },
   bubble: () => { if (!ok() || busy('bubble', 60)) return; const o = out(1, 0.2);

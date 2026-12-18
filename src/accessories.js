@@ -58,7 +58,7 @@ export function accTick(p, dt) {
   }
 }
 function lightning(t) {
-  sfx.zap(); shake(1.5);
+  sfx.zap(true); shake(1.5);
   const pts = []; for (let i = 0; i <= 6; i++) pts.push([t.x + (i && i < 6 ? rand(-6, 6) : 0), t.y - 120 + i * 20]);
   spell({ layer: 'air', update() { return this.t < 0.18; }, draw(ctx) {
     const k = 1 - this.t / 0.18;

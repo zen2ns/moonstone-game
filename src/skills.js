@@ -1173,7 +1173,7 @@ function iceShards(p, n, dmg) {
   }
 }
 function skyBolt(x, y, dmg) {
-  sfx.zap();
+  sfx.zap(true);
   spell({ update() { return this.t < 0.18; }, draw(ctx) { drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
   const up = 1 + (PT.boltUp || 0); // Thunderhead
   boltNow = true; blast(x, y, 30 * up, Math.round(dmg * up), 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 }); boltNow = false; // (a bolt's kills don't call more bolts)
