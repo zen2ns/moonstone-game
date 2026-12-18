@@ -12,6 +12,10 @@ import { blessStats } from './blessings.js';
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
+// Monsters that ignore small hits, and the states in which a monster is in the middle of an attack (see hurt()).
+const HEAVY = new Set(['brute', 'thrall', 'gargoyle', 'revenant']);
+const ATTACKING = new Set(['wind', 'charge', 'lunge', 'aim', 'aimcharge', 'dive', 'swoop', 'cast', 'slash', 'swing', 'spin', 'leap', 'land', 'crouch',
+  'bitewind', 'bite', 'chomp', 'rushwind', 'rush', 'thrust', 'cleave', 'breathwind', 'breath', 'beam', 'scream', 'tideslam', 'summon']);
 export const ENEMY_DEFS = {
   mite:     { hp: 24, size: 1,  r: 6,  h: 9,  kbRes: 0,    blood: '#e08a3c', drops: [['shell', 0.15]] },
   spitter:  { hp: 30, size: 1.5,  r: 6,  h: 12, kbRes: 0.2,  blood: '#c07bff', drops: [['gland', 0.3]], fly: true },
@@ -157,13 +161,25 @@ export class Enemy {
       if (this.hp <= 0) this.die();
       return;
     }
+    // How hits move monsters (poise):
+    //  - A BIG hit (combo finisher, charged attack, or anything that stuns hard) staggers any monster and cancels its attack.
+    //  - Once a monster has started an attack it is COMMITTED: small hits still hurt it but don't stop it. Read the warning and dodge.
+    //  - HEAVY monsters (brute, thrall, gargoyle, revenant) don't flinch from small hits at all.
+    //  - Otherwise a small hit makes it flinch briefly, but only once in a while, so you can't pin it down forever.
+    const hard = big || stun >= 0.5, heavy = HEAVY.has(this.kind), committed = ATTACKING.has(this.state);
     let k = kb * (1 - this.kbRes);
     if (this.superArmor) k *= 0.3;
+    else if (!hard && (heavy || committed)) k *= 0.35;
     this.ivx += dx * k; this.ivy += dy * k;
     if (this.boss) { /* the Warden shrugs off stuns; only a parry staggers him */ }
     else if (!this.superArmor) {
-      this.stun = Math.max(this.stun, (big ? 0.45 : 0.28) + stun);
-      if (['wind', 'charge', 'lunge', 'aim', 'dive', 'cast', 'slash'].includes(this.state)) this.setState(this.kind === 'bat' ? 'flutter' : 'chase');
+      if (hard) {
+        this.stun = Math.max(this.stun, (heavy ? 0.3 : 0.45) + stun);
+        if (committed) this.setState(this.kind === 'bat' ? 'flutter' : 'chase');
+      } else if (!heavy && !committed && !(this.flinchT > G.t)) {
+        this.stun = Math.max(this.stun, 0.16 + stun);
+        this.flinchT = G.t + 0.7;
+      }
     } else if (stun >= 0.9) {
       // a strong enough stun (charged hammer) breaks through super armor
       this.superArmor = false; this.stun = stun; this.setState('recover');

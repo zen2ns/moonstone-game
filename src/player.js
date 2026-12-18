@@ -869,7 +869,9 @@ export class Player {
     if (w.base === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
     if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.base === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
     if (w.base === 'flail') return { ang: this.fwd(1.2), hx: this.x + f * 8, hy: this.y - 11 + bob };
+    if (slot === 'off' && w.dual) return { ang: this.fwd(Math.PI - 0.35), hx: this.x - f * 6, hy: this.y - 10 + bob }; // pointing back
     if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
+    if (w.dual) return { ang: this.fwd(0.3), hx: this.x + f * 7, hy: this.y - 10 + bob };
     return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
   }
 
