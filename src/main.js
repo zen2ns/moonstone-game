@@ -31,6 +31,10 @@ import { free, zoneAt, updateArena } from './world.js';
 // The game is laid out in 480 x 270 game pixels but drawn at 2x (960 x 540), so monsters drawn 1.5x or 2.5x their
 // sprite size still land every art pixel on whole screen pixels (crisp, not smeared). Everything else draws exactly as before.
 const SS = 2;
+// A circle or ellipse whose radius shrinks below zero (the last frame of an effect) throws an error in the browser; draw it at size 0 instead.
+{ const P = CanvasRenderingContext2D.prototype, arc = P.arc, ell = P.ellipse;
+  P.arc = function (x, y, r, ...a) { return arc.call(this, x, y, r > 0 ? r : 0, ...a); };
+  P.ellipse = function (x, y, rx, ry, ...a) { return ell.call(this, x, y, rx > 0 ? rx : 0, ry > 0 ? ry : 0, ...a); }; }
 const canvas = document.getElementById('game');
 canvas.width = W * SS; canvas.height = H * SS;
 const ctx = canvas.getContext('2d');
@@ -623,16 +627,31 @@ let last = performance.now();
 function frame(now) {
   const dt = Math.min(1 / 30, (now - last) / 1000);
   last = now;
-  devTick();
-  audioTick(dt);
-  if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen))) step(dt);
-  else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
-  render();
-  updateHUD();
-  updateWeaponHUD();
-  drawPreview();
+  // Each part runs on its own: if one of them hits a bug, the game reports it and keeps going instead of freezing.
+  guarded('audio', () => { devTick(); audioTick(dt); });
+  guarded('update', () => {
+    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen))) step(dt);
+    else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
+  });
+  guarded('draw', render, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)
+  guarded('hud', () => { updateHUD(); updateWeaponHUD(); drawPreview(); });
   consumePressed();
   requestAnimationFrame(frame);
+}
+// Run one part of a frame; if it throws, log it, show a small note in the corner (once per kind of error), and carry on.
+const seenErr = new Set();
+function guarded(part, fn, cleanup) {
+  try { fn(); } catch (err) {
+    cleanup?.();
+    const msg = part + ': ' + (err && err.message || err), where = (err && err.stack || '').split('\n')[1]?.trim().replace(/^at /, '').replace(location.origin, '') || '';
+    if (seenErr.has(msg)) return;
+    seenErr.add(msg); console.error(err);
+    let box = document.getElementById('bugnote');
+    if (!box) { box = document.createElement('div'); box.id = 'bugnote'; document.body.appendChild(box); }
+    box.textContent = 'Bug caught (the game kept going): ' + msg + (where ? '  @ ' + where : '');
+    box.style.cssText = 'position:fixed;left:8px;bottom:8px;max-width:70vw;padding:6px 10px;background:rgba(40,10,20,.92);color:#ffb0bc;font:12px monospace;border:1px solid #e8304a;border-radius:4px;z-index:99999;pointer-events:none';
+    clearTimeout(box.hideT); box.hideT = setTimeout(() => box.remove(), 15000);
+  }
 }
 requestAnimationFrame(frame);
 // A hidden (or covered) tab gets no animation frames. Online, the game must keep going anyway (the host runs everyone's world),

@@ -1959,8 +1959,8 @@ export function updateDrops(dt) {
     const pd = dist(d.x, d.y, p.x, p.y);
     if (!p.dead && d.t > 0.5 && pd < 110 && d.type !== SHARD) { // (Moonstone Shards wait on the floor: taking one is your choice)
       const pull = 80 + 260 * (1 - pd / 120);
-      d.vx += ((p.x - d.x) / pd) * pull * dt * 6;
-      d.vy += ((p.y - d.y) / pd) * pull * dt * 6;
+      d.vx += ((p.x - d.x) / (pd || 1)) * pull * dt * 6;
+      d.vy += ((p.y - d.y) / (pd || 1)) * pull * dt * 6;
       d.vx *= Math.exp(-4 * dt); d.vy *= Math.exp(-4 * dt);
     } else { d.vx *= Math.exp(-3 * dt); d.vy *= Math.exp(-3 * dt); }
     // left behind (you walked out of the room, or far away): it flies straight to you, through anything
