@@ -119,27 +119,26 @@ export const sfx = {
   // with a thin steely edge on top and some weight underneath. Big swings are slower, lower and heavier.
   swing: big => { if (!ok() || busy('swing', 30)) return; const o = out(1, 0.1);
     if (big) {
-      noise(o, 0.26, 0.5, { f: vary(2600), f2: vary(420), q: 3.2, a: 0.05 });
-      noise(o, 0.2, 0.18, { type: 'highpass', f: 5200, f2: 2600, a: 0.04 });
-      tone(o, 'sine', vary(170), 55, 0.24, 0.28, { a: 0.04 });
+      noise(o, 0.2, 0.45, { f: vary(5200), f2: vary(1500), q: 3, a: 0.04 });
+      noise(o, 0.16, 0.2, { type: 'highpass', f: 7500, f2: 4000, a: 0.03 });
+      tone(o, 'sine', vary(330), 160, 0.15, 0.08, { a: 0.03 });
     } else {
-      noise(o, 0.11, 0.46, { f: vary(4200), f2: vary(900), q: 3.5, a: 0.018 });
-      noise(o, 0.08, 0.14, { type: 'highpass', f: 6500, f2: 3500, a: 0.012 });
-      tone(o, 'sine', vary(240), 110, 0.08, 0.1, { a: 0.01 });
+      noise(o, 0.09, 0.42, { f: vary(7000), f2: vary(2400), q: 3.5, a: 0.015 });
+      noise(o, 0.07, 0.16, { type: 'highpass', f: 9000, f2: 5500, a: 0.01 });
     } },
   // A weapon connecting: a sharp crack, a gritty slicing thwack, and a deep punch you feel. Big hits add a sub-boom,
   // more crunch and flying debris.
-  hit: big => { if (!ok() || busy('hit', 28)) return; const o = out(1, big ? 0.2 : 0.12), g = grit(o, big ? 6 : 4);
-    noise(o, 0.014, big ? 0.7 : 0.55, { type: 'highpass', f: 3000 });                                        // the crack
-    noise(g, big ? 0.14 : 0.09, big ? 0.55 : 0.45, { f: vary(big ? 1400 : 1900), f2: 380, q: 1.3 });        // the slice / thwack
-    tone(g, 'sine', vary(big ? 160 : 200), big ? 40 : 55, big ? 0.2 : 0.12, big ? 0.8 : 0.6);                // the punch
-    tone(o, 'triangle', vary(big ? 320 : 420), 120, 0.05, 0.18);
-    if (big) { tone(o, 'sine', 85, 30, 0.38, 0.6, { delay: 0.005 }); clicks(o, 7, 0.12, 0.18, { f: 1700 }); noise(o, 0.3, 0.25, { type: 'lowpass', f: 900, f2: 120 }); } },
+  hit: big => { if (!ok() || busy('hit', 28)) return; const o = out(1, big ? 0.18 : 0.1), g = grit(o, big ? 5 : 3.5);
+    noise(o, 0.012, big ? 0.6 : 0.5, { type: 'highpass', f: 4500 });                                          // the crack
+    noise(g, big ? 0.1 : 0.07, big ? 0.5 : 0.42, { f: vary(big ? 2600 : 3300), f2: big ? 1000 : 1300, q: 1.4 }); // the slice
+    ring(o, vary(big ? 1900 : 2500), big ? 0.18 : 0.12, big ? 0.06 : 0.05, { ratios: [1, 2.76] });              // steel biting
+    tone(g, 'sine', vary(big ? 300 : 420), big ? 120 : 180, big ? 0.09 : 0.05, big ? 0.32 : 0.22);            // a light punch (no big thud)
+    if (big) clicks(o, 5, 0.08, 0.14, { f: 3200 }); },
   kill: kind => { if (!ok() || busy('kill', 40)) return; const o = out(1, 0.25);
-    if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(120), 0.18, 0.4); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
+    if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(240), 0.1, 0.18); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
     else if (GOO.includes(kind)) { noise(o, 0.3, 0.55, { type: 'lowpass', f: 1800, f2: 220, q: 9 }); tone(o, 'sine', vary(320), 90, 0.2, 0.3); noise(o, 0.12, 0.25, { type: 'lowpass', f: 700, q: 6, delay: 0.1 }); }
     else if (SPIRIT.includes(kind)) { tone(o, 'sine', vary(780), 230, 0.7, 0.14, { a: 0.03 }); tone(o, 'sine', vary(790), 236, 0.7, 0.12, { a: 0.03 }); noise(o, 0.6, 0.25, { f: 1500, f2: 350, q: 2, a: 0.05 }); }
-    else if (HEAVY.includes(kind)) { thump(o, vary(80), 0.45, 0.85); noise(o, 0.45, 0.5, { type: 'lowpass', f: 1000, f2: 140 }); clicks(o, 8, 0.35, 0.18, { f: 1400, delay: 0.05 }); }
+    else if (HEAVY.includes(kind)) { thump(o, vary(120), 0.3, 0.45); noise(o, 0.45, 0.5, { type: 'lowpass', f: 1000, f2: 140 }); clicks(o, 8, 0.35, 0.18, { f: 1400, delay: 0.05 }); }
     else { noise(o, 0.16, 0.45, { f: vary(1300), f2: 450, q: 2 }); tone(o, 'sine', vary(380), 140, 0.12, 0.25); noise(o, 0.08, 0.2, { type: 'lowpass', f: 600, delay: 0.06 }); } },
   breakProp: kind => { if (!ok() || busy('prop', 40)) return; const o = out(1, 0.15);
     if (kind === 'urn') { ring(o, vary(1900), 0.25, 0.12, { ratios: GLASS }); clicks(o, 10, 0.25, 0.22, { f: 4200, q: 4 }); noise(o, 0.2, 0.3, { type: 'highpass', f: 2500 }); }
