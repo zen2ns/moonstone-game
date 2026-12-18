@@ -71,6 +71,18 @@ export const ARMOR = {
   void_crown:     { name: 'Void Sovereign Crown',   slot: 'helmet', tier: 'void', rarity: 3, set: 'void', element: 'moon', def: 10, speed: 0,     innate: { ward_moon: 30, attune_moon: 0.25 }, lore: 'Obsidian spires under a broken halo. Something looks out through the eyes.' },
   void_mail:      { name: 'Void Sovereign Mail',    slot: 'chest',  tier: 'void', rarity: 3, set: 'void', element: 'moon', def: 15, speed: -0.01, innate: { shell_moon: 10, killReset: 0.15 }, lore: 'Black plate with a star burning in its chest.' },
   void_greaves:   { name: 'Void Sovereign Greaves', slot: 'boots',  tier: 'void', rarity: 3, set: 'void', element: 'moon', def: 7,  speed: 0.02,  innate: { trail_moon: 2, dashIfr: 0.06 }, lore: 'Starlight pools where they step.' },
+  // ---- RARE · Bone Warden: a beast's skull and ribs, for standing your ground
+  bone_skull:     { name: 'Bone Warden Skull',   slot: 'helmet', tier: 'bone', rarity: 1, set: 'bone', def: 7,  speed: -0.01, innate: { maxHp: 6 }, lore: 'The horned skull of something huge. Ghost-fire still burns in its eyes.' },
+  bone_ribs:      { name: 'Bone Warden Ribcage', slot: 'chest',  tier: 'bone', rarity: 1, set: 'bone', def: 10, speed: -0.02, innate: { thorns: 0.12, guard: 6 }, lore: 'A ribcage strapped over black cloth.' },
+  bone_greaves:   { name: 'Bone Warden Greaves', slot: 'boots',  tier: 'bone', rarity: 1, set: 'bone', def: 5,  speed: 0,     innate: { dashHit: 5 }, lore: 'Shin bones, lashed on with sinew.' },
+  // ---- RARE · Ronin: red lacquered samurai armor, for striking fast and dashing through
+  ronin_kabuto:   { name: 'Ronin Kabuto',   slot: 'helmet', tier: 'ronin', rarity: 1, set: 'ronin', def: 5, speed: 0.02, innate: { dodge: 0.04 }, lore: 'A lacquered helm with a gold crescent and an iron mask that never smiles.' },
+  ronin_do:       { name: 'Ronin Armor',    slot: 'chest',  tier: 'ronin', rarity: 1, set: 'ronin', def: 7, speed: 0.02, innate: { maxHp: 4, dashDist: 0.1 }, lore: 'Red lacquered plates, laced with gold cord.' },
+  ronin_tabi:     { name: 'Ronin Tabi',     slot: 'boots',  tier: 'ronin', rarity: 1, set: 'ronin', def: 3, speed: 0.04, innate: { dashCd: 0.08 }, lore: 'Split-toe boots. Quiet, and quick.' },
+  // ---- EPIC · Deep Diver: a brass diving suit from the flooded crypt
+  diver_helm:     { name: 'Deep Diver Helmet', slot: 'helmet', tier: 'diver', rarity: 2, set: 'diver', def: 9,  speed: -0.03, innate: { maxHp: 6, ward_frost: 20 }, lore: 'A brass diving helmet with a glowing porthole. Bubbles still rise from it.' },
+  diver_suit:     { name: 'Deep Diver Suit',   slot: 'chest',  tier: 'diver', rarity: 2, set: 'diver', def: 14, speed: -0.04, innate: { guard: 10, maxHp: 8 }, lore: 'Waxed canvas under a riveted brass collar.' },
+  diver_boots:    { name: 'Deep Diver Boots',  slot: 'boots',  tier: 'diver', rarity: 2, set: 'diver', def: 7,  speed: -0.03, innate: { guard: 6, regen: 0.15 }, lore: 'Lead-weighted, for walking the bottom of the crypt.' },
   storm_boots:    { name: 'Storm Lord Boots', slot: 'boots',  tier: 'storm', rarity: 3, set: 'storm', element: 'storm', def: 6,  speed: 0.03, innate: { dashZap: 10, dashDist: 0.1 }, lore: 'Every step is a thunderclap.' },
 };
 // Older sets: mystic cloth is Rare, moonsilver is Epic.
@@ -88,12 +100,16 @@ export const SETS = {
   wolf:      { name: 'Wolfpelt',     pieces: ['wolf_hood', 'wolf_coat', 'wolf_boots'], bonus: { maxHp: 10, regen: 0.4, dashHit: 8 }, desc: '+10 max HP, you slowly heal, dashing through enemies bites them' },
   plague:    { name: 'Plague Doctor', pieces: ['plague_mask', 'plague_coat', 'plague_boots'], bonus: { attune_venom: 0.3, cdr: 10, ward_venom: 20 }, desc: 'venom effects +30%, rune cooldowns -10%, poison barely hurts you' },
   void:      { name: 'Void Sovereign', pieces: ['void_crown', 'void_mail', 'void_greaves'], bonus: { attune_moon: 0.3, dodge: 0.08, killReset: 0.4 }, desc: 'moon effects +30%, +8% dodge, kills often reset your dash' },
+  bone:      { name: 'Bone Warden', pieces: ['bone_skull', 'bone_ribs', 'bone_greaves'], bonus: { guard: 20, thorns: 0.2 }, desc: 'a 20 guard that refills, attackers take 20% back' },
+  ronin:     { name: 'Ronin',       pieces: ['ronin_kabuto', 'ronin_do', 'ronin_tabi'], bonus: { killReset: 0.35, dashHit: 8, speed: 0.05 }, desc: 'kills often reset your dash, dashing through enemies cuts them, +5% move speed' },
+  diver:     { name: 'Deep Diver',  pieces: ['diver_helm', 'diver_suit', 'diver_boots'], bonus: { guard: 25, maxHp: 15, waders: 1 }, desc: 'a 25 guard that refills, +15 max HP, deep water doesn\'t slow you' },
   storm:     { name: 'Storm Lord',   pieces: ['storm_helm', 'storm_mail', 'storm_boots'], bonus: { attune_storm: 0.3, cdr: 10, dashZap: 12 }, desc: 'storm effects +30%, rune cooldowns -10%, bigger dash zaps' },
 };
 
 export const TIER_NAME = { light: 'Light · Leather', medium: 'Medium · Chainmail', heavy: 'Heavy · Plate', arcane: 'Arcane · Mystic cloth', lunar: 'Lunar · Moonsilver',
   ranger: 'Light · Ranger leathers', gladiator: 'Medium · Bronze', shadow: 'Light · Shadow cloth', frost: 'Heavy · Frost Knight', fire: 'Heavy · Fire King', storm: 'Medium · Storm Lord',
-  wolf: 'Light · Wolf pelt', plague: 'Light · Plague leathers', void: 'Heavy · Void Sovereign' };
+  wolf: 'Light · Wolf pelt', plague: 'Light · Plague leathers', void: 'Heavy · Void Sovereign',
+  bone: 'Medium · Bone', ronin: 'Light · Lacquered plate', diver: 'Heavy · Brass diving suit' };
 
 export const armorDef = slot => {
   const it = G.items.find(i => i.id === G.equip[slot]);

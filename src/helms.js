@@ -15,6 +15,9 @@ export const HELM_PAL = {
   storm_helm:  { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 5: '#a3861d', 6: '#e0b84a', 8: '#fff3b0', X: '#f2d43a', 9: '#ffffff', k: '#0a0c18' },
   wolf_hood:   { 1: '#8a8f9c', 2: '#b8bdc8', 3: '#555a68', 4: '#f2ecd8', 5: '#1a1418', 6: '#c8a888', 7: '#e0b84a' },
   plague_mask: { 1: '#2a2433', 2: '#3e3650', 3: '#17121f', 4: '#d9cfb4', 5: '#a8987a', 6: '#86d84a', 7: '#7a5a3a', 8: '#4a3a2a', X: '#e0ffc0' },
+  bone_skull:  { 1: '#e8dfc8', 2: '#fff8e6', 3: '#a89a7c', 4: '#8a7658', 5: '#4a3e30', 6: '#3fe0c0', k: '#0d0a12' },
+  ronin_kabuto: { 1: '#9a2a2a', 2: '#c84a3a', 3: '#5a1414', 4: '#2a2228', 6: '#e0b84a', 8: '#3a3540', 9: '#fff3b0', k: '#0d0a12' },
+  diver_helm:  { 1: '#c8923a', 2: '#f2cf7a', 3: '#8a5a1e', 4: '#5e3a14', 6: '#e8b45a', 7: '#0f3a44', 8: '#2a2a33', 9: '#fff3c4', X: '#5fe8d8', k: '#0a0806' },
   void_crown:  { 1: '#2a2140', 2: '#4b3f8f', 3: '#140f22', 4: '#7b34e8', 6: '#a9a2ff', 7: '#e2c8ff', X: '#c48cff', 9: '#ffffff', k: '#06030c' },
 };
 
@@ -26,9 +29,12 @@ const FX_COL = {
   wolf_hood:   ['#e0b84a', '#fff3c4', '#e0b84a'],
   plague_mask: ['#86d84a', '#c4ff8a', '#4f9a2a'],
   void_crown:  ['#c48cff', '#e2c8ff', '#ffffff'],
+  bone_skull:  ['#1a8a78', '#3fe0c0', '#c8fff0'],
+  ronin_kabuto: ['#fff3b0', '#e0b84a', '#ffffff'],
+  diver_helm:  ['#bff4ff', '#ffffff', '#5fe8d8'],
 };
 
-const SIZE = { frost_crown: [3, 10], flame_crown: [4, 10], storm_helm: [6, 9], wolf_hood: [3, 5], plague_mask: [4, 5], void_crown: [5, 9] }; // [side padding, room on top]
+const SIZE = { frost_crown: [3, 10], flame_crown: [4, 10], storm_helm: [6, 9], wolf_hood: [3, 5], plague_mask: [4, 5], void_crown: [5, 9], bone_skull: [5, 5], ronin_kabuto: [4, 7], diver_helm: [3, 4] }; // [side padding, room on top]
 export const GRAND_HELMS = Object.keys(SIZE);
 
 export function grandHelm(view, key) {
@@ -234,6 +240,83 @@ export function grandHelm(view, key) {
     for (const [x, h, l, w] of sp) spike(x, h, l, w, C, h >= 6 ? 'twinkle' : null);
   }
 
+  if (key === 'bone_skull') {
+    // BONE WARDEN: a great horned beast skull worn as a helm: cracked bone, ghost-fire in the eye sockets, a row of teeth, curling horns
+    dome((x, y) => (y >= 11 || x >= 13 || (y >= 9 && (x <= 3 || x >= 11)) ? '3' : x < 6 && y < 4 ? '2' : '1'));
+    const horn = pts => { line(pts, '4', '5'); const [tx, tyy] = pts[pts.length - 1]; P(tx, tyy, '1'); };
+    if (side) { horn([[6, 2], [4, 0], [2, -1], [0, -1], [-2, 0], [-3, 2], [-3, 4], [-2, 5]]); P(5, 1, '4'); P(6, 1, '4'); P(5, 0, '5'); }
+    else { horn([[3, 3], [1, 1], [-1, 0], [-3, 1], [-4, 3], [-3, 5]]); horn([[12, 3], [14, 1], [16, 0], [18, 1], [19, 3], [18, 5]]); for (const x of [2, 13]) { P(x, 2, '4'); P(x, 3, '5'); } } // (thick at the root)
+    for (const [x, y] of side ? [[7, 2], [7, 3], [6, 4], [6, 5]] : back ? [[7, 2], [8, 3], [8, 4], [7, 5], [7, 6]] : [[10, 1], [10, 2], [11, 3]]) P(x, y, '3'); // cracks
+    if (front) {
+      for (const sx of [4, 9]) for (let y = 5; y <= 7; y++) for (let x = sx; x <= sx + 2; x++) P(x, y, (y === 5 && (x === sx || x === sx + 2)) ? '3' : 'k'); // eye sockets
+      for (const ex of [5, 10]) { P(ex, 7, '6'); P(ex, 6, '6'); A(ex, 5, 'flame'); }   // ghost-fire eyes
+      P(7, 8, 'k'); P(8, 8, 'k');                                                         // nose holes
+      for (const x of [4, 5, 6, 9, 10, 11]) P(x, 4, '2');                                 // brow ridges
+      for (const x of [3, 12]) { P(x, 8, '3'); P(x, 9, '3'); }                           // hollow cheeks
+      for (let x = 5; x <= 10; x++) P(x, 9, x === 7 || x === 8 ? '1' : '3');             // jaw line
+      for (let x = 4; x <= 11; x++) { P(x, 10, x % 2 ? '2' : '3'); P(x, 11, 'k'); }       // teeth
+      P(3, 10, '3'); P(12, 10, '3');
+    }
+    if (side) {
+      for (let y = 5; y <= 7; y++) for (let x = 11; x <= 13; x++) P(x, y, 'k');
+      P(12, 6, '6'); P(12, 7, '6'); A(12, 5, 'flame');
+      P(14, 8, 'k');
+      for (const x of [11, 12, 13]) P(x, 4, '2'); P(10, 8, '3'); P(10, 9, '3');
+      for (let x = 10; x <= 14; x++) { P(x, 10, x % 2 ? '2' : '3'); P(x, 11, 'k'); }
+      for (let x = 14; x <= 16; x++) P(x, 9, x === 16 ? '3' : '1');                         // the snout juts out
+    }
+  }
+
+  if (key === 'ronin_kabuto') {
+    // RONIN: a red lacquered kabuto with a gold crescent crest, a flared neck guard of laced plates, and a grim iron face mask
+    dome((x, y) => (y >= 11 || x >= 13 ? '3' : x < 5 && y < 5 ? '2' : y === 3 || y === 6 ? '3' : '1')); // (ridged bowl)
+    for (let y = 8; y <= 12; y++) {                                                       // the neck guard flares out in layers
+      const fl = y - 7, x0 = (front || back) ? 1 - fl : side ? 2 - fl : 0, x1 = (front || back) ? 14 + fl : 6;
+      for (let x = x0; x <= x1; x++) if (get(x, y) === '.' || get(x, y) === 'o' || back || (side && x <= 6)) P(x, y, y % 2 ? '3' : y === 10 && x % 3 === 0 ? '6' : '1');
+    }
+    if (front) {
+      for (let y = 6; y <= 11; y++) for (let x = 3; x <= 12; x++) P(x, y, 'k');              // face opening
+      P(5, 7, 'e'); P(10, 7, 'e');
+      for (let y = 9; y <= 11; y++) for (let x = 4; x <= 11; x++) P(x, y, y === 10 && x >= 6 && x <= 9 ? 'k' : '8'); // iron mask
+      P(6, 11, '9'); P(9, 11, '9');                                                         // mask's teeth
+      for (let x = 2; x <= 13; x++) P(x, 5, '6');                                           // gold brim
+      // the crescent crest: two gold horns curving up from the brow
+      for (const [x, y] of [[7, 4], [8, 4], [6, 3], [9, 3], [5, 2], [10, 2], [4, 1], [11, 1], [3, -1], [12, -1], [3, 0], [12, 0], [2, -2], [13, -2], [2, -3], [13, -3]]) P(x, y, y < -1 ? '9' : '6');
+      A(2, -4, 'twinkle'); A(13, -4, 'twinkle');
+    }
+    if (side) {
+      for (let y = 6; y <= 11; y++) for (let x = 10; x <= 14; x++) if (get(x, y) !== '.') P(x, y, 'k');
+      P(13, 7, 'e');
+      for (let y = 9; y <= 11; y++) for (let x = 11; x <= 15; x++) P(x, y, y === 10 && x >= 13 ? 'k' : '8');
+      for (let x = 8; x <= 15; x++) P(x, 5, '6');
+      for (const [x, y] of [[13, 4], [14, 3], [15, 2], [15, 1], [16, 0], [16, -1], [16, -2]]) P(x, y, y < -1 ? '9' : '6'); // the crest, edge-on
+      A(16, -3, 'twinkle');
+    }
+    if (back) for (let y = 1; y <= 7; y++) P(7.5, y, '3');
+  }
+
+  if (key === 'diver_helm') {
+    // DEEP DIVER: a brass diving helmet: a riveted porthole glowing sea-green with your eyes behind it, an air valve
+    // on top with bubbles rising out, an air hose down the back, a heavy bolted collar
+    dome(metal);
+    for (let y = -3; y <= 0; y++) for (const x of [7, 8]) P(x, y, y === -3 ? '2' : x === 7 ? '1' : '3'); // the valve
+    P(6, -3, '3'); P(9, -3, '3'); A(7.5, -4, 'bubble');
+    for (let x = 1; x <= 14; x++) P(x, 12, x % 3 === 1 ? '9' : '4');                                   // bolted collar
+    const port = (pcx, pcy, r) => {
+      for (let y = -2; y <= 15; y++) for (let x = -2; x <= 17; x++) {
+        const d = Math.hypot(x - pcx, (y - pcy) * 1.05);
+        if (d < r - 1.1) P(x, y, '7'); else if (d < r) P(x, y, '6');
+      }
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; P(pcx + Math.cos(a) * (r - 0.5), pcy + Math.sin(a) * (r - 0.5), '9'); } // rivets
+    };
+    if (front) { port(7.5, 7, 4.6); for (const x of [6, 9]) { P(x, 7, 'X'); P(x, 8, 'X'); } A(5.5, 5, 'glint'); }
+    if (side) {
+      port(11.5, 7, 3.4); P(12, 7, 'X'); P(12, 8, 'X'); A(10.5, 5.5, 'glint');
+      line([[1, 9], [-1, 10], [-2, 12], [-2, 14]], '8');                                                   // air hose
+    }
+    if (back) { for (const [x, y] of [[4, 4], [11, 4], [4, 9], [11, 9]]) P(x, y, '9'); line([[7.5, 9], [7.5, 13]], '8'); }
+  }
+
   // outline anything that sticks out of the dome (crowns, horns, wings, beaks...)
   const solid = (y, x) => y >= 0 && x >= 0 && y < H && x < W && g[y][x] !== '.' && g[y][x] !== 'o';
   const add = [];
@@ -274,6 +357,15 @@ export function helmFx(ctx, key, anchors, hx, hy) {
       }
       case 'puff': // herb smoke curling from the beak
         for (let j = 0; j < 3; j++) { const k = (t * 0.7 + j / 3) % 1; ctx.globalAlpha = 0.7 * (1 - k); ctx.fillStyle = j % 2 ? c1 : c2; const s = k > 0.5 ? 2 : 1; ctx.fillRect(Math.round(x + k * 4), Math.round(y - k * 10 + Math.sin(t * 3 + j) ), s, s); }
+        ctx.globalAlpha = 1;
+        break;
+      case 'bubble': // air bubbles rising out of a diving helmet's valve
+        for (let j = 0; j < 3; j++) {
+          const k = (t * 0.55 + j / 3) % 1, bx = Math.round(x + Math.sin(k * 7 + j * 2) * 1.5), by = Math.round(y - k * 12);
+          ctx.globalAlpha = 1 - k * 0.8;
+          if (k > 0.35) { ctx.fillStyle = c2; ctx.fillRect(bx - 1, by, 1, 1); ctx.fillRect(bx + 1, by, 1, 1); ctx.fillRect(bx, by - 1, 1, 1); ctx.fillRect(bx, by + 1, 1, 1); ctx.fillStyle = c1; ctx.fillRect(bx - 1, by - 1, 1, 1); }
+          else { ctx.fillStyle = c0; ctx.fillRect(bx, by, 1, 1); }
+        }
         ctx.globalAlpha = 1;
         break;
       case 'glint': { // eyes / glass catching the light

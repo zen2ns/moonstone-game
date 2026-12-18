@@ -52,6 +52,9 @@ const LEG_STYLE = {
   storm_boots:   { pants: ['#4a5274', '#2c3148'], boot: '#2c3148', hi: '#f2d43a', bootH: 3, knee: '#f2d43a' },
   wolf_boots:    { pants: ['#555a68'], boot: '#6a4a32', hi: '#b8bdc8', bootH: 4, cuff: '#b8bdc8' },
   plague_boots:  { pants: ['#2a2433'], boot: '#17121f', hi: '#7a5a3a', bootH: 3, cuff: '#7a5a3a' },
+  bone_greaves:  { pants: ['#2a2433'], boot: '#a89a7c', hi: '#fff8e6', bootH: 3, knee: '#e8dfc8' },
+  ronin_tabi:    { pants: ['#2a2228'], boot: '#1a1418', hi: '#c84a3a', bootH: 3, cuff: '#c84a3a' },
+  diver_boots:   { pants: ['#8a7a5a'], boot: '#3a3a44', hi: '#c8923a', bootH: 4, cuff: '#c8923a', knee: '#f2cf7a' },
   void_greaves:  { pants: ['#2a2140', '#140f22'], boot: '#140f22', hi: '#c48cff', bootH: 3, knee: '#c48cff' },
 };
 // The scarf is your character's color (the one picked with 1-6), so players can tell each other apart.
@@ -199,7 +202,7 @@ export class Player {
         if (a && a.kind === 'whirl') spd *= a.w.alt.moveMult;              // you can walk while whirling the flail
         else if (a && !(a.kind === 'press' && this.blocking)) spd = 0;                // no moving while attacking, charging or drawing the bow
         if (this.guardBreak > 0) spd = 0;
-        if (G.deepAt?.(this.x, this.y)) spd *= 0.55; // wading through deep water (dashing still works)
+        if (G.deepAt?.(this.x, this.y) && !armorStats().waders) spd *= 0.55; // wading through deep water (dashing still works)
         const acc = 1 - Math.exp(-20 * dt);
         this.vx += (mx * spd - this.vx) * acc;
         this.vy += (my * spd - this.vy) * acc;

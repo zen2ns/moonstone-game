@@ -93,7 +93,7 @@ for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
 RECIPES.heavenpiercer = { 'wood#3': 6, 'string#3': 4, 'ess_storm#3': 3, 'ess_moon#3': 4, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 RECIPES.crimson_godslayer = { 'metal#3': 6, 'leather#3': 4, 'ess_ember#3': 4, 'ess_moon#3': 3, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 // Armor sets: [main material, second material] at the set's rarity (chestplates cost more).
-const SET_MATS = { wolf: ['leather', 'metal'], plague: ['leather', 'ess_venom'], void: ['metal', 'ess_moon'], ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
+const SET_MATS = { bone: ['stone', 'metal'], ronin: ['metal', 'string'], diver: ['metal', 'ess_frost'], wolf: ['leather', 'metal'], plague: ['leather', 'ess_venom'], void: ['metal', 'ess_moon'], ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
 for (const a of Object.values(ARMOR)) if (a.set) {
   const [m1, m2] = SET_MATS[a.set], r = a.rarity, big = a.slot === 'chest';
   RECIPES[a.key] = { [matKey(m1, r)]: big ? 3 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };

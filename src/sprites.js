@@ -628,6 +628,9 @@ const PIECE_PAL = {
   storm_mail:        { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 6: '#e0b84a', X: '#f2d43a' },
   wolf_coat:         { 1: '#8a8f9c', 2: '#b8bdc8', 3: '#555a68', 4: '#f2ecd8', 6: '#6a4a32', 7: '#3e2a1c' },
   plague_coat:       { 1: '#2a2433', 2: '#3e3650', 3: '#17121f', 5: '#a8987a', 6: '#86d84a', 7: '#7a5a3a' },
+  bone_ribs:         { 1: '#e8dfc8', 2: '#fff8e6', 3: '#a89a7c', 5: '#4a3e30', 6: '#211c2a' },
+  ronin_do:          { 1: '#9a2a2a', 2: '#c84a3a', 3: '#5a1414', 4: '#e8e0d0', 6: '#e0b84a' },
+  diver_suit:        { 1: '#c8923a', 2: '#f2cf7a', 3: '#8a5a1e', 4: '#3a3a44', 6: '#8a7a5a', 7: '#5e5240', 9: '#fff3c4' },
   void_mail:         { 1: '#2a2140', 2: '#4b3f8f', 3: '#140f22', 4: '#7b34e8', 7: '#e2c8ff', X: '#c48cff' },
 };
 // Outline any pixel next to empty space (without growing the grid), for crests / crowns / horns / feathers.
@@ -748,10 +751,13 @@ function applyChest(rows, view, key) {
     else if (key === 'flame_mail' || key === 'storm_mail') g[y][x] = ch === 'C' ? '6' : ch === 't' ? '1' : '3';
     else if (key === 'wolf_coat') g[y][x] = y <= 2 ? (y === 1 || ch !== 't' ? '2' : '1') : ch === 't' ? '6' : '3';      // fur mantle over leather
     else if (key === 'plague_coat') g[y][x] = ch === 't' ? (x === 4 || x === 5 ? '2' : '1') : '3';                       // long coat, lapels
-    else if (key === 'void_mail') g[y][x] = y === 2 ? '2' : ch === 't' ? '1' : '4';                                     // obsidian plate, violet edges
+    else if (key === 'void_mail') g[y][x] = y === 2 ? '2' : ch === 't' ? '1' : '4';
+    else if (key === 'bone_ribs') g[y][x] = ch !== 't' ? '3' : y === 1 ? '2' : y === 2 || y === 4 ? '1' : '6';              // ribs over black cloth
+    else if (key === 'ronin_do') g[y][x] = ch !== 't' ? '3' : y === 1 ? '2' : y === 4 && x % 2 ? '6' : y % 2 ? '1' : '3'; // lacquered plates, one row laced with gold
+    else if (key === 'diver_suit') g[y][x] = y === 1 ? '2' : y === 2 ? '1' : ch === 't' ? '6' : '7';                        // brass collar over canvas                                     // obsidian plate, violet edges
   }
   // belts, sashes and emblems of the new sets
-  const BELT = { ranger_jerkin: ['7', 'y'], gladiator_harness: ['5', '2'], shadow_garb: ['6', '7'], frost_plate: ['3', 'X'], flame_mail: ['6', '8'], storm_mail: ['3', 'X'], wolf_coat: ['7', '4'], plague_coat: ['7', '5'], void_mail: ['3', 'X'] }[key];
+  const BELT = { ranger_jerkin: ['7', 'y'], gladiator_harness: ['5', '2'], shadow_garb: ['6', '7'], frost_plate: ['3', 'X'], flame_mail: ['6', '8'], storm_mail: ['3', 'X'], wolf_coat: ['7', '4'], plague_coat: ['7', '5'], void_mail: ['3', 'X'], bone_ribs: ['5', '2'], ronin_do: ['4', '6'], diver_suit: ['4', '2'] }[key];
   if (BELT) for (let x = 0; x < g[3].length; x++) { if (g[3][x] === 'b') g[3][x] = BELT[0]; else if (g[3][x] === 'y') g[3][x] = BELT[1]; }
   const front = view === 'front', sideV = view === 'side', at = (x, y, c, only) => { if (g[y] && g[y][x] && g[y][x] !== 'o' && g[y][x] !== '.' && (!only || only.includes(g[y][x]))) g[y][x] = c; };
   if (key === 'ranger_jerkin' && view !== 'back') for (let y = 1; y <= 5; y++) at(y + 2, y, '6', '12'); // quiver strap
@@ -763,6 +769,9 @@ function applyChest(rows, view, key) {
   if (key === 'wolf_coat' && view !== 'back') for (let x = 2; x <= 7; x += 2) at(x, 2, '4');                  // fang necklace
   if (key === 'plague_coat' && view !== 'back') { at(view === 'front' ? 6 : 7, 4, '6'); at(view === 'front' ? 6 : 7, 5, '6'); } // a green vial on the belt
   if (key === 'void_mail') { if (front) { at(4, 4, 'X'); at(5, 4, '7'); at(4, 5, 'X'); at(5, 5, 'X'); } if (sideV) at(6, 4, 'X'); } // a star in the chest
+  if (key === 'bone_ribs' && view !== 'back') for (let y = 1; y <= 5; y++) at(front ? 4 : 6, y, '1');                // breastbone
+  if (key === 'bone_ribs' && view === 'back') for (let y = 1; y <= 5; y++) at(4, y, '3');                              // spine
+  if (key === 'diver_suit' && view !== 'back') { at(2, 2, '9'); at(7, 2, '9'); }                                     // collar bolts
   if (key === 'leather_vest' && view !== 'back') { if (g[4][6] === 'A') g[4][6] = 'N'; if (g[5][6] === 'A') g[5][6] = 'N'; } // laces
   if (key === 'mystic_robe' && view !== 'back') for (let y = 2; y < g.length; y++) if (g[y][5] === 'V') g[y][5] = 'y'; // gold trim down the front
   if (key === 'moon_plate' && view === 'front') { if (g[4][4] === 'U') g[4][4] = 'X'; if (g[4][5] === 'U') g[4][5] = 'X'; } // glowing moonstone
@@ -819,6 +828,9 @@ const BOOT_ICON = {
   wolf_boots: ['#6a4a32', '#b8bdc8', '#555a68'],
   plague_boots: ['#17121f', '#7a5a3a', '#2a2433'],
   void_greaves: ['#140f22', '#c48cff', '#2a2140'],
+  bone_greaves: ['#a89a7c', '#fff8e6', '#e8dfc8'],
+  ronin_tabi: ['#1a1418', '#c84a3a', '#2a2228'],
+  diver_boots: ['#3a3a44', '#c8923a', '#5e5e6a'],
 };
 export function armorIcon(key, slot, crystalKey) {
   const c = document.createElement('canvas');

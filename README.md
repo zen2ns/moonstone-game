@@ -196,9 +196,12 @@ Armor sets (wear all 3 pieces for the set bonus; each piece also has its own eff
 | Ranger | Rare | Ranger Hood / Jerkin / Boots | +8% speed, dash cooldown -15% |
 | Gladiator | Rare | Gladiator Helm / Harness / Greaves | +20 max HP, attackers take 30% back |
 | Wolfpelt | Rare | Wolfpelt Hood / Coat / Boots | +10 max HP, you slowly heal, dashing through enemies bites them |
+| Bone Warden | Rare | Bone Warden Skull / Ribcage / Greaves | a 20 guard that refills, attackers take 20% back |
+| Ronin | Rare | Ronin Kabuto / Armor / Tabi | kills often reset your dash, dashing through enemies cuts them, +5% speed |
 | Lunar | Epic | Moonsilver Helm / Plate / Greaves | (no set bonus) |
 | Shadow | Epic | Shadow Cowl / Garb / Treads | +10% dodge, kills often reset your dash |
 | Plague Doctor | Epic | Plague Doctor Mask / Coat / Boots | Venom effects +30%, rune cooldowns -10%, poison barely hurts you |
+| Deep Diver | Epic | Deep Diver Helmet / Suit / Boots | a 25 guard that refills, +15 max HP, deep water doesn't slow you |
 | Frost Knight | Legendary | Frost Crown / Plate / Greaves | Frost effects +30%, refilling guard, frost burst when hit |
 | Fire King | Legendary | Flame Crown / Mail / Sabatons | Fire effects +35%, more healing, once per room survive a fatal hit |
 | Storm Lord | Legendary | Storm Helm / Mail / Boots | Storm effects +30%, rune cooldowns -10%, dash zaps |
@@ -208,7 +211,9 @@ Armor sets (wear all 3 pieces for the set bonus; each piece also has its own eff
 views, with little animations: the Frost Knight's crown of ice shards twinkles and sheds snow, the Fire King's molten
 helm has ram horns and a crown whose points burn, the Storm Lord wears golden lightning wings that crackle, the Void
 Sovereign has black spires under a broken halo with a light circling it. The Wolfpelt Hood is a wolf's head (ears,
-snout, fangs) and the Plague Doctor wears a wide hat, a beaked mask and glowing green goggles that puff herb smoke.
+snout, fangs) and the Plague Doctor wears a wide hat, a beaked mask and glowing green goggles that puff herb smoke. The Bone Warden is a horned beast skull with ghost-fire burning in its eye sockets, the
+Ronin wears a red kabuto with a gold crescent crest and an iron face mask, and the Deep Diver is a brass diving helmet
+with a glowing porthole and bubbles rising from its valve.
 
 ### Drawing order
 Effects are layered by depth like everything else: the part of a slash above your knight's middle is drawn behind them
