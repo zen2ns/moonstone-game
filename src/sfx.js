@@ -207,16 +207,16 @@ export const sfx = {
   heal: () => { if (!ok() || busy('heal', 80)) return; const o = out(1, 0.5);
     [660, 830, 990].forEach((f, i) => ring(o, f, 0.8, 0.06, { ratios: BELL, delay: i * 0.07 })); tone(o, 'sine', 330, 495, 0.6, 0.08, { a: 0.2 }); },
   item: () => { if (!ok()) return; const o = out(1, 0.5); [784, 988, 1175, 1568].forEach((f, i) => ring(o, f, 0.9, 0.08, { ratios: BELL, delay: i * 0.08 })); },
-  spawn: () => { if (!ok() || busy('spawn', 90)) return; const o = out(1, 0.3);
-    noise(o, 0.4, 0.3, { type: 'lowpass', f: 600, f2: 200, a: 0.12 }); tone(o, 'sine', 90, 140, 0.35, 0.15, { a: 0.1 }); },
+  spawn: () => { if (!ok() || busy('spawn', 120)) return; const o = out(0.5, 0.3); // a soft magical puff (no low thump)
+    noise(o, 0.3, 0.18, { f: 900, f2: 2200, q: 1.5, a: 0.08 }); ring(o, vary(1500), 0.3, 0.03, { ratios: [1, 2.0, 2.76] }); },
   wave: () => { if (!ok()) return; const o = out(1, 0.5); ring(o, 160, 2, 0.3, { ratios: [1, 1.48, 2.1, 2.9, 3.6] }); thump(o, 90, 0.5, 0.5); }, // a gong
   clear: () => { if (!ok()) return; const o = out(1, 0.5); [523, 659, 784, 1046].forEach((f, i) => ring(o, f, 1.2, 0.09, { ratios: BELL, delay: i * 0.1 })); },
   chest: () => { if (!ok()) return; const o = out(1, 0.35);
     tone(o, 'sawtooth', 95, 70, 0.35, 0.07, { filter: 900, a: 0.05 }); noise(o, 0.35, 0.15, { f: 900, q: 8, a: 0.05 }); // the creak
     noise(o, 0.04, 0.3, { f: 2200, q: 3, delay: 0.32 }); thump(o, 140, 0.1, 0.3, 0.32); // the lid thunks
     [1568, 1976, 2349, 3136].forEach((f, i) => ring(o, f, 0.6, 0.05, { ratios: BELL, delay: 0.38 + i * 0.06 })); },
-  door: () => { if (!ok()) return; const o = out(1, 0.35); // a heavy stone door
-    noise(o, 0.75, 0.4, { type: 'lowpass', f: 380, a: 0.2 }); clicks(o, 10, 0.6, 0.08, { f: 900 }); thump(o, 85, 0.35, 0.6, 0.7); },
+  door: () => { if (!ok() || busy('door', 300)) return; const o = out(0.55, 0.3); // iron bars dropping shut: a light metal clank, no big thud
+    ring(o, vary(640), 0.35, 0.09); ring(o, vary(910), 0.3, 0.06, { delay: 0.05 }); noise(o, 0.06, 0.12, { f: 2600, q: 2 }); noise(o, 0.05, 0.08, { f: 2200, q: 2, delay: 0.06 }); },
   fizzle: () => { if (!ok() || busy('fizzle', 90)) return; const o = out(1, 0.05);
     noise(o, 0.12, 0.25, { type: 'lowpass', f: 900, f2: 200 }); tone(o, 'sine', 180, 120, 0.1, 0.12); },
   // ---- menus (these may stay simple)
