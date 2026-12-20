@@ -9,8 +9,9 @@ import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
-import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey } from './dungeons.js';
+import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
 import { toHost } from './net.js';
+import { dungeonPreview } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
 import { runeIcon } from './skills.js';
@@ -51,7 +52,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites();
+buildCryptSprites(); buildHollowsSprites(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites();
 startMaterials();
 initInventory();
@@ -469,14 +470,20 @@ function render() {
   drawCursor();
 }
 
-// Names over the knights (multiplayer), and READY when they're waiting at a portal.
+// a small green check mark: this knight is ready at the portal
+function drawCheck(ctx, x, y) {
+  x = Math.round(x); y = Math.round(y);
+  ctx.fillStyle = OUT; ctx.fillRect(x - 4, y - 1, 3, 3); ctx.fillRect(x - 2, y + 1, 3, 3); ctx.fillRect(x, y - 3, 3, 5); ctx.fillRect(x + 2, y - 5, 3, 4);
+  ctx.fillStyle = '#7dff9a'; ctx.fillRect(x - 3, y, 1, 1); ctx.fillRect(x - 2, y + 1, 1, 1); ctx.fillRect(x - 1, y + 2, 1, 1); ctx.fillRect(x, y + 1, 1, 1); ctx.fillRect(x + 1, y, 1, 1); ctx.fillRect(x + 1, y - 1, 1, 1); ctx.fillRect(x + 2, y - 2, 1, 1); ctx.fillRect(x + 3, y - 3, 1, 1); ctx.fillRect(x + 3, y - 4, 1, 1);
+}
+// Names over the knights (multiplayer), and a check mark when they're waiting at a portal.
 function drawNameTags() {
   if (G.knights.length < 2) return;
   for (const k of G.knights) {
     if (!vis(k.x, k.y)) continue;
     const c = CRYSTALS[kColor(k)];
     pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 40), k === G.me ? '#e6dfc8' : c.light);
-    if (k.ready) pixelText(ctx, 'READY', k.x, k.y - 47, '#7dff9a');
+    if (k.ready) drawCheck(ctx, k.x, k.y - 49);
   }
 }
 
@@ -525,7 +532,7 @@ function drawParty() {
       const slot = 'rune' + (j + 1), cd = k.runeCd?.[slot] || 0, mx = k.runeMax?.[slot] || 1;
       if (cd > 0) { ctx.globalAlpha = 0.7; ctx.fillStyle = '#0b0910'; ctx.fillRect(rx, ry, 8, Math.ceil(8 * Math.min(1, cd / mx))); ctx.globalAlpha = 1; }
     });
-    if (k.ready) pixelText(ctx, 'READY', x + 50, y0 + 12, '#7dff9a');
+    if (k.ready) drawCheck(ctx, x + 50, y0 + 10);
   });
 }
 

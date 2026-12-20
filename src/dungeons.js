@@ -7,12 +7,12 @@ import { G } from './state.js';
 
 export const DUNGEONS = {
   crypt: {
-    key: 'crypt', name: 'FLOODED CRYPT', tierBase: 1, gear: 'COMMON - RARE GEAR', color: '#b77bff', ring: ['#4a1d7a', '#b77bff', '#e0c8ff'],
+    key: 'crypt', name: 'FLOODED CRYPT', rank: 'D', tierBase: 1, gear: 'COMMON - RARE GEAR', color: '#b77bff', ring: ['#4a1d7a', '#b77bff', '#e0c8ff'],
     blurb: 'Drowned halls full of bones, slime and things that float. Three bosses below.',
     cleared: 'CRYPT CLEARED', fallen: 'The Moon-Eater Golem has fallen.',
   },
   hollows: {
-    key: 'hollows', name: 'GEODE HOLLOWS', tierBase: 3, gear: 'RARE - EPIC GEAR', color: '#7fe8ff', ring: ['#1d4a7a', '#7fe8ff', '#e0fbff'],
+    key: 'hollows', name: 'GEODE HOLLOWS', rank: 'C', tierBase: 3, gear: 'RARE - EPIC GEAR', color: '#7fe8ff', ring: ['#1d4a7a', '#7fe8ff', '#e0fbff'],
     blurb: 'Deep caves of glowing crystal. Everything down here glitters, and most of it bites.',
     cleared: 'HOLLOWS CLEARED', fallen: 'The Prism Heart has shattered.',
   },
@@ -23,6 +23,8 @@ export const dungeon = () => DUNGEONS[G.run?.dungeon] || DUNGEONS.crypt;
 // ---------------- the menu
 const $ = id => document.getElementById(id);
 let onPick = null;
+let preview = null; // (room.js's dungeonPreview: a little painted scene of each dungeon)
+export const setDungeonPreview = f => { preview = f; };
 export function openDungeonMenu(current, pick) {
   onPick = pick; G.dungeonOpen = true;
   const box = $('dg-list'); box.innerHTML = '';
@@ -30,7 +32,8 @@ export function openDungeonMenu(current, pick) {
     const el = document.createElement('div');
     el.className = 'dg-card' + (d.key === current ? ' on' : '');
     el.style.setProperty('--dc', d.color);
-    el.innerHTML = `<div class="dg-name">${d.name}</div><div class="dg-gear">${d.gear}</div><div class="dg-blurb">${d.blurb}</div><div class="dg-floors">9 FLOORS - 3 BOSSES</div>`;
+    const pic = preview?.(d.key); if (pic) el.style.backgroundImage = `url(${pic.toDataURL()})`;
+    el.innerHTML = `<div class="dg-rank">${d.rank}</div><div class="dg-name">${d.name}</div>`;
     el.addEventListener('mousedown', e => { e.stopPropagation(); choose(d.key); });
     box.appendChild(el);
   }

@@ -130,17 +130,17 @@ body.playing #hud { opacity: 1; }
 #win { cursor: pointer; }
 #dungeons { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.7); font-size: calc(var(--s) * 3px); z-index: 5; }
 #dungeons.show { display: flex; }
-.dg-panel { text-align: left; padding: calc(var(--s) * 6px); }
-#dg-close { cursor: pointer; color: #857d97; }
+.dg-panel { position: relative; padding: calc(var(--s) * 6px); }
+#dg-close { cursor: pointer; color: #857d97; position: absolute; top: calc(var(--s) * 2px); right: calc(var(--s) * 3px); }
 #dg-close:hover { color: #fff; }
-#dg-list { display: flex; gap: calc(var(--s) * 5px); margin: calc(var(--s) * 4px) 0; }
-.dg-card { --dc: #b77bff; width: calc(var(--s) * 82px); padding: calc(var(--s) * 4px); border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626; cursor: pointer; display: flex; flex-direction: column; gap: calc(var(--s) * 2px); }
+#dg-list { display: flex; gap: calc(var(--s) * 5px); margin-top: calc(var(--s) * 3px); }
+/* a card: the dungeon's picture, its rank letter in the corner, its name along the bottom */
+.dg-card { --dc: #b77bff; position: relative; width: calc(var(--s) * 136px); height: calc(var(--s) * 85px); border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626 center / cover no-repeat; image-rendering: pixelated; cursor: pointer; }
+.dg-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 55%, rgba(7,6,11,.85)); pointer-events: none; }
+.dg-rank { position: absolute; top: calc(var(--s) * 2px); right: calc(var(--s) * 3px); z-index: 1; color: var(--dc); font-size: calc(var(--s) * 9px); text-shadow: 0 0 calc(var(--s) * 3px) #000, calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000; }
 .dg-card:hover { border-color: var(--dc); box-shadow: 0 0 calc(var(--s) * 8px) color-mix(in srgb, var(--dc) 40%, transparent); }
 .dg-card.on { border-color: var(--dc); }
-.dg-name { color: var(--dc); font-size: calc(var(--s) * 4px); }
-.dg-gear { color: #ffe066; }
-.dg-blurb { color: #c4bfd6; line-height: 1.4; }
-.dg-floors { color: #857d97; margin-top: auto; }
+.dg-name { position: absolute; left: 0; right: 0; bottom: calc(var(--s) * 4px); z-index: 1; text-align: center; color: var(--dc); font-size: calc(var(--s) * 5px); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000; }
 
 #win-stats { color: #ffe066; margin: calc(var(--s) * 4px) 0; }
 #overlay { cursor: pointer; }

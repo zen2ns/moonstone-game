@@ -863,7 +863,7 @@ export function computeInteract(k) {
     else if (t.kind === 'fountain' && !t.used && !(t.usedBy || []).includes(k.kid ?? 0)) offer(t, d, 32, 'DRINK');
     else if (t.kind === 'moonstone') offer(t, d, 30, 'THE MOONSTONE');
     else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
-    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : t.to === 'dungeon' ? 'CHOOSE DUNGEON' : party().length > 1 ? 'READY' : 'ENTER');
+    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : t.to === 'dungeon' ? 'ENTER' : party().length > 1 ? 'READY' : 'ENTER');
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
   return out;
@@ -1193,7 +1193,6 @@ function drawThing(ctx, t) {
     }
     case 'portal': {
       const k = Math.min(1, (t.t || 0) / 0.6), dg = t.dest ? DUNGEONS[t.dest] : dungeon();
-      if (t.to === 'dungeon' && G.interact?.t !== t) pixelText(ctx, dg.name, x, y - 44, dg.color); // (hidden while the F prompt shows)
       for (let i = 0; i < 3; i++) {
         ctx.strokeStyle = dg.ring[i]; ctx.lineWidth = 3 - i;
         ctx.beginPath(); ctx.ellipse(x, y - 14, (12 - i * 3) * k, (18 - i * 4) * k, 0, 0, TAU); ctx.stroke();
@@ -1201,7 +1200,6 @@ function drawThing(ctx, t) {
       ctx.fillStyle = 'rgba(20,6,40,0.8)'; ctx.beginPath(); ctx.ellipse(x, y - 14, 9 * k, 14 * k, 0, 0, TAU); ctx.fill();
       for (let i = 0; i < 6; i++) { const a = G.t * 3 + i * TAU / 6; ctx.fillStyle = i % 2 ? '#b77bff' : '#7fe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 8 * k), Math.round(y - 14 + Math.sin(a) * 12 * k), 1, 2); }
       if (Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
-      { const ks = party(), n = ks.filter(k => k.ready).length; if (ks.length > 1 && (t.t || 0) > 0.6) pixelText(ctx, 'READY ' + n + '/' + ks.length, x, y - 52, n ? '#7dff9a' : '#c4bfd6'); }
       break;
     }
     default: if (SPECIAL[t.kind]) SPECIAL[t.kind].draw(ctx, t);
@@ -1297,4 +1295,46 @@ export function drawTorch(ctx, t) {
   ctx.fillStyle = '#ff7a2a'; ctx.fillRect(t.x - 1, t.y - 6 - (f === 1 ? 1 : 0), 3, 6);
   ctx.fillStyle = '#ffd36a'; ctx.fillRect(t.x, t.y - 4 - (f === 2 ? 1 : 0), 1, 3);
   if (f === 0) { ctx.fillStyle = '#ff9a3a'; ctx.fillRect(t.x + (G.t * 7 % 2 > 1 ? 1 : -1), t.y - 8, 1, 1); }
+}
+
+// ---------------- a little picture of a dungeon, for the dungeon menu's cards
+// Builds a tiny pretend room and runs it through the real painter, props and torches, then adds a few of the
+// dungeon's monsters and some torchlight. Made once per dungeon.
+const PREVIEW = {
+  crypt: { mons: [['skeleton', 70, 92], ['slime', 128, 104], ['ghost', 160, 80]], things: [['pillar', 2, 4], ['pillar', 11, 4], ['tomb', 6, 6], ['candle', 4, 7], ['candle', 10, 7]], pools: [[150, 118, 22, 8]] },
+  hollows: { mons: [['glimspider', 66, 100], ['sentinel', 120, 96], ['wisp', 168, 78]], things: [['bigpillar', 1, 4], ['pillar', 11, 5], ['statue', 7, 4], ['candle', 4, 7], ['candle', 10, 7]], pools: [[96, 122, 30, 9]] },
+};
+const previews = {};
+export function dungeonPreview(key) {
+  if (previews[key]) return previews[key];
+  const P = PREVIEW[key] || PREVIEW.crypt, cols = 14, rows = 9;
+  const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), deepT: new Uint8Array(cols * rows), deep: [], halls: [], puddles: [], carpets: [], hx: [], theme: THEMES[key] || THEME_CRYPT,
+    rooms: [{ tx0: 0, ty0: 3, tx1: cols - 1, ty1: rows - 1, px0: 0, py0: 48, px1: cols * TILE, py1: rows * TILE, dcx: 7, dcy: 6, doors: [], moss: 0.3 }] };
+  for (let y = 3; y < rows; y++) for (let x = 0; x < cols; x++) L.tiles[y * cols + x] = T.FLOOR;
+  for (const [px, py, rx, ry] of P.pools) L.puddles.push({ x: px, y: py, rx, ry });
+  const saved = G.level, c = document.createElement('canvas'); c.width = 192; c.height = 120;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  G.level = L;
+  try {
+    x.drawImage(paintLevel(L, mulberry32(key === 'hollows' ? 11 : 5)), -16, -8);
+    x.translate(-16, -8);
+    for (const tx of [3, 7, 11]) drawTorch(x, { x: tx * TILE + 8, y: 3 * TILE - 22 });
+    const draw = [];
+    for (const [kind, tx, ty] of P.things) draw.push({ y: (ty + 1) * TILE, f: () => drawThing(x, kind === 'tomb' ? { kind, x: (tx + 1) * TILE, y: (ty + 1) * TILE - 1, seed: 0.4 } : kind === 'bigpillar' ? { kind, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, seed: 0.3 } : kind === 'candle' ? { kind, x: tx * TILE + 8, y: ty * TILE + 10, seed: 0.5 } : { kind, x: tx * TILE + 8, y: (ty + 1) * TILE - 1, seed: 0.6 }) });
+    for (const [name, mx, my] of P.mons) { const im = S[name]; if (im) draw.push({ y: my, f: () => {
+      x.globalAlpha = 0.35; x.fillStyle = '#000'; x.beginPath(); x.ellipse(mx, my, im.width * 0.4, 3, 0, 0, TAU); x.fill(); x.globalAlpha = 1;
+      const fly = name === 'wisp' || name === 'ghost' ? 10 : 0; x.drawImage(im, Math.round(mx - im.width / 2), Math.round(my - im.height - fly));
+    } }); }
+    draw.sort((a, b) => a.y - b.y).forEach(d => d.f());
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    // torchlight: darkness with warm (or crystal) pools of light
+    const glow = L.theme.torch || '#ffb347', dark = document.createElement('canvas'); dark.width = 192; dark.height = 120;
+    const d = dark.getContext('2d'); d.fillStyle = 'rgba(6,5,12,0.4)'; d.fillRect(0, 0, 192, 120); d.globalCompositeOperation = 'destination-out';
+    for (const [lx, ly, lr] of [[40, 34, 70], [104, 34, 70], [168, 34, 70], [96, 96, 80]]) { const g = d.createRadialGradient(lx, ly, 0, lx, ly, lr); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.fillRect(0, 0, 192, 120); }
+    x.drawImage(dark, 0, 0);
+    x.globalCompositeOperation = 'lighter'; x.globalAlpha = 0.18;
+    for (const lx of [40, 104, 168]) { const g = x.createRadialGradient(lx, 30, 0, lx, 30, 50); g.addColorStop(0, glow); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 192, 120); }
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  } finally { G.level = saved; }
+  return (previews[key] = c);
 }

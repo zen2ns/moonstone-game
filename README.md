@@ -327,9 +327,9 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
 ## The dungeons
-The Workshop portal opens a menu of dungeons: pick one and everyone goes through together (any knight can pick). There are two so far:
-- **The Flooded Crypt** (Common to Rare gear): the first dungeon, below.
-- **The Geode Hollows** (Rare to Epic gear): a deep crystal cave, harder from the first floor (see its section). For now it's open from the start for testing; later it will unlock after you beat the Crypt.
+The Workshop portal opens a menu of dungeons (a picture, the name and a difficulty rank for each): pick one and everyone goes through together (any knight can pick). A green check mark shows who is ready. There are two so far:
+- **The Flooded Crypt** (rank D: Common to Rare gear): the first dungeon, below.
+- **The Geode Hollows** (rank C: Rare to Epic gear): a deep crystal cave, harder from the first floor (see its section). For now it's open from the start for testing; later it will unlock after you beat the Crypt.
 
 ## The Flooded Crypt
 A run is **9 random floors**, each a little harder than the last. Floors 3 and 6 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 9 ends in the **final boss**, the Moon-Eater Golem. Every other floor has a **portal room** instead, with the portal already open: rush straight to it, or explore the whole floor first and come back. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Ready up at the Workshop portal to start a run.
