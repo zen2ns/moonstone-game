@@ -283,6 +283,18 @@ const ORECRATE = [
   'WWWWWWWWWWw.',
   '.wwwwwwwwww.',
 ];
+// a volatile geode (a prop like a powder keg): a cracked rock with hot pink crystal showing through
+const GKEG = [
+  '...RRRRR...',
+  '..RrrRRRR..',
+  '.RRPpPRrRR.',
+  '.RrPWPPRRR.',
+  'RRPPPpPPRrR',
+  'RrRPPPpRRRR',
+  'RRRrRRRRrRR',
+  '.rRRRrRRRr.',
+  '..rrrrrrr..',
+];
 const NODE = [
   '...L...',
   '..LMC..',
@@ -324,5 +336,6 @@ export function buildHollowsSprites() {
   add('prismheartR', hg, { ...heart, L: '#ffd6ec', M: '#f07ab8', D: '#93306a', c: '#ffe066', C: '#fff3a0' });
   // props
   add('crateC', ORECRATE, { W: '#6e4a2c', w: '#3e2818', l: '#9a6a40', C: '#5fd3ee', c: '#2a6fa8', L: '#c4f5ff' });
+  add('gkeg', GKEG, { R: '#4a4262', r: '#2e2842', P: '#f07ab8', p: '#93306a', W: '#ffffff' });
   add('urnC', NODE, { L: '#e8ccff', M: '#a86ae8', C: '#5a2c9a', R: '#4a4262', r: '#2e2842' });
 }

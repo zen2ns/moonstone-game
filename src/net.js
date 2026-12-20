@@ -20,6 +20,7 @@ import { addItem, WEAPONS } from './weapons.js';
 import { CRYSTAL_ORDER } from './sprites.js';
 import { banner, addText } from './fx.js';
 import { reviveStyle, SIG_RAW } from './signature.js';
+import { packHx, unpackHx } from './hollows_rooms.js';
 
 export const NET = {
   role: 'solo',              // solo | host | client
@@ -460,7 +461,7 @@ export function hostNetTick(dt) {
     th: L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)).map(t => { t.tid ??= ++tidN; return t; }) : [],
     rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0]) : [],
     tr: L ? L.traps.map(t => t.state === 'up' ? 2 : t.state === 'warn' ? 1 : 0) : [],
-    hz: L ? { sh: L.shooters.map(s => s.state === 'aim' ? 1 : 0), da: L.darts.map(d => [Math.round(d.x), Math.round(d.y), d.vx]), fa: L.falls.map(f => [f.x, f.y, f.t, f.fall, f.done ? 1 : 0]) } : null,
+    hz: L ? { sh: L.shooters.map(s => s.state === 'aim' ? 1 : 0), da: L.darts.map(d => [Math.round(d.x), Math.round(d.y), d.vx]), fa: L.falls.map(f => [f.x, f.y, f.t, f.fall, f.done ? 1 : 0]), hx: packHx(L) } : null,
     sw: L?.secretWall?.broken ? 1 : 0,
     sfx: NET.sfxOut,
   };
@@ -563,6 +564,7 @@ function applySnap(s) {
     s.hz.sh.forEach((v, i) => { if (L.shooters[i]) L.shooters[i].state = v ? 'aim' : 'idle'; });
     L.darts = s.hz.da.map(([x, y, vx]) => ({ x, y, vx }));
     L.falls = s.hz.fa.map(([x, y, t, fall, done]) => ({ x, y, t, fall, done: !!done }));
+    unpackHx(L, s.hz.hx); // the Hollows' traps
   }
   if (s.sw && L.secretWall && !L.secretWall.broken) NET.breakWall && NET.breakWall(L.secretWall);
   for (const [a, o] of s.fx) { if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); } o._s = 1; G[a].push(o); }

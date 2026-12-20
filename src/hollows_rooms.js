@@ -1,0 +1,345 @@
+// ===================== THE GEODE HOLLOWS: its room layouts and its traps =====================
+// The Hollows has its own combat rooms (room.js picks from these instead of the crypt's when you're in the Hollows)
+// and its own traps. Every trap hurts monsters too, so you can lure them in.
+//
+//   Plain rooms:  crystal_grove, geode_ring, stalagmite_rows, glow_lake, miners_camp, twin_geodes
+//   Trap rooms:
+//     resonance_hall    resonance crystals: they hum and glow (a red circle fills), then pulse out a shockwave
+//     prism_gallery     prism lenses on the side walls: a dashed line, then a beam of light across the room
+//     dripping_cavern   stalactites (dark spots on the floor): walk under one and it shakes loose, then drops
+//     brittle_hall      patches of brittle crystal floor: they crack when you step on them, then shatter
+//     mine_rails        mine carts on rails: the rails flash red and rumble, then a cart comes barreling through
+//     volatile_geodes   unstable geodes (like powder kegs): hit one and it bursts in a shower of crystal
+//
+// The traps live in G.level.hx (plain data). The host runs them (updateHollowsHazards); friends get each one's
+// state in the snapshot (packHx / unpackHx) and draw the same thing. Templates build the same way on every
+// browser (same seed), so only the changing part is sent.
+import { G, clamp, dist, rand, TAU, shake } from './state.js';
+import { OUT } from './sprites.js';
+import { spark, ring, dust } from './fx.js';
+import { sfx } from './sfx.js';
+import { ctxRun } from './net.js';
+import { GEM, prism } from './hollows_look.js';
+import { T, tileAt } from './world.js';
+
+const TILE = 16;
+const RI = (r, a, b) => a + Math.floor(r() * (b - a + 1));
+
+// ---------------- placing traps (used by the templates; `a` is room.js's furnish api)
+function node(a, m, x, y, ph) { if (!a.free(x, y)) return; a.block(x, y); a.hz({ k: 'node', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, ph, st: 'idle', t: 0 }); }
+function lens(a, m, y, side, ph) {
+  const x = side < 0 ? m.tx0 : m.tx1;
+  if (!a.free(x, y)) return; a.block(x, y);
+  a.hz({ k: 'lens', tx: x, ty: y, x: x * TILE + 8 - side * 8, y: y * TILE + 8, dir: -side, ph, st: 'idle', t: 0 });
+}
+function drip(a, m, x, y) { if (!a.free(x, y)) return; a.reserve(x, y); a.hz({ k: 'drip', x: x * TILE + 8, y: y * TILE + 9, st: 'ready', t: 0 }); }
+function brittle(a, m, x, y) { if (!a.free(x, y)) return; a.reserve(x, y); a.hz({ k: 'brittle', tx: x, ty: y, x: x * TILE + 8, y: y * TILE + 8, st: 'solid', t: 0 }); }
+function rail(a, m, y, dir, ph) {
+  for (let x = m.tx0; x <= m.tx1; x++) a.reserve(x, y); // nothing gets placed on the tracks
+  a.hz({ k: 'rail', ty: y, x0: m.px0, x1: m.px1, y: y * TILE + 9, dir, ph, st: 'idle', t: 0, cx: dir > 0 ? m.px0 : m.px1 });
+}
+const corners = m => [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]];
+
+export const HOLLOWS_TEMPLATES = {
+  // ---- plain rooms
+  crystal_grove: { type: 'combat', dg: 'hollows', size: [17, 23, 11, 13], build(m, a, r) { // clumps of crystal clusters, glowing sprouts and pools
+    for (let i = 0; i < 5; i++) {
+      const cx = RI(r, m.tx0 + 3, m.tx1 - 3), cy = RI(r, m.ty0 + 2, m.ty1 - 2);
+      for (let k = RI(r, 1, 3); k > 0; k--) a.pillar(cx + RI(r, -1, 1), cy + RI(r, -1, 0));
+      if (r() < 0.6) a.candle(cx + (r() < 0.5 ? -2 : 2), cy + 1);
+    }
+    for (let i = 0; i < 2; i++) a.puddle(m.px0 + 30 + r() * (m.pw - 60), m.py0 + 24 + r() * (m.ph - 48), 18 + r() * 12, 8 + r() * 5);
+  } },
+  geode_ring: { type: 'combat', dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) { // a ring of crystals around a crystal obelisk
+    const rx = m.w / 2 - 3.5, ry = m.h / 2 - 2.5;
+    for (let i = 0; i < 16; i++) { const an = i / 16 * TAU; if (r() < 0.8) a.pillar(Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(an) * rx), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(an) * ry)); }
+    a.statue(m.dcx, m.dcy - 1);
+    for (const [x, y] of corners(m)) if (r() < 0.7) a.candle(x, y);
+  } },
+  stalagmite_rows: { type: 'combat', dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) { // slanted rows of stalagmites with gaps: lanes to fight in
+    for (let x0 = m.tx0 + 3; x0 <= m.tx1 - 5; x0 += 5) {
+      const gap = RI(r, 1, 3);
+      for (let i = 0; i < 5; i++) if (i !== gap) a.pillar(x0 + Math.floor(i / 2), m.ty0 + 2 + i * 2);
+    }
+    for (let i = 0; i < 3; i++) a.urn(RI(r, m.tx0, m.tx1), r() < 0.5 ? m.ty0 : m.ty1);
+  } },
+  glow_lake: { type: 'combat', dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) { // a glowing pool in the middle, crystals on its shore
+    a.puddle(m.px0 + m.pw / 2, m.py0 + m.ph / 2 + 6, m.pw * 0.26, m.ph * 0.24);
+    for (let i = 0; i < 10; i++) { const an = i / 10 * TAU; a.candle(Math.round(m.dcx + Math.cos(an) * (m.w * 0.3)), Math.round(m.dcy + Math.sin(an) * (m.h * 0.3))); }
+    a.bigPillar(m.tx0 + 2, m.ty0 + 2); a.bigPillar(m.tx1 - 3, m.ty1 - 3);
+  } },
+  miners_camp: { type: 'combat', dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) { // an old mining camp: ore crates, supports, lanterns
+    for (let i = 0; i < 3; i++) { const x = RI(r, m.tx0 + 1, m.tx1 - 1), y = r() < 0.5 ? m.ty0 + 1 : m.ty1 - 1; for (let k = 0; k < 3; k++) a.crate(x + k - 1, y); }
+    a.bigPillar(m.dcx - 5, m.dcy - 1); a.bigPillar(m.dcx + 4, m.dcy - 1);
+    a.tomb(m.dcx - 1, m.ty0 + 3);
+    for (const [x, y] of corners(m)) a.candle(x, y);
+  } },
+  twin_geodes: { type: 'combat', dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) { // two big split geodes with crystals around them
+    for (const [x, y] of [[m.tx0 + Math.round(m.w * 0.28), m.dcy - 3], [m.tx1 - Math.round(m.w * 0.28), m.dcy + 2]]) {
+      a.tomb(x - 1, y);
+      for (const [dx, dy] of [[-2, 1], [2, -1], [0, 2]]) if (r() < 0.75) a.pillar(x + dx, y + dy);
+      a.candle(x + 2, y + 1);
+    }
+  } },
+
+  // ---- trap rooms
+  resonance_hall: { type: 'combat', traps: true, dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) {
+    let i = 0;
+    for (let x = m.tx0 + 4; x <= m.tx1 - 4; x += 5) for (const y of [m.dcy - 3, m.dcy + 2]) node(a, m, x + (y > m.dcy ? 2 : 0), y, (i++ % 2) * 1.8);
+    for (const [x, y] of corners(m)) a.candle(x, y);
+  } },
+  prism_gallery: { type: 'combat', traps: true, dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) {
+    let i = 0;
+    for (let y = m.ty0 + 1; y <= m.ty1 - 1; y += 2) if (Math.abs(y - m.dcy) > 2) { lens(a, m, y, i % 2 ? 1 : -1, i * 0.6); i++; }
+    a.bigPillar(m.dcx - 4, m.dcy - 1); a.bigPillar(m.dcx + 3, m.dcy - 1);
+  } },
+  dripping_cavern: { type: 'combat', traps: true, dg: 'hollows', size: [17, 23, 11, 13], build(m, a, r) {
+    for (let i = 0; i < 26; i++) drip(a, m, RI(r, m.tx0 + 1, m.tx1 - 1), RI(r, m.ty0 + 1, m.ty1 - 1));
+    for (let i = 0; i < 3; i++) a.pillar(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
+  } },
+  brittle_hall: { type: 'combat', traps: true, dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) {
+    for (let p = 0; p < 5; p++) {
+      const x0 = RI(r, m.tx0 + 1, m.tx1 - 4), y0 = RI(r, m.ty0 + 1, m.ty1 - 3), w = RI(r, 3, 4), h = RI(r, 2, 3);
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (r() < 0.85) brittle(a, m, x, y);
+    }
+    a.pillar(m.tx0 + 2, m.ty0 + 2); a.pillar(m.tx1 - 2, m.ty1 - 2);
+  } },
+  mine_rails: { type: 'combat', traps: true, dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) {
+    rail(a, m, m.dcy - 3, 1, 0); rail(a, m, m.dcy + 3, -1, 2.4);
+    for (let x = m.tx0 + 3; x <= m.tx1 - 3; x += 6) { a.pillar(x, m.dcy - 5); a.pillar(x + 3, m.dcy + 5); }
+    for (let i = 0; i < 3; i++) a.crate(RI(r, m.tx0 + 1, m.tx1 - 1), m.dcy + (r() < 0.5 ? -1 : 1));
+  } },
+  volatile_geodes: { type: 'combat', traps: true, dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) {
+    for (let i = 0; i < 5; i++) {
+      const cx = RI(r, m.tx0 + 2, m.tx1 - 2), cy = RI(r, m.ty0 + 2, m.ty1 - 2);
+      for (let k = 0; k < 3; k++) { const x = cx + RI(r, -1, 1), y = cy + RI(r, -1, 1); r() < 0.6 ? a.prop('gkeg', x, y) : a.pillar(x, y); }
+    }
+  } },
+
+  // ---- the Hollows' boss arena: crystal clusters at the sides, glowing pools, sprouts
+  boss_hollows: { type: 'boss', dg: 'hollows', size: [23, 23, 15, 15], build(m, a) {
+    for (const [x, y] of [[m.tx0 + 3, m.dcy - 4], [m.tx1 - 4, m.dcy - 4], [m.tx0 + 3, m.dcy + 3], [m.tx1 - 4, m.dcy + 3]]) a.bigPillar(x, y);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1], [m.dcx - 4, m.ty0 + 1], [m.dcx + 4, m.ty0 + 1]]) a.candle(x, y);
+    a.puddle(m.px0 + m.pw * 0.5, m.py0 + m.ph * 0.5 + 10, 46, 18);
+  } },
+};
+
+// ================================================================= running the traps (host)
+const D = n => Math.round(n * G.dmgMul);
+const near = (x, y, d) => dist(G.player.x, G.player.y, x, y) < d;
+const hurtK = (k, dmg, x, y, heavy) => ctxRun(k, () => k.hurt(D(dmg), x, y, heavy ? { heavy: true } : undefined));
+const inRoom = (L, h) => L.rooms.find(m => m.id === h.room);
+const CYC = { node: 3.6, lens: 3.4 };
+
+export function updateHollowsHazards(dt, occupied, knights) {
+  const L = G.level; if (!L?.hx?.length) return;
+  const live = knights.filter(k => !k.dead);
+  for (const h of L.hx) {
+    const m = inRoom(L, h), on = occupied.has(m);
+    const prev = h.st;
+    switch (h.k) {
+      case 'node': { // hums, glows (a red circle fills), then a shockwave
+        if (!on) { h.st = 'idle'; break; }
+        const c = (G.t + h.ph) % CYC.node; h.t = c;
+        h.st = c < 2.5 ? 'idle' : c < 3.35 ? 'warn' : 'pulse';
+        if (h.st === 'pulse' && prev !== 'pulse') {
+          for (const k of live) if (k.state !== 'dash' && Math.hypot(k.x - h.x, (k.y - h.y) / 0.62) < 46) hurtK(k, 14, h.x, h.y);
+          for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - h.x, (e.y - h.y) / 0.62) < 46 + e.r) e.hurt(e.prop ? 99 : 24, e.x - h.x, e.y - h.y, 160, false);
+          ring(h.x, h.y - 4, '#c4f5ff', 3, 48, 0.3); spark(h.x, h.y - 12, 10, '#7fe8ff', 10, 120, 0.4);
+          if (near(h.x, h.y, 200)) { sfx.block(); shake(1.5); }
+        }
+        break;
+      }
+      case 'lens': { // a dashed line, then a beam of light across the room
+        if (!on || (!m.active && m.cleared)) { h.st = 'idle'; break; }
+        const c = (G.t + h.ph) % CYC.lens; h.t = c;
+        h.st = c < 2.3 ? 'idle' : c < 3.1 ? 'aim' : 'beam';
+        if (h.st === 'beam') {
+          if (prev !== 'beam') { h.hit = []; h.len = beamLen(h); if (near(h.x, h.y, 260)) sfx.zap?.() ?? sfx.block(); }
+          const x0 = Math.min(h.x, h.x + h.dir * h.len), x1 = Math.max(h.x, h.x + h.dir * h.len);
+          for (const k of live) if (!h.hit.includes(k) && k.state !== 'dash' && Math.abs(k.y - h.y) < 7 && k.x > x0 && k.x < x1) { h.hit.push(k); hurtK(k, 15, k.x - h.dir * 8, h.y); }
+          for (const e of G.enemies) if (!e.dead && !h.hit.includes(e) && Math.abs(e.y - h.y) < e.r + 3 && e.x > x0 && e.x < x1 && e.z < 16) { h.hit.push(e); e.hurt(e.prop ? 99 : 26, h.dir, 0, 100, false); }
+        }
+        break;
+      }
+      case 'drip': { // shakes loose when you walk under it, then drops
+        h.t += dt;
+        if (h.st === 'ready' && on && live.some(k => dist(k.x, k.y, h.x, h.y) < 22)) { h.st = 'shake'; h.t = 0; if (near(h.x, h.y, 160)) sfx.skid?.(); }
+        else if (h.st === 'shake') { if (Math.random() < 0.3) G.particles.push({ x: h.x + rand(-4, 4), y: h.y, z: 70, vx: 0, vy: 0, vz: -20, grav: 200, life: 0.4, max: 0.4, color: '#8a83a0', size: 1 }); if (h.t >= 0.65) { h.st = 'fall'; h.t = 0; } }
+        else if (h.st === 'fall' && h.t >= 0.22) {
+          h.st = 'gone'; h.t = 0;
+          for (const k of live) if (Math.hypot(k.x - h.x, (k.y - h.y) / 0.62) < 15) hurtK(k, 18, h.x, h.y - 4, true);
+          for (const e of G.enemies) if (!e.dead && Math.hypot(e.x - h.x, (e.y - h.y) / 0.62) < 15 + e.r) e.hurt(e.prop ? 99 : 32, e.x - h.x, e.y - h.y, 140, true, 0.4);
+          spark(h.x, h.y - 2, 4, '#c4f5ff', 12, 140, 0.4); spark(h.x, h.y - 2, 4, '#ffffff', 6, 100, 0.3); dust(h.x, h.y, 8, '#5e5680');
+          if (near(h.x, h.y, 200)) { sfx.slam?.() ?? sfx.boom(); shake(2); }
+        } else if (h.st === 'gone' && h.t >= 7) { h.st = 'ready'; h.t = 0; } // a new one grows
+        break;
+      }
+      case 'brittle': { // cracks under your feet, then shatters
+        h.t += dt;
+        const onTile = o => Math.floor(o.x / TILE) === h.tx && Math.floor(o.y / TILE) === h.ty;
+        if (h.st === 'solid' && on && live.some(k => onTile(k) && k.state !== 'dash')) { h.st = 'crack'; h.t = 0; if (near(h.x, h.y, 140)) sfx.block(); }
+        else if (h.st === 'crack' && h.t >= 0.55) {
+          h.st = 'broken'; h.t = 0;
+          for (const k of live) if (onTile(k) && k.state !== 'dash') hurtK(k, 12, h.x, h.y - 4);
+          for (const e of G.enemies) if (!e.dead && onTile(e) && !e.fly && e.z < 2) e.hurt(e.prop ? 99 : 22, 0, -1, 80, false);
+          spark(h.x, h.y, 2, '#e8ccff', 12, 110, 0.35); spark(h.x, h.y, 2, '#ffffff', 5, 80, 0.25);
+        } else if (h.st === 'broken' && h.t >= 4.5) { h.st = 'solid'; h.t = 0; }
+        break;
+      }
+      case 'rail': { // the rails flash and rumble, then a mine cart comes through
+        const len = h.x1 - h.x0, rollT = len / 300, cyc = 3.6 + 1.0 + rollT + 0.4;
+        if (!on || (!m.active && m.cleared)) { h.st = 'idle'; h.cx = h.dir > 0 ? h.x0 - 20 : h.x1 + 20; break; }
+        const c = (G.t + h.ph) % cyc; h.t = c;
+        h.st = c < 3.6 ? 'idle' : c < 4.6 ? 'warn' : c < 4.6 + rollT ? 'roll' : 'idle';
+        h.cx = h.st === 'roll' ? (h.dir > 0 ? h.x0 + (c - 4.6) * 300 : h.x1 - (c - 4.6) * 300) : (h.dir > 0 ? h.x0 - 20 : h.x1 + 20);
+        if (h.st === 'warn' && prev !== 'warn' && near(h.x0 + len / 2, h.y, 260)) sfx.door?.();
+        if (h.st === 'roll') {
+          if (prev !== 'roll') { h.hit = []; if (near(h.x0 + len / 2, h.y, 260)) sfx.skid?.(); }
+          for (const k of live) if (!h.hit.includes(k) && k.state !== 'dash' && Math.abs(k.y - h.y) < 9 && Math.abs(k.x - h.cx) < 12) { h.hit.push(k); hurtK(k, 20, h.cx - h.dir * 10, h.y, true); }
+          for (const e of G.enemies) if (!e.dead && !h.hit.includes(e) && Math.abs(e.y - h.y) < e.r + 5 && Math.abs(e.x - h.cx) < e.r + 10 && e.z < 10) { h.hit.push(e); e.hurt(e.prop ? 99 : 40, h.dir, 0, 300, true, 0.5); }
+          if (Math.random() < 0.5) G.particles.push({ x: h.cx - h.dir * 8, y: h.y + 3, z: 1, vx: -h.dir * rand(20, 60), vy: rand(-10, 10), vz: rand(20, 50), grav: 200, life: 0.3, max: 0.3, color: '#ffd34a', size: 1 });
+        }
+        break;
+      }
+    }
+  }
+}
+function beamLen(h) { // how far the beam goes before a wall or a pillar
+  let d = 8;
+  while (d < 640 && tileAt(Math.floor((h.x + h.dir * d) / TILE), h.ty) === T.FLOOR) d += 8;
+  return d;
+}
+
+// ================================================================= sync (host -> friends)
+const ST = ['idle', 'warn', 'pulse', 'aim', 'beam', 'ready', 'shake', 'fall', 'gone', 'solid', 'crack', 'broken', 'roll'];
+export const packHx = L => L?.hx?.length ? L.hx.map(h => [ST.indexOf(h.st), Math.round(h.t * 100), Math.round(h.cx || 0), h.len | 0]) : null;
+export function unpackHx(L, arr) {
+  if (!arr || !L?.hx) return;
+  arr.forEach(([s, t, cx, len], i) => {
+    const h = L.hx[i]; if (!h) return;
+    const st = ST[s], prev = h.st;
+    h.st = st; h.t = t / 100; h.cx = cx; h.len = len;
+    if (st !== prev) { // the sounds and sparks of the big moments, here too
+      if (h.k === 'node' && st === 'pulse') { ring(h.x, h.y - 4, '#c4f5ff', 3, 48, 0.3); if (near(h.x, h.y, 200)) sfx.block(); }
+      if (h.k === 'drip' && st === 'gone' && prev === 'fall') { spark(h.x, h.y - 2, 4, '#c4f5ff', 10, 140, 0.4); if (near(h.x, h.y, 200)) sfx.boom(); }
+      if (h.k === 'brittle' && st === 'broken') spark(h.x, h.y, 2, '#e8ccff', 10, 110, 0.35);
+    }
+  });
+}
+
+// ================================================================= drawing
+// On the floor, under everyone: rails, brittle crystal, stalactite shadows, warning circles, aim lines.
+export function drawHollowsGround(ctx, onScreen) {
+  const L = G.level; if (!L?.hx?.length) return;
+  for (const h of L.hx) {
+    if (h.k === 'rail') {
+      const warn = h.st === 'warn', hot = warn && Math.floor(G.t * 10) % 2;
+      for (let x = h.x0; x < h.x1; x += 6) { ctx.fillStyle = '#3e2818'; ctx.fillRect(x, h.y - 5, 3, 11); ctx.fillStyle = '#5a3a22'; ctx.fillRect(x, h.y - 5, 3, 1); } // sleepers
+      ctx.fillStyle = hot ? '#ff4d3d' : '#6b7288'; ctx.fillRect(h.x0, h.y - 4, h.x1 - h.x0, 1); ctx.fillRect(h.x0, h.y + 3, h.x1 - h.x0, 1);
+      ctx.fillStyle = hot ? '#ffb0a0' : '#9aa2b8'; ctx.fillRect(h.x0, h.y - 5, h.x1 - h.x0, 1); ctx.fillRect(h.x0, h.y + 2, h.x1 - h.x0, 1);
+      if (warn) { ctx.globalAlpha = 0.15 + 0.15 * (h.t - 3.6); ctx.fillStyle = '#ff3a2a'; ctx.fillRect(h.x0, h.y - 7, h.x1 - h.x0, 15); ctx.globalAlpha = 1; }
+      continue;
+    }
+    if (!onScreen(h.x, h.y, 40)) continue;
+    if (h.k === 'brittle') {
+      const X = h.tx * TILE, Y = h.ty * TILE;
+      if (h.st === 'broken') { // a shallow pit of broken crystal, regrowing
+        ctx.fillStyle = '#0f0c18'; ctx.fillRect(X + 1, Y + 1, 14, 14);
+        const k = Math.min(1, h.t / 4.5); ctx.fillStyle = GEM.amethyst.D; for (const [sx, sy] of [[3, 4], [9, 3], [6, 9], [11, 11], [2, 12]]) ctx.fillRect(X + sx, Y + sy, 2, Math.max(1, Math.round(3 * k)));
+        continue;
+      }
+      // a thin sheet of violet crystal over the floor: faceted, with a bright rim only around the patch's outline
+      const B = L._brit ||= new Set(L.hx.filter(o => o.k === 'brittle').map(o => o.tx + ',' + o.ty)), has = (dx, dy) => B.has((h.tx + dx) + ',' + (h.ty + dy));
+      const s = ((h.tx * 7 + h.ty * 13) % 4);
+      ctx.fillStyle = '#34224f'; ctx.fillRect(X, Y, 16, 16);
+      ctx.fillStyle = '#4a2f74'; [[1, 1, 7, 6], [9, 2, 6, 5], [2, 9, 5, 6], [8, 8, 7, 7]].forEach(([fx, fy, fw, fh], i) => { if ((i + s) % 4 !== 0) ctx.fillRect(X + fx, Y + fy, fw, fh); });
+      ctx.fillStyle = '#6a45a0'; ctx.fillRect(X + 2 + s, Y + 2, 3, 1); ctx.fillRect(X + 10, Y + 9 + (s % 2), 3, 1);
+      if (Math.sin(G.t * 1.7 + h.tx * 3 + h.ty) > 0.93) { ctx.fillStyle = '#e8ccff'; ctx.fillRect(X + 4 + s * 2, Y + 4 + s, 1, 1); } // a glint
+      ctx.fillStyle = '#a86ae8';
+      if (!has(0, -1)) ctx.fillRect(X, Y, 16, 1); if (!has(-1, 0)) ctx.fillRect(X, Y, 1, 16);
+      ctx.fillStyle = '#1f1430';
+      if (!has(0, 1)) ctx.fillRect(X, Y + 15, 16, 1); if (!has(1, 0)) ctx.fillRect(X + 15, Y, 1, 16);
+      if (h.st === 'crack') { // cracks spreading
+        const k = h.t / 0.55; ctx.fillStyle = '#ffffff';
+        for (const [ax, ay, dx, dy] of [[8, 8, 1, 1], [8, 8, -1, 1], [8, 8, 1, -1], [8, 8, -1, -1], [8, 8, 0, 1]]) for (let i = 0; i < Math.round(7 * k); i++) ctx.fillRect(X + ax + dx * i, Y + ay + dy * i + (i % 2), 1, 1);
+      }
+      continue;
+    }
+    if (h.k === 'drip') { // a stalactite's shadow; red while it's coming down
+      if (h.st === 'gone') { const k = Math.min(1, h.t / 7); ctx.globalAlpha = 0.15 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 5 * k, 3 * k, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; continue; }
+      const danger = h.st === 'shake' || h.st === 'fall', k = h.st === 'shake' ? h.t / 0.65 : h.st === 'fall' ? 1 : 0;
+      ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 6, 3.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      if (danger) {
+        ctx.globalAlpha = 0.15 + 0.3 * k; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 15 * k, 9 * k, 0, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.85; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(h.x, h.y, 15, 9, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+      } else { // waiting: a stalactite you can just make out up in the dark, and now and then a drip
+        const x = Math.round(h.x), top = Math.round(h.y) - 64;
+        ctx.globalAlpha = 0.45; ctx.fillStyle = GEM.aqua.D; ctx.beginPath(); ctx.moveTo(x - 4, top); ctx.lineTo(x + 4, top); ctx.lineTo(x, top + 13); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = GEM.aqua.M; ctx.fillRect(x - 2, top, 1, 6); ctx.globalAlpha = 1;
+        const f = (G.t * 0.6 + h.x * 0.013) % 1; if (f < 0.25) { ctx.fillStyle = '#c4f5ff'; ctx.fillRect(x, Math.round(top + 14 + f * 4 * 50), 1, 2); }
+      }
+      continue;
+    }
+    if (h.k === 'node' && h.st === 'warn') {
+      const k = (h.t - 2.5) / 0.85;
+      ctx.globalAlpha = 0.12 + 0.28 * k; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 46 * k, 28 * k, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 0.8; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(h.x, h.y, 46, 28, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (h.k === 'lens' && h.st === 'aim') {
+      const k = (h.t - 2.3) / 0.8, len = beamLen(h);
+      ctx.globalAlpha = 0.3 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + h.dir * len, h.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+  }
+}
+// Tall things, depth sorted with everyone: resonance crystals, lenses and their beams, falling stalactites, mine carts.
+export function hollowsThingsToDraw(out, onScreen) {
+  const L = G.level; if (!L?.hx?.length) return;
+  for (const h of L.hx) {
+    if (h.k === 'node' && onScreen(h.x, h.y, 40)) out.push({ y: h.y, draw: c => drawNode(c, h) });
+    else if (h.k === 'lens') { if (onScreen(h.x, h.y, 40)) out.push({ y: h.y + 6, draw: c => drawLens(c, h) }); if (h.st === 'beam') out.push({ y: h.y + 7, draw: c => drawLensBeam(c, h) }); }
+    else if (h.k === 'drip' && (h.st === 'shake' || h.st === 'fall') && onScreen(h.x, h.y, 40)) out.push({ y: h.y, draw: c => drawDrip(c, h) });
+    else if (h.k === 'rail' && h.st === 'roll' && onScreen(h.cx, h.y, 40)) out.push({ y: h.y + 6, draw: c => drawCart(c, h) });
+  }
+}
+function drawNode(ctx, h) { // a tall crystal cluster that glows brighter as it charges
+  const x = Math.round(h.x), y = Math.round(h.y), warn = h.st === 'warn', k = warn ? (h.t - 2.5) / 0.85 : h.st === 'pulse' ? 1 : 0;
+  const glow = 0.15 + 0.35 * k + (warn && Math.floor(G.t * 14) % 2 ? 0.2 : 0);
+  ctx.globalAlpha = glow; ctx.fillStyle = '#7fe8ff'; ctx.beginPath(); ctx.arc(x, y - 14, 12 + 6 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#2e2842'; ctx.fillRect(x - 8, y - 3, 16, 4);
+  prism(ctx, x - 5, y, 5, 14, GEM.aqua, -2); prism(ctx, x + 5, y, 5, 12, GEM.aqua, 2);
+  prism(ctx, x, y - 1, 8, 24, k > 0.6 && Math.floor(G.t * 14) % 2 ? { ...GEM.aqua, M: '#ffffff', L: '#ffffff' } : GEM.aqua);
+  // the hum: little rings rising off it while it charges
+  if (warn) for (let i = 0; i < 2; i++) { const f = (G.t * 2 + i * 0.5) % 1; ctx.globalAlpha = (1 - f) * 0.6; ctx.strokeStyle = '#c4f5ff'; ctx.beginPath(); ctx.ellipse(x, y - 12 - f * 14, 6 + f * 6, 2 + f * 2, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+}
+function drawLens(ctx, h) { // a rock block on the wall holding a prism; it glows while aiming
+  const X = h.tx * TILE, Y = h.ty * TILE, aim = h.st === 'aim', on = h.st === 'beam';
+  ctx.fillStyle = OUT; ctx.fillRect(X, Y - 8, 16, 24);
+  ctx.fillStyle = '#352f4a'; ctx.fillRect(X + 1, Y - 7, 14, 22); ctx.fillStyle = '#4a4262'; ctx.fillRect(X + 1, Y - 7, 14, 2);
+  const P = aim && Math.floor(G.t * 14) % 2 ? { ...GEM.amethyst, M: '#ffffff' } : GEM.amethyst;
+  prism(ctx, X + 8 + h.dir * 2, Y + 12, 7, 14, P, h.dir * 2);
+  if (aim || on) { ctx.globalAlpha = on ? 0.6 : 0.3; ctx.fillStyle = '#e8ccff'; ctx.beginPath(); ctx.arc(X + 8 + h.dir * 6, Y + 8, on ? 8 : 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+}
+function drawLensBeam(ctx, h) {
+  const k = 1 - (h.t - 3.1) / 0.3, len = h.len || beamLen(h);
+  for (const [lw, c, al] of [[9, '#e8ccff', 0.25], [5, '#e8ccff', 0.8], [2, '#ffffff', 1]]) {
+    ctx.globalAlpha = al * Math.max(0, k); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + h.dir * len, h.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function drawDrip(ctx, h) { // the stalactite: shaking up near the ceiling, then dropping
+  const fallK = h.st === 'fall' ? Math.min(1, h.t / 0.22) : 0, shakeX = h.st === 'shake' ? Math.sin(G.t * 60) * 1.2 : 0;
+  const top = Math.round(h.y - 70 * (1 - fallK) - 14), x = Math.round(h.x + shakeX);
+  ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x - 5, top - 1); ctx.lineTo(x + 5, top - 1); ctx.lineTo(x, top + 16); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = GEM.aqua.M; ctx.beginPath(); ctx.moveTo(x - 4, top); ctx.lineTo(x + 4, top); ctx.lineTo(x, top + 14); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = GEM.aqua.L; ctx.fillRect(x - 2, top, 2, 7); ctx.fillStyle = '#4a4262'; ctx.fillRect(x - 4, top, 8, 2);
+}
+function drawCart(ctx, h) { // a rickety mine cart full of glowing ore
+  const x = Math.round(h.cx), y = Math.round(h.y), bob = Math.floor(G.t * 20) % 2;
+  ctx.fillStyle = OUT; ctx.fillRect(x - 11, y - 15 - bob, 22, 14);
+  ctx.fillStyle = '#5a5066'; ctx.fillRect(x - 10, y - 13 - bob, 20, 11); ctx.fillStyle = '#7a7090'; ctx.fillRect(x - 10, y - 13 - bob, 20, 2);
+  ctx.fillStyle = '#3a3248'; ctx.fillRect(x - 10, y - 8 - bob, 20, 1); ctx.fillRect(x - 6, y - 13 - bob, 1, 11); ctx.fillRect(x + 5, y - 13 - bob, 1, 11);
+  for (const [ox, P] of [[-6, GEM.aqua], [0, GEM.amethyst], [6, GEM.aqua]]) prism(ctx, x + ox, y - 13 - bob, 4, 6, P);
+  for (const ox of [-7, 7]) { ctx.fillStyle = OUT; ctx.fillRect(x + ox - 3, y - 3, 6, 5); ctx.fillStyle = '#2a2638'; ctx.fillRect(x + ox - 2, y - 2, 4, 3); ctx.fillStyle = '#9aa2b8'; ctx.fillRect(x + ox - 1, y - 1, 1, 1); }
+}

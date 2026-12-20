@@ -395,6 +395,14 @@ The second dungeon: **9 floors** of glowing crystal caves, with its own rock (un
 - **Hollow Delver**: an undead miner. A pickaxe swing up close, lit dynamite from range (a red circle shows where it lands).
 - **Glintmoth**: harmless up close, but flings glittering dust at you that bursts a moment later. Step out of the circle.
 - **Living Geode**: a rock that barely takes damage while shut (charged hits crack it open). It opens up to fire crystal shards: hit it then.
+- **Its own rooms:** crystal groves, a ring of crystals around an obelisk, slanted rows of stalagmites, a glowing underground lake, an old miners' camp, twin split geodes, and a crystal boss arena. Crates and urns become ore crates and crystal nodes.
+- **Its own traps** (they hurt monsters too, so lure them in):
+  - **Resonance crystals**: tall crystals that hum and glow while a red circle fills, then pulse out a shockwave. The two rows take turns.
+  - **Prism lenses**: crystals set in the side walls. A dashed line, then a beam of light across the room.
+  - **Stalactites**: you can make them out hanging in the dark above their shadows. Walk under one and it shakes loose (red circle), then drops.
+  - **Brittle crystal floor**: violet patches that crack when you step on them and shatter a moment later. Keep moving (dashing over is safe). They grow back.
+  - **Mine carts**: rails across the room flash red and rumble, then a cart full of ore comes barreling through.
+  - **Volatile geodes**: the Hollows' powder kegs. Hit one and it bursts in a shower of crystal, setting off others nearby.
 - **Prism Wisp**: keeps its distance and fires a beam of light down a dashed line, then blinks away.
 - **Crystal Sentinel**: a heavy golem. Slams a line of crystal spikes toward you, and stomps if you get close.
 - **Geomancer**: a kobold caster that covers other monsters in **crystal armor** (soaks damage until it shatters) or raises spikes under you. Kill it first; it blinks away if you rush it.
@@ -413,7 +421,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.
 - `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
 - `src/dungeons.js`: the list of dungeons (name, gear range, difficulty, colors) and the dungeon menu at the Workshop portal. **Add a new dungeon here first.**
-- `src/hollows.js`: the Geode Hollows' monsters and bosses (stats, behavior, and their hazards: spikes, dynamite, beams). `src/hollows_sprites.js`: their pixel art. `src/hollows_look.js`: the cave's look (rock, crystals, crystal props).
+- `src/hollows.js`: the Geode Hollows' monsters and bosses (stats, behavior, and their hazards: spikes, dynamite, beams). `src/hollows_sprites.js`: their pixel art. `src/hollows_look.js`: the cave's look (rock, crystals, crystal props). `src/hollows_rooms.js`: its room layouts and traps.
 - `src/world.js`: tile collision, sliding along walls, steering around pillars.
 - `src/armor.js`: armor pieces, protection and speed.
 - `src/acc_data.js`: every accessory (stats, ability, colors). `src/accessories.js`: what the abilities do and how capes and charms are drawn.

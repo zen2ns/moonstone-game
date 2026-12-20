@@ -26,6 +26,7 @@ import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear } from './forge.js';
 import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
 import { DUNGEONS, dungeon } from './dungeons.js';
+import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThingsToDraw } from './hollows_rooms.js';
 import { THEME_HOLLOWS, HOLLOW_THINGS, drawSconce, paintHollows, paintCaveTile } from './hollows_look.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
@@ -174,9 +175,11 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
   } },
 };
+Object.assign(TEMPLATES, HOLLOWS_TEMPLATES); // the Geode Hollows' own rooms (hollows_rooms.js), marked dg: 'hollows'
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
-const COMBAT_TEMPLATES = Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat');
-const PLAIN_TEMPLATES = COMBAT_TEMPLATES.filter(k => !TEMPLATES[k].traps), TRAP_TEMPLATES = COMBAT_TEMPLATES.filter(k => TEMPLATES[k].traps);
+// each dungeon's combat rooms: the ones marked with its key (the crypt: the unmarked ones)
+const combatTemplates = dg => Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat' && (TEMPLATES[k].dg || 'crypt') === dg);
+const plainTemplates = dg => combatTemplates(dg).filter(k => !TEMPLATES[k].traps), trapTemplates = dg => combatTemplates(dg).filter(k => TEMPLATES[k].traps);
 
 // ---------------- generation
 function layoutFloor(r, bossFloor) {
@@ -233,14 +236,15 @@ function buildLevel(layout, r, theme) {
   const cols = GW * CW, rows = GH * CH;
   const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), locked: new Set(),
     rooms: [], halls: [], zones: [], torches: [], traps: [], things: [], props: [], puddles: [], mosses: [], carpets: [], theme,
-    shooters: [], darts: [], deep: [], falls: [], deepT: new Uint8Array(cols * rows) };
+    shooters: [], darts: [], deep: [], falls: [], hx: [], deepT: new Uint8Array(cols * rows) };
   const set = (x, y, v) => { if (x >= 0 && y >= 0 && x < cols && y < rows) L.tiles[y * cols + x] = v; };
   const id = new Map();
   // combat layouts for this floor: maybe one trap room, the rest plain, no repeats until all are used
   const combats = layout.filter(s => s.type === 'combat' && !s.tpl), deck = [];
   // about half the combat rooms are hazard rooms (never the same one twice in a row on a floor), the rest plain
-  const hz = [], pickPlain = () => { if (!deck.length) deck.push(...PLAIN_TEMPLATES); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
-  const pickHazard = () => { if (!hz.length) hz.push(...shuffleR(r, TRAP_TEMPLATES.slice())); return hz.pop(); };
+  const dg = dungeon().key, PLAIN = plainTemplates(dg), TRAPS = trapTemplates(dg);
+  const hz = [], pickPlain = () => { if (!deck.length) deck.push(...PLAIN); return deck.splice(Math.floor(r() * deck.length), 1)[0]; };
+  const pickHazard = () => { if (!hz.length) hz.push(...shuffleR(r, TRAPS.slice())); return hz.pop(); };
   const isHz = combats.map(() => r() < HAZARD_CHANCE);
   if (combats.length && !isHz.some(Boolean)) isHz[Math.floor(r() * combats.length)] = true; // at least one per floor
   const plan = new Map(combats.map((s, i) => [s, isHz[i] ? pickHazard() : pickPlain()]));
@@ -248,7 +252,7 @@ function buildLevel(layout, r, theme) {
   // wave rooms: one per floor (sometimes two) fights in several waves; every other room is a single wave
   const waveSet = new Set(); // (ambush rooms with several waves are switched off: every room is one fight)
   layout.forEach((s, i) => {
-    const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : s.type);
+    const tplName = s.tpl || (s.type === 'combat' ? plan.get(s) : TEMPLATES[s.type + '_' + dg] ? s.type + '_' + dg : s.type); // (a dungeon can have its own boss arena: boss_hollows)
     const tpl = tplOf(tplName), [w0, w1, h0, h1] = tpl.size;
     const w = RI(r, w0, w1), h = RI(r, h0, h1), ox = s.gx * CW, oy = s.gy * CH;
     const m = { id: i, gx: s.gx, gy: s.gy, type: tpl.type, secret: s.type === 'secret', tpl: tplName, w, h, depth: s.depth || 0, waveRoom: waveSet.has(s),
@@ -340,13 +344,16 @@ function furnish(m, L, r) {
       L.shooters.push({ tx: x, ty: y, x: x * TILE + 8 + side * -8, y: y * TILE + 8, dir: -side, room: m, ph, state: 'idle' });
     },
     deep(px, py, rx, ry) { L.deep.push({ x: px, y: py, rx, ry, room: m }); },
+    hz(o) { o.room = m.id; L.hx.push(o); return o; },               // a Hollows trap (hollows_rooms.js)
+    reserve(x, y) { if (okTile(x, y)) trapAt.add(x + ',' + y); },  // keep a tile clear of props and pillars
+    prop(kind, x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push([kind, x * TILE + 8, y * TILE + 12]); },
     caveIn() { m.caveIn = true; },
     puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
     thing(t) { t.room = m; L.things.push(t); return t; },
   };
-  const before = { things: L.things.length, props: L.props.length, traps: L.traps.length };
+  const before = { things: L.things.length, props: L.props.length, traps: L.traps.length, hx: L.hx.length };
   tpl.build(m, api, r);
-  if (m.type === 'combat' && !tpl.traps && r() < 0.35) for (let i = RI(r, 1, 2); i > 0; i--) api.keg(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
+  if (m.type === 'combat' && !tpl.traps && r() < 0.35) for (let i = RI(r, 1, 2); i > 0; i--) api.prop(L.theme.crystal ? 'gkeg' : 'keg', RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
   // every doorway must be reachable from every other: flood fill; if not, drop the obstacles
   const doorsIn = m.doors.map(d => d.side === 'N' ? [m.dcx, m.ty0] : d.side === 'S' ? [m.dcx, m.ty1] : d.side === 'W' ? [m.tx0, m.dcy] : [m.tx1, m.dcy]);
   if (doorsIn.length > 1) {
@@ -355,6 +362,7 @@ function furnish(m, L, r) {
     if (!doorsIn.every(d => seen.has(d.join()))) {
       for (const [x, y] of placed) L.tiles[y * L.cols + x] = T.FLOOR;
       L.things.length = before.things; // (keeps special-room things that were added before, which never block)
+      L.hx = L.hx.filter((h, i) => i < before.hx || !('tx' in h) || h.k === 'brittle'); // (blocking Hollows traps go too)
     }
   }
   m.moss = api.moss; m.carpet = api.carpet;
@@ -765,6 +773,7 @@ export function updateRoom(dt) {
     }
   }
   updateHazards(dt, occupied, knights);
+  updateHollowsHazards(dt, occupied, knights);
 
   splashes(dt);
 
@@ -1011,6 +1020,7 @@ function drawSecretWall(ctx, sw, th) {
 // Spike traps sit on the floor under everyone.
 export function drawTraps(ctx, cam) {
   const L = G.level; if (!L) return;
+  drawHollowsGround(ctx, (x, y, pad) => onScreen(x, y, cam, pad));
   // deep water shimmer
   for (const p of L.deep || []) if (onScreen(p.x, p.y, cam, 60)) {
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#4f86a8';
@@ -1085,6 +1095,7 @@ export function thingsToDraw(cam) {
   const L = G.level, out = [];
   if (!L) return out;
   for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.y, draw: c => drawThing(c, t) });
+  hollowsThingsToDraw(out, (x, y, pad) => onScreen(x, y, cam, pad));
   return out;
 }
 function drawThing(ctx, t) {

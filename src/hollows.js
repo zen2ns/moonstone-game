@@ -777,3 +777,22 @@ E.raisePrisms = function () { if (this.dead) return; // four prisms around the r
   for (const [x, y] of spots) { const s = new Enemy('prism', x, y); G.enemies.push(s); spark(x, y, 10, '#e8ccff', 14, 120); ring(x, y, '#e8ccff', 3, 24, 0.3); }
   this.shield = true; shake(3); sfx.roar();
 };
+
+// ---------------- props in the Hollows
+// Ore crates and crystal nodes instead of the crypt's crates and urns (same props, Hollows look).
+HOOKS.crate = { sprite: e => (G.level?.theme?.crystal ? 'crateC' : 'crate') };
+HOOKS.urn = { sprite: e => (G.level?.theme?.crystal ? 'urnC' : 'urn') };
+// Volatile geode: the Hollows' powder keg. Hit it and it bursts in a shower of crystal: it hurts monsters a lot,
+// knights some, and sets off other volatile geodes nearby.
+ENEMY_DEFS.gkeg = { hp: 6, r: 6, h: 11, kbRes: 1, blood: '#f07ab8', drops: [['quartz', 0.25]], prop: true };
+HOOKS.gkeg = {
+  over(ctx, e) { if (Math.sin(G.t * 3 + e.seed * 9) > 0.8) { ctx.fillStyle = '#ffd6ec'; ctx.fillRect(Math.round(e.x) - 1 + Math.round(e.seed * 3), Math.round(e.y) - 7, 1, 1); } },
+  die(e) {
+    const x = e.x, y = e.y;
+    sfx.boom(); sfx.block(); shake(5); hitstop(0.05);
+    ring(x, y, '#ff9ad0', 4, 44, 0.35); ring(x, y, '#ffffff', 2, 26, 0.2);
+    spark(x, y, 6, '#f07ab8', 18, 170, 0.6); spark(x, y, 6, '#ffd6ec', 12, 140, 0.5); spark(x, y, 6, '#ffffff', 6, 110, 0.3);
+    hitAll(k => Math.hypot(k.x - x, (k.y - y) / 0.65) < 40, k => k.hurt(D(15), x, y, { heavy: true }));
+    setTimeout(() => { for (const o of G.enemies) if (!o.dead && o !== e && Math.hypot(o.x - x, (o.y - y) / 0.65) < 44 + o.r) o.hurt(o.prop ? 99 : 42, o.x - x, o.y - y, 260, true, 0.4); }, 90);
+  },
+};
