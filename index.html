@@ -97,17 +97,15 @@
     <div id="menu" class="show">
       <div class="panel">
         <h1>MOONSTONE</h1>
-        <p class="sub">a co-op crypt crawl for up to 4 knights</p>
         <div class="m-row" id="m-login">
           <input id="m-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
           <input id="m-pass" type="password" maxlength="40" placeholder="PASSWORD" autocomplete="current-password">
           <button id="m-in">LOG IN</button><button id="m-new">NEW ACCOUNT</button>
         </div>
         <div class="m-row" id="m-acct" style="display:none">
-          <span class="m-who">KNIGHT <b id="m-who"></b></span>
+          <span class="m-who"><b id="m-who"></b></span>
           <button id="m-out">LOG OUT</button>
         </div>
-        <p class="m-guest">accounts save online, so log in from any browser · no account? play as a guest (your stuff resets each run)</p>
         <div class="m-row" id="m-name-row"><label for="m-name">NAME</label><input id="m-name" maxlength="10" placeholder="KNIGHT" autocomplete="off" spellcheck="false"></div>
         <div class="m-row m-buttons">
           <button id="m-host">HOST GAME</button>
@@ -115,7 +113,7 @@
           <input id="m-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
           <button id="m-join">JOIN</button>
         </div>
-        <p id="m-status">Host a game and give your friends the 4-letter code.</p>
+        <p id="m-status"></p>
         <table class="controls">
           <tr><td>WASD</td><td>Move</td></tr>
           <tr><td>Left click</td><td>Attack · Hold: charged special (shield: block)</td></tr>
