@@ -5,6 +5,7 @@
 //   lobby    - the title screen: slow harp and bells over a soft pad (D minor)
 //   workshop - the Workshop: a warm strummed guitar, bass, shaker and a flute tune (F major)
 //   dungeon  - the crypt: a low drone, a slow cello, distant taiko and eerie bells (A phrygian)
+//   hollows  - the Geode Hollows: crystal bells, a soft choir and drips over a deep drone (E dorian)
 //   shadow   - a shadow is loose: a heartbeat, pulsing low strings and a dissonant choir (C# minor)
 //   boss     - boss fights: driving taiko, a bass ostinato, brass stabs and a brass lead (E minor)
 // audioTick() (called every frame from main.js) picks the track and plays your footsteps.
@@ -155,6 +156,26 @@ const SONGS = {
     for (const b of [0, 5, 9, 13]) I.wind(at(b, 1), at(3, 0), 0.12);
   } },
 
+  // the Geode Hollows: shimmering crystal bells over a deep drone, a soft choir, drips echoing in the dark (E dorian)
+  hollows: { bpm: 80, bars: 16, verb: 4.5, wet: 0.6, score(I, at) {
+    I.pad(at(0, 0), [28, 35, 40], at(16, 0), 0.26, { cut: 380, a: 2.5, r: 2.5, rev: 0.4 });
+    const ch = [[52, 55, 59, 62], [50, 54, 57, 61], [48, 52, 55, 59], [50, 54, 57, 62]];
+    ch.forEach((c, i) => { I.choir(at(i * 4, 0), c.slice(0, 3), at(4, 0) - 0.4, 0.13, { a: 1.6 }); I.pad(at(i * 4, 0), c, at(4, 0), 0.07, { cut: 900, a: 2, r: 2, type: 'triangle' }); });
+    for (let b = 0; b < 16; b++) {
+      const c = ch[Math.floor(b / 4)];
+      // a glittering arpeggio of crystal bells, sparser at first
+      const pat = [0, 2, 1, 3, 2, 3, 1, 2];
+      for (let k = 0; k < 8; k++) if (b >= 4 || k % 2 === 0) I.bell(at(b, k / 2), c[pat[k]] + 24, (k % 4 ? 0.045 : 0.07) * (0.8 + Math.random() * 0.4), { d: 2.2, ratio: 3.01, idx: 1.4, rev: 0.8 });
+      I.taiko(at(b, 0), 0.22, { f: 50, d: 1.1, rev: 0.7 }); if (b % 2) I.taiko(at(b, 2.5), 0.12, { f: 58, d: 0.8, rev: 0.7 });
+      if (b >= 8) for (let k = 0; k < 4; k++) I.shaker(at(b, k + 0.5), 0.03);
+      if (b % 3 === 2) I.pluck(at(b, 3.25), [88, 91, 86, 93][b % 4], 0.05, { d: 0.6, bright: 6000, rev: 0.95, body: 'sine' }); // a drip
+      if (b % 2 === 0) I.bass(at(b, 0), c[0] - 24, at(1, 3), 0.22);
+    }
+    for (const [b, bt, m, d] of [[8, 0, 71, 2], [8, 2, 74, 2], [9, 0, 73, 3], [9, 3, 69, 1], [10, 0, 71, 2], [10, 2, 67, 2], [11, 0, 69, 4],
+      [12, 0, 74, 2], [12, 2, 76, 2], [13, 0, 73, 2], [13, 2, 69, 2], [14, 0, 71, 3], [14, 3, 74, 1], [15, 0, 71, 4]])
+      I.flute(at(b, bt), m, at(0, d) * 0.9, 0.08, { rev: 0.8 });
+  } },
+
   shadow: { bpm: 116, bars: 16, verb: 2.6, wet: 0.4, score(I, at) {
     const chords = [[61, 64, 67], [62, 65, 69], [61, 64, 68], [60, 64, 67]];
     for (let b = 0; b < 16; b++) {
@@ -272,7 +293,7 @@ export function musicFor() {
   if (!G.depth) return 'workshop';
   if (G.enemies.some(e => e.boss && !e.dead)) return 'boss';
   if (G.enemies.some(e => e.kind === 'shadow' && !e.dead)) return 'shadow';
-  return 'dungeon';
+  return G.run?.dungeon === 'hollows' ? 'hollows' : 'dungeon';
 }
 
 let stepD = 0, px = null, py = 0;

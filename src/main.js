@@ -3,10 +3,14 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
+import { buildHollowsSprites } from './hollows_sprites.js';
+import './hollows.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
+import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey } from './dungeons.js';
+import { toHost } from './net.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
 import { runeIcon } from './skills.js';
@@ -47,12 +51,13 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites();
+buildCryptSprites(); buildHollowsSprites();
 buildMaterialSprites();
 startMaterials();
 initInventory();
 initUI();
 initForge();
+initDungeonMenu();
 initCorruption();
 initTree();
 function $(id) { return document.getElementById(id); }
@@ -82,7 +87,7 @@ G.onKnightDied = () => {
   }, 3500);
 };
 const showWipe = () => setTimeout(() => $('dead').classList.add('show'), 700);
-G.onWin = html => setTimeout(() => { $('win-stats').innerHTML = html; $('win').classList.add('show'); }, 2200);
+G.onWin = html => setTimeout(() => { $('win-title').textContent = dungeon().cleared; $('win-sub').textContent = dungeon().fallen; $('win-stats').innerHTML = html; $('win').classList.add('show'); }, 2200);
 NET.onWipe = showWipe;
 NET.onWin = html => G.onWin(html);
 NET.onParty = () => setDifficulty();
@@ -213,12 +218,18 @@ function onKey(code, repeat) {
   if (repeat) return;
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (code === 'KeyN') { const on = toggleMusic(); const m = document.getElementById('mute'); m.textContent = on ? 'MUSIC ON' : 'MUSIC OFF'; clearTimeout(m._t); m._t = setTimeout(() => { if (m.textContent.startsWith('MUSIC')) m.textContent = ''; }, 1500); }
+  if (G.dungeonOpen) { dungeonMenuKey(code); return; }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
   if (G.treeOpen) { if (code === 'Escape' || code === 'KeyF') closeTree(); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonstone') { openTree(); input.lmb = input.rmb = false; return; }
   if (code === 'KeyX' && G.state === 'play' && !G.paused && !G.invOpen) { requestSurge(); return; } // Moon Surge
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.to === 'dungeon' && !G.player.ready) { // the Workshop portal: pick a dungeon first
+    const t = G.interact.t; input.lmb = input.rmb = false;
+    openDungeonMenu(t.dest, key => { if (isClient()) toHost(['dgn', key]); else t.dest = key; G.useKey = true; });
+    return;
+  }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
@@ -295,7 +306,7 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen;
+  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen;
   if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
 
@@ -609,7 +620,7 @@ function drawCursor() {
 // ---------------- HUD
 function updateHUD() {
   const c = CRYSTALS[G.crystal];
-  $('roominfo').textContent = G.depth ? `CRYPT ${G.depth}/${FLOORS}` : 'WORKSHOP';
+  $('roominfo').textContent = G.depth ? `${dungeon().key === 'hollows' ? 'HOLLOWS' : 'CRYPT'} ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
   $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
@@ -630,7 +641,7 @@ function frame(now) {
   // Each part runs on its own: if one of them hits a bug, the game reports it and keeps going instead of freezing.
   guarded('audio', () => { devTick(); audioTick(dt); });
   guarded('update', () => {
-    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen))) step(dt);
+    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen))) step(dt);
     else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
   });
   guarded('draw', render, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)

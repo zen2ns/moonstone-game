@@ -141,12 +141,25 @@ const SINGLE = {
     'oooooo', 'oRRRRo', 'oFFFfo', 'oFFFfo', '.oFFfo', '.oFFo.', '.oFfo.', '..oFo.', '..oo..'] },
   core:  { names: ['Golem Heart'], color: '#9fe8ff', tier: 3, boss: 'golem', from: 'the Moon-Eater Golem', pal: { S: '#6b6680', s: '#4f4c60', C: '#9fe8ff', W: '#ffffff' }, rows: [
     '..oooooo..', '.oSSSSSSo.', 'oSSoCCoSso', 'oSoCWCCoso', 'oSoCCCCoso', 'oSSoCCoSso', '.osssssso.', '..oooooo..'] },
+  // ---- from the Geode Hollows (for crystal gear to come; for now they fuse into Moonstone Shards like any part)
+  quartz: { names: ['Raw Quartz'], color: '#9fe8ff', tier: 1, hollows: true, from: 'shardlings, geodes, Crystal Sentinels and Prism Knights', pal: { C: '#c4f5ff', c: '#5fd3ee', d: '#2a6fa8', W: '#ffffff', r: '#4a4262', R: '#352f4a' }, rows: [
+    '...o..o...', '..oCo.oCo.', '..oCcooCco', '.oWCcdoCdo', '.oCCcdocdo', 'oRrCcdddoo', 'oRRrrrrRRo', '.oooooooo.'] },
+  glimsilk: { names: ['Glimmer Silk'], color: '#e8ccff', tier: 1, hollows: true, from: 'Glimmer Spiders and Glintmoths', pal: { S: '#f4ecff', s: '#c4a8e8', W: '#ffffff', g: '#7fe8ff' }, rows: [
+    '..oooooo..', '.oSSWSSso.', 'oSgSSSgSso', 'oSSsSSsSso', 'oSSSgSSSso', '.osSSSSso.', '..osSsso..', '...osso...', '....oo....'] },
+  ore: { names: ['Glowing Ore'], color: '#b77bff', tier: 1, hollows: true, from: 'Hollow Delvers and Geomancers', pal: { R: '#5e5680', r: '#3a3354', A: '#e0b8ff', a: '#a86ae8', W: '#ffffff' }, rows: [
+    '...oooo...', '.ooRRRRoo.', 'oRRAaRRRro', 'oRAWaRRaro', 'oRRaRRAaro', 'oRRRRaarro', '.orrrrrro.', '..oooooo..'] },
+  eye:   { names: ["Matriarch's Eye"], color: '#ff9ad0', tier: 3, boss: 'matriarch', hollows: true, from: 'the Crystal Matriarch', pal: { E: '#ff9ad0', e: '#93306a', W: '#ffffff', k: '#1b1626', C: '#e8ccff' }, rows: [
+    '..oooooo..', '.oCCCCCCo.', 'oCEEEEEECo', 'oEEeWkeEEo', 'oEEekkeEEo', 'oCEEEEEECo', '.oCCCCCCo.', '..oooooo..'] },
+  pick:  { names: ["Gemcutter's Pick"], color: '#ffd34a', tier: 3, boss: 'gemcutter', hollows: true, from: 'the Gemcutter', pal: { M: '#c8ccd8', m: '#6b7288', W: '#ffffff', h: '#8a5a34', H: '#5e3a22', g: '#7fe8ff' }, rows: [
+    '.oooooooo..', 'oWMMMMMMmo.', 'ommmogommmo', '.oo.ohHo.oo', '....ohHo...', '....ohHo...', '....ohHo...', '....oHHo...', '.....oo....'] },
+  prism: { names: ['Prism Heart'], color: '#eadcff', tier: 3, boss: 'prismheart', hollows: true, from: 'the Prism Heart', pal: { A: '#c4f5ff', B: '#e8ccff', C: '#ffd6ec', W: '#ffffff', d: '#5a2c9a' }, rows: [
+    '....oo....', '...oWAo...', '..oWAABo..', '.oAABBBCo.', 'oAABBWBCCo', '.oBBBCCCo.', '..oBCCdo..', '...oCdo...', '....oo....'] },
   shard: { names: ['Moonstone Shard'], color: '#7fe8ff', tier: 2, from: 'bosses, elite monsters, treasure and cleared rooms', pal: { C: '#7fe8ff', c: '#3a9fd0', W: '#ffffff', d: '#235f8a' }, rows: [
     '...oo...', '..oWCo..', '.oWCCco.', '.oCWCco.', 'oCCCCcco', 'oCWCCcdo', '.oCCcdo.', '..oCdo..', '...oo...'] },
 };
 for (const [k, m] of Object.entries(SINGLE)) MATERIALS[k] = { ...m, single: true };
-export const PARTS = ['bone', 'wing', 'gel', 'ecto', 'shell', 'gland', 'horn'];
-export const TROPHIES = ['crown', 'fang', 'core'];
+export const PARTS = ['bone', 'wing', 'gel', 'ecto', 'shell', 'gland', 'horn', 'quartz', 'glimsilk', 'ore'];
+export const TROPHIES = ['crown', 'fang', 'core', 'eye', 'pick', 'prism'];
 export const SHARD = 'shard#0';
 // Which monster part goes with which material (for recipes and fusing), and which boss trophy (Legendary).
 export const PART_OF = { metal: 'bone', string: 'bone', wood: 'shell', leather: 'wing', stone: 'horn',

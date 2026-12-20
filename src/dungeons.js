@@ -1,0 +1,51 @@
+// The dungeons you can go down into from the Workshop portal (F at the portal opens a menu to pick one).
+// Each run remembers its dungeon in G.run.dungeon (joined players get it with the floor).
+//   tierBase: how tough floor 1 is (G.tier, state.js). The Flooded Crypt goes from tier 1 to 3 over its nine
+//   floors (Common to Rare gear); the Geode Hollows picks up where it ends and goes from 3 to 5 (Rare to Epic).
+// The monsters, bosses and look of each dungeon are in room.js (POOLS, BOSSES, THEMES).
+import { G } from './state.js';
+
+export const DUNGEONS = {
+  crypt: {
+    key: 'crypt', name: 'FLOODED CRYPT', tierBase: 1, gear: 'COMMON - RARE GEAR', color: '#b77bff', ring: ['#4a1d7a', '#b77bff', '#e0c8ff'],
+    blurb: 'Drowned halls full of bones, slime and things that float. Three bosses below.',
+    cleared: 'CRYPT CLEARED', fallen: 'The Moon-Eater Golem has fallen.',
+  },
+  hollows: {
+    key: 'hollows', name: 'GEODE HOLLOWS', tierBase: 3, gear: 'RARE - EPIC GEAR', color: '#7fe8ff', ring: ['#1d4a7a', '#7fe8ff', '#e0fbff'],
+    blurb: 'Deep caves of glowing crystal. Everything down here glitters, and most of it bites.',
+    cleared: 'HOLLOWS CLEARED', fallen: 'The Prism Heart has shattered.',
+  },
+};
+export const DUNGEON_KEYS = Object.keys(DUNGEONS);
+export const dungeon = () => DUNGEONS[G.run?.dungeon] || DUNGEONS.crypt;
+
+// ---------------- the menu
+const $ = id => document.getElementById(id);
+let onPick = null;
+export function openDungeonMenu(current, pick) {
+  onPick = pick; G.dungeonOpen = true;
+  const box = $('dg-list'); box.innerHTML = '';
+  for (const d of Object.values(DUNGEONS)) {
+    const el = document.createElement('div');
+    el.className = 'dg-card' + (d.key === current ? ' on' : '');
+    el.style.setProperty('--dc', d.color);
+    el.innerHTML = `<div class="dg-name">${d.name}</div><div class="dg-gear">${d.gear}</div><div class="dg-blurb">${d.blurb}</div><div class="dg-floors">9 FLOORS - 3 BOSSES</div>`;
+    el.addEventListener('mousedown', e => { e.stopPropagation(); choose(d.key); });
+    box.appendChild(el);
+  }
+  $('dungeons').classList.add('show');
+}
+export function closeDungeonMenu() { G.dungeonOpen = false; $('dungeons').classList.remove('show'); }
+function choose(key) { const f = onPick; closeDungeonMenu(); f?.(key); }
+export function initDungeonMenu() {
+  $('dg-close').addEventListener('mousedown', e => { e.stopPropagation(); closeDungeonMenu(); });
+  $('dungeons').addEventListener('mousedown', e => { if (e.target.id === 'dungeons') closeDungeonMenu(); });
+}
+// keys 1 / 2 pick from the menu too
+export function dungeonMenuKey(code) {
+  const i = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];
+  if (i != null && DUNGEON_KEYS[i]) { choose(DUNGEON_KEYS[i]); return true; }
+  if (code === 'Escape' || code === 'KeyF') { closeDungeonMenu(); return true; }
+  return false;
+}

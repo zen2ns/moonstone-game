@@ -4,7 +4,7 @@ import { G, clamp, dist, rand, randi, shake, hitstop, TAU, angDiff } from './sta
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
-import { matColor, matKey, matName, PARTS, SHARD } from './materials.js';
+import { matColor, matKey, matName, PARTS, SHARD, MATERIALS, rollQuality } from './materials.js';
 import { addItem } from './weapons.js';
 import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
 import { blessStats } from './blessings.js';
@@ -15,6 +15,12 @@ import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
 //   drops: [material, chance] rolled on death.  fly: floats over pillars and tombs.  prop: a breakable object, not a monster.
 // Monsters that ignore small hits, and the states in which a monster is in the middle of an attack (see hurt()).
 const HEAVY = new Set(['brute', 'thrall', 'gargoyle', 'revenant']);
+// Monsters that live in their own file (the Geode Hollows: hollows.js) plug in here, by kind:
+//   init(e)  hurt(e, dmg, dx, dy, kb, big) -> false = no damage, a number = the damage to take instead
+//   fx(e, dt) (runs even while stunned)  die(e)  sprite(e) -> sprite name  scale(e) -> [sx, sy]
+//   hidden(e) -> true = don't draw it  ground(ctx, e) (under everything)  over(ctx, e) (over its body)
+export const HOOKS = {};
+export const PROJ_DRAW = {}; // how other files' monster projectiles look, by kind
 const ATTACKING = new Set(['wind', 'charge', 'lunge', 'aim', 'aimcharge', 'dive', 'swoop', 'cast', 'slash', 'swing', 'spin', 'leap', 'land', 'crouch',
   'bitewind', 'bite', 'chomp', 'rushwind', 'rush', 'thrust', 'cleave', 'breathwind', 'breath', 'beam', 'scream', 'tideslam', 'summon']);
 export const ENEMY_DEFS = {
@@ -43,7 +49,7 @@ export const ENEMY_DEFS = {
   // ---- bosses (title = the name on the health bar)
   warden:   { hp: 950, r: 14, h: 34, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE DROWNED WARDEN' },
   hound:    { hp: 820, r: 12, h: 18, kbRes: 0.95, blood: '#e6dfc8', drops: [], boss: true, title: 'THE CRYPT HOUND' },
-  golem:    { hp: 1300, r: 18, h: 34, kbRes: 1, blood: '#8a84a0', drops: [], boss: true, title: 'THE MOON-EATER GOLEM' },
+  golem:    { hp: 1300, r: 18, h: 34, kbRes: 1, blood: '#8a84a0', drops: [], boss: true, final: true, title: 'THE MOON-EATER GOLEM' },
   pylon:    { hp: 60, size: 1.5,  r: 6,  h: 14, kbRes: 1,    blood: '#9fe8ff', drops: [] },
   mimic:    { hp: 230, size: 1.5, r: 8,  h: 12, kbRes: 0.6,  blood: '#b07a48', drops: [['wood', 0.5]] },
   // ---- props
@@ -122,6 +128,7 @@ export class Enemy {
     if (kind === 'pylon') { this.state = 'idle'; this.cd = rand(1.2, 2.4); }
     if (kind === 'mimic') { this.state = 'wake'; this.cd = 1; }
     if (kind === 'rat') this.cd = rand(0.2, 0.8);
+    HOOKS[kind]?.init?.(this);
   }
 
   setState(s) { this.state = s; this.t = 0; }
@@ -153,6 +160,14 @@ export class Enemy {
       if ((this.shieldTxt || 0) < G.t) { this.shieldTxt = G.t + 0.6; addText(this.x, this.y - this.h - 14, 'SHIELDED', '#9fe8ff'); }
       return;
     }
+    if (this.crys > 0) { // crystal armor (a Geomancer's spell): soaks damage until it shatters
+      this.crys -= dmg; this.flash = 0.05; spark(this.x, this.y, this.h / 2 + 4, '#c4f5ff', 5, 80);
+      addText(this.x, this.y - this.z - this.h - 6, dmg, '#7fe8ff', big);
+      if (this.crys <= 0) { this.crys = 0; ring(this.x, this.y, '#7fe8ff', 3, this.r + 14, 0.3); spark(this.x, this.y, this.h / 2, '#ffffff', 12, 140); addText(this.x, this.y - this.h - 16, 'SHATTERED', '#c4f5ff'); sfx.block(); }
+      return;
+    }
+    const hk = HOOKS[this.kind]?.hurt;
+    if (hk) { const r = hk(this, dmg, dx, dy, kb, big); if (r === false) return; if (typeof r === 'number') dmg = r; }
     if (this.curseT > G.t) dmg = Math.round(dmg * 1.5); // hexed by a Cursed Doll
     this.hp -= dmg;
     this.flash = big ? 0.14 : 0.1;
@@ -206,6 +221,7 @@ export class Enemy {
     }
     if (this.kind === 'brute') { shake(3); hitstop(0.12); }
     if (this.kind === 'keg') this.explode();
+    HOOKS[this.kind]?.die?.(this);
     if (this.kind === 'slime') for (const s of [-1, 1]) { // splits in two
       const e = new Enemy('slimelet', this.x + s * 5, this.y); e.ivx = s * 120; e.ivy = rand(-40, 40); G.enemies.push(e);
     }
@@ -215,7 +231,7 @@ export class Enemy {
     if (this.moon) G.onMoonDeath?.(this); // moon-touched: leaves remains you can devour (corruption.js)
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
-    for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type), this.x, this.y);
+    for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
     if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
       const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
       if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);
@@ -224,7 +240,7 @@ export class Enemy {
     // gold
     const coins = this.boss ? 20 : this.elite ? randi(7, 10) : this.kind === 'mimic' ? 12 : this.prop ? (Math.random() < (this.kind === 'urn' ? 0.35 : 0.25) ? randi(1, 2) : 0)
       : this.kind === 'slimelet' || this.kind === 'pylon' || this.kind === 'crack' ? 0 : Math.random() < 0.75 ? randi(1, 2) : 0;
-    for (let i = 0; i < coins; i++) spawnDrop('gold', this.x, this.y);
+    for (let i = coins + (def.hq && coins ? randi(0, 2) : 0); i > 0; i--) spawnDrop('gold', this.x, this.y);
     if (this.onDeath) this.onDeath(this);
   }
 
@@ -245,6 +261,7 @@ export class Enemy {
     if (this.kind === 'hound') this.houndFx(dt);   // ghost-fire on the floor
     if (this.kind === 'imp') this.impFx(dt);       // fire bombs in the air
     if (this.kind === 'banshee') this.bansheeFx(dt); // scream rings
+    HOOKS[this.kind]?.fx?.(this, dt);
     if (this.slashT > 0) this.slashT -= dt;
     if (this.stun > 0) this.stun -= dt;
     else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * (G.chillSlow ?? 0.45) : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
@@ -1452,22 +1469,23 @@ export class Enemy {
     for (let i = 0; i < 4; i++) setTimeout(() => { ring(this.x + rand(-20, 20), this.y + rand(-14, 6), i % 2 ? '#9fe0ff' : '#ffffff', 4, 50, 0.4); spark(this.x, this.y, 20, '#e6dfc8', 24, 180, 0.7); sfx.boom(); }, i * 160);
     for (let i = 0; i < 10; i++) spawnDrop(matKey(['metal', 'stone', 'leather', 'string', 'wood'][i % 5], i < 3 ? 1 : 0), this.x, this.y);
     for (const e of ['ess_moon', 'ess_frost', 'ess_venom']) spawnDrop(matKey(e, 1), this.x, this.y);
-    if (this.kind === 'golem') for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
+    if (ENEMY_DEFS[this.kind].final) for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
     // Epic and Legendary materials (for the best weapons and armor), more on deeper floors
     const BM = ['metal', 'stone', 'leather', 'string', 'wood'], ES = ['ess_ember', 'ess_frost', 'ess_storm', 'ess_moon', 'ess_gale', 'ess_venom', 'ess_stone'];
     for (let i = 0; i < 1 + Math.round(G.tier); i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
-    if (this.kind === 'golem') for (let i = 0; i < 2; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final boss
+    if (ENEMY_DEFS[this.kind].final) for (let i = 0; i < 2; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final boss
     spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
     // its trophy (for Legendary gear) and Moonstone Shards (for upgrades): one each for every knight
-    const trophy = { warden: 'crown', hound: 'fang', golem: 'core' }[this.kind], n = Math.max(1, G.knights.length);
+    const trophy = ENEMY_DEFS[this.kind].trophy || { warden: 'crown', hound: 'fang', golem: 'core' }[this.kind], n = Math.max(1, G.knights.length);
     for (let i = 0; i < n; i++) {
       if (trophy) spawnDrop(matKey(trophy), this.x, this.y);
-      for (let j = this.kind === 'golem' ? 3 : 2; j > 0; j--) spawnDrop(SHARD, this.x, this.y);
+      for (let j = ENEMY_DEFS[this.kind].final ? 3 : 2; j > 0; j--) spawnDrop(SHARD, this.x, this.y);
       spawnDrop(matKey(PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
     }
   }
 
   drawGround(ctx) {
+    HOOKS[this.kind]?.ground?.(ctx, this);
     // Regular enemies' attack warnings (set during their wind-ups): a lane for lunges, a wedge for slashes, a circle
     // where a hop lands, lines for shots. They fill in as the attack gets closer.
     const w = this.warn;
@@ -1601,6 +1619,7 @@ export class Enemy {
   }
 
   sprite() {
+    const hs = HOOKS[this.kind]?.sprite; if (hs) return hs(this);
     if (this.kind === 'bat') return Math.floor(G.t * 10 + this.seed) % 2 ? 'batB' : 'bat';
     if (this.kind === 'mimic') return this.state === 'wake' ? (Math.floor(this.t * 12) % 2 ? 'mimicOpen' : 'mimic') : this.state === 'hop' || this.state === 'chomp' || (this.state === 'wind' && this.t > 0.15) ? 'mimicOpen' : 'mimic';
     if (this.kind === 'hound') return (this.moving && Math.floor(G.t * 12) % 2 ? 'houndB' : 'hound') + (this.phase === 2 ? 'R' : '');
@@ -1611,6 +1630,7 @@ export class Enemy {
   }
 
   draw(ctx) {
+    if (HOOKS[this.kind]?.hidden?.(this)) return;
     if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
     if (this.kind === 'shadow') { G.drawShadowEnemy?.(ctx, this); return; } // a knight's shadow (corruption.js)
     if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc
@@ -1640,6 +1660,7 @@ export class Enemy {
     if (this.kind === 'golem' && this.state === 'recover' && this.t < 0.12) { sy = 0.9; sx = 1.08; }
     if (this.kind === 'pylon') sy = 1 + Math.sin(G.t * 4 + this.seed) * 0.04;
     if (this.kind === 'warden' && this.state === 'land' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
+    { const hsc = HOOKS[this.kind]?.scale?.(this); if (hsc) { sx *= hsc[0]; sy *= hsc[1]; } }
     if (this.flash > 0 && !this.boss && !this.prop) { sx *= 1.25; sy *= 0.78; } // squash when struck
     if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
     const K = (this.k || 1) + (this.elite ? 0.5 : 0); sx *= K; sy *= K; // its size
@@ -1684,6 +1705,8 @@ export class Enemy {
     ctx.drawImage(img, -Math.floor(img.width / 2), -img.height);
     ctx.restore();
     if (wd) this.drawWardenFx(ctx, wd);
+    HOOKS[this.kind]?.over?.(ctx, this);
+    if (this.crys > 0) G.drawCrys?.(ctx, this);
     if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, true);
     if (this.kind === 'golem') this.drawGolemFx(ctx, img);
     if (this.kind === 'revenant' && this.slashT > 0) { // crackling slash arc
@@ -1708,7 +1731,7 @@ export class Enemy {
     }
     if (this.elite) { ctx.fillStyle = OUT; ctx.fillRect(Math.round(this.x) - 4, top - 7, 9, 5); ctx.fillStyle = '#ffd34a'; ctx.fillRect(Math.round(this.x) - 3, top - 5, 7, 2); ctx.fillRect(Math.round(this.x) - 3, top - 6, 1, 1); ctx.fillRect(Math.round(this.x), top - 6, 1, 1); ctx.fillRect(Math.round(this.x) + 3, top - 6, 1, 1); } // crown
     if (this.hp < this.maxHp && !this.boss) {
-      const w = Math.round(12 * K * (['brute', 'revenant', 'gargoyle', 'thrall'].includes(this.kind) ? 1.3 : 1)), x0 = Math.round(this.x - w / 2);
+      const w = Math.round(12 * K * (HEAVY.has(this.kind) ? 1.3 : 1)), x0 = Math.round(this.x - w / 2);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 1, top - 1, w + 2, 4);
       ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, top, w, 2);
       ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x0, top, Math.ceil(w * this.hp / this.maxHp), 2);
@@ -1901,6 +1924,7 @@ export function updateProjectiles(dt) {
       for (const e of G.enemies) {
         if (e.dead || b.hitSet.has(e)) continue;
         if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
+          if (HOOKS[e.kind]?.reflect?.(e, b)) break; // (a mirror shield: the arrow glances off)
           b.hitSet.add(e);
           const hk = arrowKnight(b);
           if (b.weapon) {
@@ -1925,6 +1949,7 @@ export function updateProjectiles(dt) {
 
 export function drawProjectile(ctx, b) {
   const x = Math.round(b.x), y = Math.round(b.y - b.z);
+  if (b.owner === 'enemy' && PROJ_DRAW[b.kind]) { PROJ_DRAW[b.kind](ctx, b, x, y); return; }
   if (b.kind === 'arrow' || b.kind === 'bonearrow') {
     ctx.save();
     ctx.translate(x, y);
@@ -2066,3 +2091,6 @@ export function drawDrop(ctx, d) {
     ctx.fillRect(Math.round(d.x - 1), Math.round(d.y - d.z - img.height + bob - 1), 1, 1);
   }
 }
+
+// (for monsters in other files: hollows.js)
+export { HEAVY, ATTACKING, hitAll, party as partyOf, shoot, warnLane, warnEllipse, warnCone, drawShockwave, SHOCK, pickW };

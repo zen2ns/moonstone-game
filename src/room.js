@@ -25,6 +25,8 @@ import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear } from './forge.js';
 import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
+import { DUNGEONS, dungeon } from './dungeons.js';
+import { THEME_HOLLOWS, HOLLOW_THINGS, drawSconce, paintHollows, paintCaveTile } from './hollows_look.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -165,7 +167,7 @@ const TEMPLATES = {
     const f = a.thing({ kind: 'forge', x: (m.tx0 + 4) * TILE, y: (m.ty0 + 3) * TILE });
     a.block(m.tx0 + 3, m.ty0 + 2); a.block(m.tx0 + 4, m.ty0 + 2);
     G.forge = f;
-    a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon' });
+    a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon', dest: 'crypt' }); // (dest: the dungeon picked in the menu)
     a.thing({ kind: 'shrine', x: (m.tx1 - 4) * TILE + 8, y: (m.ty0 + 3) * TILE }); // the mirror shrine: change your color and name
     a.thing({ kind: 'moonstone', x: m.dcx * TILE + 8, y: m.dcy * TILE + 14 }); a.block(m.dcx, m.dcy); // the Moonstone: the skill tree (moontree.js)
     a.block(m.tx1 - 4, m.ty0 + 2);
@@ -369,6 +371,7 @@ const THEME_CRYPT = {
   cap: '#15121e', capEdge: '#2b2540', voidC: '#0b0910',
   moss: ['#2f4a2e', '#3b5a33', '#4f7a3a'], water: ['#1a3346', '#1f3b52', '#244560'], waterHi: '#4f86a8', waterEdge: '#152838',
 };
+const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS };
 
 function paintLevel(L, r) {
   const th = L.theme, c = document.createElement('canvas');
@@ -382,7 +385,8 @@ function paintLevel(L, r) {
     const X = tx * TILE, Y = ty * TILE;
     if (isFloor(tx, ty)) {
       const hall = isHall(tx, ty);
-      if (hall) { // smaller worn cobbles
+      if (th.crystal) paintCaveTile(x, hall ? 'hall' : 'floor', X, Y, r); // the Hollows: uneven cave stone, not flagstones
+      else if (hall) { // smaller worn cobbles
         for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
           x.fillStyle = pickR(r, th.hallFloor); x.fillRect(X + i * 8, Y + j * 8, 8, 8);
           x.fillStyle = th.grout; x.fillRect(X + i * 8, Y + j * 8 + 7, 8, 1); x.fillRect(X + i * 8 + 7, Y + j * 8, 1, 8);
@@ -397,11 +401,11 @@ function paintLevel(L, r) {
           let cx = X + 2 + Math.floor(r() * 12), cy = Y + 2 + Math.floor(r() * 12);
           for (let i = 0; i < 6; i++) { px(cx, cy, '#17171f'); cx = clamp(cx + Math.floor(r() * 3) - 1, X + 1, X + 14); cy = clamp(cy + (r() < 0.5 ? 1 : 0), Y + 1, Y + 14); }
         }
-        if (r() < 0.025) { // scattered bones
+        if (!th.crystal && r() < 0.025) { // scattered bones
           const bx = X + 3 + Math.floor(r() * 9), by = Y + 4 + Math.floor(r() * 9);
           x.fillStyle = '#8f8878'; x.fillRect(bx, by, 5, 1); px(bx - 1, by - 1, '#8f8878'); px(bx - 1, by + 1, '#8f8878'); px(bx + 5, by - 1, '#8f8878'); px(bx + 5, by + 1, '#8f8878');
         }
-        if (r() < 0.012) { // skull
+        if (!th.crystal && r() < 0.012) { // skull
           const bx = X + 4 + Math.floor(r() * 7), by = Y + 4 + Math.floor(r() * 7);
           x.fillStyle = '#a8a08c'; x.fillRect(bx, by, 4, 3); x.fillRect(bx + 1, by + 3, 2, 1); px(bx + 1, by + 1, '#1b1626'); px(bx + 2, by + 1, '#1b1626');
         }
@@ -412,7 +416,11 @@ function paintLevel(L, r) {
       if (r() < (room ? room.moss : 0.1) * (nearWall ? 1.6 : 0.35)) for (let i = 0; i < 10; i++) px(X + Math.floor(r() * 16), Y + Math.floor(r() * 16), pickR(r, th.moss));
     } else {
       const below = isFloor(tx, ty + 1), below2 = !below && isFloor(tx, ty + 2) && !isFloor(tx, ty + 1);
-      if (below || below2) { // brick wall face (2 tiles tall)
+      if ((below || below2) && th.crystal) { // the Hollows: a face of stacked boulders
+        paintCaveTile(x, 'face', X, Y, r);
+        if (below) { x.fillStyle = '#100d18'; x.fillRect(X, Y + 15, 16, 1); }
+        if (below2) { x.fillStyle = th.capEdge; x.fillRect(X, Y, 16, 1); }
+      } else if (below || below2) { // brick wall face (2 tiles tall)
         x.fillStyle = th.mortar; x.fillRect(X, Y, 16, 16);
         for (let row = 0; row < 2; row++) {
           const by = Y + row * 8, off = ((ty * 2 + row) % 2) * 8;
@@ -434,7 +442,7 @@ function paintLevel(L, r) {
         let near = false;
         for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (isFloor(tx + dx, ty + dy)) { near = true; break; }
         if (near) {
-          x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16);
+          if (th.crystal) paintCaveTile(x, 'cap', X, Y, r); else { x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16); }
           x.fillStyle = th.capEdge;
           if (isFloor(tx - 1, ty)) x.fillRect(X, Y, 1, 16);
           if (isFloor(tx + 1, ty)) x.fillRect(X + 15, Y, 1, 16);
@@ -476,15 +484,17 @@ function paintLevel(L, r) {
   // deep water: darker, with a rim of foam
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
     const X = tx * TILE, Y = ty * TILE, edge = (a, b) => !L.deepT[(ty + b) * L.cols + tx + a];
-    x.fillStyle = (tx + ty) % 3 ? '#14283a' : '#162d40'; x.fillRect(X, Y, 16, 16);
-    x.fillStyle = '#0e1c2a'; for (let i = 0; i < 3; i++) x.fillRect(X + Math.floor(r() * 14), Y + Math.floor(r() * 14), 3, 1);
-    x.fillStyle = '#4f86a8';
+    const dp = th.deep || { a: '#14283a', b: '#162d40', dark: '#0e1c2a', rim: '#4f86a8', foam: '#9fd0ea' };
+    x.fillStyle = (tx + ty) % 3 ? dp.a : dp.b; x.fillRect(X, Y, 16, 16);
+    x.fillStyle = dp.dark; for (let i = 0; i < 3; i++) x.fillRect(X + Math.floor(r() * 14), Y + Math.floor(r() * 14), 3, 1);
+    x.fillStyle = dp.rim;
     if (edge(0, -1)) x.fillRect(X, Y, 16, 2); if (edge(0, 1)) x.fillRect(X, Y + 14, 16, 2);
     if (edge(-1, 0)) x.fillRect(X, Y, 2, 16); if (edge(1, 0)) x.fillRect(X + 14, Y, 2, 16);
-    x.fillStyle = '#9fd0ea'; if (edge(0, -1)) for (let i = 0; i < 16; i += 4) x.fillRect(X + i + Math.floor(r() * 2), Y, 2, 1);
+    x.fillStyle = dp.foam; if (edge(0, -1)) for (let i = 0; i < 16; i += 4) x.fillRect(X + i + Math.floor(r() * 2), Y, 2, 1);
   }
-  // cobwebs in room corners
-  for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
+  // cobwebs in room corners (crystals in the Hollows)
+  if (th.crystal) paintHollows(x, L, r, isFloor, TILE);
+  else for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
     x.fillStyle = 'rgba(200,195,220,0.35)';
     for (let i = 0; i < 9; i++) { x.fillRect(cx + sx * i, cy, 1, 1); x.fillRect(cx, cy + i, 1, 1); x.fillRect(cx + sx * i, cy + i, 1, 1); }
     for (let i = 2; i < 7; i++) { x.fillRect(cx + sx * i, cy + 5, 1, 1); x.fillRect(cx + sx * 5, cy + i, 1, 1); }
@@ -540,7 +550,7 @@ const finishLevel = L => { L.staticThings = L.things.filter(t => STATIC_THINGS.h
 // The Workshop (the lobby): a forge and the portal down into the crypt.
 // Every visit is a fresh start: bare fists and a few materials (main.js: freshStart), no gold, no blessings.
 export function enterHub(opts = {}) {
-  G.run = null;
+  G.run = null; G.tierBase = 1;
   resetWorld(); G.depth = 0; setDifficulty();
   const r = mulberry32(7);
   const L = buildLevel([{ gx: 0, gy: 0, type: 'hub', tpl: 'hub', links: [] }], r, THEME_CRYPT);
@@ -560,19 +570,22 @@ export function enterHub(opts = {}) {
 // A run through the crypt is FLOORS floors. Every BOSS_EVERY-th floor has a boss: the two minibosses in random
 // order (floors 3 and 6), then the final boss (floor 9). The other floors have an open portal room instead.
 export const FLOORS = 9, BOSS_EVERY = 3;
-const MINIBOSSES = ['warden', 'hound'];
+// each dungeon's two minibosses (floors 3 and 6, in random order) and its final boss (floor 9)
+const BOSSES = { crypt: { minis: ['warden', 'hound'], final: 'golem' }, hollows: { minis: ['matriarch', 'gemcutter'], final: 'prismheart' } };
+const bosses = () => BOSSES[dungeon().key];
 export const isBossFloor = d => d >= FLOORS || d % BOSS_EVERY === 0;
-export const floorBoss = d => d >= FLOORS ? 'golem' : G.run ? G.run.order[Math.max(0, Math.floor(d / BOSS_EVERY) - 1)] : 'warden';
+export const floorBoss = d => d >= FLOORS ? bosses().final : G.run ? G.run.order[Math.max(0, Math.floor(d / BOSS_EVERY) - 1)] : bosses().minis[0];
 
 // opts.client: a joined player's browser builds the same floor from the host's seed (the host sends monsters,
 // chests and everything else that changes).
 export function newFloor(depth, opts = {}) {
   if (opts.client) G.run = opts.run;
-  else if (depth === 1 || !G.run) G.run = { order: MINIBOSSES.slice().sort(() => Math.random() - 0.5), start: G.t, kills: 0, items: 0, hits: 0 };
+  else if (depth === 1 || !G.run) { const dg = DUNGEONS[opts.dungeon] ? opts.dungeon : G.run?.dungeon || 'crypt'; G.run = { dungeon: dg, order: BOSSES[dg].minis.slice().sort(() => Math.random() - 0.5), start: G.t, kills: 0, items: 0, hits: 0 }; }
+  G.tierBase = dungeon().tierBase;
   resetWorld(); G.depth = depth; setDifficulty();
   G.seed = opts.client ? opts.seed : (Math.random() * 1e9) | 0;
   const r = mulberry32(G.seed);
-  const L = buildLevel(layoutFloor(r, isBossFloor(depth)), r, THEME_CRYPT);
+  const L = buildLevel(layoutFloor(r, isBossFloor(depth)), r, THEMES[dungeon().key]);
   finishLevel(L);
   const start = L.rooms.find(m => m.type === 'start');
   start.seen = start.visited = true;
@@ -582,12 +595,13 @@ export function newFloor(depth, opts = {}) {
     putPlayer(start);
     placeGifts(start);
   }
-  banner('FLOODED CRYPT  ' + depth + '/' + FLOORS + (depth >= FLOORS ? '  -  THE DEPTHS' : isBossFloor(depth) ? '  -  MINIBOSS' : ''));
+  banner(dungeon().name + '  ' + depth + '/' + FLOORS + (depth >= FLOORS ? '  -  THE DEPTHS' : isBossFloor(depth) ? '  -  MINIBOSS' : ''));
 }
 export function startRoom() { enterHub(); } // (called by main.js when the game starts)
 export function roomNetSetup() {
   NET.lockRoom = (m, on) => lock(m, on);
   NET.breakWall = sw => breakSecretWall(sw);
+  hostHandlers.dgn = (k, key) => { const t = G.level?.things.find(o => o.to === 'dungeon'); if (t && DUNGEONS[key]) t.dest = key; }; // a joined player picked a dungeon
   hostHandlers.use = (k, tid) => { // a joined player pressed F on something
     const t = G.level?.things.find(o => o.tid === tid);
     if (!t) return;
@@ -607,15 +621,22 @@ const POOL = [
   ['wraith', 4, 4, 9], ['lurker', 4, 4, 9], ['priest', 5, 5, 9],             // middle floors
   ['revenant', 6, 7, 9], ['gargoyle', 5, 7, 9], ['banshee', 5, 7, 9],        // deep floors
 ];
-export const poolHere = (d = G.depth) => POOL.filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
-const CAP = { priest: 1, banshee: 2, revenant: 2 }; // at most this many in one room (twice that with friends)
+export const poolHere = (d = G.depth) => (dungeon().key === "hollows" ? HOLLOWS_POOL : POOL).filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
+// The Geode Hollows (hollows.js): shardlings come in packs of 3 like rats
+const HOLLOWS_POOL = [
+  ['shardling', 1.5, 1, 5], ['glimspider', 2.5, 1, 6], ['delver', 2.5, 1, 7], ['glintmoth', 2, 1, 6], ['geode', 3, 1, 8],   // easy floors
+  ['wisp', 3.5, 3, 9], ['sentinel', 5, 3, 9],                                                                            // middle floors
+  ['geomancer', 5, 5, 9], ['prismknight', 6, 6, 9],                                                                     // deep floors
+];
+const PACK = { rat: 3, shardling: 3 };
+const CAP = { priest: 1, banshee: 2, revenant: 2, geomancer: 1, prismknight: 2, sentinel: 2 }; // at most this many in one room (twice that with friends)
 function buildWaves(m) {
   // How many monsters: set by the floor, so the crypt ramps up as you go down. Floor 1 opens with 3-5 in a small room;
   // by floor 9 a room holds 10-13 (and they're tougher kinds). Rooms deeper into a floor get a couple more, big rooms
   // a couple more, and friends add 45% each. A pack of rats counts as 2.
   // Wave rooms: the same idea spread over 2-3 smaller waves (about 30% more in total).
   const d = Math.max(1, Math.min(9, G.depth)), big = m.w * m.h > 220, n = Math.max(1, G.knights.length);
-  let total = 2.6 + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (big ? 1.5 : 0) + Math.random();
+  let total = 2.6 + (dungeon().tierBase > 1 ? 1 : 0) + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (big ? 1.5 : 0) + Math.random();
   total *= 1 + 0.45 * (n - 1);
   const nw = m.waveRoom ? (big ? 3 : 2) : 1, waves = [];
   if (m.waveRoom) total *= 1.3;
@@ -624,12 +645,12 @@ function buildWaves(m) {
   for (let i = 0; i < nw; i++) {
     let left = Math.max(2, Math.round(total / nw)); const list = [];
     while (left > 0) {
-      const opts = pool.filter(e => !(CAP[e[0]] && list.filter(k => k === e[0]).length >= CAP[e[0]] * (n > 1 ? 2 : 1)) && !(e[0] === 'rat' && left < 2));
+      const opts = pool.filter(e => !(CAP[e[0]] && list.filter(k => k === e[0]).length >= CAP[e[0]] * (n > 1 ? 2 : 1)) && !(PACK[e[0]] && left < 2));
       if (!opts.length) break;
       let r = Math.random() * opts.reduce((a, e) => a + weight(e), 0), pick = opts[0];
       for (const e of opts) if ((r -= weight(e)) < 0) { pick = e; break; }
       list.push(pick[0]); left -= 1;
-      if (pick[0] === 'rat') { list.push('rat', 'rat'); left -= 1; }
+      if (PACK[pick[0]]) { for (let j = 1; j < PACK[pick[0]]; j++) list.push(pick[0]); left -= 1; }
     }
     waves.push(list);
   }
@@ -758,7 +779,7 @@ export function updateRoom(dt) {
     G.readyPortal = null;
     for (const k of knights) k.ready = false;
     sfx.portal(); G.fadeDir = 1; broadcast(['fade']);
-    G.onFade = () => { if (rp.to === 'home') enterHub(); else newFloor(rp.to === 'dungeon' ? 1 : G.depth + 1); sendLevel(rp.to === 'home'); };
+    G.onFade = () => { if (rp.to === 'home') enterHub(); else newFloor(rp.to === 'dungeon' ? 1 : G.depth + 1, { dungeon: rp.dest }); sendLevel(rp.to === 'home'); };
   }
 }
 
@@ -833,7 +854,7 @@ export function computeInteract(k) {
     else if (t.kind === 'fountain' && !t.used && !(t.usedBy || []).includes(k.kid ?? 0)) offer(t, d, 32, 'DRINK');
     else if (t.kind === 'moonstone') offer(t, d, 30, 'THE MOONSTONE');
     else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
-    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : party().length > 1 ? 'READY' : 'ENTER');
+    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : t.to === 'dungeon' ? 'CHOOSE DUNGEON' : party().length > 1 ? 'READY' : 'ENTER');
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
   return out;
@@ -875,13 +896,13 @@ function roomCleared(m) {
   reviveAll(m);
   const cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 8;
   if (m.type === 'boss' && G.depth >= FLOORS) { // the final boss: the run is won
-    banner('CRYPT CLEARED', 'gold');
+    banner(dungeon().cleared, 'gold');
     G.level.things.push({ kind: 'portal', x: cx, y: cy - 24, to: 'home', room: m, t: 0 });
     G.level.things.push({ kind: 'chest', x: cx - 24, y: cy + 26, opened: false, t: 0, item: true, room: m, boost: 2 });
     G.level.things.push({ kind: 'chest', x: cx + 24, y: cy + 26, opened: false, t: 0, item: true, room: m, boost: 2 });
     ring(cx, cy - 24, '#b77bff', 4, 40, 0.5);
     const r = G.run || { start: G.t, kills: 0, items: 0 }, secs = Math.round(G.t - r.start);
-    const html = `Time: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}<br>Monsters slain: ${r.kills}<br>Gear found: ${r.items}<br>Bosses: ${r.order.map(k => ENEMY_DEFS[k].title.replace('THE ', '')).join(', ')}, MOON-EATER GOLEM`;
+    const html = `Time: ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}<br>Monsters slain: ${r.kills}<br>Gear found: ${r.items}<br>Bosses: ${r.order.map(k => ENEMY_DEFS[k].title.replace('THE ', '')).join(', ')}, ${ENEMY_DEFS[bosses().final].title.replace('THE ', '')}`;
     broadcast(['win', html]);
     G.onWin?.(html);
   } else if (m.type === 'boss') {
@@ -1068,6 +1089,7 @@ export function thingsToDraw(cam) {
 }
 function drawThing(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y);
+  if (G.level?.theme?.crystal && HOLLOW_THINGS[t.kind]) { HOLLOW_THINGS[t.kind](ctx, t, x, y); return; } // (crystal versions)
   switch (t.kind) {
     case 'pillar': {
       ctx.fillStyle = OUT; ctx.fillRect(x - 8, y - 36, 16, 37);
@@ -1159,9 +1181,10 @@ function drawThing(ctx, t) {
       break;
     }
     case 'portal': {
-      const k = Math.min(1, (t.t || 0) / 0.6);
+      const k = Math.min(1, (t.t || 0) / 0.6), dg = t.dest ? DUNGEONS[t.dest] : dungeon();
+      if (t.to === 'dungeon' && G.interact?.t !== t) pixelText(ctx, dg.name, x, y - 44, dg.color); // (hidden while the F prompt shows)
       for (let i = 0; i < 3; i++) {
-        ctx.strokeStyle = ['#4a1d7a', '#b77bff', '#e0c8ff'][i]; ctx.lineWidth = 3 - i;
+        ctx.strokeStyle = dg.ring[i]; ctx.lineWidth = 3 - i;
         ctx.beginPath(); ctx.ellipse(x, y - 14, (12 - i * 3) * k, (18 - i * 4) * k, 0, 0, TAU); ctx.stroke();
       }
       ctx.fillStyle = 'rgba(20,6,40,0.8)'; ctx.beginPath(); ctx.ellipse(x, y - 14, 9 * k, 14 * k, 0, 0, TAU); ctx.fill();
@@ -1178,10 +1201,12 @@ function drawThing(ctx, t) {
 export function levelLights(cam, flick) {
   const L = G.level, out = [];
   if (!L) return out;
-  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 120)) out.push([t.x, t.y, 110 + flick, 0.9, '#ff8a3d', 0.2]);
+  const th = L.theme || {};
+  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 120)) out.push([t.x, t.y, 110 + (th.crystal ? 0 : flick), 0.9, th.torch || '#ff8a3d', 0.2]);
   for (const t of L.things) {
     if (!onScreen(t.x, t.y, cam, 100)) continue;
-    if (t.kind === 'candle') out.push([t.x, t.y - 8, 56 + flick, 0.75, '#ffb35c', 0.18]);
+    if (t.kind === 'candle') out.push([t.x, t.y - 8, 56 + (th.crystal ? 0 : flick), 0.75, th.candle || '#ffb35c', 0.18]);
+    else if (th.crystal && (t.kind === 'pillar' || t.kind === 'bigpillar')) out.push([t.x, t.y - 20, t.kind === 'pillar' ? 50 : 80, 0.6, '#7fe8ff', 0.15]);
     else if (t.kind === 'statue') out.push([t.x, t.y - 24, 26, 0.5, '#7fe8ff', 0.2]);
     else if (t.kind === 'fountain') out.push([t.x, t.y - 12, t.used ? 40 : 80, 0.8, '#7fd6f0', t.used ? 0.1 : 0.3]);
     else if (t.kind === 'portal') out.push([t.x, t.y - 14, 70, 0.9, '#b77bff', 0.35]);
@@ -1254,6 +1279,7 @@ export function drawChest(ctx, c) {
 }
 
 export function drawTorch(ctx, t) {
+  if (G.level?.theme?.crystal) { drawSconce(ctx, t); return; }
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
   const f = Math.floor(G.t * 9 + t.x) % 3;
   ctx.fillStyle = '#c23a1d'; ctx.fillRect(t.x - 2, t.y - 4, 5, 4);

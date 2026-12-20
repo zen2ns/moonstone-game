@@ -31,6 +31,7 @@ import { accIcon } from './accessories.js';
 import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
 import { treeStats } from './moontree.js';
 import { startFight, lockRoom, poolHere, FLOORS, reviveAll } from './room.js';
+import { dungeon } from './dungeons.js';
 
 // ---------------- the pool of special rooms (weights: how often each shows up)
 export const SPECIAL_POOL = [
@@ -82,8 +83,8 @@ const priceFor = t => t.price ? Math.max(1, Math.round(t.price * (1 - Math.min(0
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
   n += partySize() - 1; // more knights, more monsters
-  const pool = poolHere().filter(e => e[0] !== 'mite' && e[0] !== 'priest'), out = [];
-  const tough = pool.filter(e => e[0] !== 'bat' && e[0] !== 'imp');
+  const pool = poolHere().filter(e => !['mite', 'priest', 'geomancer'].includes(e[0])), out = [];
+  const tough = pool.filter(e => !['bat', 'imp', 'shardling', 'glintmoth'].includes(e[0]));
   for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
   return out;
 };
@@ -441,7 +442,7 @@ export const SPECIAL = {
       t.woke = true; t.t = 0;
       dust(t.x, t.y, 20, '#8a83a0'); spark(t.x, t.y, 20, '#c4bfd6', 20, 140); sfx.boom(); shake3();
       banner('THE CHAMPION AWAKENS', 'red');
-      G.glyphs.push({ kind: G.tier >= 1.5 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
+      G.glyphs.push({ kind: dungeon().key === 'hollows' ? (G.tier >= 4 ? 'prismknight' : 'sentinel') : G.tier >= 1.5 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
       startFight(t.room, [], () => { banner('CHAMPION DEFEATED', 'gold'); reward(t, t.x, t.y + 24, { gold: 12 }); });
     },
     draw(ctx, t) {

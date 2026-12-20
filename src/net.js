@@ -394,6 +394,7 @@ function onHostMessage(kid, msg) {
     case 'cast': if (runeIn(msg[1])) { G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
+    case 'dgn': hostHandlers.dgn && hostHandlers.dgn(k, msg[1]); break; // picked a dungeon at the Workshop portal
     case 'drop': dropFrom(k, msg[1] || {}); break;
     case 'mir': replay(k, msg[1], msg[3]); broadcast(['mir', msg[1], kid, msg[3]], kid); break; // a guest's weapon special: show it here and to the others
     case 'full': { const c = NET.conns.get(kid); if (c) c.needFull = true; break; } // they missed something: send a full copy

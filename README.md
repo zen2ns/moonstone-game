@@ -326,7 +326,12 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
-## The dungeon: Flooded Crypt
+## The dungeons
+The Workshop portal opens a menu of dungeons: pick one and everyone goes through together (any knight can pick). There are two so far:
+- **The Flooded Crypt** (Common to Rare gear): the first dungeon, below.
+- **The Geode Hollows** (Rare to Epic gear): a deep crystal cave, harder from the first floor (see its section). For now it's open from the start for testing; later it will unlock after you beat the Crypt.
+
+## The Flooded Crypt
 A run is **9 random floors**, each a little harder than the last. Floors 3 and 6 end in a **miniboss** (the Drowned Warden and the Crypt Hound, in random order); floor 9 ends in the **final boss**, the Moon-Eater Golem. Every other floor has a **portal room** instead, with the portal already open: rush straight to it, or explore the whole floor first and come back. Beat it for a victory screen with your time, kills and gear found, two treasure chests and a portal home to the Workshop. Ready up at the Workshop portal to start a run.
 
 Press **F** to use things: chests, the moon spring, portals and forges.
@@ -383,6 +388,21 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
   - **Floors 7-9, Banshee** (Ice): screams out a ring of freezing sound (dash through it; two rings on floors 8-9), throws a fan of icy wisps, and fades out to reappear near you.
 - **Farming essences:** every element has monsters that drop its essence (the essence tooltip says which). Fire: Cinder Imps. Ice: Banshees. Lightning: Revenants. Moon: Bone Priests and ghosts. Wind: Wraiths. Poison: Bog Lurkers and slimes. Earth: Shieldbearers and Gargoyles. Elite versions always drop their essence.
 
+## The Geode Hollows
+The second dungeon: **9 floors** of glowing crystal caves, with its own rock (uneven stone slabs and boulder walls with crystal seams), crystal clusters instead of pillars, split geodes instead of tombs, crystal sconces and its own music (crystal bells, a soft choir, dripping water). It starts where the Crypt ends: monsters are as tough on floor 1 as on the Crypt's floor 9 and keep getting tougher. Chests and shops lean on **Rare and Epic** gear, and Hollows monsters drop their materials at **Rare quality or better** (sometimes Epic). New materials: **Raw Quartz**, **Glimmer Silk** and **Glowing Ore**, plus a trophy from each boss.
+- **Shardling**: tiny crystal crabs in packs of three. They skitter around you, then dart in.
+- **Glimmer Spider**: circles you, then leaps onto a red circle or spits a fan of web.
+- **Hollow Delver**: an undead miner. A pickaxe swing up close, lit dynamite from range (a red circle shows where it lands).
+- **Glintmoth**: harmless up close, but flings glittering dust at you that bursts a moment later. Step out of the circle.
+- **Living Geode**: a rock that barely takes damage while shut (charged hits crack it open). It opens up to fire crystal shards: hit it then.
+- **Prism Wisp**: keeps its distance and fires a beam of light down a dashed line, then blinks away.
+- **Crystal Sentinel**: a heavy golem. Slams a line of crystal spikes toward you, and stomps if you get close.
+- **Geomancer**: a kobold caster that covers other monsters in **crystal armor** (soaks damage until it shatters) or raises spikes under you. Kill it first; it blinks away if you rush it.
+- **Prism Knight**: a mirror shield that blocks hits and **deflects arrows** from the front (charged hits break its guard; get behind it), a two-hit sword combo and a shield rush.
+- **Miniboss: The Crystal Matriarch.** A giant crystal spider. It leaps onto a red circle and bursts into shards on landing, sprays fans of web, and lays **egg sacs** that hatch into Shardlings (break them first). Below half health it rages: more of everything, plus crystal legs that stab up out of the floor under you.
+- **Miniboss: The Gemcutter.** A giant undead miner with a crystal pickaxe. A huge slam in front of him splits the floor into a line of spikes, he throws dynamite at everyone, brings down the ceiling (falling rocks), and charges down a lane: dodge and he hits the wall, **dazed**. Below half health his lantern turns red: faster, and his slams split into three lines.
+- **Final boss: The Prism Heart.** A floating crystal heart. Beams of light sweep around the room (stay in the gaps, or dash through), crystal rains from the ceiling, a shockwave rolls out (dash through it) and shards burst in every direction. At 2/3 and 1/3 health it raises **four prisms** that shield it (and fire beams of their own): break them all to expose the heart. Below 1/3 it blazes pink: more beams, faster.
+
 How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a random tree from the start (plus a few loops), the boss (or portal) room takes the farthest dead end, and each room picks a template. Special rooms live in `src/specials.js` (templates, the things in them, and the pool with how often each shows up); blessings are in `src/blessings.js`. To add a room type or a new dungeon theme later, add a template to `TEMPLATES` or swap `THEME_CRYPT` and the enemy pool in `buildWaves`.
 
 ## Project layout
@@ -392,6 +412,8 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.
 - `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
+- `src/dungeons.js`: the list of dungeons (name, gear range, difficulty, colors) and the dungeon menu at the Workshop portal. **Add a new dungeon here first.**
+- `src/hollows.js`: the Geode Hollows' monsters and bosses (stats, behavior, and their hazards: spikes, dynamite, beams). `src/hollows_sprites.js`: their pixel art. `src/hollows_look.js`: the cave's look (rock, crystals, crystal props).
 - `src/world.js`: tile collision, sliding along walls, steering around pillars.
 - `src/armor.js`: armor pieces, protection and speed.
 - `src/acc_data.js`: every accessory (stats, ability, colors). `src/accessories.js`: what the abilities do and how capes and charms are drawn.
@@ -408,6 +430,6 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sound effects (layered foley: noise, impacts, metal, bells, reverb; no audio files).
-- `src/music.js`: five looping music tracks composed in code (lobby, Workshop, dungeon, shadow, boss), rendered once in the background and picked every frame.
+- `src/music.js`: six looping music tracks composed in code (lobby, Workshop, the Crypt, the Hollows, shadow, boss), rendered once in the background and picked every frame.
 
 No build step. To run it locally, serve the folder with any static web server (ES modules don't load from `file://`).

@@ -327,6 +327,7 @@ export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], 
 export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, exclude = [] } = {}) {
   const d = G.tier + boost;
   const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
+  if (G.depth && G.tierBase > 1) { weight[0] *= 0.25; weight[3] = Math.min(weight[3], 1.2); } // harder dungeons: mostly Rare and Epic
   let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
   while (q < 3 && r >= weight[q]) r -= weight[q++];
   const owned = new Set(G.items.map(i => i.type));

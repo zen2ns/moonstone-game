@@ -128,6 +128,20 @@ body.playing #hud { opacity: 1; }
 }
 #overlay.show, #dead.show, #win.show { display: flex; }
 #win { cursor: pointer; }
+#dungeons { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.7); font-size: calc(var(--s) * 3px); z-index: 5; }
+#dungeons.show { display: flex; }
+.dg-panel { text-align: left; padding: calc(var(--s) * 6px); }
+#dg-close { cursor: pointer; color: #857d97; }
+#dg-close:hover { color: #fff; }
+#dg-list { display: flex; gap: calc(var(--s) * 5px); margin: calc(var(--s) * 4px) 0; }
+.dg-card { --dc: #b77bff; width: calc(var(--s) * 82px); padding: calc(var(--s) * 4px); border: calc(var(--s) * 1px) solid #3d3750; background: #1b1626; cursor: pointer; display: flex; flex-direction: column; gap: calc(var(--s) * 2px); }
+.dg-card:hover { border-color: var(--dc); box-shadow: 0 0 calc(var(--s) * 8px) color-mix(in srgb, var(--dc) 40%, transparent); }
+.dg-card.on { border-color: var(--dc); }
+.dg-name { color: var(--dc); font-size: calc(var(--s) * 4px); }
+.dg-gear { color: #ffe066; }
+.dg-blurb { color: #c4bfd6; line-height: 1.4; }
+.dg-floors { color: #857d97; margin-top: auto; }
+
 #win-stats { color: #ffe066; margin: calc(var(--s) * 4px) 0; }
 #overlay { cursor: pointer; }
 .panel { text-align: center; padding: calc(var(--s) * 10px); border: calc(var(--s) * 1px) solid #4f4769; background: #13101b; box-shadow: 0 0 0 calc(var(--s) * 1px) #1b1626, 0 0 calc(var(--s) * 30px) rgba(95, 216, 255, 0.15); }

@@ -112,6 +112,7 @@ const BONES = ['skeleton', 'archer', 'bulwark', 'priest', 'revenant', 'warden', 
 const GOO = ['slime', 'slimelet', 'lurker'];
 const SPIRIT = ['ghost', 'wraith', 'banshee', 'shadow'];
 const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem', 'thrall'];
+const CRYSTAL = ['shardling', 'geode', 'wisp', 'sentinel', 'prismknight', 'glintmoth', 'prismheart', 'prism'];
 
 export const sfx = {
   // ---- weapons and combat
@@ -135,7 +136,8 @@ export const sfx = {
     tone(g, 'sine', vary(big ? 300 : 420), big ? 120 : 180, big ? 0.09 : 0.05, big ? 0.32 : 0.22);            // a light punch (no big thud)
     if (big) clicks(o, 5, 0.08, 0.14, { f: 3200 }); },
   kill: kind => { if (!ok() || busy('kill', 40)) return; const o = out(1, 0.25);
-    if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(240), 0.1, 0.18); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
+    if (CRYSTAL.includes(kind)) { ring(o, vary(2900), 0.35, 0.1, { ratios: [1, 2.41, 3.93] }); clicks(o, 12, 0.3, 0.22, { f: 5200, q: 6, d: 0.03 }); noise(o, 0.16, 0.3, { type: 'highpass', f: 3800 }); thump(o, vary(200), 0.08, 0.12); }
+    else if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(240), 0.1, 0.18); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
     else if (GOO.includes(kind)) { noise(o, 0.3, 0.55, { type: 'lowpass', f: 1800, f2: 220, q: 9 }); tone(o, 'sine', vary(320), 90, 0.2, 0.3); noise(o, 0.12, 0.25, { type: 'lowpass', f: 700, q: 6, delay: 0.1 }); }
     else if (SPIRIT.includes(kind)) { tone(o, 'sine', vary(780), 230, 0.7, 0.14, { a: 0.03 }); tone(o, 'sine', vary(790), 236, 0.7, 0.12, { a: 0.03 }); noise(o, 0.6, 0.25, { f: 1500, f2: 350, q: 2, a: 0.05 }); }
     else if (HEAVY.includes(kind)) { thump(o, vary(120), 0.3, 0.45); noise(o, 0.45, 0.5, { type: 'lowpass', f: 1000, f2: 140 }); clicks(o, 8, 0.35, 0.18, { f: 1400, delay: 0.05 }); }
