@@ -227,11 +227,12 @@ const WS_THINGS = {
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
       R_(ctx, x - 13, y - 6, 3, 8, OUT); R_(ctx, x + 10, y - 6, 3, 8, OUT); R_(ctx, x - 12, y - 6, 1, 7, '#6b4a2e'); R_(ctx, x + 11, y - 6, 1, 7, '#6b4a2e');
-      R_(ctx, x - 16, y - 24, 32, 19, OUT); R_(ctx, x - 15, y - 23, 30, 17, '#5a3e26'); R_(ctx, x - 15, y - 23, 30, 1, '#7a5636'); R_(ctx, x - 15, y - 15, 30, 1, '#4a321e');
+      // two planks: 9 rows on top, 10 below the seam (each line of text is 7 rows with its outline, centered in its plank)
+      R_(ctx, x - 16, y - 28, 32, 24, OUT); R_(ctx, x - 15, y - 27, 30, 22, '#5a3e26'); R_(ctx, x - 15, y - 27, 30, 1, '#7a5636'); R_(ctx, x - 15, y - 17, 30, 1, '#3a2614'); R_(ctx, x - 15, y - 16, 30, 1, '#7a5636');
       const ds = G.enemies.filter(e => e.kind === 'dummy'), last = ds.sort((a, b) => (b.hitAt || 0) - (a.hitAt || 0))[0];
       const total = last?.streak || 0, dps = last?.dps || 0;
-      pixelText(ctx, String(total), x, y - 18, total ? '#ffe066' : '#8a7a60');
-      pixelText(ctx, dps + '/S', x, y - 10, dps ? '#ffb35c' : '#8a7a60');
+      pixelText(ctx, String(total), x, y - 24, total ? '#ffe066' : '#8a7a60');
+      pixelText(ctx, dps + '/S', x, y - 13, dps ? '#ffb35c' : '#8a7a60');
     },
   },
   stall: { // a market stall with a midnight-blue awning and a moon on it; a hooded Moon Knight minds it
