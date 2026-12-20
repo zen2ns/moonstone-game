@@ -23,7 +23,7 @@ import { sfx } from './sfx.js';
 import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType, rollQuality, SHARD } from './materials.js';
 import { TILE } from './world.js';
 import { addItem } from './weapons.js';
-import { RECIPES, baseName, rollGear, rarityOf } from './forge.js';
+import { RECIPES, baseName, rollGear, rarityOf, foundTier, goldScale } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
@@ -65,11 +65,12 @@ function freshPicks(list, n) {
 const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70, 140][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
-  if (!iconCache[type + G.crystal]) iconCache[type + G.crystal] = type.startsWith('rune_') ? runeIcon(type.slice(5), 1) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal); // (shops can sell accessories too)
-  return iconCache[type + G.crystal];
+  const ck = type + G.crystal + foundTier(type);
+  if (!iconCache[ck]) iconCache[ck] = type.startsWith('rune_') ? runeIcon(type.slice(5), foundTier(type)) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal); // (shops can sell accessories too)
+  return iconCache[ck];
 }
 export function giveGear(type, x, y, verb = 'FOUND') {
-  addItem(type); if (G.run) G.run.items++;
+  const it = addItem(type); if (foundTier(type) > 1) it.tier = foundTier(type); if (G.run) G.run.items++;
   banner(verb + ': ' + baseName(type).toUpperCase(), 'gold');
   addText(x, y - 30, 'NEW GEAR! (I)', '#ffe066', true);
   sfx.chest();
@@ -305,9 +306,9 @@ export const SPECIAL = {
   // Gambling shrine: a golden idol. Feed it gold, it spins three reels.
   gamble: {
     range: 30,
-    label: t => t.spin > 0 ? null : t.uses >= (t.max || 4) ? null : `GAMBLE  ${10 + t.uses * 5}G`,
+    label: t => t.spin > 0 ? null : t.uses >= (t.max || 4) ? null : `GAMBLE  ${Math.round((10 + t.uses * 5) * goldScale())}G`,
     use(t) {
-      const cost = 10 + t.uses * 5;
+      const cost = Math.round((10 + t.uses * 5) * goldScale());
       if (G.gold < cost) { addText(t.x, t.y - 40, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
       G.gold -= cost; t.uses++; t.spin = 1.1; t.cost = cost; t.luck = !!treeStats().gambleLuck; t.max = Math.max(t.max || 4, 4 + (treeStats().gambleUses || 0)); // (Double or Nothing) sfx.chime();
     },
@@ -319,7 +320,7 @@ export const SPECIAL = {
       let r = Math.random(); const x = t.x, y = t.y + 14;
       if (t.luck && r < 0.35) r = 0.35 + Math.random() * 0.65; // Idol's Favor: it almost never comes up empty
       if (r < 0.35) { t.result = 'NOTHING... THE IDOL LAUGHS'; sfx.fizzle(); }
-      else if (r < 0.57) { t.result = 'DOUBLE GOLD!'; coins(t.cost * 2, x, y); sfx.crystal(); }
+      else if (r < 0.57) { t.result = 'DOUBLE GOLD!'; coins(Math.round(t.cost * 2 / goldScale()), x, y); sfx.crystal(); }
       else if (r < 0.8) { t.result = 'MATERIALS'; mats(5, x, y); sfx.chest(); }
       else if (r < 0.9) { t.result = 'ESSENCE!'; for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), x, y); sfx.crystal(); }
       else if (r < 0.97) { t.result = 'JACKPOT: GEAR!'; giveGear(rollGear({ boost: 1.5 }), x, y, 'JACKPOT'); }
@@ -366,7 +367,7 @@ export const SPECIAL = {
       startFight(t.room, [foesFor(2 + Math.min(2, Math.round(G.tier) - 1), 2)], () => {
         t.opened = true; t.t = 0; sfx.chest(); banner('THE CURSE IS BROKEN', 'gold');
         giveGear(rollGear({ boost: 1 }), t.x, t.y);
-        coins(14, t.x, t.y); for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], 1), t.x, t.y);
+        coins(14, t.x, t.y); for (let i = 0; i < 2; i++) spawnDrop(matKey(ESSENCES[randi(0, ESSENCES.length - 1)], G.tierBase > 1 && Math.random() < 0.35 ? 2 : 1), t.x, t.y);
         spark(t.x, t.y, 8, '#e0b0ff', 24, 130, 0.7);
       });
     },

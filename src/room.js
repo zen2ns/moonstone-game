@@ -23,7 +23,7 @@ import { sfx } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free } from './world.js';
 import { addItem } from './weapons.js';
-import { RECIPES, baseName, rollGear } from './forge.js';
+import { RECIPES, baseName, rollGear, foundTier } from './forge.js';
 import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
 import { DUNGEONS, dungeon } from './dungeons.js';
 import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThingsToDraw } from './hollows_rooms.js';
@@ -943,7 +943,7 @@ function openChest(c) {
   if (Math.random() < 0.5 + (c.boost || 0) * 0.25 + (treeStats().chestShard || 0)) spawnDrop(SHARD, c.x, c.y - 2);
   if (c.item) { // a piece of gear (rarer the deeper you are; boss chests are better)
     const type = rollGear({ kinds: ['weapon', 'armor', 'rune', 'accessory'], boost: c.boost || 0 });
-    addItem(type); if (G.run) G.run.items++;
+    const it = addItem(type); if (foundTier(type) > 1) it.tier = foundTier(type); if (G.run) G.run.items++;
     banner('FOUND: ' + baseName(type).toUpperCase(), 'gold');
     addText(c.x, c.y - 30, 'NEW GEAR! (I)', '#ffe066', true);
   }

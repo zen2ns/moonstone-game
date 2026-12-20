@@ -396,11 +396,12 @@ The second dungeon: **9 floors** of glowing crystal caves, with its own rock (un
 - **Glintmoth**: harmless up close, but flings glittering dust at you that bursts a moment later. Step out of the circle.
 - **Living Geode**: a rock that barely takes damage while shut (charged hits crack it open). It opens up to fire crystal shards: hit it then.
 - **Its own rooms:** crystal groves, a ring of crystals around an obelisk, slanted rows of stalagmites, a glowing underground lake, an old miners' camp, twin split geodes, and a crystal boss arena. Crates and urns become ore crates and crystal nodes.
+- **Richer special rooms:** the shop sells Rare and Epic gear, the witch's runes (and runes in chests) come already forged to Tier II, gold is worth 1.5x (and the gambling idol costs more to match), and cursed chests can hold Epic essences.
 - **Its own traps** (they hurt monsters too, so lure them in):
   - **Resonance crystals**: tall crystals that hum and glow while a red circle fills, then pulse out a shockwave. The two rows take turns.
   - **Prism lenses**: crystals set in the side walls. A dashed line, then a beam of light across the room.
   - **Stalactites**: you can make them out hanging in the dark above their shadows. Walk under one and it shakes loose (red circle), then drops.
-  - **Brittle crystal floor**: violet patches that crack when you step on them and shatter a moment later. Keep moving (dashing over is safe). They grow back.
+  - **Brittle crystal floor**: patches of glowing violet veins grown into the stone that crack when you step on them and shatter a moment later. Keep moving (dashing over is safe). They grow back.
   - **Mine carts**: rails across the room flash red and rumble, then a cart full of ore comes barreling through.
   - **Volatile geodes**: the Hollows' powder kegs. Hit one and it bursts in a shower of crystal, setting off others nearby.
 - **Prism Wisp**: keeps its distance and fires a beam of light down a dashed line, then blinks away.

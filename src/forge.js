@@ -324,6 +324,10 @@ export function describe(stats, kind) {
 export const RARITY = TIER_NAME.map((name, i) => ({ name, color: TIER_COLOR[i], scale: [1, 1.7, 2.5, 3.4, 4.3][i] }));
 
 // Random gear for chests and shops. Rarer gear gets likelier deeper in the crypt (`boost` = extra depth).
+// Runes found (or given by the witch) in the harder dungeons come already forged up once: Tier II.
+export const foundTier = type => type.startsWith('rune_') && G.depth && G.tierBase > 1 ? 2 : 1;
+// Gold is worth more in the harder dungeons, to keep up with their prices (each coin counts 1.5x in the Hollows).
+export const goldScale = () => G.depth && G.tierBase > 1 ? 1 + (G.tierBase - 1) * 0.25 : 1;
 export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, exclude = [] } = {}) {
   const d = G.tier + boost;
   const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];

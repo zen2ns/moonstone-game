@@ -245,21 +245,35 @@ export function drawHollowsGround(ctx, onScreen) {
     if (h.k === 'brittle') {
       const X = h.tx * TILE, Y = h.ty * TILE;
       if (h.st === 'broken') { // a shallow pit of broken crystal, regrowing
-        ctx.fillStyle = '#0f0c18'; ctx.fillRect(X + 1, Y + 1, 14, 14);
+        ctx.fillStyle = '#0f0c18'; ctx.globalAlpha = 0.85; ctx.fillRect(X + 2, Y + 1, 12, 14); ctx.fillRect(X + 1, Y + 2, 14, 12); ctx.globalAlpha = 1;
         const k = Math.min(1, h.t / 4.5); ctx.fillStyle = GEM.amethyst.D; for (const [sx, sy] of [[3, 4], [9, 3], [6, 9], [11, 11], [2, 12]]) ctx.fillRect(X + sx, Y + sy, 2, Math.max(1, Math.round(3 * k)));
         continue;
       }
-      // a thin sheet of violet crystal over the floor: faceted, with a bright rim only around the patch's outline
+      // crystal grown into the floor itself: a see-through violet tint (the stones show through), glowing veins that
+      // run on from tile to tile, a few crystals set in the stone, and a soft dithered fringe where the patch ends
       const B = L._brit ||= new Set(L.hx.filter(o => o.k === 'brittle').map(o => o.tx + ',' + o.ty)), has = (dx, dy) => B.has((h.tx + dx) + ',' + (h.ty + dy));
-      const s = ((h.tx * 7 + h.ty * 13) % 4);
-      ctx.fillStyle = '#34224f'; ctx.fillRect(X, Y, 16, 16);
-      ctx.fillStyle = '#4a2f74'; [[1, 1, 7, 6], [9, 2, 6, 5], [2, 9, 5, 6], [8, 8, 7, 7]].forEach(([fx, fy, fw, fh], i) => { if ((i + s) % 4 !== 0) ctx.fillRect(X + fx, Y + fy, fw, fh); });
-      ctx.fillStyle = '#6a45a0'; ctx.fillRect(X + 2 + s, Y + 2, 3, 1); ctx.fillRect(X + 10, Y + 9 + (s % 2), 3, 1);
-      if (Math.sin(G.t * 1.7 + h.tx * 3 + h.ty) > 0.93) { ctx.fillStyle = '#e8ccff'; ctx.fillRect(X + 4 + s * 2, Y + 4 + s, 1, 1); } // a glint
-      ctx.fillStyle = '#a86ae8';
-      if (!has(0, -1)) ctx.fillRect(X, Y, 16, 1); if (!has(-1, 0)) ctx.fillRect(X, Y, 1, 16);
-      ctx.fillStyle = '#1f1430';
-      if (!has(0, 1)) ctx.fillRect(X, Y + 15, 16, 1); if (!has(1, 0)) ctx.fillRect(X + 15, Y, 1, 16);
+      const hs = (a, b) => ((a * 73856093) ^ (b * 19349663)) >>> 0, s = hs(h.tx, h.ty);
+      const pulse = h.st === 'crack' ? 0.25 + 0.2 * Math.sin(G.t * 30) : 0;
+      ctx.globalAlpha = 0.13 + pulse; ctx.fillStyle = '#8a52d8'; ctx.fillRect(X + 1, Y + 1, 14, 14);
+      ctx.globalAlpha = 0.07 + pulse / 2; // the fringe: solid toward neighbours, checkered where the patch ends
+      for (let i = 0; i < 16; i++) {
+        if (has(0, -1) || i % 2) ctx.fillRect(X + i, Y, 1, 1); if (has(0, 1) || (i + 1) % 2) ctx.fillRect(X + i, Y + 15, 1, 1);
+        if (has(-1, 0) || i % 2) ctx.fillRect(X, Y + i, 1, 1); if (has(1, 0) || (i + 1) % 2) ctx.fillRect(X + 15, Y + i, 1, 1);
+      }
+      // veins: from a point inside the tile to a point on each shared edge (both tiles agree where it is)
+      const cx = X + 5 + (s % 6), cy = Y + 5 + ((s >> 3) % 6);
+      const ends = [];
+      if (has(1, 0)) ends.push([X + 16, Y + 3 + hs(h.tx + 1, h.ty * 2) % 10]); if (has(-1, 0)) ends.push([X, Y + 3 + hs(h.tx, h.ty * 2) % 10]);
+      if (has(0, 1)) ends.push([X + 3 + hs(h.tx * 2, h.ty + 1) % 10, Y + 16]); if (has(0, -1)) ends.push([X + 3 + hs(h.tx * 2, h.ty) % 10, Y]);
+      if (!ends.length) ends.push([X + 2, Y + 13]);
+      ctx.globalAlpha = 0.75 + pulse; ctx.fillStyle = h.st === 'crack' ? '#e8ccff' : '#b07cf8';
+      for (const [ex, ey] of ends) { const n = Math.max(Math.abs(ex - cx), Math.abs(ey - cy)); for (let i = 0; i <= n; i++) { const t = i / (n || 1); ctx.fillRect(Math.round(cx + (ex - cx) * t + (i % 5 === 2 ? 1 : 0)), Math.round(cy + (ey - cy) * t), 1, 1); } }
+      ctx.globalAlpha = 1;
+      if (s % 3 === 0) { // a little crystal set into the stone
+        const gx = X + 3 + (s >> 5) % 9, gy = Y + 3 + (s >> 9) % 9;
+        ctx.fillStyle = '#2a1a40'; ctx.fillRect(gx - 1, gy - 1, 4, 3); ctx.fillStyle = '#7a4ac0'; ctx.fillRect(gx, gy - 1, 2, 2); ctx.fillStyle = '#c9a0ff'; ctx.fillRect(gx, gy - 1, 1, 1);
+      }
+      if (Math.sin(G.t * 1.7 + h.tx * 3 + h.ty) > 0.93) { ctx.fillStyle = '#e8ccff'; ctx.fillRect(cx, cy, 1, 1); } // a glint
       if (h.st === 'crack') { // cracks spreading
         const k = h.t / 0.55; ctx.fillStyle = '#ffffff';
         for (const [ax, ay, dx, dy] of [[8, 8, 1, 1], [8, 8, -1, 1], [8, 8, 1, -1], [8, 8, -1, -1], [8, 8, 0, 1]]) for (let i = 0; i < Math.round(7 * k); i++) ctx.fillRect(X + ax + dx * i, Y + ay + dy * i + (i % 2), 1, 1);

@@ -8,6 +8,7 @@ import { matColor, matKey, matName, PARTS, SHARD, MATERIALS, rollQuality } from 
 import { addItem } from './weapons.js';
 import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
 import { blessStats } from './blessings.js';
+import { goldScale } from './forge.js';
 import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
@@ -2041,7 +2042,7 @@ function pickUp(d, p) {
       d.dead = true;
       if (d.type === 'heal') { p.heal(8); sfx.heal(); addText(p.x, p.y - 22, '+8', '#7dff9a'); return; }
       if (d.type === 'gold') {
-        G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
+        G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)) * goldScale(); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
         G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.coin(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
       }
       if (d.type === 'item') {
