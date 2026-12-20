@@ -29,6 +29,7 @@ import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, cre
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
+import { initWorkshop, cutDaylight, usePool } from './workshop.js';
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -60,6 +61,7 @@ initUI();
 initForge();
 initDungeonMenu();
 initCorruption();
+initWorkshop();
 initTree();
 function $(id) { return document.getElementById(id); }
 initNet();
@@ -96,7 +98,7 @@ NET.onClosed = () => { $('dead').querySelector('h2').textContent = 'HOST LEFT'; 
 // A joined player builds each level from the host's seed.
 NET.onLevel = info => {
   if (info.fresh) freshStart();
-  if (info.hub) enterHub({ client: true }); else newFloor(info.depth, { client: true, seed: info.seed, run: info.run });
+  if (info.hub) { G.ws = info.ws; enterHub({ client: true }); } else newFloor(info.depth, { client: true, seed: info.seed, run: info.run });
   const pos = info.pos[NET.myKid];
   if (pos) { G.me.x = pos[0]; G.me.y = pos[1]; }
   G.me.ivx = G.me.ivy = 0; G.me.ready = false;
@@ -231,6 +233,7 @@ function onKey(code, repeat) {
     openDungeonMenu(t.dest, key => { if (isClient()) toHost(['dgn', key]); else t.dest = key; G.useKey = true; });
     return;
   }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonpool') { usePool(G.interact.t); return; } // (your own skill tree: done here, not by the host)
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
@@ -451,7 +454,7 @@ function render() {
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawNameTags();
   drawTexts(ctx);
-  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26), '#ffe066');
+  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26) * (1 + (G.interact.t.stage || 0) * 0.14), '#ffe066'); // (stage: the Workshop's growing Moonstone)
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
 
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
@@ -591,6 +594,7 @@ function drawLighting(sx, sy, cam) {
     lctx.fillStyle = g;
     lctx.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
   }
+  if (G.level?.hub) cutDaylight(lctx, cam); // (the Workshop: no darkness past the edge of the night, only sunlight)
   ctx.save();
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.imageSmoothingEnabled = false;

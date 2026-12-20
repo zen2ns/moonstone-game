@@ -28,6 +28,7 @@ import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS,
 import { DUNGEONS, dungeon } from './dungeons.js';
 import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThingsToDraw } from './hollows_rooms.js';
 import { THEME_HOLLOWS, HOLLOW_THINGS, drawSconce, paintHollows, paintCaveTile } from './hollows_look.js';
+import { buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -164,16 +165,7 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
     a.puddle(m.px0 + m.pw * 0.3, m.py0 + m.ph * 0.6, 40, 16); a.puddle(m.px0 + m.pw * 0.7, m.py0 + m.ph * 0.35, 34, 14);
   } },
-  hub: { type: 'hub', size: [24, 24, 11, 11], build(m, a) {
-    const f = a.thing({ kind: 'forge', x: (m.tx0 + 4) * TILE, y: (m.ty0 + 3) * TILE });
-    a.block(m.tx0 + 3, m.ty0 + 2); a.block(m.tx0 + 4, m.ty0 + 2);
-    G.forge = f;
-    a.thing({ kind: 'portal', x: m.dcx * TILE + 8, y: (m.ty0 + 2) * TILE + 8, to: 'dungeon', dest: 'crypt' }); // (dest: the dungeon picked in the menu)
-    a.thing({ kind: 'shrine', x: (m.tx1 - 4) * TILE + 8, y: (m.ty0 + 3) * TILE }); // the mirror shrine: change your color and name
-    a.thing({ kind: 'moonstone', x: m.dcx * TILE + 8, y: m.dcy * TILE + 14 }); a.block(m.dcx, m.dcy); // the Moonstone: the skill tree (moontree.js)
-    a.block(m.tx1 - 4, m.ty0 + 2);
-    for (const [x, y] of [[m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
-  } },
+  hub: { type: 'hub', size: [50, 50, 50, 50], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
 };
 Object.assign(TEMPLATES, HOLLOWS_TEMPLATES); // the Geode Hollows' own rooms (hollows_rooms.js), marked dg: 'hollows'
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
@@ -380,6 +372,7 @@ const THEME_CRYPT = {
   moss: ['#2f4a2e', '#3b5a33', '#4f7a3a'], water: ['#1a3346', '#1f3b52', '#244560'], waterHi: '#4f86a8', waterEdge: '#152838',
 };
 const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS };
+const THEME_HUB = { ...THEME_CRYPT, hub: true, voidC: '#c6b186', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
 
 function paintLevel(L, r) {
   const th = L.theme, c = document.createElement('canvas');
@@ -391,6 +384,7 @@ function paintLevel(L, r) {
   x.fillStyle = th.voidC; x.fillRect(0, 0, c.width, c.height);
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
     const X = tx * TILE, Y = ty * TILE;
+    if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
     if (isFloor(tx, ty)) {
       const hall = isHall(tx, ty);
       if (th.crystal) paintCaveTile(x, hall ? 'hall' : 'floor', X, Y, r); // the Hollows: uneven cave stone, not flagstones
@@ -460,9 +454,10 @@ function paintLevel(L, r) {
       }
     }
   }
+  if (th.hub) paintWorkshopExtras(x, L, r);
   // wall shadows along the north/west/east edges of floors
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
-    if (!isFloor(tx, ty)) continue;
+    if (th.hub || !isFloor(tx, ty)) continue;
     const X = tx * TILE, Y = ty * TILE;
     for (let i = 0; i < 6; i++) {
       x.fillStyle = `rgba(0,0,0,${0.4 - i * 0.065})`;
@@ -561,8 +556,9 @@ export function enterHub(opts = {}) {
   G.run = null; G.tierBase = 1;
   resetWorld(); G.depth = 0; setDifficulty();
   const r = mulberry32(7);
-  const L = buildLevel([{ gx: 0, gy: 0, type: 'hub', tpl: 'hub', links: [] }], r, THEME_CRYPT);
-  L.hub = true;
+  if (!opts.client) G.ws = workshopInfo(); // (friends get the host's: net.js levelInfo)
+  const L = buildLevel([{ gx: 2, gy: 2, type: 'hub', tpl: 'hub', links: [] }], r, THEME_HUB);
+  L.hub = true; L.torches = [];
   finishLevel(L);
   const m = L.rooms[0]; m.seen = m.visited = true;
   if (!opts.client) {
@@ -570,9 +566,10 @@ export function enterHub(opts = {}) {
     for (const k of party()) { k.dead = false; k.ready = false; Object.assign(k, { corr: 0, surgeT: 0, surgeCd: 0, lastLit: false }); if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } } // (corruption starts empty every run)
     G.onFreshStart?.();
     for (const k of party()) k.hp = k.maxHp;
-    putPlayer(m, m.py1 - 20);
+    putPlayer(m, m.dcy * TILE + 72);
   }
   banner('WORKSHOP');
+  workshopArrive();
 }
 // A fresh random floor of the crypt.
 // A run through the crypt is FLOORS floors. Every BOSS_EVERY-th floor has a boss: the two minibosses in random
@@ -774,6 +771,7 @@ export function updateRoom(dt) {
   }
   updateHazards(dt, occupied, knights);
   updateHollowsHazards(dt, occupied, knights);
+  if (L.hub) updateWorkshop();
 
   splashes(dt);
 
@@ -863,6 +861,7 @@ export function computeInteract(k) {
     else if (t.kind === 'fountain' && !t.used && !(t.usedBy || []).includes(k.kid ?? 0)) offer(t, d, 32, 'DRINK');
     else if (t.kind === 'moonstone') offer(t, d, 30, 'THE MOONSTONE');
     else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
+    else if (t.kind === 'moonpool') offer(t, d, 38, poolLabel());
     else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0) offer(t, d, 26, k.ready ? 'NOT READY' : t.to === 'dungeon' ? 'ENTER' : party().length > 1 ? 'READY' : 'ENTER');
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
@@ -1021,6 +1020,7 @@ function drawSecretWall(ctx, sw, th) {
 export function drawTraps(ctx, cam) {
   const L = G.level; if (!L) return;
   drawHollowsGround(ctx, (x, y, pad) => onScreen(x, y, cam, pad));
+  if (L.hub) drawBubbleEdge(ctx);
   // deep water shimmer
   for (const p of L.deep || []) if (onScreen(p.x, p.y, cam, 60)) {
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#4f86a8';

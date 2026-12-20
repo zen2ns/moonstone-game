@@ -11,7 +11,7 @@
 // In this browser the password is stored only as a salted SHA-256 hash (for offline logins).
 
 import { G } from './state.js';
-import { migrateTree } from './moontree.js';
+import { migrateTree, NODE } from './moontree.js';
 import { WEAPONS, initInventory, setNextId } from './weapons.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
@@ -187,6 +187,9 @@ function loadSave(s) {
   for (const [k, n] of Object.entries(s.materials || {})) if (k in G.materials && n > 0) G.materials[k] = n;
   G.tree = { ...(s.tree || {}) }; // the Moonstone skill tree
   if (G.materials) G.treeRefund = migrateTree(); // skills from the old 3-column tree come back as shards
+  // the Moonstone's growth (workshop.js): saves from before it count what's in your tree and pocket
+  G.moonFed = s.moon ?? Object.keys(G.tree).reduce((a, id) => a + (NODE[id]?.cost || 0), 0) + (G.materials['shard#0'] || 0);
+  G.trophies = s.trophies || []; G.shopSold = s.shop || null; G.seenStage = s.seen ?? null;
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }
@@ -198,7 +201,7 @@ export function saveNow() {
   if (!ACC.user || G.state !== 'play') return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
-  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), tree: G.tree || {} }; // (not dev mode's 999s)
+  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
   acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;

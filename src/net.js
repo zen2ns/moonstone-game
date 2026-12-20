@@ -422,7 +422,7 @@ function castAs(k, slot, aim, mx, my, opt) {
 export function levelInfo(fresh) {
   const pos = {};
   for (const k of G.knights) pos[k.kid] = [k.x, k.y];
-  return { seq: NET.levelSeq, hub: !G.depth, depth: G.depth, seed: G.seed, run: G.run, pos, fresh };
+  return { seq: NET.levelSeq, hub: !G.depth, depth: G.depth, seed: G.seed, run: G.run, pos, fresh, ws: G.depth ? null : G.ws }; // (ws: the host's Workshop, workshop.js)
 }
 export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
@@ -494,7 +494,7 @@ function onClientMessage(msg) {
       if (h.r === 'hit') { p.action = null; G.vignette = 1; G.shake = Math.max(G.shake, 4); G.hitstop = Math.max(G.hitstop, 0.06); }
       break; }
     case 'grant': {
-      for (const [key, d] of Object.entries(msg[1].mats)) G.materials[key] = (G.materials[key] || 0) + d;
+      for (const [key, d] of Object.entries(msg[1].mats)) { G.materials[key] = (G.materials[key] || 0) + d; if (key === 'shard#0' && d > 0 && G.depth) G.moonFed = (G.moonFed || 0) + d; } // (shards found feed your Moonstone)
       for (const o of msg[1].items) { const it = addItem(o.type); Object.assign(it, o, { id: it.id }); }
       break;
     }

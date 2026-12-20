@@ -1,6 +1,23 @@
 # Moonstone — Combat Demo
 
-A first playable slice of **Moonstone**, a forging-focused roguelike dungeon crawler. You play a hooded wanderer whose cloak color you can change. (The Geodling rock creature is shelved for now; his art is still in `src/sprites.js`.)
+A first playable slice of **Moonstone**, a forging-focused roguelike dungeon crawler. You play a **Moon Knight** whose cloak color you can change. (The Geodling rock creature is shelved for now; his art is still in `src/sprites.js`.)
+
+## The story
+The Sun god shattered the Moon, sure it was the source of all evil. But the Moon was the world's balance: its shards are its power with no mind left to guide it, warping everything they land near (that's what's in the dungeons), and with no Moon the days grow longer every year. The **Moon Knights** gave up their own light to help the Moon (that's why their faces are dark), so they can only live inside the night. The **Moonstone**, the largest surviving shard, asks them to bring its pieces back and restore the balance, and warns them that its power will try to corrupt them.
+
+## The Workshop
+The knights' home is a moonlit clearing inside the Moonstone's **bubble of night**, with the Sun's bleached daylight all around it. Every shard you ever bring back feeds the Moonstone (spending them on skills doesn't undo that). As it grows, the night spreads and new parts of the Workshop open:
+
+| Stage | Shards brought back | Opens |
+|---|---|---|
+| 0 | 0 | the forge, the Moonstone, the mirror shrine and the portal |
+| 1 | 8 | **training dummies**, with a board showing the damage of your last flurry and per second |
+| 2 | 20 | the **shard shop**: four pieces of Rare and Epic (sometimes Legendary) gear, new every day, paid in Moonstone shards |
+| 3 | 40 | the **sparring ring**: knights inside it can hit each other (lightly; falling in the Workshop is harmless) |
+| 4 | 65 | the **trophy hall**: a stone statue of every boss you've beaten |
+| 5 | 95 | the **moon pool**: reset your skill tree and get all its shards back (press F twice) |
+
+The Moonstone itself gets bigger at each stage. In co-op, the Workshop is always the **host's**, and every shard anyone in the party picks up feeds the host's Moonstone (guests' own Moonstones count their shards too). Dev mode opens everything.
 
 **Play:** https://zen2ns.github.io/moonstone-game/
 
@@ -421,6 +438,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/player.js`: movement, dash, and running weapon actions (swings, smashes, charges, arrows, block/parry).
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.
 - `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
+- `src/workshop.js`: the Workshop: the night bubble and how it grows, its painting, the dummies, shard shop, sparring ring, trophy hall and moon pool.
 - `src/dungeons.js`: the list of dungeons (name, gear range, difficulty, colors) and the dungeon menu at the Workshop portal. **Add a new dungeon here first.**
 - `src/hollows.js`: the Geode Hollows' monsters and bosses (stats, behavior, and their hazards: spikes, dynamite, beams). `src/hollows_sprites.js`: their pixel art. `src/hollows_look.js`: the cave's look (rock, crystals, crystal props). `src/hollows_rooms.js`: its room layouts and traps.
 - `src/world.js`: tile collision, sliding along walls, steering around pillars.

@@ -691,6 +691,7 @@ function onShard(k, n) {
 const MOONSTONE = {
   draw(ctx, t) {
     const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 1.6) * 2), pulse = 0.5 + 0.5 * Math.sin(G.t * 2.4);
+    const sc = 1 + (t.stage || 0) * 0.14; ctx.save(); if (sc !== 1) { ctx.translate(x, y); ctx.scale(sc, sc); ctx.translate(-x, -y); } // (it grows as you bring it shards: workshop.js)
     // a dark stone plinth with violet runes
     ctx.fillStyle = OUT; ctx.fillRect(x - 13, y - 14, 26, 15);
     ctx.fillStyle = '#3a3450'; ctx.fillRect(x - 12, y - 13, 24, 13); ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 12, y - 13, 24, 2);
@@ -707,9 +708,10 @@ const MOONSTONE = {
     ctx.fillStyle = '#8d82d8'; ctx.beginPath(); ctx.moveTo(x + 7, cy - 3); ctx.lineTo(x + 5, cy + 9); ctx.lineTo(x + 1, cy + 9); ctx.lineTo(x + 2, cy - 3); ctx.closePath(); ctx.fill();
     ctx.fillStyle = pulse > 0.5 ? VIOLET : '#8a3aff'; ctx.fillRect(x - 2, cy - 1, 4, 5); ctx.fillStyle = VIOLET_L; ctx.fillRect(x - 1, cy, 1, 2); // the violet heart
     for (let i = 0; i < 3; i++) { const a = G.t * 1.3 + i * TAU / 3; ctx.fillStyle = i ? VIOLET_L : '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(a) * 15), Math.round(cy + Math.sin(a) * 5), 1, 1); }
-    if (Math.random() < 0.1) G.particles.push({ x: x + rand(-10, 10), y, z: rand(14, 44), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? VIOLET : '#c9c2f0', size: 1, _s: 1 });
+    ctx.restore();
+    if (Math.random() < 0.1 + (t.stage || 0) * 0.04) G.particles.push({ x: x + rand(-10, 10) * sc, y, z: rand(14, 44) * sc, vx: 0, vy: 0, vz: 8, grav: 0, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? VIOLET : '#c9c2f0', size: 1, _s: 1 });
   },
-  light: t => [t.x, t.y - 34, 90, 0.8, VIOLET, 0.3],
+  light: t => [t.x, t.y - 34 * (1 + (t.stage || 0) * 0.14), 90 + (t.stage || 0) * 22, 0.8, VIOLET, 0.3 + (t.stage || 0) * 0.03],
 };
 
 // ---------------- setup

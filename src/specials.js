@@ -220,10 +220,18 @@ export const SPECIAL = {
       if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
       if (t.pact && (G.bless || []).includes(t.pact)) return null;
       if (t.pact) return G.shadowLoose?.(G.player) ? 'BEAT YOUR SHADOW FIRST' : 'ACCEPT THE PACT';
+      if (t.shards) return 'BUY';
       return t.price ? 'BUY  ' + priceFor(t) + 'G' : 'TAKE';
     },
     use(t) {
       if (t.pact && G.shadowLoose?.(G.player)) { addText(t.x, t.y - 34, 'BEAT YOUR SHADOW FIRST', '#ff8ae0', true); sfx.fizzle(); return; } // a pact would corrupt you more
+      if (t.shards) { // the Workshop's shard shop (workshop.js): paid in Moonstone shards, sold out for the day
+        if ((G.materials[SHARD] || 0) < t.shards) { t.deny = G.t; sfx.fizzle(); return; }
+        G.materials[SHARD] -= t.shards; sfx.buy(); t.sold = true; t.t = 0;
+        const day = G.ws?.day; if (G.shopSold?.day !== day) G.shopSold = { day, list: [] }; G.shopSold.list.push(t.daily);
+        giveGear(t.item, t.x, t.y, 'BOUGHT'); spark(t.x, t.y - 18, 4, '#7fe8ff', 16, 100);
+        return;
+      }
       const price = priceFor(t);
       if (price && G.gold < price) { addText(t.x, t.y - 34, 'NOT ENOUGH GOLD', '#ff5c6c', true); sfx.fizzle(); return; }
       G.gold -= price; if (price) sfx.buy();
@@ -255,6 +263,11 @@ export const SPECIAL = {
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) { const p = priceFor(t); pixelText(ctx, p + 'G', x, y + 3, G.gold >= p ? '#ffd34a' : '#ff5c6c'); }
+      if (t.shards) { // the price in shards, with a little shard; it shakes when you can't pay
+        const ok = (G.materials[SHARD] || 0) >= t.shards, j = G.t - (t.deny || -9) < 0.4 ? Math.round(Math.sin(G.t * 60) * 2) : 0, s = String(t.shards), px = x + j - s.length * 2 + 3;
+        pixelText(ctx, s, px - 4, y + 3, ok ? '#7fe8ff' : '#ff5c6c');
+        R(ctx, px + s.length * 2, y, 3, 5, OUT); R(ctx, px + s.length * 2 + 1, y + 1, 1, 3, '#7fe8ff');
+      }
       if (G.interact && G.interact.t === t) { // name (and what it does) over the nearest one
         const name = t.pact ? blessingDef(t.pact).name.toUpperCase() : t.potion ? 'HEALING POTION' : baseName(t.item).toUpperCase();
         const desc = t.pact ? blessingDef(t.pact).desc.toUpperCase() : t.potion ? 'HEALS HALF YOUR HP' : null;

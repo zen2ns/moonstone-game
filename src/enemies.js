@@ -1463,6 +1463,7 @@ export class Enemy {
   bossDeath() {
     shake(10); hitstop(0.25); sfx.bossDie();
     banner(ENEMY_DEFS[this.kind].title.replace('THE ', '') + ' DEFEATED', 'gold');
+    G.onBossDown?.(this.kind); // (a statue for the trophy hall, workshop.js)
     for (const e of G.enemies) if (e !== this && !e.dead && !e.prop) e.die(); // its minions crumble with it
     G.glyphs = G.glyphs.filter(g => g.big);
     G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
@@ -2052,7 +2053,7 @@ function pickUp(d, p) {
       }
       const n = d.n || 1;
       G.materials[d.type] = (G.materials[d.type] || 0) + n;
-      if (d.type === SHARD) { G.onShard?.(p, n); return; } // corrupts you (corruption.js)
+      if (d.type === SHARD) { G.moonFed = (G.moonFed || 0) + n; G.onShard?.(p, n); return; } // (pickups run on the host: every knight's shards feed the HOST's Moonstone; guests also count their own, net.js 'grant') // corrupts you (corruption.js)
       sfx.pickup();
       addText(p.x, p.y - 22, '+' + n + (d.n ? ' ' + matName(d.type).toUpperCase() : ''), matColor(d.type));
   }
