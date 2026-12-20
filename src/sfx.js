@@ -8,7 +8,7 @@
 
 let ac = null, master = null, sfxBus = null, musicBus = null, verbIn = null, nbuf = null;
 let muted = localStorage.getItem('moonstone-mute') === '1', musicOn = localStorage.getItem('moonstone-music') !== '0';
-const VOL = 0.55, MUSIC_VOL = 0.045; // (music sits well under the sound effects: quiet background)
+const VOL = 0.55, MUSIC_VOL = 0.12; // (music sits well under the sound effects)
 
 // A room reverb tail: decaying stereo noise (also used by music.js).
 export function impulse(c, secs, decay) {
