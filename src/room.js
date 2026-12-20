@@ -1338,3 +1338,26 @@ export function dungeonPreview(key) {
   } finally { G.level = saved; }
   return (previews[key] = c);
 }
+
+// ---------------- monsters stay in their room
+// Every monster remembers the room it appeared in. While that room's doors are shut, a monster that ends up outside it
+// (a leap, a charge, digging, a teleport, a big knockback...) is put straight back inside, at the nearest open spot.
+// (Host only: friends just see where the host puts them.)
+export function containEnemies() {
+  const L = G.level; if (!L || L.hub) return;
+  for (const e of G.enemies) {
+    if (e.dead || e.prop || e.kind === 'shadow') continue;
+    if (e.homeRoom == null) { const z = zoneAt(e.x, e.y); if (z && !z.hall) e.homeRoom = z.id; else continue; }
+    const m = L.rooms[e.homeRoom];
+    if (!m || !m.locked) continue;
+    const r = Math.min(e.r, 10), x0 = m.px0 + r + 2, x1 = m.px1 - r - 2, y0 = m.py0 + 6, y1 = m.py1 - 4;
+    if (e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1) continue;
+    let x = clamp(e.x, x0, x1), y = clamp(e.y, y0, y1);
+    if (!free(x, y, r, e.fly)) { // (blocked right there: step toward the middle of the room until it's open)
+      const cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 8;
+      for (let i = 1; i <= 24 && !free(x, y, r, e.fly); i++) { x += (cx - x) * 0.15; y += (cy - y) * 0.15; }
+    }
+    e.x = x; e.y = y; e.ivx = e.ivy = 0;
+    if (e.leapTo) e.leapTo = null;
+  }
+}

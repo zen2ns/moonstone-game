@@ -12,6 +12,7 @@ import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
 import { toHost } from './net.js';
 import { dungeonPreview } from './room.js';
+import { containEnemies } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
 import { runeIcon } from './skills.js';
@@ -334,6 +335,7 @@ function step(dt) {
     if (e.kind === 'shadow') { const pl = G.player; if (k) G.player = k; try { e.update(dt); } finally { G.player = pl; } } // (a shadow runs as its own knight: corruption.js)
     else if (k) ctxRun(k, () => e.update(dt)); else e.update(dt);
   }
+  containEnemies(); // (monsters can't leave a room while its doors are shut: room.js)
   separate(G.knights.length ? G.knights : [p]);
   updateSpells(dt);
   updateProjectiles(dt);
