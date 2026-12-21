@@ -168,7 +168,7 @@ function bodyOf(e) {
     pp = new Player(e.x, e.y);
     Object.assign(pp, { kid: e.ownerKid, name: e.ownerName, isShadow: true, face: e.face || 1 });
     pp.passive = () => {}; pp.dashFx = () => {}; pp.hurt = () => 'miss'; // (the shadow Enemy takes the hits, not the copy)
-    pp.heal = n => { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + n * 4); }; // your lifesteal skills heal it too (it has 8x your health)
+    pp.heal = n => { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + n * 1.25); }; // your lifesteal skills heal it too (it has 2.5x your health)
     pp.trail = function (dt) { this.afterT -= dt; if (this.afterT <= 0) { this.afterT = 0.03; (e.trail = e.trail || []).push({ x: this.x, y: this.y, life: 0.25 }); } };
     bodies.set(e, pp);
   }
@@ -346,9 +346,9 @@ function spawnShadow(k) {
   Object.assign(e, { ownerKid: k.kid ?? 0, ownerName: (k.name || 'YOUR').toUpperCase(), title: ((k.name || 'YOUR').toUpperCase() + "'S SHADOW").replace("YOUR'S", 'YOUR'),
     el: r.el, info: r.info, power: 1 + 0.12 * r.rare, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1,
     b: { mx: k.x, my: k.y, combo: 0, holdT: 0, atkCd: 0.6, runeWait: rand(1.5, 3), dodgeT: 0, strafe: 1, strafeT: 0, shadowCd: rand(4, 6) } });
-  // It's you: 8 times your max health (so your armor and skill tree make it tougher too), your armor's damage reduction.
-  e.hp = e.maxHp = Math.round((k.maxHp || 100) * 8 * G.hpMul * (1 + 0.25 * r.rare));
-  e.def = Math.min(0.6, r.def);
+  // It's you: 2.5 times your max health (so your armor and skill tree make it tougher too), and some of your armor's damage reduction.
+  e.hp = e.maxHp = Math.round((k.maxHp || 100) * 2.5 * G.hpMul * (1 + 0.1 * r.rare));
+  e.def = Math.min(0.3, r.def);
   G.enemies.push(e);
   const pp = bodyOf(e); pp.runeCd = { rune1: rand(0.5, 1.5), rune2: rand(1.5, 3) };
   const z = zoneAt(k.x, k.y);
