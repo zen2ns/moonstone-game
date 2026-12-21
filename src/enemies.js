@@ -276,7 +276,41 @@ export class Enemy {
     const p = G.player, dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
     return { dx, dy, d, nx: dx / d, ny: dy / d };
   }
-  walk(nx, ny, sp, dt) { const l = Math.hypot(nx, ny); if (l > 0.01) steer(this, nx / l, ny / l, sp * Math.min(1, l), dt, this.fly); }
+  walk(nx, ny, sp, dt) {
+    const l = Math.hypot(nx, ny); if (l <= 0.01) return;
+    nx /= l; ny /= l;
+    if (this.waiting) { // not its turn: hold back at a little distance and circle, instead of piling on
+      const p = G.player, px = p.x - this.x, py = p.y - this.y, pd = Math.hypot(px, py) || 1, ux = px / pd, uy = py / pd;
+      const inward = nx * ux + ny * uy, hold = 62;
+      if (inward > 0 && pd < hold + 30) {
+        const k = Math.min(1, (hold + 30 - pd) / 30); nx -= ux * inward * k; ny -= uy * inward * k;
+        if (pd < hold) { nx -= ux * 0.6; ny -= uy * 0.6; }
+        nx += -uy * this.strafe * 0.5 * k; ny += ux * this.strafe * 0.5 * k;
+      }
+    }
+    const s = this.spread(nx, ny); nx += s.x; ny += s.y;
+    const l2 = Math.hypot(nx, ny) || 1;
+    steer(this, nx / l2, ny / l2, sp * Math.min(1, l), dt, this.fly);
+  }
+  // Monsters don't bunch up: each one steers away from others close by, and if another monster is already
+  // between it and the knight, it swings around to come from a different side instead of queuing behind.
+  spread(nx, ny) {
+    let x = 0, y = 0;
+    if (this.boss || this.prop) return { x, y };
+    const p = G.player, pd = p ? Math.hypot(p.x - this.x, p.y - this.y) : 0;
+    for (const o of G.enemies) {
+      if (o === this || o.dead || o.prop || o.kind === 'shadow' || o.hidden) continue;
+      const dx = this.x - o.x, dy = this.y - o.y, d = Math.hypot(dx, dy) || 0.01, R = this.r + o.r + 30;
+      if (d >= R * 1.6) continue;
+      if (d < R) { const w = (1 - d / R) ** 2 * 2.4; x += dx / d * w; y += dy / d * w; } // personal space
+      if (p && Math.hypot(p.x - o.x, p.y - o.y) < pd && -(dx * nx + dy * ny) / d > 0.6) { // o is in the way: go around it
+        const side = (nx * -dy - ny * -dx) >= 0 ? -1 : 1, w = (1 - d / (R * 1.6)) * 0.9;
+        x += -ny * side * w; y += nx * side * w;
+      }
+    }
+    const m = Math.hypot(x, y); if (m > 1.6) { x *= 1.6 / m; y *= 1.6 / m; }
+    return { x, y };
+  }
 
   // Crypt Rat: tiny and quick, always in a pack. Skitters around you in little zigzags, then darts in for a nip.
   rat(dt) {

@@ -330,6 +330,7 @@ function step(dt) {
     return;
   }
   for (const k of G.knights) if (k !== p) ctxRun(k, () => k.passive(dt));
+  takeTurns();
   for (const e of G.enemies) { // each monster goes after the closest knight
     const k = nearestKnight(e.x, e.y);
     if (e.kind === 'shadow') { const pl = G.player; if (k) G.player = k; try { e.update(dt); } finally { G.player = pl; } } // (a shadow runs as its own knight: corruption.js)
@@ -347,6 +348,18 @@ function step(dt) {
 }
 
 // Bodies push each other apart. Only our own knight gets pushed on this screen (the others are moved by their own browsers).
+// Monsters take turns: only the 3 closest to each knight go in close; the rest hold back a little and circle (enemies.js walk).
+function takeTurns() {
+  const lists = new Map();
+  for (const e of G.enemies) {
+    e.waiting = false;
+    if (e.dead || e.prop || e.boss || e.kind === 'shadow') continue;
+    const k = nearestKnight(e.x, e.y); if (!k) continue;
+    if (!lists.has(k)) lists.set(k, []);
+    lists.get(k).push([Math.hypot(k.x - e.x, k.y - e.y), e]);
+  }
+  for (const l of lists.values()) { l.sort((a, b) => a[0] - b[0]); l.forEach(([, e], i) => { e.waiting = i >= 3; }); }
+}
 function separate(knights) {
   const es = G.enemies, client = isClient();
   for (let i = 0; i < es.length; i++) {
@@ -358,6 +371,9 @@ function separate(knights) {
         if (a.prop && b.prop) continue;
         const push = min - d, sa = a.prop ? 0 : b.prop ? 1 : 0.5, sb = 1 - sa;
         nudge(a, -dx / d * push * sa, -dy / d * push * sa); nudge(b, dx / d * push * sb, dy / d * push * sb);
+      } else if (d < min + 16 && !a.prop && !b.prop && !a.boss && !b.boss && a.kind !== 'shadow' && b.kind !== 'shadow') {
+        const push = (min + 16 - d) * 0.05; // (not touching, but too close: drift apart a little each frame, even while attacking)
+        nudge(a, -dx / d * push, -dy / d * push); nudge(b, dx / d * push, dy / d * push);
       }
     }
     for (const p of knights) {
