@@ -815,7 +815,7 @@ export class Player {
     ring(this.x, this.y, c.light, 4, 50, 0.6);
     shake(6); hitstop(0.15); sfx.death();
     this.action = null; this.blocking = false; this.ready = false;
-    banner((this.name || 'YOU').toUpperCase() + ' FELL  -  BACK WHEN THE ROOM IS CLEARED', 'red');
+    if (!G.level?.hub) banner((this.name || 'YOU').toUpperCase() + ' FELL  -  BACK WHEN THE ROOM IS CLEARED', 'red');
     G.onKnightDied?.(this); // the host checks whether the whole party is down
   }
 

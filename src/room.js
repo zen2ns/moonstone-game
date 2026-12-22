@@ -28,7 +28,7 @@ import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS,
 import { DUNGEONS, dungeon } from './dungeons.js';
 import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThingsToDraw } from './hollows_rooms.js';
 import { THEME_HOLLOWS, HOLLOW_THINGS, drawSconce, paintHollows, paintCaveTile } from './hollows_look.js';
-import { buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
+import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -722,7 +722,7 @@ function lock(m, on) {
 const inRoom = (k, m) => k.x > m.px0 + 10 && k.x < m.px1 - 10 && k.y > m.py0 + 12 && k.y < m.py1 - 6;
 // Move a knight somewhere. A friend's browser keeps reporting its old spot until it hears about this, so each teleport is
 // numbered and the host ignores their position until they answer with the same number (net.js 'st').
-function teleport(k, x, y) {
+export function teleport(k, x, y) {
   if (k === G.me && Math.hypot(k.x - x, k.y - y) > 120) { G.cam.x += x - k.x; G.cam.y += y - k.y; } // (the camera comes along)
   k.x = x; k.y = y; k.ivx = k.ivy = 0;
   if (k !== G.me && k.kid != null) { k.tpN = (k.tpN || 0) + 1; sendTo(k.kid, ['tp', x, y, k.tpN]); }
@@ -758,7 +758,7 @@ export function updateRoom(dt) {
     if ((G.fieldRevive = (G.fieldRevive || 0) + dt) > 2.5) { G.fieldRevive = 0; const k = knights.find(o => !o.dead); reviveAll(null, k.x, k.y); }
   } else G.fieldRevive = 0;
   // no fights in the Workshop: anyone who falls there gets back up after a moment
-  if (L.hub && knights.some(k => k.dead)) { G.hubRevive = (G.hubRevive || 0) + dt; if (G.hubRevive > 3) { G.hubRevive = 0; reviveAll(L.rooms[0]); } }
+  if (L.hub && !sparring() && knights.some(k => k.dead)) { G.hubRevive = (G.hubRevive || 0) + dt; if (G.hubRevive > 3) { G.hubRevive = 0; reviveAll(L.rooms[0]); } }
 
   // glyphs -> monsters
   for (const g of G.glyphs) {
@@ -776,7 +776,7 @@ export function updateRoom(dt) {
     }
   }
   G.glyphs = G.glyphs.filter(g => g.t < 1.1);
-  G.enemies = G.enemies.filter(e => !e.dead);
+  G.enemies = G.enemies.filter(e => !e.dead || e.kind === 'spar');
 
   // waves
   const am = L.rooms.find(r => r.active && !r.cleared);
@@ -806,7 +806,7 @@ export function updateRoom(dt) {
   }
   updateHazards(dt, occupied, knights);
   updateHollowsHazards(dt, occupied, knights);
-  if (L.hub) updateWorkshop();
+  if (L.hub) updateWorkshop(dt);
 
   splashes(dt);
 
@@ -937,7 +937,7 @@ export function reviveAll(m, cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 16) {
     let x = cx + (i - 1.5) * 16, y = cy; if (!free(x, y, 6)) { x = cx; if (!free(x, y, 6) && m) ({ x, y } = spotIn(m)); }
     Object.assign(k, { dead: false, x, y, hp: Math.max(1, Math.round(k.maxHp * 0.5)), iframes: 1.5, action: null, state: 'idle' });
     ring(x, y, '#7dff9a', 3, 30, 0.5); spark(x, y, 10, '#7dff9a', 16, 100); sfx.heal();
-    addText(x, y - 30, (k.name || '').toUpperCase() + ' IS BACK', '#7dff9a', true);
+    if (!G.level.hub) addText(x, y - 30, (k.name || '').toUpperCase() + ' IS BACK', '#7dff9a', true);
     if (k !== G.me && k.kid != null) { k.tpN = (k.tpN || 0) + 1; sendTo(k.kid, ['respawn', x, y, k.hp, k.tpN]); }
   });
 }

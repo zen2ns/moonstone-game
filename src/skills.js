@@ -159,7 +159,7 @@ function screenFlash(color, a) { if (!G.flash || G.flash.a < a) G.flash = { colo
 
 // Damage over time: no knockback, no stagger.
 function tick(e, n, color) {
-  if (e.dead) return;
+  if (e.dead && e.kind !== 'spar') return;
   n = Math.max(1, Math.round(n * active.mul));
   e.hp -= n; e.flash = Math.max(e.flash, 0.05);
   addText(e.x, e.y - e.z - e.h - 6, n, color);
@@ -1292,7 +1292,7 @@ export function updateSpells(dt) {
   // statuses on enemies
   refreshPT();
   for (const e of G.enemies) {
-    if (e.dead) continue;
+    if (e.dead && e.kind !== 'spar') continue; // (the host's own stand-in in the sparring ring burns too)
     if (e.burn > 0) {
       e.burn -= dt; e.burnTick = (e.burnTick ?? 0.5) - dt;
       if (e.burnTick <= 0) {

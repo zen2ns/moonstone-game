@@ -6,13 +6,15 @@
 // account). Each stage the night spreads further and a new part of the Workshop opens:
 //   0  the forge, the Moonstone, the portal and the mirror shrine
 //   1  training dummies (they show the damage you do)       2  the shard shop (new wares every day)
-//   3  the sparring ring (knights can hit each other in it)  4  the trophy hall (a statue of every boss you've beaten)
+//   3  the sparring ring (ring the gong to fight each other)  4  the trophy hall (a statue of every boss you've beaten)
 //   5  the moon pool (reset your skill tree)
 // In co-op everything here follows the HOST's progress: the host sends it with the level (G.ws, net.js levelInfo).
 
 import { G, dist, rand, TAU } from './state.js';
 import { S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
-import { T, tileAt } from './world.js';
+import { T, tileAt, free } from './world.js';
+import { teleport, reviveAll } from './room.js';
+import { ctxRun, NET, sendTo } from './net.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
 import { RECIPES, rarityOf } from './forge.js';
 import { SHARD, DEV } from './materials.js';
@@ -70,6 +72,7 @@ export function buildWorkshop(m, a, L) {
   if (st >= 3) { // the sparring ring: stones on the ground (painted) and four posts
     L.ws.ring = { x: cx * TILE + 8, y: (cy + 13) * TILE + 8, r: 4 * TILE };
     for (const [dx, dy] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + 13 + dy) * TILE + 14 }); a.block(cx + dx, cy + 13 + dy); }
+    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 9) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 9);
   }
   if (st >= 4) { // the trophy hall: a row of plinths for each dungeon
     TROPHIES.forEach((row, j) => row.forEach((boss, i) => {
@@ -140,7 +143,8 @@ export function paintWorkshopExtras(x, L, r) {
   }
   x.globalAlpha = 0.25; x.fillStyle = '#4a3a2a'; x.beginPath(); x.ellipse(g.x, g.y, g.r - 6, (g.r - 6) * 0.8, 0, 0, TAU); x.fill(); x.globalAlpha = 1; // trampled dirt
 }
-export const inRing = k => { const g = G.level?.ws?.ring; return !!g && !k.dead && Math.hypot(k.x - g.x, (k.y - g.y) / 0.8) < g.r - 4; };
+// how far out from the middle of the ring (1 = on the stones)
+const ringD = o => { const g = G.level?.ws?.ring; return g ? Math.hypot(o.x - g.x, (o.y - g.y) / 0.8) / g.r : 9; };
 
 // The night's edge, on the ground: a faint shimmering line where it meets the daylight.
 export function drawBubbleEdge(ctx) {
@@ -160,18 +164,106 @@ export function cutDaylight(lctx, cam) {
   lctx.fillStyle = g; lctx.fillRect(0, 0, lctx.canvas.width, lctx.canvas.height);
 }
 
-// ---------------- each frame (host): the sparring ring
-// A knight standing in the ring gets an invisible stand-in that the others' attacks can hit (attacks only look at
-// monsters). A hit on it hurts its knight a little. Falling in the Workshop is harmless: you get back up.
-export function updateWorkshop() {
-  const L = G.level; if (!L?.ws?.ring) return;
-  for (const k of G.knights.length ? G.knights : [G.player]) {
-    const kid = k.kid ?? 0, e = G.enemies.find(o => o.kind === 'spar' && o.sparKid === kid);
-    if (inRing(k)) {
-      if (e) { e.x = k.x; e.y = k.y; e.hp = 1e9; }
-      else { const n = new Enemy('spar', k.x, k.y); n.sparKid = kid; G.enemies.push(n); }
-    } else if (e) G.enemies.splice(G.enemies.indexOf(e), 1);
+// ---------------- the sparring ring: a real match between knights
+// Ring the gong: a short countdown, and whoever is standing in the ring when it ends fights. The last one up wins and
+// wears the crown. The host runs it; the state lives on the gong (phase, n, fighters, champ), so friends get it with
+// everything else in the room. Each fighter gets an invisible stand-in ('spar') that the others' attacks can hit
+// (attacks only look at monsters). Your own stand-in is marked dead for you, so your runes never aim at yourself.
+const COUNT = 5, LIMIT = 90, SPAR_MUL = 0.5, SPAR_CAP = 0.3; // (a hit does half its damage, and never more than 30% of your health)
+const knights = () => G.knights.length ? G.knights : [G.player], kidOf = k => k.kid ?? 0;
+const gong = () => G.level?.ws?.ring ? G.level.things.find(t => t.kind === 'gong') : null;
+const fighting = (t, k) => t?.phase === 'fight' && t.fighters.includes(kidOf(k));
+const myKid = () => kidOf(G.me);
+export const sparring = () => gong()?.phase === 'fight' || gong()?.phase === 'over';
+G.sparSync = (kid = myKid()) => { for (const e of G.enemies) if (e.kind === 'spar') e.dead = e.sparKid === kid; };
+let hits = [];
+export function updateWorkshop(dt) { // host, each frame
+  const t = gong(); if (!t) return;
+  const ks = knights();
+  if (t.phase === 'count' || t.phase === 'fight' || t.phase === 'over') t.left = (t.left ?? 0) - dt;
+  if (t.phase === 'count') {
+    const n = Math.max(0, Math.ceil(t.left)); if (n !== t.n) { t.n = n; if (n) sfx.chime(); }
+    if (t.left <= 0) {
+      const f = ks.filter(k => !k.dead && !k.ready && ringD(k) < 0.95);
+      if (f.length < 2) { t.phase = null; sfx.fizzle(); } else startSpar(t, f);
+    }
+  } else if (t.phase === 'fight') {
+    const up = () => ks.filter(k => fighting(t, k) && !k.dead);
+    for (const k of up()) {
+      let e = G.enemies.find(o => o.kind === 'spar' && o.sparKid === kidOf(k));
+      if (!e) { e = new Enemy('spar', k.x, k.y); e.sparKid = kidOf(k); e.hp = e.maxHp = 1e6; G.enemies.push(e); }
+      const dot = 1e6 - e.hp; // burning, poison and bleeding count straight off the stand-in's health
+      if (dot > 0) { k.hp -= dot * 0.5; if (k.hp <= 0) ctxRun(k, () => k.die()); }
+      Object.assign(e, { x: k.x, y: k.y, hp: 1e6, ivx: 0, ivy: 0, stun: 0, frozen: 0 });
+    }
+    const now = hits; hits = [];
+    for (const h of now) {
+      const k = up().find(o => kidOf(o) === h.kid), by = ks.find(o => kidOf(o) === h.by); if (!k || !by) continue;
+      Object.assign(k, { lastLit: true, windRoom: G.zone, phoenixFloor: G.seed }); // (last-chance powers are for real runs)
+      const r = ctxRun(k, () => k.hurt(Math.max(1, Math.round(Math.min(k.maxHp * SPAR_CAP, h.dmg * SPAR_MUL))), by.x, by.y, { heavy: h.big }));
+      if (r === 'parry') stagger(by, k);
+    }
+    for (const e of G.enemies.filter(o => o.kind === 'spar')) if (!up().some(k => kidOf(k) === e.sparKid)) G.enemies.splice(G.enemies.indexOf(e), 1);
+    G.sparSync();
+    t.n = Math.max(0, Math.ceil(t.left));
+    const left = up();
+    if (left.length <= 1 || t.left <= 0) { // it's over (time up: whoever has the most health left)
+      const win = left.sort((a, b) => b.hp / b.maxHp - a.hp / a.maxHp)[0];
+      t.champ = G.sparChamp = win ? kidOf(win) : null; t.won = win ? win.name || 'KNIGHT' : null; t.phase = 'over'; t.left = 2.5;
+      dropStandIns(); sfx.clear();
+      if (win) { ring(win.x, win.y, '#ffe066', 4, 50, 0.6); spark(win.x, win.y, 20, '#ffe066', 30, 150, 0.9); }
+    }
+  } else if (t.phase === 'over' && t.left <= 0) {
+    const g = G.level.ws.ring, f = ks.filter(k => t.fighters.includes(kidOf(k)));
+    if (ks.some(k => k.dead)) reviveAll(null, g.x, g.y);
+    for (const k of f) Object.assign(k, { hp: k.maxHp, lastLit: false, windRoom: null });
+    t.phase = null; t.fighters = [];
   }
+}
+function dropStandIns() { hits = []; G.enemies = G.enemies.filter(e => e.kind !== 'spar'); }
+function startSpar(t, f) {
+  const g = G.level.ws.ring; hits = [];
+  t.phase = 'fight'; t.left = LIMIT; t.n = LIMIT; t.fighters = f.map(kidOf); t.champ = G.sparChamp = null;
+  f.forEach((k, i) => { // everyone starts at full health, spread around the ring
+    const a = Math.PI + i / f.length * TAU; k.hp = k.maxHp; k.action = null;
+    teleport(k, g.x + Math.cos(a) * g.r * 0.62, g.y + Math.sin(a) * g.r * 0.62 * 0.8);
+  });
+  sfx.roar();
+}
+function stagger(k, by) { // parried: thrown back and wide open for a moment
+  const a = Math.atan2(k.y - by.y, k.x - by.x), dvx = Math.cos(a) * 200, dvy = Math.sin(a) * 200;
+  if (k === G.me) { k.ivx += dvx; k.ivy += dvy; k.guardBreak = 0.55; k.blocking = false; k.action = null; }
+  else sendTo(k.kid, ['hurt', { dvx, dvy, iframes: 0, guardBreak: 0.55, flash: 0.1, r: 'break' }]);
+}
+// Every browser, each frame: announcements, and keeping your own knight in the ring (or out of it, if you're watching).
+let was = null, wasAt = null;
+export function updateRing() {
+  const t = gong(); if (!t) { was = null; wasAt = null; return; }
+  if (wasAt !== G.level) { wasAt = G.level; was = t.phase; }
+  if (t.phase !== was) {
+    if (t.phase === 'count') banner('STEP INTO THE RING', 'gold');
+    if (t.phase === 'fight') banner('FIGHT!', 'red');
+    if (t.phase === 'over') banner(t.won ? t.won.toUpperCase() + ' WINS!' : 'DRAW', 'gold');
+    was = t.phase;
+  }
+  if (t.phase !== 'fight') return;
+  const p = G.me, g = G.level.ws.ring, d = ringD(p), into = fighting(t, p), lim = into ? 0.86 : 1.12;
+  if (p.dead || (into ? d <= lim : d >= lim)) return;
+  const k = lim / (d || 0.01), x = d < 0.01 ? g.x : g.x + (p.x - g.x) * k, y = d < 0.01 ? g.y + g.r * lim * 0.8 : g.y + (p.y - g.y) * k;
+  if (free(x, y, p.r * 0.8)) { p.x = x; p.y = y; }
+}
+// over everyone: health bars while fighting, the countdown, and the winner's crown
+export function drawRing(ctx) {
+  const t = gong(); if (!t) return;
+  const g = G.level.ws.ring;
+  for (const k of G.knights) {
+    if (k.dead) continue;
+    const x = Math.round(k.x), y = Math.round(k.y);
+    if (fighting(t, k)) { R_(ctx, x - 13, y - 31, 26, 5, OUT); R_(ctx, x - 12, y - 30, 24, 3, '#3a2030'); R_(ctx, x - 12, y - 30, Math.max(1, Math.round(24 * Math.max(0, k.hp) / k.maxHp)), 3, k === G.me ? '#7dff9a' : '#ff5c6c'); }
+    if (t.champ === kidOf(k)) { const cy = y - 51 + Math.round(Math.sin(G.t * 3)); R_(ctx, x - 6, cy - 1, 13, 7, OUT); R_(ctx, x - 5, cy + 2, 11, 3, '#ffe066'); for (const o of [-5, 0, 5]) R_(ctx, x + o - (o > 0 ? 1 : 0), cy, o ? 2 : 1, 3, '#ffe066'); R_(ctx, x, cy + 3, 1, 1, '#ff5c6c'); }
+  }
+  if (t.phase === 'count' && t.n) pixelText(ctx, String(t.n), g.x, g.y - 10, '#ffe066', 3);
+  if (t.phase === 'fight' && t.n <= 10) pixelText(ctx, String(t.n), g.x, g.y - g.r - 6, '#ffe066', 2);
 }
 
 // ---------------- the moon pool (runs in YOUR browser: your skill tree is yours)
@@ -211,6 +303,7 @@ function statueOf(boss) { // a boss's sprite carved in pale stone
   x.putImageData(im, 0, 0);
   return (statues[boss] = c);
 }
+let rungN = 0, rungAt = -9; // (the gong's swing)
 const WS_THINGS = {
   lamp: { // an iron post with a pale moon-lantern
     draw(ctx, t) {
@@ -252,6 +345,26 @@ const WS_THINGS = {
       for (let i = 0; i < 6; i++) R_(ctx, x - 36 + i * 13, y - 7, 1, 5, '#4a321e');
     },
     light: t => [t.x, t.y - 20, 70, 0.7, '#9fb4ff', 0.18],
+  },
+  gong: { // a bronze moon-gong in a wooden frame: strike it to start a match
+    range: 38,
+    label: t => t.phase ? null : knights().length < 2 ? 'NEEDS 2 KNIGHTS' : 'FIGHT',
+    use(t) {
+      if (t.phase || knights().length < 2) { sfx.fizzle(); return; }
+      Object.assign(t, { phase: 'count', left: COUNT, n: COUNT, rung: (t.rung || 0) + 1 }); sfx.wave(); ring(t.x, t.y - 16, '#ffe066', 4, 60, 0.6);
+    },
+    draw(ctx, t) {
+      const x = Math.round(t.x), y = Math.round(t.y);
+      if (t.rung !== rungN) { if (t.rung > (rungN ?? 0)) rungAt = G.t; rungN = t.rung; }
+      const age = G.t - rungAt, sw = age < 2.5 ? Math.round(Math.sin(age * 22) * 2.5 * (1 - age / 2.5)) : 0;
+      R_(ctx, x - 15, y - 34, 4, 36, OUT); R_(ctx, x + 12, y - 34, 4, 36, OUT); R_(ctx, x - 14, y - 33, 2, 34, '#6b4a2e'); R_(ctx, x + 13, y - 33, 2, 34, '#6b4a2e');
+      R_(ctx, x - 18, y - 37, 37, 5, OUT); R_(ctx, x - 17, y - 36, 35, 3, '#7a5636'); R_(ctx, x - 17, y - 36, 35, 1, '#9a7048');
+      R_(ctx, x - 5 + sw, y - 32, 1, 5, '#c9c2f0'); R_(ctx, x + 6 + sw, y - 32, 1, 5, '#c9c2f0');
+      const disc = (r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x + 0.5 + sw, y - 17, r, 0, TAU); ctx.fill(); };
+      disc(11, OUT); disc(10, '#8a5a24'); disc(9, '#d09a3c'); disc(6, '#b07c2c'); disc(4, '#ffe066');
+      ctx.fillStyle = '#b07c2c'; ctx.beginPath(); ctx.arc(x + 2.5 + sw, y - 18, 3.2, 0, TAU); ctx.fill(); // a crescent moon
+    },
+    light: t => [t.x, t.y - 17, 60, 0.7, '#ffe066', 0.16],
   },
   ringpost: {
     draw(ctx, t) {
@@ -313,9 +426,10 @@ const DUMMY = [
 ];
 export function initWorkshop() {
   Object.assign(SPECIAL, WS_THINGS);
-  Object.assign(PROMPT_Y, { moonpool: 26 });
+  Object.assign(PROMPT_Y, { moonpool: 26, gong: 50 });
   ENEMY_DEFS.dummy = { hp: 1e9, r: 6, h: 22, kbRes: 1, blood: '#d8c48a', drops: [], prop: true };
-  ENEMY_DEFS.spar = { hp: 1e9, r: 7, h: 20, kbRes: 1, blood: '#ffffff', drops: [], prop: true };
+  ENEMY_DEFS.spar = { hp: 1e6, r: 7, h: 20, kbRes: 1, blood: '#ffffff', drops: [] }; // (not a prop: runes that aim themselves must find it)
+  Enemy.prototype.spar = () => {};
   HOOKS.dummy = {
     sprite: () => 'dummy',
     hurt(e, dmg) { // keeps count: a new flurry starts after 3 seconds without a hit
@@ -327,10 +441,9 @@ export function initWorkshop() {
   };
   HOOKS.spar = {
     hidden: () => true,
-    hurt(e, dmg) {
-      const atk = G.player, k = (G.knights.length ? G.knights : [G.player]).find(o => (o.kid ?? 0) === e.sparKid);
-      if (!k || atk === k || !inRing(atk) || k.dead) return false;
-      k.hurt(Math.max(1, Math.round(dmg * 0.35)), atk.x, atk.y);
+    hurt(e, dmg, dx, dy, kb, big) { // (dealt a moment later, in updateWorkshop, with the defender's own armor)
+      const t = gong(), by = kidOf(G.player);
+      if (by !== e.sparKid && fighting(t, G.player)) hits.push({ kid: e.sparKid, by, dmg, big: !!big });
       return false;
     },
   };

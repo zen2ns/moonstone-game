@@ -29,7 +29,7 @@ import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, cre
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
-import { initWorkshop, cutDaylight, usePool } from './workshop.js';
+import { initWorkshop, cutDaylight, usePool, updateRing, drawRing } from './workshop.js';
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -80,7 +80,7 @@ G.onFreshStart = freshStart;
 G.itemIcon = itemIcon; // (gear lying on the ground)
 // The whole party is down: back to the Workshop for a fresh start.
 G.onKnightDied = () => {
-  if (isClient() || !G.knights.every(k => k.dead) || G.wiping) return;
+  if (isClient() || G.level?.hub || !G.knights.every(k => k.dead) || G.wiping) return; // (falling in the Workshop is harmless)
   G.wiping = true;
   broadcast(['wipe']); showWipe();
   setTimeout(() => {
@@ -319,7 +319,7 @@ function step(dt) {
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
 
   if (isClient()) {
-    separate([p]);
+    separate([p]); updateRing();
     tagNew(NET.myKid, true); G.fxMute = true; try { updateSpells(dt); } finally { G.fxMute = false; } tagNew(NET.myKid, false); // our rune visuals stay on our screen (the host's are the real ones)
     const others = G.projectiles.filter(b => !b.mine);
     G.projectiles = G.projectiles.filter(b => b.mine); updateProjectiles(dt); G.projectiles.push(...others);
@@ -346,7 +346,7 @@ function step(dt) {
   updateDrops(dt);
   updateFx(dt);
   updateSlashes(dt);
-  updateRoom(dt);
+  updateRoom(dt); updateRing();
   hostNetTick(dt);
 }
 
@@ -366,7 +366,7 @@ function takeTurns() {
 function separate(knights) {
   const es = G.enemies, client = isClient();
   for (let i = 0; i < es.length; i++) {
-    const a = es[i];
+    const a = es[i]; if (a.kind === 'spar') continue; // (a knight's stand-in: not a body)
     if (!client) for (let j = i + 1; j < es.length; j++) {
       const b = es[j];
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + b.r;
@@ -443,7 +443,7 @@ function render() {
   const p = G.player;
   // shadows
   for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && vis(k.x, k.y)) shadow(k.x, k.y, 9);
-  for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack') shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
+  for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack' && e.kind !== 'spar') shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
 
@@ -473,7 +473,7 @@ function render() {
 
   drawLighting(sx, sy, cam);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
-  drawNameTags();
+  drawNameTags(); drawRing(ctx);
   drawTexts(ctx);
   if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26) * (1 + (G.interact.t.stage || 0) * 0.14), '#ffe066'); // (stage: the Workshop's growing Moonstone)
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');

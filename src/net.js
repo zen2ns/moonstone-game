@@ -72,14 +72,14 @@ export function ctxRun(k, fn, opt) {
   const vis = { shake: G.shake, hitstop: G.hitstop, vignette: G.vignette, kickX: G.kickX, kickY: G.kickY, flash: G.flash };
   const pl = G.player, ck = G.ctxKid;
   for (const key of PROF) G[key] = k.p[key];
-  G.player = k; G.ctxKid = k.kid;
+  G.player = k; G.ctxKid = k.kid; G.sparSync?.(k.kid);
   const before = opt?.diff && isHost() && !k.local ? { mats: { ...G.materials }, ids: new Set(G.items.map(i => i.id)) } : null;
   try { return fn(); } finally {
     for (const key of PROF) k.p[key] = G[key];
     if (before) grantDiff(k, before);
     if (opt?.origin) { tagNew(k.kid, true); NET.fxOrigin = fo; }
     for (const key of PROF) G[key] = save[key];
-    Object.assign(G, vis); G.player = pl; G.ctxKid = ck;
+    Object.assign(G, vis); G.player = pl; G.ctxKid = ck; G.sparSync?.(ck ?? NET.myKid);
   }
 }
 function grantDiff(k, before) {
@@ -181,7 +181,7 @@ function flew(o) { // a shot: still on the straight line friends are drawing?
 const SKIP = {
   e: new Set(['t', 'ivx', 'ivy', 'cd', 'cd2', 'flinchT', 'strafe', 'waiting', 'homeRoom', 'seed']),
   p: new Set(['x', 'y', 'life', '_s', 'mine', 'bursts', 'kb', 'stun']),
-  d: new Set(['t', 'vx', 'vy', 'vz', 'home']), g: new Set(['t']), th: new Set(['t']),
+  d: new Set(['t', 'vx', 'vy', 'vz', 'home']), g: new Set(['t']), th: new Set(['t', 'left']),
 };
 let lastNid = 0;
 const idOf = (o, name) => name === 'e' ? o.nid : name === 'th' ? (o.tid ??= ++tidN) : (o.lid ??= ++lastNid);
@@ -449,10 +449,10 @@ function onHostMessage(kid, msg) {
       }
       break;
     }
-    case 'hit': { const e = enemyByNid(msg[1]); if (e && !e.dead) ctxRun(k, () => { k.dashStrikeT = msg[3]; Player.prototype.hitEnemy.call(k, e, ...msg[2]); }, { diff: true }); break; }
-    case 'ehurt': { const e = enemyByNid(msg[1]); if (e && !e.dead) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
+    case 'hit': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => { k.dashStrikeT = msg[3]; Player.prototype.hitEnemy.call(k, e, ...msg[2]); }, { diff: true }); break; }
+    case 'ehurt': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
     case 'dash': ctxRun(k, () => dashEffects(k, msg[1]), { origin: true }); break;
-    case 'cast': if (runeIn(msg[1])) { G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
+    case 'cast': if (ctxRun(k, () => runeIn(msg[1]))) { /* (THEIR rune, not the host's) */ G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'shot': { // a friend slashed an enemy shot: gone, or knocked back as theirs
@@ -636,7 +636,7 @@ function applySnap(s) {
     if (Math.hypot(e.x - e._tx, e.y - e._ty) > 60) { e.x = e._tx; e.y = e._ty; }
   }
   if (s.ei) { const next = new Map(); for (const id of s.ei) { const e = enemyMap.get(id); if (e) next.set(id, e); else lost = true; } enemyMap = next; }
-  G.enemies = [...enemyMap.values()];
+  G.enemies = [...enemyMap.values()]; G.sparSync?.();
   const list = n => { const [out, ok] = applyList(n, s); if (!ok) lost = true; return out; };
   G.projectiles = [...G.projectiles.filter(b => b.mine), ...list('p').filter(b => !b.dead && !(b.ghost && b.kid === NET.myKid))];
   for (const b of maps.p.values()) if (b._foe === undefined) b._foe = b.owner === 'enemy';
