@@ -12,7 +12,7 @@
 
 import { G, dist, rand, TAU } from './state.js';
 import { S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
-import { T, tileAt, free } from './world.js';
+import { T, tileAt, free, solidAt, clearLine } from './world.js';
 import { teleport, reviveAll } from './room.js';
 import { ctxRun, NET, sendTo } from './net.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
@@ -25,7 +25,7 @@ import { sfx } from './sfx.js';
 
 const TILE = 16;
 export const STAGE_AT = [0, 8, 20, 40, 65, 95]; // shards ever brought back, for each stage
-const RAD = [9, 13, 16, 19, 21, 23];            // how far the night reaches at each stage (tiles)
+const RAD = [9, 13, 16, 21, 22, 23];            // how far the night reaches at each stage (tiles)
 export const MAX_STAGE = STAGE_AT.length - 1;
 export const stageOf = fed => DEV.on ? MAX_STAGE : STAGE_AT.filter(n => (fed || 0) >= n).length - 1;
 export const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); // (local midnight)
@@ -69,10 +69,14 @@ export function buildWorkshop(m, a, L) {
     dailyWares(ws.day).forEach((item, i) => a.thing({ kind: 'pedestal', item, shards: SHARD_PRICE[rarityOf(item)], daily: i, sold: ws.sold.includes(i), x: (cx - 14 + i * 2) * TILE + 8, y: (cy + 7) * TILE + 10 }));
     lamp(a, cx - 15, cy + 4);
   }
-  if (st >= 3) { // the sparring ring: stones on the ground (painted) and four posts
-    L.ws.ring = { x: cx * TILE + 8, y: (cy + 13) * TILE + 8, r: 4 * TILE };
-    for (const [dx, dy] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + 13 + dy) * TILE + 14 }); a.block(cx + dx, cy + 13 + dy); }
-    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 9) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 9);
+  if (st >= 3) { // the sparring ring: stones on the ground (painted), four posts, and cover to fight around
+    L.ws.ring = { x: cx * TILE + 8, y: (cy + 13) * TILE, r: 9 * TILE };
+    for (const [dx, dy] of [[-6, 5], [6, 5], [-8, 19], [8, 19]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + dy) * TILE + 14 }); a.block(cx + dx, cy + dy); }
+    for (const [dx, dy, w, d, h] of [[-1, 12, 3, 2, 15], [-5, 10, 2, 1, 20], [4, 10, 2, 1, 20], [-5, 15, 2, 1, 20], [4, 15, 2, 1, 20]]) { // (tiles wide, tiles deep, pixels tall)
+      a.thing({ kind: 'cover', w: w * TILE, d: d * TILE, h, x: (cx + dx) * TILE + w * 8, y: (cy + dy + d) * TILE - 1 });
+      for (let x = 0; x < w; x++) for (let y = 0; y < d; y++) a.block(cx + dx + x, cy + dy + y);
+    }
+    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 4) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 4);
   }
   if (st >= 4) { // the trophy hall: a row of plinths for each dungeon
     TROPHIES.forEach((row, j) => row.forEach((boss, i) => {
@@ -137,7 +141,7 @@ function roundEdge(x, L, r) {
 export function paintWorkshopExtras(x, L, r) {
   roundEdge(x, L, r);
   const g = L.ws.ring; if (!g) return;
-  for (let a = 0; a < TAU; a += TAU / 44) {
+  for (let a = 0; a < TAU; a += TAU / 96) {
     const sx = Math.round(g.x + Math.cos(a) * g.r), sy = Math.round(g.y + Math.sin(a) * g.r * 0.8);
     x.fillStyle = OUT; x.fillRect(sx - 2, sy - 1, 5, 3); x.fillStyle = r() < 0.5 ? '#7a7393' : '#8a83a0'; x.fillRect(sx - 1, sy - 1, 3, 2); x.fillStyle = '#a39db8'; x.fillRect(sx - 1, sy - 1, 2, 1);
   }
@@ -169,7 +173,7 @@ export function cutDaylight(lctx, cam) {
 // wears the crown. The host runs it; the state lives on the gong (phase, n, fighters, champ), so friends get it with
 // everything else in the room. Each fighter gets an invisible stand-in ('spar') that the others' attacks can hit
 // (attacks only look at monsters). Your own stand-in is marked dead for you, so your runes never aim at yourself.
-const COUNT = 5, LIMIT = 90, SPAR_MUL = 0.5, SPAR_CAP = 0.3; // (a hit does half its damage, and never more than 30% of your health)
+const COUNT = 5, LIMIT = 120, SPAR_MUL = 0.5, SPAR_CAP = 0.3; // (a hit does half its damage, and never more than 30% of your health)
 const knights = () => G.knights.length ? G.knights : [G.player], kidOf = k => k.kid ?? 0;
 const gong = () => G.level?.ws?.ring ? G.level.things.find(t => t.kind === 'gong') : null;
 const fighting = (t, k) => t?.phase === 'fight' && t.fighters.includes(kidOf(k));
@@ -177,6 +181,14 @@ const myKid = () => kidOf(G.me);
 export const sparring = () => gong()?.phase === 'fight' || gong()?.phase === 'over';
 G.sparSync = (kid = myKid()) => { for (const e of G.enemies) if (e.kind === 'spar') e.dead = e.sparKid === kid; };
 let hits = [];
+const AILS = ['burn', 'poison', 'chill', 'bleed'];
+// Cover stops everything, not just arrows: a hit doesn't land if there's stone right beside you on the side it comes
+// from and the attacker can't see you. (dx, dy) = the way the hit is going.
+function covered(by, e, dx, dy) {
+  const l = Math.hypot(dx, dy); if (!l || clearLine(by.x, by.y, e.x, e.y)) return false;
+  for (let i = 4; i <= 28; i += 4) { const x = e.x - dx / l * i, y = e.y - dy / l * i; if (solidAt(x, y)) { spark(x, y, 10, '#a39db8', 6, 70); return true; } }
+  return false;
+}
 export function updateWorkshop(dt) { // host, each frame
   const t = gong(); if (!t) return;
   const ks = knights();
@@ -195,6 +207,10 @@ export function updateWorkshop(dt) { // host, each frame
       const dot = 1e6 - e.hp; // burning, poison and bleeding count straight off the stand-in's health
       if (dot > 0) { k.hp -= dot * 0.5; if (k.hp <= 0) ctxRun(k, () => k.die()); }
       Object.assign(e, { x: k.x, y: k.y, hp: 1e6, ivx: 0, ivy: 0, stun: 0, frozen: 0 });
+    }
+    for (const e of G.enemies) if (e.kind === 'spar') { // a hit stopped by cover doesn't leave you burning either
+      if (e.saved && !hits.some(h => h.kid === e.sparKid)) for (const f of AILS) e[f] = Math.min(e[f] || 0, e.ails?.[f] || 0);
+      e.saved = false; e.ails = {}; for (const f of AILS) e.ails[f] = e[f] || 0;
     }
     const now = hits; hits = [];
     for (const h of now) {
@@ -247,7 +263,7 @@ export function updateRing() {
     was = t.phase;
   }
   if (t.phase !== 'fight') return;
-  const p = G.me, g = G.level.ws.ring, d = ringD(p), into = fighting(t, p), lim = into ? 0.86 : 1.12;
+  const p = G.me, g = G.level.ws.ring, d = ringD(p), into = fighting(t, p), lim = into ? 0.93 : 1.06;
   if (p.dead || (into ? d <= lim : d >= lim)) return;
   const k = lim / (d || 0.01), x = d < 0.01 ? g.x : g.x + (p.x - g.x) * k, y = d < 0.01 ? g.y + g.r * lim * 0.8 : g.y + (p.y - g.y) * k;
   if (free(x, y, p.r * 0.8)) { p.x = x; p.y = y; }
@@ -263,7 +279,7 @@ export function drawRing(ctx) {
     if (t.champ === kidOf(k)) { const cy = y - 51 + Math.round(Math.sin(G.t * 3)); R_(ctx, x - 6, cy - 1, 13, 7, OUT); R_(ctx, x - 5, cy + 2, 11, 3, '#ffe066'); for (const o of [-5, 0, 5]) R_(ctx, x + o - (o > 0 ? 1 : 0), cy, o ? 2 : 1, 3, '#ffe066'); R_(ctx, x, cy + 3, 1, 1, '#ff5c6c'); }
   }
   if (t.phase === 'count' && t.n) pixelText(ctx, String(t.n), g.x, g.y - 10, '#ffe066', 3);
-  if (t.phase === 'fight' && t.n <= 10) pixelText(ctx, String(t.n), g.x, g.y - g.r - 6, '#ffe066', 2);
+  if (t.phase === 'fight' && t.n <= 10) pixelText(ctx, String(t.n), g.x, g.y - g.r * 0.8 + 12, '#ffe066', 2);
 }
 
 // ---------------- the moon pool (runs in YOUR browser: your skill tree is yours)
@@ -366,6 +382,23 @@ const WS_THINGS = {
     },
     light: t => [t.x, t.y - 17, 60, 0.7, '#ffe066', 0.16],
   },
+  cover: { // a block of old moonstone-veined rock to hide behind: a top and a front face
+    draw(ctx, t) {
+      const x = Math.round(t.x - t.w / 2), y = Math.round(t.y) + 1, w = t.w, top = y - t.d - t.h, face = y - t.h;
+      R_(ctx, x + 1, top, w - 2, y - top, OUT); R_(ctx, x, top + 2, w, y - top - 3, OUT);
+      R_(ctx, x + 1, top + 2, w - 2, t.d - 2, '#7a7393'); R_(ctx, x + 2, top + 1, w - 4, 1, '#a39db8'); R_(ctx, x + 1, top + 2, 1, t.d - 3, '#a39db8');
+      R_(ctx, x + 1, face, w - 2, t.h - 2, '#4f4966'); R_(ctx, x + 1, face, w - 2, 1, '#8a83a0'); R_(ctx, x + 1, y - 5, w - 2, 3, '#3b364e');
+      for (let i = 0; i < w / 6; i++) { // chips, cracks and moss, always in the same places
+        const a = (i * 37 + w) % (w - 8) + 3, b = (i * 23 + 5) % (t.d - 6) + 3;
+        R_(ctx, x + a, top + b, 3, 1, '#645d7c'); R_(ctx, x + (a * 3) % (w - 8) + 3, top + (b * 5) % (t.d - 5) + 3, 2, 1, '#8f88a8');
+        if (i % 2) { R_(ctx, x + a, face + 3, 1, 5, '#3b364e'); R_(ctx, x + a + 1, face + 7, 1, 3, '#3b364e'); }
+        R_(ctx, x + (i * 11) % (w - 6) + 1, y - 3 - i % 2, 4, 2, i % 2 ? '#33524c' : '#2b4441');
+      }
+      ctx.globalAlpha = 0.6 + 0.3 * Math.sin(G.t * 2 + t.x); const m = Math.round(t.x), n = face + Math.round(t.h / 2) - 1; // a glowing crescent
+      R_(ctx, m - 1, n - 3, 3, 1, '#b77bff'); R_(ctx, m - 2, n - 2, 2, 4, '#b77bff'); R_(ctx, m - 1, n + 2, 3, 1, '#b77bff'); ctx.globalAlpha = 1;
+    },
+    light: t => [t.x, t.y - 8, 40, 0.5, '#b77bff', 0.1],
+  },
   ringpost: {
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
@@ -443,7 +476,9 @@ export function initWorkshop() {
     hidden: () => true,
     hurt(e, dmg, dx, dy, kb, big) { // (dealt a moment later, in updateWorkshop, with the defender's own armor)
       const t = gong(), by = kidOf(G.player);
-      if (by !== e.sparKid && fighting(t, G.player)) hits.push({ kid: e.sparKid, by, dmg, big: !!big });
+      if (by === e.sparKid || !fighting(t, G.player)) return false;
+      if (covered(G.player, e, dx, dy)) e.saved = true;
+      else hits.push({ kid: e.sparKid, by, dmg, big: !!big });
       return false;
     },
   };
