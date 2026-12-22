@@ -25,7 +25,7 @@ import { sfx } from './sfx.js';
 
 const TILE = 16;
 export const STAGE_AT = [0, 8, 20, 40, 65, 95]; // shards ever brought back, for each stage
-const RAD = [9, 13, 16, 21, 22, 23];            // how far the night reaches at each stage (tiles)
+const RAD = [9, 13, 16, 24, 25, 26];            // how far the night reaches at each stage (tiles)
 export const MAX_STAGE = STAGE_AT.length - 1;
 export const stageOf = fed => DEV.on ? MAX_STAGE : STAGE_AT.filter(n => (fed || 0) >= n).length - 1;
 export const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); // (local midnight)
@@ -70,13 +70,13 @@ export function buildWorkshop(m, a, L) {
     lamp(a, cx - 15, cy + 4);
   }
   if (st >= 3) { // the sparring ring: stones on the ground (painted), four posts, and cover to fight around
-    L.ws.ring = { x: cx * TILE + 8, y: (cy + 13) * TILE, r: 9 * TILE };
-    for (const [dx, dy] of [[-6, 5], [6, 5], [-8, 19], [8, 19]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + dy) * TILE + 14 }); a.block(cx + dx, cy + dy); }
-    for (const [dx, dy, w, d, h] of [[-1, 12, 3, 2, 15], [-5, 10, 2, 1, 20], [4, 10, 2, 1, 20], [-5, 15, 2, 1, 20], [4, 15, 2, 1, 20]]) { // (tiles wide, tiles deep, pixels tall)
+    L.ws.ring = { x: cx * TILE + 8, y: (cy + 16) * TILE, r: 9 * TILE }; // (well below where knights arrive: cy + 4)
+    for (const [dx, dy] of [[-6, 8], [6, 8], [-8, 22], [8, 22]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + dy) * TILE + 14 }); a.block(cx + dx, cy + dy); }
+    for (const [dx, dy, w, d, h] of [[-1, 15, 3, 2, 15], [-5, 13, 2, 1, 20], [4, 13, 2, 1, 20], [-5, 18, 2, 1, 20], [4, 18, 2, 1, 20]]) { // (tiles wide, tiles deep, pixels tall)
       a.thing({ kind: 'cover', w: w * TILE, d: d * TILE, h, x: (cx + dx) * TILE + w * 8, y: (cy + dy + d) * TILE - 1 });
       for (let x = 0; x < w; x++) for (let y = 0; y < d; y++) a.block(cx + dx + x, cy + dy + y);
     }
-    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 4) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 4);
+    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 7) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 7);
   }
   if (st >= 4) { // the trophy hall: a row of plinths for each dungeon
     TROPHIES.forEach((row, j) => row.forEach((boss, i) => {
@@ -231,7 +231,7 @@ export function updateWorkshop(dt) { // host, each frame
     }
   } else if (t.phase === 'over' && t.left <= 0) {
     const g = G.level.ws.ring, f = ks.filter(k => t.fighters.includes(kidOf(k)));
-    if (ks.some(k => k.dead)) reviveAll(null, g.x, g.y);
+    if (ks.some(k => k.dead)) reviveAll(null, g.x, g.y + 40); // (in front of the middle rock)
     for (const k of f) Object.assign(k, { hp: k.maxHp, lastLit: false, windRoom: null });
     t.phase = null; t.fighters = [];
   }

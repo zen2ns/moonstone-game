@@ -165,7 +165,7 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
     a.puddle(m.px0 + m.pw * 0.3, m.py0 + m.ph * 0.6, 40, 16); a.puddle(m.px0 + m.pw * 0.7, m.py0 + m.ph * 0.35, 34, 14);
   } },
-  hub: { type: 'hub', size: [50, 50, 50, 50], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
+  hub: { type: 'hub', size: [54, 54, 54, 54], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
 };
 Object.assign(TEMPLATES, HOLLOWS_TEMPLATES); // the Geode Hollows' own rooms (hollows_rooms.js), marked dg: 'hollows'
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
@@ -931,10 +931,14 @@ export function useThing(t, k) {
 }
 
 // Everyone who fell comes back (half health) when the room they were in is cleared.
+function openNear(x, y) { // the closest open spot
+  for (let R = 8; R < 160; R += 6) for (let i = 0; i < 16; i++) { const a = Math.PI / 2 + i / 16 * TAU, X = x + Math.cos(a) * R, Y = y + Math.sin(a) * R; if (free(X, Y, 7)) return { x: X, y: Y }; }
+  return { x, y };
+}
 export function reviveAll(m, cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 16) {
   party().forEach((k, i) => {
     if (!k.dead) return;
-    let x = cx + (i - 1.5) * 16, y = cy; if (!free(x, y, 6)) { x = cx; if (!free(x, y, 6) && m) ({ x, y } = spotIn(m)); }
+    let x = cx + (i - 1.5) * 16, y = cy; if (!free(x, y, 6)) { x = cx; if (!free(x, y, 6)) ({ x, y } = m ? spotIn(m) : openNear(x, y)); }
     Object.assign(k, { dead: false, x, y, hp: Math.max(1, Math.round(k.maxHp * 0.5)), iframes: 1.5, action: null, state: 'idle' });
     ring(x, y, '#7dff9a', 3, 30, 0.5); spark(x, y, 10, '#7dff9a', 16, 100); sfx.heal();
     if (!G.level.hub) addText(x, y - 30, (k.name || '').toUpperCase() + ' IS BACK', '#7dff9a', true);
