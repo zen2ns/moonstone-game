@@ -124,7 +124,7 @@ function sendStr(conn, str) { if (conn && conn.open) { try { conn.send(str); } c
 // knight's current swing, which carries the whole weapon), only its changed fields go, as { $p: {...} }.
 // The channel is reliable and in order, so a delta always lands on top of the one before it. If anyone may have
 // missed one (just joined, skipped because their connection was backed up, between floors), they get a full copy.
-const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype && !(v.key && WEAPONS[v.key] === v);
+const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype && !(v.key && WEAPONS[v.key] === v) && !(v.doors && v.links && v.tpl); // (a room is only ever sent as its number: its doors and state travel in 'rm')
 const recs = new WeakMap(); // thing -> Map(field -> { v, s, sub })
 function delta(obj, skip, key = obj) {
   let rec = recs.get(key); if (!rec) recs.set(key, rec = new Map());
@@ -646,7 +646,8 @@ function applySnap(s) {
   s.rm?.forEach((r, i) => {
     const m = L.rooms[i]; if (!m) return;
     m.cleared = !!r[0]; m.active = !!r[1]; m.seen = !!r[3]; m.visited = !!r[4]; m.wave = r[5]; m.waves = { length: r[6] };
-    if (!!r[2] !== !!m.locked) NET.lockRoom && NET.lockRoom(m, !!r[2]);
+    const d = m.doors[0], shut = d ? L.locked.has(d.ty * L.cols + d.tx) : !!m.locked; // (look at the real door, not just the flag)
+    if (!!r[2] !== shut) NET.lockRoom && NET.lockRoom(m, !!r[2]);
   });
   s.tr?.forEach((v, i) => { if (L.traps[i]) L.traps[i].state = v === 2 ? 'up' : v === 1 ? 'warn' : 'down'; });
   if (s.hz) { // dart statues, darts, falling rocks
