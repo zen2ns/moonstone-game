@@ -91,7 +91,7 @@ export const WEAPONS = {
 
   hammer: {
     name: 'Big Hammer', hands: 2, sprite: 'hammer',
-    info: { primary: '3-hit combo: swing, backswing, overhead smash that stuns', alt: 'Charge a ground slam' },
+    info: { primary: '3-hit combo: swing, backswing, overhead smash', alt: 'Charge a ground slam' },
     primary: {
       type: 'combo', swings: [
         { wind: 0.16, active: 0.1, recover: 0.2, arc: 1.4, range: 46, dmg: 13, kb: 260, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.5, fx: 34, fxW: 13, dir: 1, big: true },
@@ -159,9 +159,9 @@ export const WEAPONS = {
     name: 'Glaive', hands: 1, sprite: 'glaive',
     info: { primary: '3-throw combo: throw, throw, a big throw that hovers and grinds', alt: 'Charge a throw that ricochets between enemies' },
     primary: { type: 'throw', throws: [
-      { dmg: 8, range: 105, speed: 360, kb: 110 },
-      { dmg: 8, range: 105, speed: 360, kb: 110 },
-      { dmg: 9, range: 120, speed: 380, kb: 150, hover: 0.55, big: true },
+      { dmg: 12, range: 110, speed: 440, kb: 110 },
+      { dmg: 12, range: 110, speed: 440, kb: 110 },
+      { dmg: 14, range: 120, speed: 440, kb: 150, hover: 0.55, big: true },
     ] },
     alt: { type: 'charge', max: 0.7, release: 'throw', make: k => ({ dmg: Math.round(9 + 9 * k), range: 140, speed: 420, kb: 160, bounces: Math.round(2 + 3 * k), big: true }) },
   },
@@ -187,7 +187,7 @@ export const WEAPONS = {
   // Spiked ball on a chain: heavy swings. Hold to whirl it around you while you walk.
   flail: {
     name: 'Flail', hands: 1, sprite: 'flail',
-    info: { primary: '3-hit combo: swing, swing, overhead slam that stuns', alt: 'Hold to whirl the ball around you (you can walk)' },
+    info: { primary: '3-hit combo: swing, swing, overhead slam', alt: 'Hold to whirl the ball around you (you can walk)' },
     primary: {
       type: 'combo', swings: [
         { wind: 0.12, active: 0.1, recover: 0.18, arc: 1.6, range: 48, dmg: 14, kb: 240, lunge: 30, hitstop: 0.07, shake: 1.2, kick: 1.6, fx: 36, fxW: 12, dir: 1, big: true },

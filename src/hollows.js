@@ -300,7 +300,8 @@ HOOKS.geode = {
   sprite(e) { return e.state === 'shut' ? 'geode' : 'geodeOpen'; },
   hurt(e, dmg, dx, dy, kb, big) {
     if (e.state !== 'shut') return null;
-    if (big) { e.setState('rest'); e.stun = 0.5; addText(e.x, e.y - e.h - 14, 'CRACKED OPEN', '#ffe066'); return null; }
+    if (big && e.brokeT > G.t) return null;
+    if (big) { e.brokeT = G.t + 4; e.setState('rest'); addText(e.x, e.y - e.h - 14, 'CRACKED OPEN', '#ffe066'); return null; }
     spark(e.x, e.y, 6, '#8a83a0', 3, 60);
     if ((e.shutTxt || 0) < G.t) { e.shutTxt = G.t + 0.6; addText(e.x, e.y - e.h - 12, 'SHUT', '#8a83a0'); }
     return Math.max(1, Math.round(dmg * 0.25));
@@ -445,7 +446,8 @@ HOOKS.prismknight = {
   hurt(e, dmg, dx, dy, kb, big) {
     const guarding = e.state === 'chase' || e.state === 'wind';
     if (!guarding || !(dx || dy) || Math.abs(angDiff(e.guardA, Math.atan2(-dy, -dx))) > 1.1) return null;
-    if (big) { e.setState('rest'); e.stun = 0.4; addText(e.x, e.y - e.h - 16, 'GUARD BROKEN', '#ffe066'); return null; }
+    if (big && e.brokeT > G.t) return null;
+    if (big) { e.brokeT = G.t + 4; e.setState('rest'); addText(e.x, e.y - e.h - 16, 'GUARD BROKEN', '#ffe066'); return null; }
     e.flash = 0.05; spark(e.x + Math.cos(e.guardA) * 9, e.y + Math.sin(e.guardA) * 5, 10, '#e8ccff', 6, 90); sfx.block();
     if ((e.blockTxt || 0) < G.t) { e.blockTxt = G.t + 0.5; addText(e.x, e.y - e.h - 8, 'BLOCKED', '#c4bfd6'); }
     return false;

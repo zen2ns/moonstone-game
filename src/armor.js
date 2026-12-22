@@ -81,8 +81,8 @@ export const ARMOR = {
   ronin_tabi:     { name: 'Ronin Tabi',     slot: 'boots',  tier: 'ronin', rarity: 1, set: 'ronin', def: 3, speed: 0.04, innate: { dashCd: 0.08 }, lore: 'Split-toe boots. Quiet, and quick.' },
   // ---- EPIC · Deep Diver: a brass diving suit from the flooded crypt
   diver_helm:     { name: 'Deep Diver Helmet', slot: 'helmet', tier: 'diver', rarity: 2, set: 'diver', def: 9,  speed: -0.03, innate: { maxHp: 6, ward_frost: 20 }, lore: 'A brass diving helmet with a glowing porthole. Bubbles still rise from it.' },
-  diver_suit:     { name: 'Deep Diver Suit',   slot: 'chest',  tier: 'diver', rarity: 2, set: 'diver', def: 14, speed: -0.04, innate: { guard: 10, maxHp: 8 }, lore: 'Waxed canvas under a riveted brass collar.' },
-  diver_boots:    { name: 'Deep Diver Boots',  slot: 'boots',  tier: 'diver', rarity: 2, set: 'diver', def: 7,  speed: -0.03, innate: { guard: 6, regen: 0.15 }, lore: 'Lead-weighted, for walking the bottom of the crypt.' },
+  diver_suit:     { name: 'Deep Diver Suit',   slot: 'chest',  tier: 'diver', rarity: 2, set: 'diver', def: 14, speed: -0.04, innate: { guard: 5, maxHp: 8 }, lore: 'Waxed canvas under a riveted brass collar.' },
+  diver_boots:    { name: 'Deep Diver Boots',  slot: 'boots',  tier: 'diver', rarity: 2, set: 'diver', def: 7,  speed: -0.03, innate: { guard: 3, regen: 0.15 }, lore: 'Lead-weighted, for walking the bottom of the crypt.' },
   storm_boots:    { name: 'Storm Lord Boots', slot: 'boots',  tier: 'storm', rarity: 3, set: 'storm', element: 'storm', def: 6,  speed: 0.03, innate: { dashZap: 10, dashDist: 0.1 }, lore: 'Every step is a thunderclap.' },
 };
 // Older sets: mystic cloth is Rare, moonsilver is Epic.
@@ -102,7 +102,7 @@ export const SETS = {
   void:      { name: 'Void Sovereign', pieces: ['void_crown', 'void_mail', 'void_greaves'], bonus: { attune_moon: 0.3, dodge: 0.08, killReset: 0.4 }, desc: 'moon effects +30%, +8% dodge, kills often reset your dash' },
   bone:      { name: 'Bone Warden', pieces: ['bone_skull', 'bone_ribs', 'bone_greaves'], bonus: { guard: 20, thorns: 0.2 }, desc: 'a 20 guard that refills, attackers take 20% back' },
   ronin:     { name: 'Ronin',       pieces: ['ronin_kabuto', 'ronin_do', 'ronin_tabi'], bonus: { killReset: 0.35, dashHit: 8, speed: 0.05 }, desc: 'kills often reset your dash, dashing through enemies cuts them, +5% move speed' },
-  diver:     { name: 'Deep Diver',  pieces: ['diver_helm', 'diver_suit', 'diver_boots'], bonus: { guard: 25, maxHp: 15, waders: 1 }, desc: 'a 25 guard that refills, +15 max HP, deep water doesn\'t slow you' },
+  diver:     { name: 'Deep Diver',  pieces: ['diver_helm', 'diver_suit', 'diver_boots'], bonus: { guard: 10, maxHp: 15, waders: 1 }, desc: 'a 10 guard that refills, +15 max HP, deep water doesn\'t slow you' },
   storm:     { name: 'Storm Lord',   pieces: ['storm_helm', 'storm_mail', 'storm_boots'], bonus: { attune_storm: 0.3, cdr: 10, dashZap: 12 }, desc: 'storm effects +30%, rune cooldowns -10%, bigger dash zaps' },
 };
 

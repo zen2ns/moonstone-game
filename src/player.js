@@ -243,7 +243,7 @@ export class Player {
     this.atkBuffer = 0;
     const w = weapon();
     if (this.glaive && !G.spells.includes(this.glaive)) this.glaive = null;
-    if (w.base === 'glaive' && this.glaive) { this.glaive.recall(); return; } // tap while it's flying = call it back
+    if (w.base === 'glaive' && this.glaive) { this.glaive.again = true; return; } // clicked while it's flying: throw again the moment it's back
     if (w.alt && input.lmb) {
       // Still holding: wait to see if it's a tap or a hold. The shield goes up right away so parries are instant.
       this.action = { kind: 'press', t: 0, w, slot: 'main' };
@@ -305,7 +305,8 @@ export class Player {
     return s;
   }
   // Every weapon hit goes through here so upgrades apply (damage, knockback, elements).
-  hitEnemy(e, dmg, dx, dy, kb, big, stun = 0) {
+  // `quiet`: a big hit whose element bursts (whirlwinds, moonlight...) already went off.
+  hitEnemy(e, dmg, dx, dy, kb, big, stun = 0, quiet = false) {
     let s = this.wm();
     const hs = this.action?.w?.handStats, hd = this.action?.def?.hand; // a blade's own element (Ember & Rime)
     if (hs && hd) { s = { ...s }; for (const h of hd === 'both' ? ['main', 'off'] : [hd]) for (const [k, v] of Object.entries(hs[h] || {})) s[k] = (s[k] || 0) + v; }
@@ -318,11 +319,11 @@ export class Player {
     if (crit) m *= 2;
     const wasAlive = !e.dead;
     const bl = blessStats();
-    const d = dmg * (1 + (s.dmg || 0) + (bl.dmg || 0)) * (big ? 1 + (s.finisher || 0) : 1) * m;
+    const d = dmg * (1 + (s.dmg || 0) + (bl.dmg || 0)) * (big ? 1 + (s.finisher || 0) + (s.bigStun || 0) * 0.4 : 1) * (1 + (s.stunAll || 0) * 0.4) * m; // (stun upgrades hit harder now: nothing stuns)
     if (bl.lifesteal && !e.prop && !e.dead) this.hp = Math.min(this.maxHp, this.hp + d * bl.lifesteal); // Blood Moon / Vampire
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0)) * kbMul();
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
-    e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun + (s.stunAll || 0) + (big ? s.bigStun || 0 : 0));
+    e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun);
     if (this.action && /swing|lunge|whirl/.test(this.action.kind)) { sigHit(this.action.w, e, big); accHit(this, e); } // the weapon's own hit burst, accessory on-hit powers
     elemOnHit(e);
     if (big && !e.prop) elemBigHit(this, e);
@@ -335,7 +336,7 @@ export class Player {
       accKill(this);
       if (st.killReset && Math.random() < st.killReset) { this.dashCd = 0; ring(this.x, this.y, '#a9a2ff', 1, 14, 0.2); } // Lunar Step
     }
-    weaponElements(e, s, big);
+    weaponElements(e, s, big && !quiet);
   }
   // Charged attacks: Taut upgrades add damage.
   charged(o) {
@@ -352,7 +353,7 @@ export class Player {
     if (def.pose === 'thrust') rg += s.thrustRange || 0;
     if (def.spin && s.spinBoost) { rg += s.spinBoost; def = { ...def, dmg: Math.round(def.dmg * (1 + s.spinBoost)) }; }
     if (s.arc && !def.spin) def = { ...def, arc: Math.min(Math.PI, def.arc * (1 + s.arc)), fxW: def.fxW && def.fxW * (1 + s.arc / 2) };
-    if (src === 'alt' && s.altStun) def = { ...def, stun: (def.stun || 0) + s.altStun };
+    if (src === 'alt' && s.altStun) def = { ...def, dmg: Math.round(def.dmg * (1 + s.altStun * 0.4)) };
     if (sp === 1 && rg === 1) return def;
     return { ...def, wind: def.wind / sp, active: def.active / sp, recover: def.recover / sp, range: def.range * rg, fx: def.fx * rg,
       reach: def.reach && def.reach * rg, aoe: def.aoe && def.aoe * rg };
@@ -633,7 +634,10 @@ export class Player {
     const gs = this.wm();
     ab = { ...ab, bounces: (ab.bounces || 0) + (ab.hover ? 0 : gs.bounces || 0), hover: ab.hover && ab.hover * (1 + (gs.hoverBoost || 0)) };
     const hoverDmg = Math.round(5 * (1 + (gs.hoverBoost || 0)));
-    const P = this, c = CRYSTALS[G.crystal], a0 = this.aim;
+    const P = this, c = CRYSTALS[G.crystal], a0 = this.aim, W0 = weapon();
+    // One throw can only cut so many different monsters: 2, +1 for each rarity, +1 for each extra ricochet you've added.
+    const cap = 2 + (W0.rarity || 0) + Math.max(0, Math.round((gs.bounces || 0) - (W0.innate?.bounces || 0))), struck = new Set();
+    const canCut = e => e.prop || struck.has(e) || struck.size < cap;
     sfx.swing(!!ab.big);
     const g = { layer: 'air', t: 0, x: this.x + Math.cos(a0) * 10, y: this.y + Math.sin(a0) * 7, z: 12,
       vx: Math.cos(a0) * ab.speed, vy: Math.sin(a0) * ab.speed * 0.85, state: 'out', went: 0, hits: new Map(), done: new Set(),
@@ -641,7 +645,10 @@ export class Player {
       recall() { if (this.state !== 'back') { this.state = 'back'; this.hits.clear(); this.bt = 0; } },
       hitE(e, dx, dy) {
         const l = Math.hypot(dx, dy) || 1, hover = this.state === 'hover';
-        G.player.hitEnemy(e, hover ? hoverDmg : ab.dmg, dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0);
+        if (!e.prop) struck.add(e);
+        G.player.hitEnemy(e, hover ? hoverDmg : !combo && this.state === 'back' ? Math.ceil(ab.dmg / 2) : ab.dmg, // (a charged throw hits half as hard on its way back)
+          dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0, this.burst);
+        if (ab.big && !hover) this.burst = true; // one burst a throw, not one for every monster it cuts
         G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: this.spin, t: 0, life: 0.1, big: false });
         hitstop(0.03); shake(0.5); sfx.hit(false);
       },
@@ -662,7 +669,7 @@ export class Player {
         } else if (this.state === 'seek') { // ricochet from enemy to enemy
           if (!this.target || this.target.dead) {
             let best = null, bd = 150;
-            for (const e of G.enemies) if (!e.dead && !this.done.has(e) && dist(this.x, this.y, e.x, e.y) < bd) { bd = dist(this.x, this.y, e.x, e.y); best = e; }
+            for (const e of G.enemies) if (!e.dead && !e.prop && !this.done.has(e) && canCut(e) && dist(this.x, this.y, e.x, e.y) < bd) { bd = dist(this.x, this.y, e.x, e.y); best = e; }
             this.target = this.bounces > 0 ? best : null;
             if (!this.target) this.recall();
           }
@@ -680,13 +687,14 @@ export class Player {
           if (d < 10 || P.dead) { // caught it
             P.glaive = null;
             if (combo) P.comboTimer = TUNING.comboWindow + 0.3;
+            if (this.again) P.atkBuffer = 0.2;
             sfx.pickup(); spark(P.cx, P.cy, 0, c.light, 5, 60);
             return false;
           }
         }
         const every = this.state === 'hover' ? 0.12 : 0.35;
         for (const e of G.enemies) {
-          if (e.dead || dist(this.x, this.y, e.x, e.y) > e.r + 7 || this.t - (this.hits.get(e) ?? -9) < every) continue;
+          if (e.dead || !canCut(e) || dist(this.x, this.y, e.x, e.y) > e.r + 7 || this.t - (this.hits.get(e) ?? -9) < every) continue;
           this.hits.set(e, this.t);
           const back = this.state === 'back';
           this.hitE(e, back ? P.x - this.x : e.x - this.x, back ? P.y - this.y : e.y - this.y);

@@ -69,9 +69,9 @@ export const NODES = [
   { id: 'blW2', b: 'combat', from: 'blW1', a: -128, choice: 'blade', pick: 'dance', cost: 7, icon: 'wind', fam: BLADES, name: 'Wide Arcs', desc: 'BLADE DANCER: blade swings are 25% wider', wstats: { arc: 0.25 } },
   // -- Heavy
   { id: 'hv1', b: 'combat', from: 'train', a: -115, d: 1.5, cost: 4, icon: 'hammer', fam: HEAVY, name: 'Heft', desc: '+12% damage with heavy weapons (hammer, gauntlets, flail)', wstats: { dmg: 0.12 } },
-  { id: 'hv2', b: 'combat', from: 'hv1', a: -115, cost: 5, icon: 'hammer', fam: HEAVY, name: 'Earthshaker', desc: 'Heavy weapons knock 40% farther, and big hits stun longer', wstats: { kb: 0.4, bigStun: 0.25 } },
+  { id: 'hv2', b: 'combat', from: 'hv1', a: -115, cost: 5, icon: 'hammer', fam: HEAVY, name: 'Earthshaker', desc: 'Heavy weapons knock 40% farther, and big hits deal 10% more damage', wstats: { kb: 0.4, bigStun: 0.25 } },
   { id: 'hvC1', b: 'combat', from: 'hv2', a: -133, choice: 'heavy', pick: 'crush', cost: 6, icon: 'hammer', fam: HEAVY, name: 'Crushing Blows', desc: 'CRUSHER: big heavy hits (combo finishers) deal 20% more', wstats: { finisher: 0.2 } },
-  { id: 'hvC2', b: 'combat', from: 'hvC1', a: -133, choice: 'heavy', pick: 'crush', cost: 7, icon: 'star', fam: HEAVY, name: 'Concussion', desc: 'CRUSHER: every heavy hit stuns a little longer', wstats: { stunAll: 0.12 } },
+  { id: 'hvC2', b: 'combat', from: 'hvC1', a: -133, choice: 'heavy', pick: 'crush', cost: 7, icon: 'star', fam: HEAVY, name: 'Concussion', desc: 'CRUSHER: every heavy hit deals 10% more damage', wstats: { stunAll: 0.25 } },
   { id: 'hvJ1', b: 'combat', from: 'hv2', a: -98, choice: 'heavy', pick: 'charge', cost: 6, icon: 'hourglass', fam: HEAVY, name: 'Wind-Up', desc: 'COLOSSUS: heavy charge attacks charge 20% faster', wstats: { charge: 0.2 } },
   { id: 'hvJ2', b: 'combat', from: 'hvJ1', a: -98, choice: 'heavy', pick: 'charge', cost: 7, icon: 'burst', fam: HEAVY, name: 'Colossal Swing', desc: 'COLOSSUS: heavy charge attacks deal 30% more', wstats: { chargeDmg: 0.3 } },
   // -- Reach
@@ -86,7 +86,7 @@ export const NODES = [
   { id: 'sh2', b: 'combat', from: 'sh1', a: -30, cost: 5, icon: 'shield', fam: SHIELD, name: 'Keen Guard', desc: 'Your parry window is 60% longer', wstats: { parryWin: 0.6 } },
   { id: 'shB1', b: 'combat', from: 'sh2', a: -50, choice: 'shield', pick: 'bastion', cost: 6, icon: 'helm', name: 'Steady Guard', desc: 'BASTION: +10 guard that soaks hits and refills when you are not hit', astats: { guard: 10 } },
   { id: 'shB2', b: 'combat', from: 'shB1', a: -50, choice: 'shield', pick: 'bastion', cost: 7, icon: 'shield', name: 'Spiked Shield', desc: 'BASTION: monsters that hit you take 20% of it back', astats: { thorns: 0.2 } },
-  { id: 'sh3', b: 'combat', from: 'sh2', a: -12, choice: 'shield', pick: 'rush', cost: 6, icon: 'dash', fam: SHIELD, name: 'Shield Rush', desc: 'CHARGER: bashes carry you 30% farther and stun longer', wstats: { lungeDist: 0.3, stunAll: 0.15 } },
+  { id: 'sh3', b: 'combat', from: 'sh2', a: -12, choice: 'shield', pick: 'rush', cost: 6, icon: 'dash', fam: SHIELD, name: 'Shield Rush', desc: 'CHARGER: bashes carry you 30% farther and hit 10% harder', wstats: { lungeDist: 0.3, stunAll: 0.25 } },
   { id: 'shR2', b: 'combat', from: 'sh3', a: -12, choice: 'shield', pick: 'rush', cost: 7, icon: 'burst', fam: SHIELD, name: 'Battering Ram', desc: 'CHARGER: bashes hit 40% harder', wstats: { bashDmg: 0.4 } },
   // -- the Killer's Path
   { id: 'crit', b: 'combat', from: 'fury', a: -160, d: 1.5, cost: 3, icon: 'star', name: 'Killer Instinct', desc: 'Any weapon hit has a 5% chance to crit (double damage)', wstats: { crit: 0.05 } },
@@ -166,18 +166,18 @@ const ELEMENTS = [
     ['Icicle', ['Ice Lance', 'Big weapon hits on chilled monsters fire 2 ice shards', { chillShards: 2 }], ['Shardstorm', 'Every ice shard volley fires one more shard, and shards hit 60% harder', { icicleUp: 0.6 }]]],
   ['storm', 'Lightning', 'bolt', ['Arc', 'Your lightning jumps to 1 more monster', { zapMore: 1 }],
     ['Storm Caller', ['Thunderstruck', 'Monsters killed by lightning call down a thunderbolt', { boltKill: 1 }], ['Thunderhead', 'Thunderbolts are 50% bigger and stronger', { boltUp: 0.5 }]],
-    ['Conductor', ['Overcharge', 'Lightning deals 20% more damage and stuns a little longer', { stormUp: 0.2 }], ['Shocked', 'Monsters hit by lightning take 15% more damage for 3 seconds', { shockMark: 0.15 }]]],
+    ['Conductor', ['Overcharge', 'Lightning deals 20% more damage', { stormUp: 0.2 }], ['Shocked', 'Monsters hit by lightning take 15% more damage for 3 seconds', { shockMark: 0.15 }]]],
   ['moon', 'Moon', 'crescent', ['Full Bloom', 'Moonlight bursts and moon blasts are 40% bigger', { moonBig: 0.4 }],
     ['Lunar Healer', ['Moonleech', 'Moon damage heals you a little (8% of it)', { moonHeal: 0.08 }], ['Silver Blood', 'Monsters killed by moon magic heal you 3 HP', { moonKillHeal: 3 }]],
     ['Starcaller', ['Moonmark', 'Monsters hit by moon magic take 15% more damage for 3 seconds', { moonMark: 0.15 }], ['Shooting Stars', 'Every moonlight burst also lets loose a homing star', { burstStar: 1 }]]],
   ['gale', 'Wind', 'wind', ['Gale Force', 'All your knockback is 25% stronger (weapons, runes and blasts)', { kbUp: 0.25 }],
-    ['Rampart', ['Wall Slam', 'Monsters you knock hard into a wall take damage and are dazed', { wallSlam: 1 }], ['Shatterwall', 'Wall slams deal twice the damage and stun longer', { slamUp: 1 }]],
-    ['Bowler', ['Bowling', 'Monsters you send flying knock down the monsters they hit', { windBowl: 1 }], ['Strike!', 'Bowled-over monsters take twice the damage and stay down longer', { bowlUp: 1 }]]],
+    ['Rampart', ['Wall Slam', 'Monsters you knock hard into a wall take damage', { wallSlam: 1 }], ['Shatterwall', 'Wall slams deal twice the damage', { slamUp: 1 }]],
+    ['Bowler', ['Bowling', 'Monsters you send flying hurt the monsters they hit and knock them away', { windBowl: 1 }], ['Strike!', 'Bowled-over monsters take twice the damage', { bowlUp: 1 }]]],
   ['venom', 'Poison', 'venom', ['Virulence', 'Poisoned monsters take 20% more damage', { poisonDmg: 0.2 }],
     ['Plague', ['Plague Burst', 'Poisoned monsters burst into a toxic cloud when they die', { toxicBurst: 1 }], ['Pestilence', 'Toxic clouds are 50% bigger and last 50% longer', { cloudUp: 0.5 }]],
     ['Venom', ['Lingering Venom', 'Poison lasts 50% longer and ticks faster', { poisonUp: 0.5 }], ['Festering', 'Every hit on a poisoned monster makes its poison hurt more (up to +3 a tick)', { poisonStack: 3 }]]],
   ['stone', 'Earth', 'rock', ['Cracked Armor', 'Monsters hit by earth take 20% more damage for 3 seconds', { stoneCrack: 0.2 }],
-    ['Tremor', ['Aftershock', 'Quakes and earth blasts are 30% bigger and stun longer', { quakeUp: 0.3 }], ['Echo Quake', 'Your quakes rumble again a moment later (a bit smaller)', { quakeEcho: 0.5 }]],
+    ['Tremor', ['Aftershock', 'Quakes and earth blasts are 30% bigger', { quakeUp: 0.3 }], ['Echo Quake', 'Your quakes rumble again a moment later (a bit smaller)', { quakeEcho: 0.5 }]],
     ['Fortress', ['Stonewall', 'Your earth hits give you guard', { stoneGuard: 1 }], ['Stone Fist', '+12% damage while you have guard', { guardDmg: 0.12 }]]],
 ];
 {

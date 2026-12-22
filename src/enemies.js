@@ -178,30 +178,18 @@ export class Enemy {
       if (this.hp <= 0) this.die();
       return;
     }
-    // How hits move monsters (poise):
-    //  - A BIG hit (combo finisher, charged attack, or anything that stuns hard) staggers any monster and cancels its attack.
-    //  - Once a monster has started an attack it is COMMITTED: small hits still hurt it but don't stop it. Read the warning and dodge.
-    //  - HEAVY monsters (brute, thrall, gargoyle, revenant) don't flinch from small hits at all.
-    //  - Otherwise a small hit makes it flinch briefly, but only once in a while, so you can't pin it down forever.
-    const hard = big || stun >= 0.5, heavy = HEAVY.has(this.kind), committed = ATTACKING.has(this.state);
+    // Hits hurt and push monsters, but NEVER stun them or cancel their attacks, however big (so you can't win by clicking
+    // fast: watch for the warning and dodge, block or parry). Only a parry, a monster's own mistake (running into a wall)
+    // or ice stops one. Mid-attack they barely budge; HEAVY monsters barely budge from small hits at any time.
     let k = kb * (1 - this.kbRes);
     if (this.superArmor) k *= 0.3;
-    else if (!hard && (heavy || committed)) k *= 0.35;
+    else if (ATTACKING.has(this.state) || (!big && HEAVY.has(this.kind))) k *= 0.35;
+    // Hit after hit pushes less and less (it digs its heels in), so fast swings can't hold it away forever.
+    const dug = Math.max(0, (this.dug || 0) - (G.t - (this.dugT || 0)) * 0.8);
+    if (!this.boss) k /= 1 + dug;
+    this.dug = Math.min(4, dug + 1); this.dugT = G.t;
     this.ivx += dx * k; this.ivy += dy * k;
-    if (this.boss) { /* the Warden shrugs off stuns; only a parry staggers him */ }
-    else if (!this.superArmor) {
-      if (hard) {
-        this.stun = Math.max(this.stun, (heavy ? 0.3 : 0.45) + stun);
-        if (committed) this.setState(this.kind === 'bat' ? 'flutter' : 'chase');
-      } else if (!heavy && !committed && !(this.flinchT > G.t)) {
-        this.stun = Math.max(this.stun, 0.16 + stun);
-        this.flinchT = G.t + 0.7;
-      }
-    } else if (stun >= 0.9) {
-      // a strong enough stun (charged hammer) breaks through super armor
-      this.superArmor = false; this.stun = stun; this.setState('recover');
-    }
-    if (this.kind === 'bulwark' && big) { this.setState('rest'); addText(this.x, this.y - this.h - 16, 'GUARD BROKEN', '#ffe066'); } // shield knocked aside
+    if (this.kind === 'bulwark' && big && this.state !== 'rest' && !(this.brokeT > G.t)) { this.brokeT = G.t + 4; this.setState('rest'); addText(this.x, this.y - this.h - 16, 'GUARD BROKEN', '#ffe066'); } // shield knocked aside
     addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : this.kind === 'gargoyle' && this.state === 'perch' ? '#8a8a8a' : '#ffffff', big);
     spark(this.x, this.y, this.z + this.h / 2, ENEMY_DEFS[this.kind].blood, big ? 10 : 6, big ? 130 : 90);
     if (this.hp <= 0) this.die();

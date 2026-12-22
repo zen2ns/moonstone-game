@@ -58,7 +58,7 @@ export function elemMul(e) {
 // After any hit: Flash Freeze.
 export function elemOnHit(e) {
   if (PT.poisonStack && e.poison > 0) e.pStack = Math.min(PT.poisonStack, (e.pStack || 0) + 1); // Festering: every hit on a poisoned monster makes its poison hurt more
-  if (PT.freezeChance && e.chill > 0 && !e.dead && !e.boss && !e.prop && !(e.frozen > 0) && Math.random() < PT.freezeChance) {
+  if (PT.freezeChance && e.chill > 0 && !e.dead && !e.boss && !e.prop && !(e.frozen > 0) && !(e.thawT > G.t) && Math.random() < PT.freezeChance) {
     freeze(e, 1.2); addText(e.x, e.y - e.z - e.h - 14, 'FROZEN', '#c4f5ff');
   }
 }
@@ -118,9 +118,9 @@ G.elemKnock = (e, blocked) => {
 };
 function strike(e, dmg, ax, ay, kb, big, stun = 0) {
   const d = Math.hypot(ax, ay) || 1, x = active.extra, el = elNow || active.el;
-  if (x) { stun += x.stun || 0; kb *= 1 + (x.kb || 0); }
-  let mul = elemMul(e);
-  if (el === 'storm' && PT.stormUp) { mul *= 1 + PT.stormUp; stun += 0.2; } // Overcharge
+  if (x) kb *= 1 + (x.kb || 0);
+  let mul = elemMul(e) * (1 + (x?.stun || 0) * 0.4);
+  if (el === 'storm' && PT.stormUp) mul *= 1 + PT.stormUp; // Overcharge
   kb *= kbMul();
   const n = Math.max(1, Math.round(dmg * active.mul * mul));
   if (el) { e._el = el; e._elT = G.t; e._bolt = boltNow; }
@@ -173,7 +173,8 @@ const chill = (e, t) => { e.chill = Math.max(e.chill || 0, t * (1 + (PT.chillUp 
 const poison = (e, t) => { // Lingering Venom: longer
   e.poison = Math.max(e.poison || 0, t * (1 + (PT.poisonUp || 0)));
 };
-function freeze(e, t) {
+function freeze(e, t) { // (just thawed: too warm to freeze again for a few seconds, only slowed)
+  if (!(e.frozen > 0)) { if (e.thawT > G.t) { chill(e, t + 1.5); return; } e.thawT = G.t + t + 5; }
   if (!(e.frozen > 0)) spell({ layer: 'air', e, update() { return e.frozen > 0 && !e.dead; }, draw: ctx => drawIce(ctx, e), end() { spark(e.x, e.y, e.h / 2, '#c4f5ff', 10, 90); } });
   e.frozen = Math.max(e.frozen || 0, t); e.stun = Math.max(e.stun, t); chill(e, t + 1.5);
 }
@@ -538,7 +539,7 @@ export const RUNES = {
   },
   starfall: {
     name: 'Starfall', el: 'moon', cd: 9,
-    desc: 'A falling star crashes down at the cursor after a short delay. Huge damage, stuns.',
+    desc: 'A falling star crashes down at the cursor after a short delay. Huge damage.',
     cast(p) {
       sfx.chime();
       const t0 = target(p, 170), offs = [[0, 0], [34, 16], [-34, -14]];
@@ -907,7 +908,7 @@ export const RUNES = {
   },
   granite_shell: {
     name: 'Granite Shell', el: 'stone', cd: 14,
-    desc: 'Encase yourself in stone: gain guard that soaks up hits, stun enemies around you, and send rocks circling you.',
+    desc: 'Encase yourself in stone: gain guard that soaks up hits, knock back enemies around you, and send rocks circling you.',
     cast(p) {
       sfx.rumble();
       const n = [3, 4, 6][T - 1], life = [4, 5, 6][T - 1];
