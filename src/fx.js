@@ -3,20 +3,23 @@
 import { G, rand, TAU } from './state.js';
 import { OUT, CRYSTALS } from './sprites.js';
 
+// (co-op: G.fxEvent sends friends the call itself, not every spark it makes; it answers 1 when that's taken care of)
 export function spark(x, y, z, color, n, speed = 80, life = 0.4, grav = 220, size = 1) {
+  const _s = G.fxEvent ? G.fxEvent('s', [x, y, z, color, n, speed, life, grav, size]) : 0;
   for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), sp = rand(speed * 0.3, speed);
     G.particles.push({
       x, y, z, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: rand(20, 90),
-      life: rand(life * 0.5, life), max: life, color, size, grav,
+      life: rand(life * 0.5, life), max: life, color, size, grav, _s,
     });
   }
 }
 
 export function dust(x, y, n, color = '#6b6480') {
+  const _s = G.fxEvent ? G.fxEvent('u', [x, y, n, color]) : 0;
   for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), sp = rand(10, 40);
-    G.particles.push({ x, y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5, vz: rand(5, 25), life: rand(0.2, 0.45), max: 0.45, color, size: 1, grav: 60 });
+    G.particles.push({ x, y, z: 0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.5, vz: rand(5, 25), life: rand(0.2, 0.45), max: 0.45, color, size: 1, grav: 60, _s });
   }
 }
 
@@ -37,6 +40,7 @@ export function updateFx(dt) {
     p.life -= dt;
   }
   G.particles = G.particles.filter(p => p.life > 0);
+  if (G.particles.length > 500) G.particles.splice(0, G.particles.length - 500); // (the oldest go first in a huge fight)
   for (const t of G.texts) t.t += dt;
   G.texts = G.texts.filter(t => t.t < 0.75);
   for (const r of G.rings) r.t += dt;

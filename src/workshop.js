@@ -53,7 +53,7 @@ export function buildWorkshop(m, a, L) {
   for (let y = m.ty0; y <= m.ty1; y++) for (let x = m.tx0; x <= m.tx1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 > R * R) L.tiles[y * L.cols + x] = T.WALL;
   // the four from the start
   G.forge = a.thing({ kind: 'forge', x: (cx - 6) * TILE, y: (cy - 1) * TILE }); a.block(cx - 7, cy - 2); a.block(cx - 6, cy - 2);
-  a.thing({ kind: 'portal', x: cx * TILE + 8, y: (cy - 7) * TILE + 4, to: 'dungeon', dest: 'crypt' });
+  a.thing({ kind: 'portal', x: cx * TILE + 8, y: (cy - 7) * TILE + 4, to: 'dungeon', dest: null });
   a.thing({ kind: 'shrine', x: (cx + 6) * TILE + 8, y: (cy - 1) * TILE }); a.block(cx + 6, cy - 2);
   a.thing({ kind: 'moonstone', x: cx * TILE + 8, y: cy * TILE + 14, stage: st }); a.block(cx, cy);
   for (const [dx, dy] of [[-4, -5], [4, -5], [-7, 3], [7, 3]]) lamp(a, cx + dx, cy + dy);

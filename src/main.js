@@ -10,7 +10,6 @@ import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } 
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
-import { toHost } from './net.js';
 import { dungeonPreview } from './room.js';
 import { containEnemies } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, setDifficulty } from './room.js';
@@ -229,9 +228,9 @@ function onKey(code, repeat) {
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonstone') { openTree(); input.lmb = input.rmb = false; return; }
   if (code === 'KeyX' && G.state === 'play' && !G.paused && !G.invOpen) { requestSurge(); return; } // Moon Surge
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
-  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.to === 'dungeon' && !G.player.ready) { // the Workshop portal: pick a dungeon first
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.to === 'dungeon' && !G.player.ready && !isClient()) { // the Workshop portal: the host picks a dungeon
     const t = G.interact.t; input.lmb = input.rmb = false;
-    openDungeonMenu(t.dest, key => { if (isClient()) toHost(['dgn', key]); else t.dest = key; G.useKey = true; });
+    openDungeonMenu(G.lastDungeon, key => { t.dest = G.lastDungeon = key; G.useKey = true; });
     return;
   }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonpool') { usePool(G.interact.t); return; } // (your own skill tree: done here, not by the host)
@@ -300,7 +299,10 @@ function step(dt) {
   G.kickX *= Math.exp(-dt * 18); G.kickY *= Math.exp(-dt * 18);
   G.vignette = Math.max(0, G.vignette - dt * 2.5);
   if (G.flash) { G.flash.a -= dt * G.flash.max * 7; if (G.flash.a <= 0) G.flash = null; }
-  if (G.hitstop > 0) { G.hitstop -= dt; if (isClient()) clientNetTick(dt); return; }
+  // A hit freezes the action for an instant. Playing together it only freezes YOUR knight: freezing the host's whole world
+  // on every hit made everyone else's game stutter.
+  const frozen = G.hitstop > 0;
+  if (frozen) { if (online()) G.hitstop = Math.min(G.hitstop, 0.08); G.hitstop -= dt; if (!online()) return; }
   G.t += dt;
 
   // Room transition fade (a joined player waits at black until the host's next level arrives)
@@ -312,12 +314,13 @@ function step(dt) {
 
   updateCamera(dt);
   const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen;
-  if (!p.dead && !p.ready && !busy) p.update(dt);
+  if (frozen) { /* mid-hit */ }
+  else if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
 
   if (isClient()) {
     separate([p]);
-    tagNew(NET.myKid, true); updateSpells(dt); tagNew(NET.myKid, false); // our rune visuals stay on our screen (the host's are the real ones)
+    tagNew(NET.myKid, true); G.fxMute = true; try { updateSpells(dt); } finally { G.fxMute = false; } tagNew(NET.myKid, false); // our rune visuals stay on our screen (the host's are the real ones)
     const others = G.projectiles.filter(b => !b.mine);
     G.projectiles = G.projectiles.filter(b => b.mine); updateProjectiles(dt); G.projectiles.push(...others);
     updateFx(dt);
@@ -448,9 +451,9 @@ function render() {
 
   // depth-sorted draw
   const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y)), ...thingsToDraw(cam)];
-  for (const d of G.drops) list.push({ y: d.y, draw: c => drawDrop(c, d) });
-  for (const b of G.projectiles) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
-  for (const pt of G.particles) list.push({ y: pt.y, draw: c => drawParticle(c, pt) }); // sparks, embers, dust: in front of or behind things by where they are
+  for (const d of G.drops) if (vis(d.x, d.y)) list.push({ y: d.y, draw: c => drawDrop(c, d) });
+  for (const b of G.projectiles) if (vis(b.x, b.y)) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
+  for (const pt of G.particles) if (vis(pt.x, pt.y)) list.push({ y: pt.y, draw: c => drawParticle(c, pt) }); // sparks, embers, dust: in front of or behind things by where they are
   // Air spells: area effects (a spot and a radius) are split in two, so the half behind a knight or monster standing in
   // them is drawn behind it and the near half in front. Flying things (waves) are sorted by where they are.
   // Anything else (hit flashes, bolts from the sky) stays on top.
@@ -571,6 +574,13 @@ function drawBossBar() {
   for (const f of [1 / 3, 2 / 3]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
 }
 
+const glows = new Map(); // color -> a soft round glow, painted once
+function glow(col) {
+  let c = glows.get(col); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, hexA(col, 1)); g.addColorStop(1, hexA(col, 0)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+  glows.set(col, c); return c;
+}
 function drawLighting(sx, sy, cam) {
   const p = G.player, c = CRYSTALS[G.crystal];
   const lights = [];
@@ -606,12 +616,10 @@ function drawLighting(sx, sy, cam) {
   for (const [wx, wy, r, i] of lights) {
     const x = wx - cam.x, y = wy - cam.y;
     if (x < -r || y < -r || x > W + r || y > H + r) continue;
-    const g = lctx.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2);
-    g.addColorStop(0, `rgba(0,0,0,${i})`);
-    g.addColorStop(1, 'rgba(0,0,0,0)');
-    lctx.fillStyle = g;
-    lctx.fillRect(x / 2 - r / 2, y / 2 - r / 2, r, r);
+    lctx.globalAlpha = Math.min(1, Math.max(0, i));
+    lctx.drawImage(glow('#000000'), x / 2 - r / 2, y / 2 - r / 2, r, r);
   }
+  lctx.globalAlpha = 1;
   if (G.level?.hub) cutDaylight(lctx, cam); // (the Workshop: no darkness past the edge of the night, only sunlight)
   ctx.save();
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
@@ -619,14 +627,11 @@ function drawLighting(sx, sy, cam) {
   ctx.drawImage(light, 0, 0, W, H);
   // colored glow on top
   ctx.translate(sx - cam.x, sy - cam.y);
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
   for (const [x, y, r, , col, a] of lights) {
-    if (!col) continue;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 0.6);
-    g.addColorStop(0, hexA(col, a));
-    g.addColorStop(1, hexA(col, 0));
-    ctx.fillStyle = g;
-    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    if (!col || !vis(x, y, r)) continue;
+    const q = r * 0.6; ctx.globalAlpha = Math.min(1, Math.max(0, a));
+    ctx.drawImage(glow(col), x - q, y - q, q * 2, q * 2);
   }
   ctx.restore();
 }
@@ -665,15 +670,17 @@ function updateHUD() {
 // ---------------- loop
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(1 / 30, (now - last) / 1000);
+  const real = (now - last) / 1000, dt = Math.min(1 / 30, real);
   last = now;
+  // Playing together, a slow computer must not slow the world down for everyone: catch up with a few small steps (up to 0.1s).
+  const steps = online() ? Math.min(3, Math.max(1, Math.ceil(Math.min(0.1, real) * 30 - 0.01))) : 1, sdt = steps > 1 ? Math.min(0.1, real) / steps : dt;
   // Each part runs on its own: if one of them hits a bug, the game reports it and keeps going instead of freezing.
   guarded('audio', () => { devTick(); audioTick(dt); });
   guarded('update', () => {
-    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen))) step(dt);
+    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen))) for (let i = 0; i < steps; i++) step(sdt);
     else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
   });
-  guarded('draw', render, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)
+  guarded('draw', () => { G.fxMute = true; try { render(); } finally { G.fxMute = false; tagNew(NET.myKid, false); } }, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)
   guarded('hud', () => { updateHUD(); updateWeaponHUD(); drawPreview(); });
   consumePressed();
   requestAnimationFrame(frame);

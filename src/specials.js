@@ -83,7 +83,6 @@ const anyone = key => (G.knights?.length ? G.knights : [G.player]).some(k => k &
 const priceFor = t => t.price ? Math.max(1, Math.round(t.price * (1 - Math.min(0.6, treeStats().shopDisc || 0)))) : 0; // Silver Tongue
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
-  n += partySize() - 1; // more knights, more monsters
   const pool = poolHere().filter(e => !['mite', 'priest', 'geomancer'].includes(e[0])), out = [];
   const tough = pool.filter(e => !['bat', 'imp', 'shardling', 'glintmoth'].includes(e[0]));
   for (let i = 0; i < n; i++) { const from = i < elites && tough.length ? tough : pool, k = from[randi(0, from.length - 1)][0]; out.push(i < elites ? { kind: k, elite: true } : k); }
@@ -411,11 +410,11 @@ export const SPECIAL = {
       if (t.state !== 'running' || (G.knights?.length ? G.knights : [G.player]).every(k => k.dead)) return;
       t.time -= dt; t.spawnT -= dt;
       const alive = G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned).length;
-      if (t.spawnT <= 0 && alive < 8 + 3 * (partySize() - 1)) {
+      if (t.spawnT <= 0 && alive < 8) {
         t.spawnT = 3.4 - Math.min(1.2, (30 - t.time) * 0.04);
         for (const kind of foesFor(randi(2, 3), 0)) {
           let x = 0, y = 0;
-          for (let k = 0; k < 30; k++) { x = rand(m.px0 + 16, m.px1 - 16); y = rand(m.py0 + 16, m.py1 - 10); if (dist(x, y, G.player.x, G.player.y) > 70) break; }
+          for (let k = 0; k < 30; k++) { x = rand(m.px0 + 16, m.px1 - 16); y = rand(m.py0 + 16, m.py1 - 10); if (!(G.knights?.length ? G.knights : [G.player]).some(o => !o.dead && dist(x, y, o.x, o.y) < 70)) break; }
           G.glyphs.push({ kind, x, y, t: rand(-0.3, 0), spawned: false });
         }
         sfx.spawn();

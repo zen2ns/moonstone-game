@@ -232,7 +232,8 @@ export class Enemy {
     if (this.moon) G.onMoonDeath?.(this); // moon-touched: leaves remains you can devour (corruption.js)
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
-    for (const [type, chance] of def.drops) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
+    const share = this.boss || this.prop ? 1 : 1 + 0.45 * (party().length - 1), rolls = () => Math.floor(share + Math.random()); // (with friends each monster drops more, since there aren't more monsters)
+    for (const [type, chance] of def.drops) for (let i = rolls(); i > 0; i--) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
     if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
       const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
       if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);
@@ -241,7 +242,7 @@ export class Enemy {
     // gold
     const coins = this.boss ? 20 : this.elite ? randi(7, 10) : this.kind === 'mimic' ? 12 : this.prop ? (Math.random() < (this.kind === 'urn' ? 0.35 : 0.25) ? randi(1, 2) : 0)
       : this.kind === 'slimelet' || this.kind === 'pylon' || this.kind === 'crack' ? 0 : Math.random() < 0.75 ? randi(1, 2) : 0;
-    for (let i = coins + (def.hq && coins ? randi(0, 2) : 0); i > 0; i--) spawnDrop('gold', this.x, this.y);
+    for (let i = Math.round((coins + (def.hq && coins ? randi(0, 2) : 0)) * share); i > 0; i--) spawnDrop('gold', this.x, this.y);
     if (this.onDeath) this.onDeath(this);
   }
 
@@ -1935,7 +1936,7 @@ export function updateProjectiles(dt) {
       b.vx = Math.cos(na) * sp; b.vy = Math.sin(na) * sp;
     }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-    if (Math.random() < 0.6) G.particles.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: b.color, size: 1 });
+    if (Math.random() < 0.6) G.particles.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: b.color, size: 1, _s: 1 }); // (each browser makes its own trail)
     if (solidAt(b.x, b.y) || b.life <= 0) {
       b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60);
       if (b.look === 'heavenpiercer' && !b.ghost && G.arrowHit && (b.bursts || 0) < 4) { const hk = arrowKnight(b); G.ctxRun ? G.ctxRun(hk, () => G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null), { diff: true }) : G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null); } // (it bursts into light wherever it ends)

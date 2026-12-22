@@ -19,7 +19,7 @@ import { sfx } from './sfx.js';
 import { OUT, CRYSTALS } from './sprites.js';
 import { zoneAt, free } from './world.js';
 import { ctxRun, knight, isClient, toHost, hostHandlers } from './net.js';
-import { lockRoom, reviveAll } from './room.js';
+import { lockRoom, lockedRoom, reviveAll } from './room.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
 import { treeStats, corrMax } from './moontree.js';
 import { weapon, HOLD_TIME } from './weapons.js';
@@ -352,7 +352,7 @@ function spawnShadow(k) {
   G.enemies.push(e);
   const pp = bodyOf(e); pp.runeCd = { rune1: rand(0.5, 1.5), rune2: rand(1.5, 3) };
   const z = zoneAt(k.x, k.y);
-  if (z && !z.hall && !z.active && !z.locked) { lockRoom(z, true); e.lockRoom = z.id; }
+  if (z && !z.hall && !lockedRoom()) { lockRoom(z, true); e.lockRoom = z.id; }
   banner(e.title + ' TEARS FREE', 'red');
   ring(k.x, k.y, VIOLET, 5, 60, 0.6); spark(k.x, k.y, 12, VIOLET, 30, 160, 0.8); spark(k.x, k.y, 12, '#1b1626', 20, 120, 0.8);
   shake(5); hitstop(0.12); sfx.shadowRise();
@@ -362,7 +362,7 @@ function spawnShadow(k) {
     banner('THE SHADOW FADES', 'gold');
     if (o) addText(o.x, o.y - 34, 'CORRUPTION CLEANSED', VIOLET_L, true);
     spark(e.x, e.y, 10, VIOLET, 30, 170, 0.9); ring(e.x, e.y, VIOLET_L, 4, 50, 0.5);
-    if (e.lockRoom != null) { const m = G.level?.rooms[e.lockRoom]; if (m && !m.active) { lockRoom(m, false); reviveAll(m); } }
+    if (e.lockRoom != null) { const m = G.level?.rooms[e.lockRoom]; const o2 = G.enemies.find(x => x !== e && x.kind === 'shadow' && !x.dead); if (o2 && m && !m.active) o2.lockRoom = e.lockRoom; else if (m && !m.active) { lockRoom(m, false); reviveAll(m); } }
   };
 }
 function runeEl() { // the element of the rune you'd cast first (for its corrupted burst)
@@ -573,8 +573,8 @@ function renderBody(e, owner, pp) {
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, OFF.width, OFF.height); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
   x.setTransform(1, 0, 0, 1, OX - Math.round(pp.x), OY - Math.round(pp.y));
   const parts = G.particles.length, fl = pp.flash, ifr = pp.iframes;
-  pp.flash = 0; pp.iframes = 0;
-  try { if (owner) ctxRun(owner, () => pp.draw(x)); else pp.draw(x); } catch (err) { /* nothing to draw */ }
+  pp.flash = 0; pp.iframes = 0; const fm = G.fxMute; G.fxMute = true;
+  try { if (owner) ctxRun(owner, () => pp.draw(x)); else pp.draw(x); } catch (err) { /* nothing to draw */ } finally { G.fxMute = fm; }
   pp.flash = fl; pp.iframes = ifr;
   G.particles.length = Math.min(G.particles.length, parts); // (no gear sparkles from the copy)
   x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1;

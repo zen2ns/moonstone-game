@@ -18,7 +18,7 @@ import { sfx } from './sfx.js';
 import { dashEffects, castRune, runeIn } from './skills.js';
 import { addItem, WEAPONS } from './weapons.js';
 import { CRYSTAL_ORDER } from './sprites.js';
-import { banner, addText } from './fx.js';
+import { banner, addText, spark, dust } from './fx.js';
 import { reviveStyle, SIG_RAW } from './signature.js';
 import { packHx, unpackHx } from './hollows_rooms.js';
 
@@ -67,7 +67,7 @@ export const kGold = k => k === G.me ? G.gold : k.p?.gold || 0;
 export function ctxRun(k, fn, opt) {
   if (typeof k === 'number') k = knight(k);
   if (!k || k === G.me) return fn();
-  if (opt?.origin) tagNew(NET.myKid, true);
+  const fo = NET.fxOrigin; if (opt?.origin) { tagNew(NET.myKid, true); NET.fxOrigin = k.kid; }
   const save = {}; for (const key of PROF) save[key] = G[key];
   const vis = { shake: G.shake, hitstop: G.hitstop, vignette: G.vignette, kickX: G.kickX, kickY: G.kickY, flash: G.flash };
   const pl = G.player, ck = G.ctxKid;
@@ -77,7 +77,7 @@ export function ctxRun(k, fn, opt) {
   try { return fn(); } finally {
     for (const key of PROF) k.p[key] = G[key];
     if (before) grantDiff(k, before);
-    if (opt?.origin) tagNew(k.kid, true);
+    if (opt?.origin) { tagNew(k.kid, true); NET.fxOrigin = fo; }
     for (const key of PROF) G[key] = save[key];
     Object.assign(G, vis); G.player = pl; G.ctxKid = ck;
   }
@@ -94,7 +94,7 @@ function grantDiff(k, before) {
 
 // ---------------- sending
 const rep = function (key, v) {
-  if (typeof v === 'number') return Number.isInteger(v) ? v : Math.round(v * 100) / 100;
+  if (typeof v === 'number') return Number.isInteger(v) ? v : v > 20 || v < -20 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100;
   if (typeof v === 'function') return undefined;
   if (v && typeof v === 'object') {
     if (v.key && WEAPONS[v.key] === v) return { $w: v.key }; // (a weapon's definition: just its name)
@@ -162,12 +162,64 @@ function patch(t, d) {
   return ok;
 }
 
+// Lists of things in the world (monsters, shots, drops, props...). Each one gets a number; a snapshot carries the list of
+// numbers (only when it changed) and, for each thing, only what changed about it. Clocks (t counting up, life counting
+// down) and the flight of a shot are worked out by each browser itself, and only corrected when they'd be off.
+const clocks = new WeakMap();
+function drift(o, f, rate, tol) { // has field f moved away from what friends expect? (then send it)
+  let c = clocks.get(o); if (!c) clocks.set(o, c = {});
+  const e = c[f], v = o[f];
+  if (e && Math.abs(e.v + (G.t - e.at) * rate - v) < tol && G.t - e.at < 1) return false;
+  c[f] = { v, at: G.t }; return true;
+}
+function flew(o) { // a shot: still on the straight line friends are drawing?
+  let c = clocks.get(o); if (!c) clocks.set(o, c = {});
+  const e = c.xy, q = e && G.t - e.at;
+  if (e && e.vx === o.vx && e.vy === o.vy && Math.abs(e.x + e.vx * q - o.x) < 2 && Math.abs(e.y + e.vy * q - o.y) < 2 && q < 1) return false;
+  c.xy = { x: o.x, y: o.y, vx: o.vx, vy: o.vy, at: G.t }; return true;
+}
+const SKIP = {
+  e: new Set(['t', 'ivx', 'ivy', 'cd', 'cd2', 'flinchT', 'strafe', 'waiting', 'homeRoom', 'seed']),
+  p: new Set(['x', 'y', 'life', '_s', 'mine', 'bursts', 'kb', 'stun']),
+  d: new Set(['t', 'vx', 'vy', 'vz', 'home']), g: new Set(['t']), th: new Set(['t']),
+};
+let lastNid = 0;
+const idOf = (o, name) => name === 'e' ? o.nid : name === 'th' ? (o.tid ??= ++tidN) : (o.lid ??= ++lastNid);
+const lastIds = {};
+function packList(name, arr, out) { // adds out[name] = changes, out[name + 'i'] = numbers
+  const ds = [], ids = [];
+  for (const o of arr) {
+    const id = idOf(o, name), fresh = !recs.has(o), d = delta(o, SKIP[name]);
+    ids.push(id);
+    if (fresh && name === 'e') for (const f of ['seed']) if (o[f] !== undefined) d[f] = o[f];
+    if (name === 'p') { if (flew(o)) { d.x = o.x; d.y = o.y; } if (o.life !== undefined && drift(o, 'life', -1, 0.1)) d.life = o.life; }
+    else if (o.t !== undefined && drift(o, 't', 1, 0.05)) d.t = o.t;
+    if (Object.keys(d).length) { d.i = id; ds.push(d); }
+  }
+  const s = ids.join(); if (s !== lastIds[name]) { lastIds[name] = s; out[name + 'i'] = ids; }
+  if (ds.length) out[name] = ds;
+}
+const fullList = (name, arr, out) => { out[name + 'i'] = arr.map(o => idOf(o, name)); out[name] = arr.map(o => ({ ...o, i: idOf(o, name) })); };
+// friend's side: bring a list up to date. maps[name]: number -> thing
+const maps = { p: new Map(), d: new Map(), g: new Map(), th: new Map() };
+function applyList(name, s) { // returns false if we're missing something
+  const m = maps[name], ids = s[name + 'i']; let ok = true;
+  for (const { i, ...d } of s[name] || []) {
+    const o = m.get(i);
+    if (o) { if (!patch(o, d)) ok = false; } else if (s.f || (name === 'th' || name === 'g' ? d.kind : d.x !== undefined && (d.type || d.owner))) m.set(i, name === 'p' ? { ...d, _s: 1, mine: false } : d); else ok = false;
+  }
+  if (ids) { m.order = ids; const keep = new Set(ids); for (const id of [...m.keys()]) if (!keep.has(id)) m.delete(id); }
+  const out = []; for (const id of m.order || []) { const o = m.get(id); if (o) out.push(o); else ok = false; }
+  return [out, ok];
+}
+
 export function sendTo(kid, msg) { sendRaw(NET.conns.get(kid), msg); }
 export function broadcast(msg, except) { for (const [kid, c] of NET.conns) if (kid !== except) sendRaw(c, msg); }
 export function toHost(msg) { sendRaw(NET.host, msg); }
 
 // Effects (particles, rings, damage numbers, slashes, impacts) made this frame get tagged and queued for sending.
 export function tagNew(origin, queue = true) {
+  if (queue && G.fxMute) queue = false;
   for (const a of FX) for (const o of G[a]) if (!o._s) { o._s = 1; if (queue && online()) NET.out.push([a, o, origin]); }
   for (const b of G.projectiles) if (!b._s) { b._s = 1; if (queue && isClient() && b.mine) NET.out.push(['projectiles', b, origin]); }
 }
@@ -175,6 +227,10 @@ export function tagNew(origin, queue = true) {
 // ---------------- setup
 export function initNet() {
   G.knights = []; G.ctxRun = ctxRun; G.knightByKid = knight;
+  G.fxEvent = (kind, args) => { // a burst of sparks or dust was just made here (fx.js): tell friends
+    if (!online() || G.inScope || G.fxMute || G.noHurt) return online() ? 1 : 0;
+    NET.out.push([kind, args, NET.fxOrigin ?? NET.myKid]); return 1;
+  };
   // sounds the host makes are replayed on every client
   for (const name of Object.keys(sfx)) {
     const f = sfx[name];
@@ -325,6 +381,7 @@ function onClientConnection(conn) {
     NET.conns.delete(kid);
     G.knights = G.knights.filter(x => x.kid !== kid);
     if (k) banner(k.name.toUpperCase() + ' LEFT', 'red');
+    G.onKnightDied?.(); // (everyone still here is down? then the run is over)
     NET.onParty && NET.onParty();
   });
 }
@@ -380,7 +437,10 @@ function onHostMessage(kid, msg) {
       // A report sent before they got the new floor still has their spot on the OLD floor. Applying it would drop
       // them somewhere random on the new map (often inside a combat or boss room, which then locks).
       if (stale) for (const f of ['x', 'y', 'vx', 'vy', 'ivx', 'ivy', 'state', 'action', 'dashDir']) delete s[f];
-      for (const f of [...HOST_OWNED, 'local', 'kid', 'p', 'color']) delete s[f];
+      // Same after a teleport (pulled into a fight, revived): until they've heard about it, their old spot doesn't count.
+      const tp = s.tp || 0; delete s.tp;
+      if (tp !== (k.tpN || 0)) for (const f of ['x', 'y', 'vx', 'vy', 'ivx', 'ivy']) delete s[f];
+      for (const f of [...HOST_OWNED, 'local', 'kid', 'p', 'color', 'tpN']) delete s[f];
       if (s.name !== undefined) s.name = String(s.name).slice(0, 10) || k.name; // (renamed at the mirror shrine)
       if (!patch(k, s) && performance.now() - (k._askSt || 0) > 500) { k._askSt = performance.now(); sendTo(kid, ['fullst']); } // (we lost track: ask for all of it)
       if (msg[2]) { // their profile changed (forged something, equipped something, changed color)
@@ -395,17 +455,37 @@ function onHostMessage(kid, msg) {
     case 'cast': if (runeIn(msg[1])) { G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
-    case 'dgn': hostHandlers.dgn && hostHandlers.dgn(k, msg[1]); break; // picked a dungeon at the Workshop portal
+    case 'shot': { // a friend slashed an enemy shot: gone, or knocked back as theirs
+      const b = G.projectiles.find(o => o.lid === msg[1]), v = msg[2];
+      if (!b || b.owner !== 'enemy') break;
+      if (!v) b.dead = true; else { b.owner = 'player'; b.kid = kid; b.homing = 0; b.vx = +v[0] || 0; b.vy = +v[1] || 0; b.dmg = Math.round((b.dmg || 10) * 2); b.color = v[3]; b.life = 3; }
+      break;
+    }
     case 'drop': dropFrom(k, msg[1] || {}); break;
     case 'mir': replay(k, msg[1], msg[3]); broadcast(['mir', msg[1], kid, msg[3]], kid); break; // a guest's weapon special: show it here and to the others
     case 'full': { const c = NET.conns.get(kid); if (c) c.needFull = true; break; } // they missed something: send a full copy
     case 'fx': for (const [a, o] of msg[1]) {
+      if (a === 's' || a === 'u' || a === 'q') { showFx(a, o); NET.out.push([a, o, kid]); continue; }
       o._s = 1; o._o = kid;
       if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); }
       if (a === 'projectiles') { o.ghost = true; o.mine = false; o.kid = kid; }
       G[a].push(o); NET.out.push([a, o, kid]);
     } break;
   }
+}
+// sparks from another browser: 's' = spark(...), 'u' = dust(...), 'q' = one particle, packed small
+function showFx(a, o) {
+  const m = G.fxMute; G.fxMute = true;
+  try {
+    if (a === 's') spark(...o); else if (a === 'u') dust(...o);
+    else { const [x, y, z, vx, vy, vz, life, max, color, size, grav] = o; G.particles.push({ x, y, z, vx, vy, vz, life, max, color, size, grav, _s: 1 }); }
+  } finally { G.fxMute = m; }
+}
+const thin = (list, max) => list.length <= max ? list : list.filter(() => Math.random() < max / list.length); // (a big fight makes hundreds: friends get a sample, they're just sparks)
+function packFx(out) {
+  const pt = thin(out.filter(o => o[0] === 'particles'), 20).map(([, p, k]) => ['q', [p.x, p.y, p.z || 0, p.vx, p.vy, p.vz, p.life, p.max, p.color, p.size, p.grav].map(v => typeof v === 'number' && (v > 9 || v < -9) ? Math.round(v) : v ?? 0), k]);
+  const sp = thin(out.filter(o => o[0] === 's' || o[0] === 'u'), 24).map(([a, o, k]) => [a, o.map((v, i) => typeof v === 'number' && (v > 9 || v < -9) ? Math.round(v) : v), k]);
+  return [...out.filter(o => o[0] !== 'particles' && o[0] !== 's' && o[0] !== 'u'), ...pt, ...sp];
 }
 const enemyByNid = nid => G.enemies.find(e => e.nid === nid);
 const MIR = {}; // name -> (knight, args) => do it again, for looks
@@ -426,18 +506,21 @@ export function levelInfo(fresh) {
 }
 export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
-const KNIGHT_SKIP = new Set(['p', 'glaive']);
+const KNIGHT_SKIP = new Set(['p', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
 // full: everything; otherwise only what changed (the gear list only when it changed)
 const packKnight = (k, full) => {
-  let s; if (full) { s = { ...k }; delete s.p; delete s.glaive; } else s = delta(k, KNIGHT_SKIP);
+  let s; if (full) { s = { ...k }; for (const f of KNIGHT_SKIP) delete s[f]; } else s = delta(k, KNIGHT_SKIP);
   const p = k === G.me ? equipProfile(G.items, G.equip, G.crystal, G.tree) : equipProfile(k.p.items, k.p.equip, k.p.crystal, k.p.tree);
-  const ps = JSON.stringify(p), o = { kid: k.kid, name: k.name, s, gold: kGold(k), bless: k === G.me ? G.bless : k.p.bless, sac: k === G.me ? G.sacrificed : k.p.sacrificed };
+  const ps = JSON.stringify(p), o = { kid: k.kid, s };
+  const m = [k.name, kGold(k), k === G.me ? G.bless : k.p.bless, k === G.me ? G.sacrificed : k.p.sacrificed], ms = JSON.stringify(m); // name, gold, pacts: only when they change
+  if (full || ms !== k._ms) o.m = m;
+  if (!full) k._ms = ms;
   if (full || ps !== k._ps) o.p = p;
   if (!full) k._ps = ps;
   return o;
 };
-const packEnemy = (e, full) => full ? { ...e } : Object.assign(delta(e), { nid: e.nid });
-const MAX_FX_PARTICLES = 70; // a big fight can make hundreds of sparks; friends get a sample (they're just sparks)
+// a knight's own browser only needs what the host decides about them (health, gold...), not their own moves back
+const forOwner = o => { const s = {}; for (const f of HOST_OWNED) if (o.s[f] !== undefined) s[f] = o.s[f]; return { kid: o.kid, s, m: o.m }; };
 
 // what other browsers need to draw a knight: their color and the gear they have on
 function equipProfile(items, equip, crystal, tree) {
@@ -451,34 +534,37 @@ export function hostNetTick(dt) {
   if (!online()) { NET.out.length = 0; NET.sfxOut.length = 0; return; }
   NET.snapT -= dt;
   if (NET.snapT > 0) return;
-  NET.snapT = 0.05;
-  const L = G.level;
-  const base = {
-    seq: NET.levelSeq,
-    k: G.knights.map(k => packKnight(k, false)),
-    e: G.enemies.map(e => packEnemy(e, false)),
-    p: G.projectiles, d: G.drops, g: G.glyphs,
-    th: L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)).map(t => { t.tid ??= ++tidN; return t; }) : [],
+  NET.snapT = Math.max(0, NET.snapT + 0.05); // (keeps a steady 20 a second whatever the frame rate)
+  const L = G.level, things = L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)) : [];
+  // small tables (doors, traps...): sent only when something in them changed
+  const tables = {
     rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0]) : [],
     tr: L ? L.traps.map(t => t.state === 'up' ? 2 : t.state === 'warn' ? 1 : 0) : [],
     hz: L ? { sh: L.shooters.map(s => s.state === 'aim' ? 1 : 0), da: L.darts.map(d => [Math.round(d.x), Math.round(d.y), d.vx]), fa: L.falls.map(f => [f.x, f.y, f.t, f.fall, f.done ? 1 : 0]), hx: packHx(L) } : null,
     sw: L?.secretWall?.broken ? 1 : 0,
-    sfx: NET.sfxOut,
   };
+  const lists = { e: G.enemies, p: G.projectiles, d: G.drops, g: G.glyphs, th: things };
+  const base = { seq: NET.levelSeq };
+  for (const n in lists) packList(n, lists[n], base);
+  for (const n in tables) { const s = JSON.stringify(tables[n], rep); if (s !== lastIds[n]) { lastIds[n] = s; base[n] = tables[n]; } }
+  if (NET.sfxOut.length) base.sfx = NET.sfxOut.slice(0, 24);
+  const ks = G.knights.map(k => packKnight(k, false));
   // the shared part is turned into text once (it used to be done again for every friend)
-  const bs = JSON.stringify(base, rep);
-  let fs = null; // the full copy, made only if someone needs it
-  let parts = 0; const out = NET.out.filter(o => o[0] !== 'particles' || ++parts <= MAX_FX_PARTICLES || Math.random() < MAX_FX_PARTICLES / NET.out.length);
+  const bs = JSON.stringify(base, rep), kTxt = ks.map(o => JSON.stringify(o, rep));
+  let full = null, fullK = null; // the full copy, made only if someone needs it
+  const out = packFx(NET.out);
   for (const [kid, c] of NET.conns) {
     // their connection is backed up (slow Wi-Fi): skip this one instead of piling up lag, and catch them up after
-    if ((c.dataChannel?.bufferedAmount || 0) > 96 * 1024) { c.needFull = true; continue; }
-    const fx = JSON.stringify(out.filter(o => o[2] !== kid).map(o => [o[0], o[1]]), rep);
-    let b = bs;
-    if (c.needFull) { fs ??= JSON.stringify({ ...base, f: 1, k: G.knights.map(k => packKnight(k, true)), e: G.enemies.map(e => packEnemy(e, true)) }, rep); b = fs; c.needFull = false; }
-    sendStr(c, '["snap",' + b.slice(0, -1) + ',"fx":' + fx + '}]');
+    if ((c.dataChannel?.bufferedAmount || 0) > 32 * 1024) { c.needFull = true; continue; }
+    let b = bs, kt;
+    if (c.needFull) {
+      if (!full) { const o = { seq: NET.levelSeq, f: 1, ...tables, sfx: base.sfx }; for (const n in lists) fullList(n, lists[n], o); full = JSON.stringify(o, rep); fullK = G.knights.map(k => JSON.stringify(packKnight(k, true), rep)).join(); }
+      b = full; kt = fullK; c.needFull = false;
+    } else kt = ks.map((o, i) => o.kid === kid ? JSON.stringify(forOwner(o), rep) : kTxt[i]).join();
+    const fx = out.filter(o => o[2] !== kid).map(o => [o[0], o[1]]);
+    sendStr(c, '["snap",' + b.slice(0, -1) + ',"k":[' + kt + ']' + (fx.length ? ',"fx":' + JSON.stringify(fx, rep) : '') + '}]');
   }
   NET.out = []; NET.sfxOut = [];
-
 }
 let tidN = 0;
 
@@ -486,7 +572,7 @@ let tidN = 0;
 let pendingLevel = null;
 function onClientMessage(msg) {
   switch (msg[0]) {
-    case 'level': NET.levelSeq = msg[1].seq; NET.onLevel && NET.onLevel(msg[1]); break;
+    case 'level': NET.levelSeq = msg[1].seq; stRec = null; NET.onLevel && NET.onLevel(msg[1]); break;
     case 'snap': if (msg[1].seq === NET.levelSeq && G.level) applySnap(msg[1]); else NET.missed = true; break;
     case 'fullst': stRec = null; break; // the host lost track of our knight: send all of it next time
     case 'hurt': { const h = msg[1], p = G.me; p.ivx += h.dvx; p.ivy += h.dvy; p.iframes = Math.max(p.iframes, h.iframes); p.flash = h.flash;
@@ -500,14 +586,18 @@ function onClientMessage(msg) {
     }
     case 'mir': { const k = msg[2] === NET.myKid ? G.me : knightMap.get(msg[2]); if (k && (k === G.me || k.p)) replay(k, msg[1], msg[3]); break; }
     case 'rcast': { const k = knightMap.get(msg[1]); if (k && k !== G.me && k.p) G.runeScope(() => castAs(k, msg[2], msg[3], msg[4], msg[5])); break; } // another knight's rune, just for looks
-    case 'tp': G.me.x = msg[1]; G.me.y = msg[2]; G.me.ivx = G.me.ivy = 0; break;
-    case 'respawn': Object.assign(G.me, { dead: false, x: msg[1], y: msg[2], hp: msg[3], iframes: 1.5, action: null, state: 'idle' }); break;
+    case 'tp': jump(msg[1], msg[2], msg[3]); break;
+    case 'respawn': jump(msg[1], msg[2], msg[4]); Object.assign(G.me, { dead: false, x: msg[1], y: msg[2], hp: msg[3], iframes: 1.5, action: null, state: 'idle' }); break;
     case 'fade': G.fadeDir = 1; G.onFade = null; G.waitLevel = true; break;
     case 'wipe': NET.onWipe && NET.onWipe(); break;
     case 'win': NET.onWin && NET.onWin(msg[1]); break;
   }
 }
 
+function jump(x, y, n) { // the host moved us
+  const p = G.me; if (Math.hypot(p.x - x, p.y - y) > 120) { G.cam.x += x - p.x; G.cam.y += y - p.y; } // (the camera comes along)
+  p.x = x; p.y = y; p.ivx = p.ivy = 0; NET.tpN = n || 0;
+}
 function applySnap(s) {
   const L = G.level, me = G.me;
   if (s.f) NET.missed = false;
@@ -521,7 +611,7 @@ function applySnap(s) {
       const wasDead = me.dead;
       for (const f of HOST_OWNED) if (kk.s[f] !== undefined) me[f] = kk.s[f];
       if (me.dead && !wasDead) { me.action = null; me.blocking = false; }
-      G.gold = kk.gold; G.bless = kk.bless || []; G.sacrificed = kk.sac || 0;
+      if (kk.m) { G.gold = kk.m[1]; G.bless = kk.m[2] || []; G.sacrificed = kk.m[3] || 0; }
       continue;
     }
     let k = knightMap.get(kk.kid);
@@ -531,35 +621,34 @@ function applySnap(s) {
     if (x !== undefined) { k._tx = x; k._ty = y ?? k._ty; } else if (y !== undefined) k._ty = y;
     if (k.x === undefined || Math.hypot(k.x - k._tx, k.y - k._ty) > 80) { k.x = k._tx; k.y = k._ty; }
     if (kk.p) k._eq = kk.p;
-    k.kid = kk.kid; k.name = kk.name; k.local = false; k.p = { tree: {}, ...k._eq, gold: kk.gold, bless: kk.bless, sacrificed: kk.sac, materials: {}, goldFrac: 0 };
+    if (kk.m) k._m = kk.m; const [name, gold, bless, sac] = k._m || [k.name, 0, [], 0];
+    k.kid = kk.kid; k.name = name; k.local = false; if (kk.p || kk.m || !k.p) k.p = { tree: {}, ...k._eq, gold, bless, sacrificed: sac, materials: {}, goldFrac: 0 };
 
   }
   for (const kid of [...knightMap.keys()]) if (!seen.has(kid) && kid !== NET.myKid) knightMap.delete(kid);
   G.knights = [...knightMap.values()].sort((a, b) => a.kid - b.kid);
   // monsters (moved smoothly toward their new positions)
-  const next = new Map();
-  for (const d of s.e) {
-    let e = enemyMap.get(d.nid);
-    if (!e) { if (d.kind === undefined) { lost = true; continue; } e = Object.create(Enemy.prototype); Object.assign(e, d); e._tx = e.x; e._ty = e.y; }
-    else {
-      const { x, y, ...rest } = d; if (!patch(e, rest)) lost = true;
-      if (x !== undefined) e._tx = x; if (y !== undefined) e._ty = y;
-      if (Math.hypot(e.x - e._tx, e.y - e._ty) > 60) { e.x = e._tx; e.y = e._ty; }
-    }
-
-    next.set(d.nid, e);
+  for (const { i, ...d } of s.e || []) {
+    let e = enemyMap.get(i);
+    if (!e) { if (d.kind === undefined) { lost = true; continue; } e = Object.create(Enemy.prototype); Object.assign(e, d); e.nid = i; e._tx = e.x; e._ty = e.y; enemyMap.set(i, e); continue; }
+    const { x, y, ...rest } = d; if (!patch(e, rest)) lost = true;
+    if (x !== undefined) e._tx = x; if (y !== undefined) e._ty = y;
+    if (Math.hypot(e.x - e._tx, e.y - e._ty) > 60) { e.x = e._tx; e.y = e._ty; }
   }
-  enemyMap = next; G.enemies = [...next.values()];
-  G.projectiles = [...G.projectiles.filter(b => b.mine), ...s.p.filter(b => !(b.ghost && b.kid === NET.myKid)).map(b => (b._s = 1, b.mine = false, b))];
-  G.drops = s.d; G.glyphs = s.g;
-  L.things = L.staticThings.concat(s.th);
-  G.forge = s.th.find(t => t.kind === 'forge') || null;
-  s.rm.forEach((r, i) => {
+  if (s.ei) { const next = new Map(); for (const id of s.ei) { const e = enemyMap.get(id); if (e) next.set(id, e); else lost = true; } enemyMap = next; }
+  G.enemies = [...enemyMap.values()];
+  const list = n => { const [out, ok] = applyList(n, s); if (!ok) lost = true; return out; };
+  G.projectiles = [...G.projectiles.filter(b => b.mine), ...list('p').filter(b => !b.dead && !(b.ghost && b.kid === NET.myKid))];
+  for (const b of maps.p.values()) if (b._foe === undefined) b._foe = b.owner === 'enemy';
+  G.drops = list('d'); G.glyphs = list('g');
+  const th = list('th'); L.things = L.staticThings.concat(th);
+  G.forge = th.find(t => t.kind === 'forge') || null;
+  s.rm?.forEach((r, i) => {
     const m = L.rooms[i]; if (!m) return;
     m.cleared = !!r[0]; m.active = !!r[1]; m.seen = !!r[3]; m.visited = !!r[4]; m.wave = r[5]; m.waves = { length: r[6] };
     if (!!r[2] !== !!m.locked) NET.lockRoom && NET.lockRoom(m, !!r[2]);
   });
-  s.tr.forEach((v, i) => { if (L.traps[i]) L.traps[i].state = v === 2 ? 'up' : v === 1 ? 'warn' : 'down'; });
+  s.tr?.forEach((v, i) => { if (L.traps[i]) L.traps[i].state = v === 2 ? 'up' : v === 1 ? 'warn' : 'down'; });
   if (s.hz) { // dart statues, darts, falling rocks
     s.hz.sh.forEach((v, i) => { if (L.shooters[i]) L.shooters[i].state = v ? 'aim' : 'idle'; });
     L.darts = s.hz.da.map(([x, y, vx]) => ({ x, y, vx }));
@@ -567,8 +656,8 @@ function applySnap(s) {
     unpackHx(L, s.hz.hx); // the Hollows' traps
   }
   if (s.sw && L.secretWall && !L.secretWall.broken) NET.breakWall && NET.breakWall(L.secretWall);
-  for (const [a, o] of s.fx) { if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); } o._s = 1; G[a].push(o); }
-  for (const [name, a] of s.sfx) sfx[name]?.raw?.(...a);
+  for (const [a, o] of s.fx || []) { if (a === 's' || a === 'u' || a === 'q') { showFx(a, o); continue; } if (a === 'slashes') { if (!o.owner) continue; o.style = reviveStyle(o.style); } o._s = 1; G[a].push(o); }
+  for (const [name, a] of s.sfx || []) sfx[name]?.raw?.(...a);
   if (lost && !s.f && performance.now() - askedFull > 500) { askedFull = performance.now(); NET.missed = false; toHost(['full']); }
 }
 let askedFull = 0, stRec = null;
@@ -578,14 +667,21 @@ export function clientNetTick(dt) {
   const k = 1 - Math.exp(-dt * 16);
   for (const e of G.enemies) if (e._tx !== undefined) { e.x += (e._tx - e.x) * k; e.y += (e._ty - e.y) * k; }
   for (const o of G.knights) if (o !== G.me && o._tx !== undefined) { o.x += (o._tx - o.x) * k; o.y += (o._ty - o.y) * k; }
-  for (const g of G.glyphs) g.t += dt;
-  for (const b of G.projectiles) if (!b.mine) { b.x += b.vx * dt; b.y += b.vy * dt; }
+  // clocks and flying shots: we work them out ourselves, the host only corrects them
+  for (const l of [G.enemies, G.glyphs, G.drops, maps.th.values()]) for (const o of l) if (o.t !== undefined) o.t += dt;
+  for (const d of G.level?.darts || []) d.x += d.vx * dt;
+  for (const b of G.projectiles) if (!b.mine) {
+    b.x += b.vx * dt; b.y += b.vy * dt; if (b.life !== undefined) b.life -= dt;
+    if (Math.random() < 0.6) G.particles.push({ x: b.x, y: b.y, z: b.z || 0, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: b.color, size: 1, _s: 1 });
+  }
+  // we slashed an enemy shot out of the air, or knocked it back: tell the host, who runs the real one
+  for (const [id, b] of maps.p) if (b._foe && (b.dead || b.owner !== 'enemy')) { b._foe = false; if (b.kid === undefined || b.dead) toHost(['shot', id, b.dead ? null : [b.vx, b.vy, b.dmg, b.color]]); }
   tagNew(NET.myKid, true);
   NET.stT -= dt;
   if (NET.stT > 0 || !NET.host?.open || G.waitLevel) return; // (between floors: wait for the new one)
-  NET.stT = 1 / 30;
+  NET.stT = Math.max(0, NET.stT + 1 / 30);
   if (!stRec) { stRec = {}; recs.delete(stRec); } // (a fresh key = a full copy)
-  const st = delta(G.me, ST_SKIP, stRec); st.seq = NET.levelSeq;
+  const st = delta(G.me, ST_SKIP, stRec); st.seq = NET.levelSeq; if (NET.tpN) st.tp = NET.tpN;
   // the whole inventory is only checked for changes 4 times a second (turning it into text is the slow part)
   let prof = null;
   if ((NET.profT = (NET.profT || 0) - 1) <= 0) {
@@ -595,8 +691,8 @@ export function clientNetTick(dt) {
   }
   toHost(['st', st, prof]);
 
-  if (NET.out.length) { toHost(['fx', NET.out.map(o => [o[0], o[1]])]); NET.out = []; }
+  if (NET.out.length) { toHost(['fx', packFx(NET.out).map(o => [o[0], o[1]])]); NET.out = []; }
 }
-const ST_SKIP = new Set(['p', 'glaive', ...HOST_OWNED]);
+const ST_SKIP = new Set(['p', 'glaive', 'lastMouse', 'noRuneWarn', 'trailT', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer', ...HOST_OWNED]);
 export function clientUse(t) { toHost(['use', t.tid]); }
 export { STATIC_THINGS };
