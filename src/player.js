@@ -755,7 +755,7 @@ export class Player {
     if (accBlock(this)) return 'miss'; // Stoneskin
     const away = Math.atan2(this.cy - sy, this.cx - sx);
 
-    if (this.blocking) {
+    if (this.blocking && !opts.unblock) {
       const a = Math.atan2(sy - this.cy, sx - this.cx);
       if (Math.abs(angDiff(this.aim, a)) < TUNING.blockAngle) {
         const shX = this.cx + Math.cos(this.aim) * 12, shY = this.cy + Math.sin(this.aim) * 8;

@@ -5,6 +5,7 @@ import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprit
 import { buildCryptSprites } from './crypt_sprites.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
 import './hollows.js';
+import { drawBossGround, drawBossOver, ultOn, PHASES } from './bossphases.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
@@ -436,6 +437,7 @@ function render() {
   drawWalls(ctx, cam);
 
   for (const g of G.glyphs) drawGlyph(ctx, g);
+  drawBossGround(ctx); // a boss's room-filling attacks
   for (const e of G.enemies) if (vis(e.x, e.y)) e.drawGround(ctx);
   drawSpells(ctx, 'ground');
   drawRings(ctx); // shockwave rings lie on the floor, under everyone
@@ -469,6 +471,7 @@ function render() {
   list.sort((a, b) => a.y - b.y);
   for (const o of list) o.draw(ctx);
   for (const s of topSpells) s.draw(ctx);
+  drawBossOver(ctx);
   ctx.globalAlpha = 1;
 
   drawLighting(sx, sy, cam);
@@ -567,12 +570,12 @@ function drawBossBar() {
   if (!b) return;
   const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = 30; // (top of the screen: the party's health bars are at the bottom)
   const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2, sh = b.kind === 'shadow';
-  pixelText(ctx, b.title || ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, sh ? (angry ? '#ff8ae0' : '#e0b8ff') : b.shield ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
+  pixelText(ctx, b.title || ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, sh ? (angry ? '#ff8ae0' : '#e0b8ff') : b.shield || b.inv ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
   ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, y0 - 2, w + 4, 8);
   ctx.fillStyle = sh ? '#1e1430' : '#3a1520'; ctx.fillRect(x0, y0, w, 4);
-  ctx.fillStyle = sh ? (angry ? '#ff5ad0' : '#b05fff') : b.shield ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
+  ctx.fillStyle = sh ? (angry ? '#ff5ad0' : '#b05fff') : b.shield || b.inv ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 1);
-  for (const f of [1 / 3, 2 / 3]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
+  for (const f of [...(PHASES[b.kind] || []).map(p => p.at), ...(ENEMY_DEFS[b.kind].final ? [1 / 3, 2 / 3] : [])]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
 }
 
 const glows = new Map(); // color -> a soft round glow, painted once
@@ -588,7 +591,7 @@ function drawLighting(sx, sy, cam) {
   const flick = Math.sin(G.t * 13) * 3 + Math.sin(G.t * 7.3) * 2;
   lights.push(...levelLights(cam, flick));
   const z = G.zone;
-  if (z && !z.hall) lights.push([(z.px0 + z.px1) / 2, (z.py0 + z.py1) / 2, Math.max(z.pw, z.ph) * 0.85, 0.45]); // the room you're in is dimly lit
+  if (z && !z.hall) lights.push([(z.px0 + z.px1) / 2, (z.py0 + z.py1) / 2, Math.max(z.pw, z.ph) * (ultOn() ? 1.2 : 0.85), ultOn() ? 0.95 : 0.45]); // the room you're in is dimly lit
   for (const k of G.knights) if (k !== p && !k.dead) { lights.push([k.x, k.y - 14, 120, 0.4]); lights.push([k.x, k.y - 14, 70, 0.8, CRYSTALS[kColor(k)].glow, 0.2]); }
   for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && k.surgeT > 0) lights.push([k.x, k.y - 12, 70, 0.8, '#b05fff', 0.35]); // Moon Surge
   for (const e of G.enemies) if (e.kind === 'shadow' && !e.dead && !e.hidden) lights.push([e.x, e.y - 12, 50, 0.4, '#b05fff', 0.25]);

@@ -701,7 +701,7 @@ function buildWaves(m) {
   // a couple more. Friends don't add monsters (they add health: setDifficulty). A pack of rats counts as 2.
   // Wave rooms: the same idea spread over 2-3 smaller waves (about 30% more in total).
   const d = Math.max(1, Math.min(9, G.depth)), big = m.w * m.h > 220; // (rooms over several cells: a few more still)
-  let total = 2.6 + (dungeon().tierBase > 1 ? 1 : 0) + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (m.big ? 1.5 + m.nx * m.ny * 0.5 : big ? 1.5 : 0) + Math.random();
+  let total = 2.6 + (dungeon().tierBase > 1 ? 1 : 0) + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (m.big ? 1 + m.nx * m.ny * 1.6 : big ? 1.5 : 0) + Math.random();
   const nw = m.waveRoom ? (big ? 3 : 2) : 1, waves = [];
   if (m.waveRoom) total *= 1.3;
   const pool = poolHere();
@@ -723,16 +723,25 @@ function buildWaves(m) {
 function spawnWave(m, list) {
   const near = (x, y, d) => party().some(k => !k.dead && dist(x, y, k.x, k.y) < d); // (not on top of anyone)
   let delay = 0;
-  const by = m.big || m.cave ? party().find(k => !k.dead && inside(k, m)) : null; // big rooms: they come from around you, not from the far end
+  // Big rooms and caves: spread over the whole floor (each one takes the open spot farthest from the others, out of a
+  // handful), and only where you can walk to.
+  const by = m.big || m.cave ? party().find(k => !k.dead && inside(k, m)) : null, taken = [];
+  const good = (x, y, fly, d) => reachable(x, y, by.x, by.y) && free(x, y, 8, fly) && !near(x, y, d) && !G.glyphs.some(g => dist(g.x, g.y, x, y) < 22) && !trapUnder(x, y);
   for (const it of list) {
     const kind = typeof it === 'string' ? it : it.kind;
     let x, y, ok = false;
-    for (let tries = 0; tries < 40 && !ok; tries++) {
-      if (by) { const a = rand(0, TAU), R = rand(100, 250); x = clamp(by.x + Math.cos(a) * R, m.px0 + 14, m.px1 - 14); y = clamp(by.y + Math.sin(a) * R * 0.8, m.py0 + 14, m.py1 - 8); }
-      else { x = rand(m.px0 + 14, m.px1 - 14); y = rand(m.py0 + 14, m.py1 - 8); }
-      ok = (!by || reachable(x, y, by.x, by.y)) && free(x, y, 8, ENEMY_DEFS[kind].fly) && !near(x, y, tries < 25 ? 80 : 45) && !G.glyphs.some(g => dist(g.x, g.y, x, y) < 22) && !trapUnder(x, y);
+    if (by) for (let tries = 0, best = -1, found = 0; tries < 80 && found < 10; tries++) {
+      const X = rand(m.px0 + 14, m.px1 - 14), Y = rand(m.py0 + 14, m.py1 - 8);
+      if (!good(X, Y, ENEMY_DEFS[kind].fly, 90)) continue;
+      const far = Math.min(1e4, ...taken.map(q => dist(q.x, q.y, X, Y))); found++; ok = true;
+      if (far > best) { best = far; x = X; y = Y; }
+    }
+    else for (let tries = 0; tries < 40 && !ok; tries++) {
+      x = rand(m.px0 + 14, m.px1 - 14); y = rand(m.py0 + 14, m.py1 - 8);
+      ok = free(x, y, 8, ENEMY_DEFS[kind].fly) && !near(x, y, tries < 25 ? 80 : 45) && !G.glyphs.some(g => dist(g.x, g.y, x, y) < 22) && !trapUnder(x, y);
     }
     if (!ok && by) ({ x, y } = spotIn(m, by));
+    taken.push({ x, y });
     G.glyphs.push({ kind, x, y, t: -delay, spawned: false, elite: !!it.elite });
     delay += 0.12;
   }

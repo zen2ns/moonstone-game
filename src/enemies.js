@@ -143,6 +143,11 @@ export class Enemy {
 
   hurt(dmg, dx, dy, kb, big, stun = 0) {
     if (this.dead || this.hidden) return; // (a shadow under the floor can't be hit)
+    if (this.inv) { // a boss in the middle of a phase (bossphases.js): can't be hurt
+      spark(this.x, this.y, this.h / 2 + 4, '#c4bfd6', 4, 70);
+      if ((this.shieldTxt || 0) < G.t && this.alpha > 0.5) { this.shieldTxt = G.t + 0.6; addText(this.x, this.y - this.z - this.h - 14, 'IMMUNE', '#c4bfd6'); }
+      return;
+    }
     if (this.kind === 'ghost' && this.state === 'fade' && this.t > 0.25) return; // faded out: can't be hit
     if (this.kind === 'hound' && (this.state === 'under' || (this.state === 'dig' && this.t > 0.3))) return; // underground
     if (this.kind === 'lurker' && (this.state === 'under' || this.state === 'surface')) return; // under the floor
@@ -170,6 +175,7 @@ export class Enemy {
     const hk = HOOKS[this.kind]?.hurt;
     if (hk) { const r = hk(this, dmg, dx, dy, kb, big); if (r === false) return; if (typeof r === 'number') dmg = r; }
     if (this.curseT > G.t) dmg = Math.round(dmg * 1.5); // hexed by a Cursed Doll
+    if (this.boss && G.bossCap) dmg = G.bossCap(this, dmg); // (no skipping past a boss's phases)
     this.hp -= dmg;
     this.flash = big ? 0.14 : 0.1;
     if (this.prop) {
@@ -196,7 +202,7 @@ export class Enemy {
   }
 
   die() {
-    if (this.dead) return;
+    if (this.dead || (this.boss && G.bossHeld?.(this))) return;
     this.dead = true;
     const def = ENEMY_DEFS[this.kind], col = def.blood;
     if (this.prop) { // splinters / shards
@@ -253,6 +259,7 @@ export class Enemy {
     if (this.kind === 'banshee') this.bansheeFx(dt); // scream rings
     HOOKS[this.kind]?.fx?.(this, dt);
     if (this.slashT > 0) this.slashT -= dt;
+    if (this.boss && G.bossUlt?.(this, dt)) return; // in a phase: bossphases.js moves it
     if (this.stun > 0) this.stun -= dt;
     else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * (G.chillSlow ?? 0.45) : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
 
@@ -963,7 +970,7 @@ export class Enemy {
 
   // ---------------- MINIBOSS: The Drowned Warden
   // A giant armored skeleton with a rusted greatsword. Cleaves up close, leaps onto you, fires rings of bone shards,
-  // and raises skeletons at 2/3 and 1/3 health. Below half health it gets angrier: faster, double cleaves, double rings.
+  // and has two phases where it can't be hurt (bossphases.js). Below half health it gets angrier: faster, double cleaves, double rings.
   warden(dt) {
     const p = G.player, { dx, d, nx, ny } = this.toPlayer();
     const rage = this.phase === 2 ? 0.75 : 1; // shorter wind-ups in phase 2
@@ -981,7 +988,6 @@ export class Enemy {
       case 'chase': {
         this.walk(nx, ny, (this.phase === 2 ? 38 : 30) * G.spdMul, dt);
         this.walkT += dt;
-        if (this.summons < 2 && this.hp < this.maxHp * [2 / 3, 1 / 3][this.summons]) { this.summons++; this.setState('summon'); sfx.bruteWind(); break; }
         if (this.cd > 0) break;
         this.dir = { x: nx, y: ny }; this.swingA = aim;
         const pick = d < 62 ? pickW({ wind: 5, spinwind: this.phase === 2 ? 4 : 2 })
@@ -1099,7 +1105,7 @@ export class Enemy {
   // ---------------- MINIBOSS: The Crypt Hound
   // A huge skeletal dog wreathed in ghost-fire. Circles you fast, snaps when you're close, pounces from mid range,
   // and from far away lines up a charge across the room: dodge it and it slams into the wall, dazed (your opening).
-  // Howls up bats at 2/3 and 1/3 health. Below half it frenzies: red fire, double bites, double charges, bone shards on landing.
+  // Two phases where it can't be hurt (bossphases.js). Below half it frenzies: red fire, double bites, double charges, bone shards on landing.
   hound(dt) {
     const p = G.player, { dx, d, nx, ny } = this.toPlayer();
     const rage = this.phase === 2 ? 0.75 : 1;
@@ -1115,7 +1121,6 @@ export class Enemy {
         if (this.t > 1.4) { this.setState('chase'); this.cd = 0.5; }
         break;
       case 'chase': {
-        if (this.summons < 2 && this.hp < this.maxHp * [2 / 3, 1 / 3][this.summons]) { this.summons++; this.setState('howl'); sfx.bruteWind(); break; }
         // circles you at mid range, drifting in and out
         const want = d > 95 ? 1 : d < 55 ? -0.7 : 0.1;
         this.walk(nx * want - ny * this.strafe * 0.9, ny * want + nx * this.strafe * 0.9, (this.phase === 2 ? 98 : 82) * G.spdMul, dt);
@@ -1657,7 +1662,7 @@ export class Enemy {
   }
 
   draw(ctx) {
-    if (HOOKS[this.kind]?.hidden?.(this)) return;
+    if (HOOKS[this.kind]?.hidden?.(this) || (this.ult && this.alpha < 0.05)) return;
     if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
     if (this.kind === 'shadow') { G.drawShadowEnemy?.(ctx, this); return; } // a knight's shadow (corruption.js)
     if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc

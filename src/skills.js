@@ -159,8 +159,8 @@ function screenFlash(color, a) { if (!G.flash || G.flash.a < a) G.flash = { colo
 
 // Damage over time: no knockback, no stagger.
 function tick(e, n, color) {
-  if (e.dead && e.kind !== 'spar') return;
-  n = Math.max(1, Math.round(n * active.mul));
+  if ((e.dead && e.kind !== 'spar') || e.inv || e.shield) return; // (nor a boss that can't be hurt right now)
+  n = Math.max(1, Math.round(n * active.mul)); if (e.boss && G.bossCap) n = G.bossCap(e, n);
   e.hp -= n; e.flash = Math.max(e.flash, 0.05);
   addText(e.x, e.y - e.z - e.h - 6, n, color);
   if (e.hp <= 0) e.die();
