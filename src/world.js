@@ -57,6 +57,39 @@ export function steer(e, nx, ny, sp, dt, ghost = false) {
   }
   return true;
 }
+// Finding the way around rock (big rooms and caves): how many steps every tile is from the tile a knight stands on.
+// Worked out once per tile a knight steps on, only inside that room, and shared by every monster hunting them.
+const fields = new Map();
+function field(px, py) {
+  const L = G.level, tx = Math.floor(px / TILE), ty = Math.floor(py / TILE), k = ty * L.cols + tx;
+  if (fields.L !== L || fields.size > 12) { fields.clear(); fields.L = L; }
+  let f = fields.get(k); if (f) return f;
+  const z = zoneAt(px, py), m = new Map([[k, 0]]), q = [k]; fields.set(k, m);
+  if (z) for (let i = 0; i < q.length; i++) {
+    const c = q[i], x = c % L.cols, y = (c - x) / L.cols, d = m.get(c) + 1;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const n = ny * L.cols + nx; if (nx >= z.x0 && nx <= z.x1 && ny >= z.y0 && ny <= z.y1 && !m.has(n) && L.tiles[n] === T.FLOOR) { m.set(n, d); q.push(n); } }
+  }
+  return m;
+}
+export const reachable = (x, y, px, py) => field(px, py).has(Math.floor(y / TILE) * G.level.cols + Math.floor(x / TILE));
+// Which way to walk from (x, y) to get to (px, py): a direction, or null if the way is clear (or there isn't one).
+export function wayAround(x, y, px, py, fly) {
+  const z = zoneAt(x, y); if (!z || !(z.big || z.cave) || clearLine(x, y, px, py, fly)) return null;
+  const L = G.level, f = field(px, py); let tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), d = f.get(ty * L.cols + tx) ?? 1e9;
+  const D = (a, b) => f.get(b * L.cols + a) ?? 1e9;
+  for (let step = 0; step < 2; step++) { // look two tiles ahead, so they cut corners a little
+    let best = null;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const n = D(tx + dx, ty + dy); if (n >= d || (dx && dy && (D(tx + dx, ty) > 1e8 || D(tx, ty + dy) > 1e8))) continue;
+      if (!best || n < best[2]) best = [tx + dx, ty + dy, n];
+    }
+    if (!best || (step && !clearLine(x, y, best[0] * TILE + 8, best[1] * TILE + 8, fly))) break;
+    [tx, ty, d] = best;
+  }
+  if (d > 1e8) return null;
+  const vx = tx * TILE + 8 - x, vy = ty * TILE + 8 - y, l = Math.hypot(vx, vy) || 1;
+  return { x: vx / l, y: vy / l };
+}
 // Straight line between two points with nothing solid in the way (for line of sight / spawn checks).
 export function clearLine(ax, ay, bx, by, ghost = false) {
   const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 6);

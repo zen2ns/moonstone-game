@@ -129,7 +129,7 @@ export function paintHollows(x, L, r, isFloor, TILE) {
     }
   }
   // crystal clusters in the corners of rooms
-  for (const m of L.rooms) for (const [cx, sx] of [[m.px0 + 6, 1], [m.px1 - 7, -1]]) if (r() < 0.7) {
+  for (const m of L.rooms) for (const [cx, sx] of [[m.px0 + 6, 1], [m.px1 - 7, -1]]) if (r() < 0.7 && isFloor(Math.floor(cx / TILE), m.ty0 ?? m.py0 / TILE)) {
     const P = gemOf(r());
     prism(x, cx, m.py0 + 14, 5, 12, P, -2 * sx); prism(x, cx + 5 * sx, m.py0 + 12, 3, 7, P, 2 * sx);
   }

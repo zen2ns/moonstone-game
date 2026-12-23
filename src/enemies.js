@@ -6,7 +6,7 @@ import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { matColor, matKey, matName, PARTS, SHARD, MATERIALS, rollQuality } from './materials.js';
 import { addItem } from './weapons.js';
-import { slide, steer, solidAt, free, clearLine, zoneAt } from './world.js';
+import { slide, steer, solidAt, free, clearLine, zoneAt, wayAround } from './world.js';
 import { blessStats } from './blessings.js';
 import { goldScale } from './forge.js';
 import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
@@ -266,9 +266,11 @@ export class Enemy {
     return { dx, dy, d, nx: dx / d, ny: dy / d };
   }
   walk(nx, ny, sp, dt) {
-    const l = Math.hypot(nx, ny); if (l <= 0.01) return;
+    let l = Math.hypot(nx, ny); if (l <= 0.01) return;
     nx /= l; ny /= l;
-    if (this.waiting) { // not its turn: hold back at a little distance and circle, instead of piling on
+    const way = !this.boss && wayAround(this.x, this.y, G.player.x, G.player.y, this.fly); // rock in the way: go around it
+    if (way) { nx = way.x; ny = way.y; l = 1; }
+    if (this.waiting && !way) { // not its turn: hold back at a little distance and circle, instead of piling on
       const p = G.player, px = p.x - this.x, py = p.y - this.y, pd = Math.hypot(px, py) || 1, ux = px / pd, uy = py / pd;
       const inward = nx * ux + ny * uy, hold = 62;
       if (inward > 0 && pd < hold + 30) {

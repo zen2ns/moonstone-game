@@ -6,7 +6,7 @@ import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff, itemOf, upgra
 import { spark, ring, addText, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
-import { solidAt } from './world.js';
+import { solidAt, free } from './world.js';
 import { treeStats } from './moontree.js';
 
 export const ELEMENTS = {
@@ -291,6 +291,12 @@ function eruption(x, y, r, el, tier = 1) {
     } });
 }
 
+// Where a blink to t really lands: never inside rock or a pillar, but at the last open spot on the way there.
+function landing(p, t) {
+  const d = dist(p.x, p.y, t.x, t.y), n = Math.ceil(d / 4);
+  for (let i = n; i > 0; i--) { const x = p.x + (t.x - p.x) * i / n, y = p.y + (t.y - p.y) * i / n; if (free(x, y, p.r)) return { x, y }; }
+  return { x: p.x, y: p.y };
+}
 // Ground position the mouse points at, kept inside the room.
 function target(p, max = 999) {
   let tx = G.mouse.x, ty = G.mouse.y + 8;
@@ -513,7 +519,7 @@ export const RUNES = {
     desc: 'Blink toward the cursor in a flash of moonlight, cutting through enemies in the way.',
     cast(p) {
       sfx.chime();
-      const t = target(p, [100, 135, 170][T - 1]), sx = p.x, sy = p.y;
+      const t = landing(p, target(p, [100, 135, 170][T - 1])), sx = p.x, sy = p.y;
       if (T >= 3) blast(sx, sy, 26, 8, 'moon', { kb: 160, shake: 1 });
       const L = dist(sx, sy, t.x, t.y) || 1, ux = (t.x - sx) / L, uy = (t.y - sy) / L;
       let hit = 0;
@@ -782,7 +788,7 @@ export const RUNES = {
     desc: 'Turn into lightning and strike to the cursor, shocking every enemy you pass through.',
     cast(p) {
       sfx.zap();
-      const t = target(p, [95, 120, 145][T - 1]), sx = p.x, sy = p.y, tier = T;
+      const t = landing(p, target(p, [95, 120, 145][T - 1])), sx = p.x, sy = p.y, tier = T;
       const L = dist(sx, sy, t.x, t.y) || 1, ux = (t.x - sx) / L, uy = (t.y - sy) / L;
       let hit = 0;
       for (const e of alive()) { // anyone close to the line we cross

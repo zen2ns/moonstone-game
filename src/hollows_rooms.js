@@ -3,7 +3,10 @@
 // and its own traps. Every trap hurts monsters too, so you can lure them in.
 //
 //   Plain rooms:  crystal_grove, geode_ring, stalagmite_rows, glow_lake, miners_camp, twin_geodes
-//   Trap rooms:
+//                 round_cavern, crossroads, split_cave, crystal_forest
+//   Big rooms (2 to 4 cells of the floor's grid):  great_geode, stone_islands, the_core, crystal_canyon, geode_vaults, sunken_shaft
+//     with traps:  collapsed_mine, glass_lake, mine_depot, prism_spire, hanging_garden
+//   Trap rooms (also echo_ring, cart_crossing, crumbling_steps):
 //     resonance_hall    resonance crystals: they hum and glow (a red circle fills), then pulse out a shockwave
 //     prism_gallery     prism lenses on the side walls: a dashed line, then a beam of light across the room
 //     dripping_cavern   stalactites (dark spots on the floor): walk under one and it shakes loose, then drops
@@ -39,6 +42,21 @@ function rail(a, m, y, dir, ph) {
   a.hz({ k: 'rail', ty: y, x0: m.px0, x1: m.px1, y: y * TILE + 9, dir, ph, st: 'idle', t: 0, cx: dir > 0 ? m.px0 : m.px1 });
 }
 const corners = m => [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]];
+
+// ---------------- cave shapes
+const mx = m => m.px0 + m.pw / 2, my = m => m.py0 + m.ph / 2;
+const wobble = r => { const p = r() * TAU, q = r() * TAU, s = r() * TAU; return a => 1 + 0.05 * Math.sin(a * 3 + p) + 0.04 * Math.sin(a * 5 + q) + 0.025 * Math.sin(a * 9 + s); }; // an uneven outline
+const wavy = (r, k) => { const p = r() * TAU, q = r() * TAU; return t => k * (Math.sin(t * 0.55 + p) + Math.sin(t * 1.3 + q) * 0.6); };
+const oval = (m, r, pow = 2) => { const w = wobble(r), rx = m.w / 2, ry = m.h / 2; return (x, y) => { const dx = (x + 0.5 - m.tx0 - rx) / rx, dy = (y + 0.5 - m.ty0 - ry) / ry; return (Math.abs(dx) ** pow + Math.abs(dy) ** pow) ** (1 / pow) < 0.95 * w(Math.atan2(dy, dx)); }; }; // (pow: higher = squarer)
+const onRing = (m, f, k) => [Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(f * TAU) * m.w / 2 * k), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(f * TAU) * m.h / 2 * k)]; // a spot f of the way round, k of the way out
+
+function scatter(a, m, r, n) { // little clumps all over: crystals with a sprout or two, now and then an urn
+  for (; n > 0; n--) {
+    const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2), q = r();
+    if (q < 0.15) { a.urn(x, y); continue; }
+    a.pillar(x, y); if (q > 0.45) a.pillar(x + (q > 0.7 ? 1 : -1), y + (q > 0.6 ? 1 : 0)); if (q > 0.35) a.candle(x + (q > 0.7 ? -1 : 1), y + 1);
+  }
+}
 
 export const HOLLOWS_TEMPLATES = {
   // ---- plain rooms
@@ -114,6 +132,124 @@ export const HOLLOWS_TEMPLATES = {
       const cx = RI(r, m.tx0 + 2, m.tx1 - 2), cy = RI(r, m.ty0 + 2, m.ty1 - 2);
       for (let k = 0; k < 3; k++) { const x = cx + RI(r, -1, 1), y = cy + RI(r, -1, 1); r() < 0.6 ? a.prop('gkeg', x, y) : a.pillar(x, y); }
     }
+  } },
+
+  // ---- caves: rooms with real walls of rock inside them (a.cave carves the shape out)
+  round_cavern: { type: 'combat', dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // a round hollow with a pool in the middle
+    a.cave(oval(m, r));
+    a.puddle(mx(m), my(m), 34, 16);
+    for (let i = 0; i < 9; i++) { const [x, y] = onRing(m, i / 9, 0.5); a.candle(x, y); }
+    for (let i = 0; i < 6; i++) { const [x, y] = onRing(m, (i + r()) / 6, 0.74); a.pillar(x, y); }
+  } },
+  crossroads: { type: 'combat', dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // two wide tunnels crossing
+    const w = wavy(r, 0.7), hw = RI(r, 4, 5), hh = RI(r, 3, 4);
+    a.cave((x, y) => Math.abs(x - m.dcx) <= hw + w(y) || Math.abs(y - m.dcy) <= hh + w(x));
+    a.statue(m.dcx, m.dcy - 1);
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { a.candle(m.dcx + sx * (hw - 1), m.dcy + sy * (hh - 1)); a.pillar(m.dcx + sx * 9, m.dcy + sy * 2); }
+  } },
+  split_cave: { type: 'combat', dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // two chambers with a spine of rock between them
+    const o = oval(m, r), s = r() < 0.5 ? 1 : -1, w = wavy(r, 0.8);
+    a.cave((x, y) => o(x, y) && !(Math.abs(x - m.dcx - s * (y - m.dcy) * 0.35 - w(y)) < 1.6 && Math.abs(y - m.dcy) > 1 && Math.abs(y - m.dcy) < 6));
+    for (const k of [-1, 1]) { a.tomb(m.dcx + k * 7, m.dcy - k * 2); a.candle(m.dcx + k * 5, m.dcy + k * 3); a.pillar(m.dcx + k * 8, m.dcy + k * 3); a.puddle((m.dcx + k * 6) * TILE, (m.dcy + k) * TILE, 22, 10); }
+  } },
+  crystal_forest: { type: 'combat', dg: 'hollows', size: [21, 25, 15, 17], build(m, a, r) { // slim crystals everywhere, sprouts between them
+    for (let y = m.ty0 + 1; y < m.ty1; y += 3) for (let x = m.tx0 + 1 + (y % 2) * 2; x < m.tx1; x += 4) { const X = x + RI(r, 0, 1), Y = y + RI(r, 0, 1), q = r(); if (q < 0.66) a.pillar(X, Y); else if (q < 0.85) a.candle(X, Y); }
+  } },
+  echo_ring: { type: 'combat', traps: true, dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // resonance crystals that go off one after another, round and round
+    a.cave(oval(m, r));
+    const n = 6; for (let i = 0; i < n; i++) { const [x, y] = onRing(m, (i + 0.5) / n, 0.6); node(a, m, x, y, i * 3.6 / n); }
+    a.statue(m.dcx, m.dcy - 1);
+  } },
+  cart_crossing: { type: 'combat', traps: true, dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // three tracks, all with carts
+    [-5, 3, 6].forEach((dy, i) => rail(a, m, m.dcy + dy, i % 2 ? -1 : 1, i * 1.6));
+    a.bigPillar(m.dcx - 6, m.dcy - 1); a.bigPillar(m.dcx + 5, m.dcy - 1);
+    for (let i = 0; i < 4; i++) a.crate(RI(r, m.tx0 + 1, m.tx1 - 1), m.dcy + (i % 2 ? -3 : 1));
+  } },
+  crumbling_steps: { type: 'combat', traps: true, dg: 'hollows', size: [21, 25, 15, 17], build(m, a, r) { // slanted bands of brittle crystal with stalactites over the gaps
+    const s = r() < 0.5 ? 1 : -1;
+    for (let y = m.ty0 + 1; y < m.ty1; y++) for (let x = m.tx0 + 1; x < m.tx1; x++) { const k = (((x + s * y) % 9) + 9) % 9; if (k < 3) { if (r() < 0.8) brittle(a, m, x, y); } else if (k === 6 && r() < 0.3) drip(a, m, x, y); }
+  } },
+
+  // ---- BIG ROOMS: these cover several cells of the floor's grid. span: [cells wide, cells tall]
+  great_geode: { type: 'combat', dg: 'hollows', span: [2, 2], size: [49, 53, 34, 38], build(m, a, r) { // the inside of one gigantic geode
+    a.cave(oval(m, r));
+    a.statue(m.dcx, m.dcy - 1); for (const [x, y] of [[-4, -4], [3, -4], [-4, 2], [3, 2]]) a.bigPillar(m.dcx + x, m.dcy + y);
+    for (let i = 0; i < 12; i++) { const [x, y] = onRing(m, i / 12, 0.36); a.candle(x, y); }
+    for (let i = 0; i < 9; i++) { const [x, y] = onRing(m, (i + r() * 0.5) / 9, 0.62); if (i % 3 === 0) a.tomb(x, y); else for (const [dx, dy] of [[0, 0], [1, -1], [-1, 0]]) if (r() < 0.8) a.pillar(x + dx, y + dy); }
+    for (let i = 0; i < 5; i++) { const [x, y] = onRing(m, (i + r() * 0.6) / 5, 0.72); a.puddle(x * TILE, y * TILE, 26 + r() * 18, 12 + r() * 8); }
+    for (let i = 0; i < 26; i++) { const [x, y] = onRing(m, i / 26, 0.9); if (r() < 0.55) r() < 0.6 ? a.pillar(x, y) : a.candle(x, y); }
+    scatter(a, m, r, 10);
+  } },
+  stone_islands: { type: 'combat', dg: 'hollows', span: [2, 2], size: [49, 53, 34, 38], build(m, a, r) { // a huge cavern broken up by islands of rock
+    const o = oval(m, r, 3.2), is = [], cw = m.w / 4, ch = m.h / 3;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) if (r() < 0.88) is.push([m.tx0 + (i + 0.5) * cw + r() * 2 - 1, m.ty0 + (j + 0.5) * ch + r() * 2 - 1, 2.4 + r() * 1.8, 2.1 + r() * 1.4]);
+    a.cave((x, y) => o(x, y) && !is.some(([X, Y, w, h]) => ((x - X) / w) ** 2 + ((y - Y) / h) ** 2 < 1));
+    for (const [X, Y, w, h] of is) { a.candle(Math.round(X + w + 1), Math.round(Y + h)); if (r() < 0.6) a.pillar(Math.round(X - w - 2), Math.round(Y)); }
+    for (let i = 0; i < 6; i++) a.puddle(m.px0 + 60 + r() * (m.pw - 120), m.py0 + 60 + r() * (m.ph - 120), 22 + r() * 20, 10 + r() * 8);
+    scatter(a, m, r, 16);
+  } },
+  the_core: { type: 'combat', dg: 'hollows', span: [2, 2], size: [49, 53, 34, 38], build(m, a, r) { // a ring-shaped cavern around a great core of rock, with a small chamber at its heart
+    const o = oval(m, r), w = wobble(r), gate = r() < 0.5;
+    a.cave((x, y) => {
+      if (!o(x, y)) return false;
+      const dx = x - m.dcx, dy = y - m.dcy, d = Math.hypot(dx / 12, dy / 8.5) / w(Math.atan2(dy, dx));
+      return d > 1 || d < 0.52 || (gate ? Math.abs(dx) <= 1 : Math.abs(dy) <= 1);
+    });
+    a.puddle(m.dcx * TILE + 8, m.dcy * TILE + 8, 34, 15); for (const [x, y] of [[-3, -2], [3, -2], [-3, 2], [3, 2]]) a.candle(m.dcx + x, m.dcy + y);
+    for (let i = 0; i < 10; i++) { const [x, y] = onRing(m, (i + r() * 0.4) / 10, 0.76); i % 2 ? a.bigPillar(x, y) : a.candle(x, y); }
+    scatter(a, m, r, 18);
+  } },
+  collapsed_mine: { type: 'combat', traps: true, dg: 'hollows', span: [2, 2], size: [47, 51, 34, 37], build(m, a, r) { // the old mine: tracks right across it, supports, ore, and a ceiling that's giving way
+    const rows = [m.ly[0] - 5, m.ly[0] + 5, m.ly[1] - 6, m.ly[1] + 4]; rows.forEach((y, i) => rail(a, m, y, i % 2 ? -1 : 1, i * 1.7));
+    for (let x = m.tx0 + 6; x < m.tx1 - 4; x += 9) for (const y of [m.ly[0] - 1, m.dcy - 1, m.ly[1] - 1]) a.bigPillar(x + RI(r, 0, 2), y);
+    for (let i = 0; i < 7; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 4), y = RI(r, m.ty0 + 1, m.ty1 - 1); for (let k = 0; k < 3; k++) a.crate(x + k, y); if (r() < 0.5) a.candle(x - 1, y); }
+    for (let i = 0; i < 26; i++) drip(a, m, RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.dcy - 5, m.dcy + 5));
+    for (let i = 0; i < 8; i++) a.pillar(RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 1, m.ty1 - 1));
+    for (let i = 0; i < 4; i++) a.prop('gkeg', RI(r, m.tx0 + 3, m.tx1 - 3), RI(r, m.ty0 + 2, m.ty1 - 2));
+  } },
+  glass_lake: { type: 'combat', traps: true, dg: 'hollows', span: [2, 2], size: [49, 53, 34, 38], build(m, a, r) { // sheets of brittle crystal, with resonance crystals standing among them
+    a.cave(oval(m, r));
+    for (let i = 0; i < 7; i++) { const [x, y] = onRing(m, (i + 0.5) / 7, 0.6); node(a, m, x, y, (i % 3) * 1.2); }
+    a.bigPillar(m.dcx - 1, m.dcy - 1);
+    for (let p = 0; p < 11; p++) { const [X, Y] = onRing(m, p / 11 + r() * 0.05, 0.3 + (p % 2) * 0.48), w = 2 + r() * 1.4, h = 1.6 + r(); for (let y = Math.floor(Y - h); y <= Y + h; y++) for (let x = Math.floor(X - w); x <= X + w; x++) if (((x - X) / w) ** 2 + ((y - Y) / h) ** 2 < 1.1) brittle(a, m, x, y); }
+    for (let i = 0; i < 14; i++) { const [x, y] = onRing(m, i / 14, 0.88); a.candle(x, y); }
+    scatter(a, m, r, 12);
+  } },
+  crystal_canyon: { type: 'combat', dg: 'hollows', span: [2, 1], size: [49, 53, 16, 17], build(m, a, r) { // a long winding canyon
+    const ph = r() * TAU, w = wavy(r, 0.8), mid = x => m.dcy + Math.sin((x - m.tx0) * 0.2 + ph) * 2.6;
+    a.cave((x, y) => Math.abs(y - mid(x)) < 4.6 + w(x) && x > m.tx0 + 1 && x < m.tx1 - 1);
+    for (let x = m.tx0 + 5; x < m.tx1 - 3; x += 5) { const s = r() < 0.5 ? -1 : 1, y = Math.round(mid(x)); a.pillar(x, y + s * 2); if (r() < 0.5) a.pillar(x + 1, y + s * 3); a.candle(x + 2, y - s * 3); }
+    for (let i = 0; i < 3; i++) { const x = RI(r, m.tx0 + 6, m.tx1 - 6); a.puddle(x * TILE, mid(x) * TILE, 28 + r() * 16, 11); }
+    scatter(a, m, r, 7);
+  } },
+  geode_vaults: { type: 'combat', dg: 'hollows', span: [2, 1], size: [50, 53, 17, 17], build(m, a, r) { // three round vaults in a row, each with a treasure of crystal in it
+    const c = [m.tx0 + 8, m.dcx, m.tx1 - 8], w = wobble(r);
+    a.cave((x, y) => c.some(X => Math.hypot(x - X, (y - m.dcy) * 1.08) < 8.4 * w(Math.atan2(y - m.dcy, x - X))) || Math.abs(y - m.dcy) <= 2);
+    c.forEach((X, i) => { i === 1 ? a.statue(X, m.dcy - 1) : a.tomb(X - 1, m.dcy - 1); for (const [dx, dy] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) r() < 0.6 ? a.pillar(X + dx, m.dcy + dy) : a.candle(X + dx, m.dcy + dy); });
+  } },
+  mine_depot: { type: 'combat', traps: true, dg: 'hollows', span: [2, 1], size: [48, 52, 15, 17], build(m, a, r) { // a long loading hall: carts run the length of it
+    [-4, 4].forEach((dy, i) => rail(a, m, m.dcy + dy, i ? -1 : 1, i * 2.2));
+    for (let x = m.tx0 + 5; x < m.tx1 - 4; x += 8) { a.bigPillar(x, m.dcy - 1); a.candle(x + 3, m.dcy); }
+    for (let i = 0; i < 6; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 4), y = i % 2 ? m.ty0 + 1 : m.ty1 - 1; for (let k = 0; k < 3; k++) a.crate(x + k, y); }
+    for (let i = 0; i < 3; i++) a.prop('gkeg', RI(r, m.tx0 + 4, m.tx1 - 4), m.dcy + RI(r, -2, 2));
+  } },
+  sunken_shaft: { type: 'combat', dg: 'hollows', span: [1, 2], size: [23, 25, 36, 38], build(m, a, r) { // a deep shaft: chambers joined by narrow necks
+    const w = wavy(r, 0.8), hw = y => 6.2 + 4.8 * Math.abs(Math.cos((y - m.dcy) / m.h * Math.PI * 2)) + w(y);
+    a.cave((x, y) => Math.abs(x - m.dcx) < hw(y) && y > m.ty0 && y < m.ty1);
+    for (const y of [m.ty0 + 5, m.dcy, m.ty1 - 5]) { a.puddle((m.dcx + RI(r, -3, 3)) * TILE, y * TILE, 30, 13); for (const s of [-1, 1]) { a.candle(m.dcx + s * 6, y + 1); a.pillar(m.dcx + s * 5, y - 2); } }
+    a.statue(m.dcx, m.dcy - 2); a.tomb(m.dcx - 4, m.ty0 + 8); a.tomb(m.dcx + 3, m.ty1 - 8);
+    scatter(a, m, r, 7);
+  } },
+  prism_spire: { type: 'combat', traps: true, dg: 'hollows', span: [1, 2], size: [19, 21, 34, 37], build(m, a, r) { // a tall hall with beams crossing it all the way up
+    let i = 0;
+    for (let y = m.ty0 + 3; y <= m.ty1 - 2; y += 3) if (m.ly.every(c => Math.abs(y - c) > 2)) { lens(a, m, y, i % 2 ? 1 : -1, i * 0.55); i++; }
+    for (let y = m.ty0 + 4, k = 0; y < m.ty1 - 3; y += 5, k++) { a.bigPillar(m.dcx + (k % 2 ? 3 : -5), y); a.candle(m.dcx + (k % 2 ? -4 : 4), y); }
+  } },
+  hanging_garden: { type: 'combat', traps: true, dg: 'hollows', span: [1, 2], size: [23, 25, 35, 38], build(m, a, r) { // a tall cave with a ceiling full of stalactites and glowing sprouts below
+    a.cave(oval(m, r, 2.6));
+    for (let i = 0; i < 44; i++) drip(a, m, RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 3, m.ty1 - 3));
+    for (let i = 0; i < 12; i++) { const [x, y] = onRing(m, i / 12, i % 2 ? 0.45 : 0.8); a.candle(x, y); if (r() < 0.5) a.pillar(x + 1, y); }
+    a.puddle(m.dcx * TILE, (m.dcy - 8) * TILE, 40, 18); a.puddle(m.dcx * TILE, (m.dcy + 8) * TILE, 40, 18);
   } },
 
   // ---- the Hollows' boss arena: crystal clusters at the sides, glowing pools, sprouts
@@ -213,11 +349,13 @@ function beamLen(h) { // how far the beam goes before a wall or a pillar
 
 // ================================================================= sync (host -> friends)
 const ST = ['idle', 'warn', 'pulse', 'aim', 'beam', 'ready', 'shake', 'fall', 'gone', 'solid', 'crack', 'broken', 'roll'];
-export const packHx = L => L?.hx?.length ? L.hx.map(h => [ST.indexOf(h.st), Math.round(h.t * 100), Math.round(h.cx || 0), h.len | 0]) : null;
+const REST = { drip: 'ready', brittle: 'solid' }; // how each trap waits (the rest: 'idle'); only the ones doing something are sent
+export const packHx = L => L?.hx?.length ? L.hx.flatMap((h, i) => h.st === (REST[h.k] || 'idle') ? [] : [[i, ST.indexOf(h.st), Math.round(h.t * 100), Math.round(h.cx || 0), h.len | 0]]) : null;
 export function unpackHx(L, arr) {
   if (!arr || !L?.hx) return;
-  arr.forEach(([s, t, cx, len], i) => {
-    const h = L.hx[i]; if (!h) return;
+  const now = new Map(arr.map(o => [o[0], o]));
+  L.hx.forEach((h, i) => {
+    const [, s, t, cx, len] = now.get(i) || [i, ST.indexOf(REST[h.k] || 'idle'), 0, 0, 0];
     const st = ST[s], prev = h.st;
     h.st = st; h.t = t / 100; h.cx = cx; h.len = len;
     if (st !== prev) { // the sounds and sparks of the big moments, here too
