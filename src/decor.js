@@ -29,7 +29,7 @@ export function stampFace(x, k, X, Y, low) {
 const PIC = {}; // name -> canvas
 export const pic = n => PIC[n];
 const lit = {}; // (a spent fountain, for example)
-const dulled = (n, c, a) => (lit[n + c] ||= tint(PIC[n], c, a));
+const dulled = (n, c, a) => (lit[n + c + a] ||= tint(PIC[n], c, a));
 const put1 = (ctx, im, x, y) => ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height));
 // tall things fade while your knight stands behind them
 function tall(ctx, im, x, y) {
@@ -108,7 +108,7 @@ export function paintSconce(ctx, t, gold) {
   return true;
 }
 // little things lying on the floor, painted into the level (darkened, so nobody takes them for something to pick up)
-export function decal(x, n, X, Y) { const im = PIC[n]; if (im) x.drawImage(dulled(n, '#0c0a16', 0.42), Math.round(X - im.width / 2), Math.round(Y - im.height / 2)); }
+export function decal(x, n, X, Y, dim = 0.42) { const im = PIC[n]; if (im) x.drawImage(dulled(n, '#0c0a16', dim), Math.round(X - im.width / 2), Math.round(Y - im.height / 2)); }
 
 // ---------------- loading
 const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG', 'puffcap', 'eggsac', 'prism', 'dewbell', 'hushbell', 'slimelet', 'seedling', 'pylon', 'mimic', 'mimicOpen', 'chest', 'chestOpen', 'dummy'];

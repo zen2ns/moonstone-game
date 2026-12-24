@@ -103,8 +103,8 @@ export function paintWorkshopTile(x, L, tx, ty, floor, r) {
   const pick = arr => arr[Math.floor(r() * arr.length)];
   const d = Math.hypot(X + 8 - w.cx, Y + 8 - w.cy) / TILE;
   if (textured('grass')) { // (painted: decor.js)
-    stamp(x, !floor ? 'earth' : d < 3.6 ? 'flag' : 'grass', X, Y);
-    if (floor && d >= 3.6 && r() < 0.035) decal(x, r() < 0.5 ? 'bloomT' : 'bloomV', X + 8, Y + 8);
+    stamp(x, floor ? 'grass' : 'earth', X, Y);
+    if (floor && d >= 5 && r() < 0.03) decal(x, r() < 0.5 ? 'bloomT' : 'bloomV', X + 8, Y + 8, 0.15);
     return;
   }
   if (floor) {
@@ -146,6 +146,10 @@ function roundEdge(x, L, r) {
 // the sparring ring's stones, after the tiles
 export function paintWorkshopExtras(x, L, r) {
   roundEdge(x, L, r);
+  if (textured('flag')) for (let j = -66; j <= 66; j++) for (let i = -66; i <= 66; i++) { // a round paved court around the Moonstone, its edge broken by grass
+    const a = Math.atan2(j, i), X = Math.round(L.ws.cx) + i, Y = Math.round(L.ws.cy) + j, d = Math.hypot(i, j) + Math.sin(a * 11) * 1.6 + Math.sin(a * 23 + 1) * 1.3; if (d > 60) continue;
+    x.fillStyle = d > 58.5 ? '#14202a' : texel('flag', X, Y); x.fillRect(X, Y, 1, 1);
+  }
   const g = L.ws.ring; if (!g) return;
   for (let a = 0; a < TAU; a += TAU / 96) {
     const sx = Math.round(g.x + Math.cos(a) * g.r), sy = Math.round(g.y + Math.sin(a) * g.r * 0.8);

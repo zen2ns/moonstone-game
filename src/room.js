@@ -31,7 +31,7 @@ import { THEME_HOLLOWS } from './hollows_look.js';
 import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
-import { textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
+import { pic, textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -1375,15 +1375,18 @@ function drawThing(ctx, t) {
     case 'forge': drawForge(ctx, t); break;
     case 'shrine': { // a stone plinth with a floating crystal in your color
       const c = CRYSTALS[G.crystal] || CRYSTALS.frost, bob = Math.round(Math.sin(G.t * 2.2) * 2);
+      const ped = pic('pedestal'); if (ped) ctx.drawImage(ped, 0, 0, 24, 28, x - 10, y - 21, 20, 23);
+      else {
       ctx.fillStyle = OUT; ctx.fillRect(x - 9, y - 16, 18, 17);
       ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 8, y - 15, 16, 4); ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 8, y - 15, 16, 1);
       ctx.fillStyle = '#4a4560'; ctx.fillRect(x - 6, y - 11, 12, 8); ctx.fillStyle = '#6b6480'; ctx.fillRect(x - 6, y - 11, 2, 8);
       ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 8, y - 3, 16, 3); ctx.fillStyle = '#7a7393'; ctx.fillRect(x - 8, y - 3, 16, 1);
+      }
       // little mirror on the front
       ctx.fillStyle = c.dark; ctx.fillRect(x - 2, y - 10, 4, 5); ctx.fillStyle = c.light; ctx.fillRect(x - 1, y - 9, 1, 2);
       // glow and crystal
-      ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 3); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(x, y - 30 + bob, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-      const cy = y - 30 + bob;
+      ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 3); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(x, y - (ped ? 34 : 30) + bob, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      const cy = y - (ped ? 34 : 30) + bob;
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x + 6, cy); ctx.lineTo(x, cy + 9); ctx.lineTo(x - 6, cy); ctx.closePath(); ctx.fill();
       ctx.fillStyle = c.mid; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x + 4, cy); ctx.lineTo(x, cy + 7); ctx.lineTo(x - 4, cy); ctx.closePath(); ctx.fill();
       ctx.fillStyle = c.light; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x - 4, cy); ctx.lineTo(x, cy); ctx.closePath(); ctx.fill();
