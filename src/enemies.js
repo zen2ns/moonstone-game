@@ -10,6 +10,7 @@ import { slide, steer, solidAt, free, clearLine, zoneAt, wayAround } from './wor
 import { blessStats } from './blessings.js';
 import { goldScale } from './forge.js';
 import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
+import { artFrame, noteDrawn } from './art.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
@@ -1371,7 +1372,7 @@ export class Enemy {
       default: this.setState('walk');
     }
   }
-  eyePos() { return { x: this.x, y: this.y - this.z - (S.golem.height - 12) }; }
+  eyePos() { return { x: this.x, y: this.y - this.z - (S.golem.px ? 48 : S.golem.height - 12) }; }
   // The beam stops at walls and pillars, so pillars are cover.
   traceBeam(o, a) {
     const cx = Math.cos(a), cy = Math.sin(a) * 0.75 + 0.25; // aimed down at the floor a little
@@ -1650,13 +1651,14 @@ export class Enemy {
   }
 
   sprite() {
+    const af = artFrame(this); if (af) return af; // (painted: art.js)
     const hs = HOOKS[this.kind]?.sprite; if (hs) return hs(this);
     if (this.kind === 'bat') return Math.floor(G.t * 10 + this.seed) % 2 ? 'batB' : 'bat';
     if (this.kind === 'mimic') return this.state === 'wake' ? (Math.floor(this.t * 12) % 2 ? 'mimicOpen' : 'mimic') : this.state === 'hop' || this.state === 'chomp' || (this.state === 'wind' && this.t > 0.15) ? 'mimicOpen' : 'mimic';
     if (this.kind === 'hound') return (this.moving && Math.floor(G.t * 12) % 2 ? 'houndB' : 'hound') + (this.phase === 2 ? 'R' : '');
     if (this.kind === 'golem') return this.phase === 3 ? 'golemR' : 'golem';
     if (this.kind === 'gargoyle') return this.state === 'perch' || this.state === 'dazed' ? 'gargoyleS' : 'gargoyle';
-    if (this.kind === 'warden') return 'warden' + (this.state === 'chase' ? Math.floor(G.t * 7) % 6 : '') + (this.phase === 2 ? 'R' : '');
+    if (this.kind === 'warden') return 'warden' + (this.state === 'chase' ? 'AB'[Math.floor(G.t * 3) % 2] : '') + (this.phase === 2 ? 'R' : '');
     return this.kind;
   }
 
@@ -1692,18 +1694,20 @@ export class Enemy {
     if (this.kind === 'golem' && this.state === 'recover' && this.t < 0.12) { sy = 0.9; sx = 1.08; }
     if (this.kind === 'pylon') sy = 1 + Math.sin(G.t * 4 + this.seed) * 0.04;
     if (this.kind === 'warden' && this.state === 'land' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
+    if (img.px) { sx = 1 + (sx - 1) * 0.4; sy = 1 + (sy - 1) * 0.4; } // (painted ones act it out themselves)
     { const hsc = HOOKS[this.kind]?.scale?.(this); if (hsc) { sx *= hsc[0]; sy *= hsc[1]; } }
-    if (this.flash > 0 && !this.boss && !this.prop) { sx *= 1.25; sy *= 0.78; } // squash when struck
+    if (this.flash > 0 && !this.boss && !this.prop) { sx *= img.px ? 1.1 : 1.25; sy *= img.px ? 0.9 : 0.78; } // squash when struck
     if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
-    const K = (this.k || 1) + (this.elite ? 0.5 : 0); sx *= K; sy *= K; // its size
+    const K = (img.px ? 1 : this.k || 1) + (this.elite ? 0.5 : 0), foot = img.foot || 0; sx *= K; sy *= K; // its size (painted ones are drawn at full size already)
+    if (img.px) noteDrawn(this, base, K);
 
-    if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, false);
+    if (this.kind === 'warden' && !img.px && this.wardenPose(img).rise >= 1) this.drawSword(ctx, false);
     if (this.elite) { // elite glow: a pulsing golden outline
       const gi = goldSil(S[base + 'W'] || img), a = 0.55 + 0.35 * Math.sin(G.t * 6);
       ctx.save(); ctx.globalAlpha = a; ctx.filter = 'none';
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
         ctx.save(); ctx.translate(Math.round(this.x + ox), Math.round(this.y - this.z + oy)); if (this.face < 0) ctx.scale(-1, 1); ctx.scale(sx, sy);
-        ctx.drawImage(gi, -Math.floor(gi.width / 2), -gi.height); ctx.restore();
+        ctx.drawImage(gi, -Math.floor(gi.width / 2), foot - gi.height); ctx.restore();
       }
       ctx.restore();
       if (Math.random() < 0.15) G.particles.push({ x: this.x + rand(-this.r, this.r), y: this.y, z: rand(0, this.h), vx: 0, vy: 0, vz: 20, grav: 0, life: 0.5, max: 0.5, color: '#ffd34a', size: 1 });
@@ -1713,14 +1717,14 @@ export class Enemy {
       ctx.save(); ctx.globalAlpha = a;
       for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
         ctx.save(); ctx.translate(Math.round(this.x + ox), Math.round(this.y - this.z + oy)); if (this.face < 0) ctx.scale(-1, 1); ctx.scale(sx, sy);
-        ctx.drawImage(vi, -Math.floor(vi.width / 2), -vi.height); ctx.restore();
+        ctx.drawImage(vi, -Math.floor(vi.width / 2), foot - vi.height); ctx.restore();
       }
       ctx.restore();
       if (Math.random() < 0.2) G.particles.push({ x: this.x + rand(-this.r, this.r), y: this.y, z: rand(0, this.h), vx: 0, vy: 0, vz: 16, grav: -4, life: 0.7, max: 0.7, color: Math.random() < 0.6 ? '#b05fff' : '#e0b8ff', size: 1 });
     }
     if (this.ghosts) { // the Hound's ghost-fire afterimages while charging
-      const gi = S[this.phase === 2 ? 'houndT' : 'houndW'];
-      for (const g of this.ghosts) { g.life -= 1 / 60; ctx.save(); ctx.globalAlpha = Math.max(0, g.life / 0.2) * 0.35; ctx.translate(Math.round(g.x), Math.round(g.y)); if (g.face < 0) ctx.scale(-1, 1); ctx.drawImage(gi, -Math.floor(gi.width / 2), -gi.height); ctx.restore(); }
+      const gi = img.px ? S[base] : S[this.phase === 2 ? 'houndT' : 'houndW'];
+      for (const g of this.ghosts) { g.life -= 1 / 60; ctx.save(); ctx.globalAlpha = Math.max(0, g.life / 0.2) * 0.35; ctx.translate(Math.round(g.x), Math.round(g.y)); if (g.face < 0) ctx.scale(-1, 1); ctx.drawImage(gi, -Math.floor(gi.width / 2), foot - gi.height); ctx.restore(); }
       this.ghosts = this.ghosts.filter(g => g.life > 0);
     }
     const wd = this.kind === 'warden' ? this.wardenPose(img) : null;
@@ -1732,19 +1736,19 @@ export class Enemy {
     ctx.globalAlpha = this.alpha * (wd ? this.see : 1);
     ctx.translate(Math.round(this.x + jit), Math.round(this.y - this.z));
     if (wd) {
-      if (wd.rise < 1) { ctx.beginPath(); ctx.rect(-40, -100, 80, 100); ctx.clip(); }
-      ctx.translate(0, Math.round((1 - wd.rise) * img.height + wd.bob));
-      if (wd.lean) ctx.rotate(wd.lean * this.face);
+      if (wd.rise < 1) { ctx.beginPath(); ctx.rect(-90, -120, 180, 120); ctx.clip(); }
+      ctx.translate(0, Math.round((1 - wd.rise) * (img.tall || img.height) + (img.px ? 0 : wd.bob)));
+      if (wd.lean && !img.px) ctx.rotate(wd.lean * this.face);
     }
     if (this.face < 0) ctx.scale(-1, 1);
-    { const rot = HOOKS[this.kind]?.rot?.(this); if (rot) { const c = img.height * K / 2; ctx.translate(0, -c); ctx.rotate(rot); ctx.translate(0, c); } } // (rolling)
+    { const rot = HOOKS[this.kind]?.rot?.(this); if (rot) { const c = (img.tall || img.height) * K / 2; ctx.translate(0, -c); ctx.rotate(rot); ctx.translate(0, c); } } // (rolling)
     ctx.scale(sx, sy);
-    ctx.drawImage(img, -Math.floor(img.width / 2), -img.height);
+    ctx.drawImage(img, -Math.floor(img.width / 2), foot - img.height);
     ctx.restore();
     if (wd) this.drawWardenFx(ctx, wd);
     HOOKS[this.kind]?.over?.(ctx, this);
     if (this.crys > 0) G.drawCrys?.(ctx, this);
-    if (this.kind === 'warden' && this.wardenPose(img).rise >= 1) this.drawSword(ctx, true);
+    if (this.kind === 'warden' && !img.px && this.wardenPose(img).rise >= 1) this.drawSword(ctx, true);
     if (this.kind === 'golem') this.drawGolemFx(ctx, img);
     if (this.kind === 'revenant' && this.slashT > 0) { // crackling slash arc
       const a = Math.atan2(this.dir.y, this.dir.x);
@@ -1758,7 +1762,7 @@ export class Enemy {
     }
     if (this.prop) return;
 
-    const top = Math.round(this.y - this.z - img.height * K - 4);
+    const top = Math.round(this.y - this.z - (img.tall || img.height) * K - 4);
     if (this.stun > 0.25) {
       for (let i = 0; i < 2; i++) {
         const a = G.t * 8 + i * Math.PI;
@@ -1768,7 +1772,7 @@ export class Enemy {
     }
     if (this.elite) { ctx.fillStyle = OUT; ctx.fillRect(Math.round(this.x) - 4, top - 7, 9, 5); ctx.fillStyle = '#ffd34a'; ctx.fillRect(Math.round(this.x) - 3, top - 5, 7, 2); ctx.fillRect(Math.round(this.x) - 3, top - 6, 1, 1); ctx.fillRect(Math.round(this.x), top - 6, 1, 1); ctx.fillRect(Math.round(this.x) + 3, top - 6, 1, 1); } // crown
     if (this.hp < this.maxHp && !this.boss) {
-      const w = Math.round(12 * K * (HEAVY.has(this.kind) ? 1.3 : 1)), x0 = Math.round(this.x - w / 2);
+      const w = img.px ? Math.round(clamp(img.tall * 0.45, 12, 24) * K) : Math.round(12 * K * (HEAVY.has(this.kind) ? 1.3 : 1)), x0 = Math.round(this.x - w / 2);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 1, top - 1, w + 2, 4);
       ctx.fillStyle = '#3a1520'; ctx.fillRect(x0, top, w, 2);
       ctx.fillStyle = '#ff4d5e'; ctx.fillRect(x0, top, Math.ceil(w * this.hp / this.maxHp), 2);
@@ -1793,10 +1797,10 @@ export class Enemy {
       ctx.globalAlpha = 0.5; ctx.fillStyle = hot; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 9, 5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     }
     if (this.shield) { // shimmering crystal shell
-      const cx = this.x, cy = this.y - img.height / 2;
-      ctx.globalAlpha = 0.18 + 0.06 * Math.sin(G.t * 5); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.ellipse(cx, cy, 30, 26, 0, 0, TAU); ctx.fill();
+      const cx = this.x, cy = this.y - (img.tall || img.height) / 2, SX = img.px ? 52 : 30, SY = img.px ? 48 : 26;
+      ctx.globalAlpha = 0.18 + 0.06 * Math.sin(G.t * 5); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.ellipse(cx, cy, SX, SY, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.8; ctx.strokeStyle = '#c4f5ff'; ctx.lineWidth = 1;
-      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + G.t * 0.6; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * 30, cy + Math.sin(a) * 26); ctx.lineTo(cx + Math.cos(a + TAU / 6) * 30, cy + Math.sin(a + TAU / 6) * 26); ctx.stroke(); }
+      for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + G.t * 0.6; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * SX, cy + Math.sin(a) * SY); ctx.lineTo(cx + Math.cos(a + TAU / 6) * SX, cy + Math.sin(a + TAU / 6) * SY); ctx.stroke(); }
       ctx.globalAlpha = 1;
     }
     for (const r of this.rocks) { // falling boulders
@@ -1875,11 +1879,6 @@ export class Enemy {
     const behind = Math.sin(a) < -0.2;
     if (behind === front) return;
     ctx.save(); ctx.translate(Math.round(hx), Math.round(hy)); ctx.rotate(a);
-    if (S.wardenSword) {
-      ctx.imageSmoothingEnabled = false; ctx.drawImage(S.wardenSword, -5, -7);
-      if (this.phase === 2) { ctx.fillStyle = '#ff6a5e'; ctx.globalAlpha = 0.45 + 0.3 * Math.sin(G.t * 10); ctx.fillRect(12, 0, 32, 1); }
-      ctx.restore(); return;
-    }
     ctx.fillStyle = OUT; ctx.fillRect(-3, -3, 46, 7); ctx.fillRect(6, -6, 5, 13);
     ctx.fillStyle = '#5a3a22'; ctx.fillRect(-2, -1, 9, 3);            // grip
     ctx.fillStyle = '#6b7288'; ctx.fillRect(7, -5, 3, 11);            // crossguard

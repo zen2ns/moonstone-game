@@ -3,7 +3,7 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
-import { buildBossArt } from './boss_art.js';
+import { buildArt, drawFades } from './art.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
 import { buildGloamSprites } from './gloam_sprites.js';
 import './hollows.js';
@@ -57,7 +57,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildBossArt(); setDungeonPreview(dungeonPreview);
+buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites();
 startMaterials();
 initInventory();
@@ -476,6 +476,7 @@ function render() {
     else topSpells.push(s);
   }
   list.sort((a, b) => a.y - b.y);
+  drawFades(ctx);
   for (const o of list) o.draw(ctx);
   for (const s of topSpells) s.draw(ctx);
   drawBossOver(ctx);

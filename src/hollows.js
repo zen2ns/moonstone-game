@@ -153,12 +153,12 @@ PROJ_DRAW.web = (ctx, b, x, y) => {
 
 // ---------------- crystal armor (a Geomancer's spell): soaks damage until it shatters. Any monster can wear it.
 G.drawCrys = (ctx, e) => {
-  const K = (e.k || 1), img = S[e.sprite() + 'W']; if (!img) return;
+  const img = S[e.sprite() + 'W']; if (!img) return; const K = img.px ? 1 : e.k || 1;
   ctx.save(); ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 6 + e.seed);
   ctx.translate(Math.round(e.x), Math.round(e.y - e.z)); if (e.face < 0) ctx.scale(-1, 1); ctx.scale(K * 1.12, K * 1.08);
   const c = document.createElement('canvas'); // (tinted once per frame per monster: a handful at most)
   c.width = img.width; c.height = img.height; const x = c.getContext('2d'); x.drawImage(img, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#7fe8ff'; x.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(c, -Math.floor(img.width / 2), -img.height); ctx.restore();
+  ctx.drawImage(c, -Math.floor(img.width / 2), (img.foot || 0) - img.height); ctx.restore();
   if (Math.random() < 0.15) G.particles.push({ x: e.x + rand(-e.r, e.r), y: e.y, z: rand(0, e.h), vx: 0, vy: 0, vz: 12, grav: 0, life: 0.4, max: 0.4, color: '#c4f5ff', size: 1 });
 };
 
