@@ -21,6 +21,7 @@ import { treeStats } from './moontree.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
+import { groundGap, nearX } from './hit.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free, reachable } from './world.js';
 import { addItem } from './weapons.js';
 import { RECIPES, baseName, rollGear, foundTier } from './forge.js';
@@ -1042,7 +1043,7 @@ function updateHazards(dt, occupied, knights) {
     for (const k of knights) if (!k.dead && !d.hit.includes(k) && Math.abs(k.x - d.x) < 6 && Math.abs(k.y - d.y) < 6 && k.state !== 'dash') {
       d.hit.push(k); d.life = 0; ctxRun(k, () => k.hurt(Math.round(13 * G.dmgMul), d.x - Math.sign(d.vx) * 6, d.y));
     }
-    for (const e of G.enemies) if (d.life > 0 && !e.dead && !d.hit.includes(e) && Math.abs(e.x - d.x) < e.r + 3 && Math.abs(e.y - d.y) < e.r + 3 && e.z < 14) {
+    for (const e of G.enemies) if (d.life > 0 && !e.dead && !d.hit.includes(e) && Math.abs(nearX(e, d.x) - d.x) < e.r + 3 && Math.abs(e.y - d.y) < e.r + 3 && e.z < 14) {
       d.hit.push(e); d.life = 0; e.hurt(22, Math.sign(d.vx), 0, 120, false);
     }
   }

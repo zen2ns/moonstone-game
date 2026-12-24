@@ -26,6 +26,7 @@ import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { Enemy, ENEMY_DEFS, HOOKS, HEAVY, ATTACKING, hitAll, shoot, warnLane, warnEllipse, warnCone, drawShockwave, PROJ_DRAW, pickW } from './enemies.js';
 import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxSwipe, itemAt, itemOn, itemRise, playFx, pixLine, warnTrail } from './fx_art.js';
+import { oval, inArc, touching, laneW, SQ, ARC } from './hit.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
 import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
@@ -55,7 +56,7 @@ const P = () => G.player;
 const D = n => Math.round(n * G.dmgMul);
 const SP = n => n * G.spdMul;
 const knights = () => (G.knights?.length ? G.knights : [G.player]).filter(k => k && !k.dead);
-function hitCircle(x, y, r, dmg, from) { hitAll(k => dist(k.x, k.y, x, y) < r + k.r, k => k.hurt(D(dmg), from ? from.x : x, from ? from.y - 4 : y - 4)); }
+function hitCircle(x, y, r, dmg, from) { hitAll(k => oval(k, x, y) < r + 3, k => k.hurt(D(dmg), from ? from.x : x, from ? from.y - 4 : y - 4)); }
 // distance from (px, py) to the segment a-b
 function segDist(px, py, ax, ay, bx, by) { const vx = bx - ax, vy = by - ay, l = vx * vx + vy * vy || 1, t = clamp(((px - ax) * vx + (py - ay) * vy) / l, 0, 1); return Math.hypot(px - ax - vx * t, py - ay - vy * t); }
 // how far a line from (x, y) at angle a goes before a wall (max len)
@@ -190,12 +191,12 @@ E.shardling = function (dt) {
     }
     case 'wind':
       if (this.t < 0.16) this.dir = { x: nx, y: ny };
-      this.warn = { lane: 240 * 0.16, w: 10, k: this.t / 0.32 };
+      this.warn = { lane: 240 * 0.16, w: laneW(this, this.dir), k: this.t / 0.32 };
       if (this.t >= 0.32) { this.setState('lunge'); this.hitDone = false; sfx.skid(); }
       break;
     case 'lunge':
       this.x += this.dir.x * 240 * dt; this.y += this.dir.y * 240 * dt;
-      if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 3) { this.hitDone = true; this.reactToGuard(p.hurt(D(8), this.x, this.y - 3), 1.2); }
+      if (!this.hitDone && touching(this, p)) { this.hitDone = true; this.reactToGuard(p.hurt(D(8), this.x, this.y - 3), 1.2); }
       if (this.t >= 0.16 && this.state === 'lunge') this.setState('rest');
       break;
     case 'rest': if (this.t > 0.4) { this.setState('chase'); this.cd = rand(0.8, 1.5); this.strafe *= -1; } break;
@@ -269,7 +270,7 @@ E.delver = function (dt) {
       if (this.t >= 0.5) {
         this.setState('slash'); sfx.swing?.(true);
         const a = Math.atan2(this.dir.y, this.dir.x);
-        hitAll(k => dist(k.x, k.y, this.x, this.y) < 32 + k.r && Math.abs(angDiff(a, Math.atan2(k.y - this.y, k.x - this.x))) < 1.1, k => this.reactToGuard(k.hurt(D(14), this.x, this.y - 4), 1));
+        hitAll(k => inArc(k, this.x, this.y, a, 1.1, 36), k => this.reactToGuard(k.hurt(D(14), this.x, this.y - 4), 1));
       }
       break;
     case 'slash': if (this.t > 0.14) this.setState('rest'); break;
@@ -467,7 +468,7 @@ E.prismknight = function (dt) {
       if (this.t >= wt) {
         this.setState('slash'); sfx.swing?.(true);
         const a = Math.atan2(this.dir.y, this.dir.x); this.ivx += this.dir.x * 90; this.ivy += this.dir.y * 90;
-        hitAll(k => dist(k.x, k.y, this.x, this.y) < 36 + k.r && Math.abs(angDiff(a, Math.atan2(k.y - this.y, k.x - this.x))) < 1.2, k => this.reactToGuard(k.hurt(D(16), this.x, this.y - 4), 1));
+        hitAll(k => inArc(k, this.x, this.y, a, 1.2, 40), k => this.reactToGuard(k.hurt(D(16), this.x, this.y - 4), 1));
       }
       break;
     }
@@ -596,8 +597,8 @@ HOOKS.gemcutter = {
   ground(ctx, e) {
     drawSpikesGround(ctx, e); drawDynGround(ctx, e);
     const rage = e.phase === 2 ? 0.75 : 1;
-    if (e.state === 'wind') warnCone(ctx, e.x, e.y, e.swingA, 0.9, 56, e.t / (0.8 * rage));
-    if (e.state === 'rushwind') warnLane(ctx, e.x, e.y, Math.atan2(e.dir.y, e.dir.x), 260 * 0.5 + e.r, e.r * 2 + 6, e.t / (0.7 * rage));
+    if (e.state === 'wind') warnCone(ctx, e.x, e.y, e.swingA, 0.9, 56, e.t / (0.8 * rage), ARC);
+    if (e.state === 'rushwind') warnLane(ctx, e.x, e.y, Math.atan2(e.dir.y, e.dir.x), 260 * 0.5 + e.r, laneW(e, e.dir), e.t / (0.7 * rage));
   },
   over(ctx, e) {
     drawSpikesOver(ctx, e); drawDynOver(ctx, e);
@@ -644,7 +645,7 @@ E.gemcutter = function (dt) {
       this.face = Math.cos(this.swingA) >= 0 ? 1 : -1;
       if (this.t >= 0.8 * rage) {
         this.setState('slam'); shake(5); hitstop(0.07); sfx.boom(); dust(this.x + Math.cos(this.swingA) * 30, this.y + Math.sin(this.swingA) * 20, 16, '#5e5680');
-        hitAll(k => dist(k.x, k.y, this.x, this.y) < 56 + k.r && Math.abs(angDiff(this.swingA, Math.atan2(k.y - this.y, k.x - this.x))) < 0.9, k => this.reactToGuard(k.hurt(D(24), this.x, this.y - 6), 0.6));
+        hitAll(k => inArc(k, this.x, this.y, this.swingA, 0.9, 60), k => this.reactToGuard(k.hurt(D(24), this.x, this.y - 6), 0.6));
         const lanes = this.phase === 2 ? [-0.45, 0, 0.45] : [0];
         for (const off of lanes) { const a = this.swingA + off; for (let i = 0; i < 10; i++) if (!addSpike(this, this.x + Math.cos(a) * (40 + i * 18), this.y + Math.sin(a) * (40 + i * 18), 0.1 + i * 0.05, 0.12, 11, 18)) break; }
       }
@@ -669,7 +670,7 @@ E.gemcutter = function (dt) {
     case 'rush':
       this.x += this.dir.x * 260 * dt; this.y += this.dir.y * 260 * dt;
       if (Math.random() < 0.5) dust(this.x, this.y, 2, '#5e5680');
-      hitAll(k => !this.hitDone && dist(k.x, k.y, this.x, this.y) < this.r + k.r + 4, k => { this.hitDone = true; this.reactToGuard(k.hurt(D(22), this.x, this.y - 4), 0.6); });
+      hitAll(k => !this.hitDone && touching(this, k), k => { this.hitDone = true; this.reactToGuard(k.hurt(D(22), this.x, this.y - 4), 0.6); });
       if (this.t >= 0.5 || solidAt(this.x + this.dir.x * 18, this.y + this.dir.y * 18)) { if (this.t < 0.5) { shake(4); sfx.boom(); this.stun = 0.8; addText(this.x, this.y - this.h - 10, 'DAZED', '#ffe066'); } this.setState('rest'); }
       break;
     case 'rest': if (this.t > 0.7 * rage) { this.setState('chase'); this.cd = rand(0.7, 1.3) * rage; } break;

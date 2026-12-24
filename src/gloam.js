@@ -19,6 +19,7 @@ import { G, clamp, dist, rand, shake, hitstop, TAU, angDiff } from './state.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { Enemy, ENEMY_DEFS, HOOKS, HEAVY, ATTACKING, hitAll, shoot, warnLane, warnEllipse, warnCone, drawShockwave, pickW } from './enemies.js';
+import { oval, inArc, touching, laneW, SQ, ARC } from './hit.js';
 import { solidAt, free } from './world.js';
 import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
 import { addSpike, updateSpikes, drawSpikesGround, drawSpikesOver, SPIKE_DRAW } from './hollows.js';
@@ -51,8 +52,8 @@ SPIKE_DRAW.thorn = (c, s, k) => thorns(c, s.x, s.y, k);
 
 const P = () => G.player, D = n => Math.round(n * G.dmgMul), SP = n => n * G.spdMul, E = Enemy.prototype;
 const knights = () => (G.knights?.length ? G.knights : [G.player]).filter(k => k && !k.dead);
-const hitCircle = (x, y, r, dmg, fn) => hitAll(k => dist(k.x, k.y, x, y) < r + k.r, k => { const res = k.hurt(D(dmg), x, y - 4); fn?.(res); });
-const cone = (e, a, half, R, dmg, stun = 1) => hitAll(k => dist(k.x, k.y, e.x, e.y) < R + k.r && Math.abs(angDiff(a, Math.atan2(k.y - e.y, k.x - e.x))) < half, k => e.reactToGuard(k.hurt(D(dmg), e.x, e.y - 4), stun));
+const hitCircle = (x, y, r, dmg, fn) => hitAll(k => oval(k, x, y) < r + 3, k => { const res = k.hurt(D(dmg), x, y - 4); fn?.(res); });
+const cone = (e, a, half, R, dmg, stun = 1) => hitAll(k => inArc(k, e.x, e.y, a, half, R + 4), k => e.reactToGuard(k.hurt(D(dmg), e.x, e.y - 4), stun));
 const count = k => G.enemies.filter(o => !o.dead && k.includes(o.kind)).length;
 const shadow = (c, e, r = 7) => { if (e.z > 2) { c.globalAlpha = 0.28; c.fillStyle = '#000'; c.beginPath(); c.ellipse(e.x, e.y, r, r * 0.45, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } };
 // keep a distance of `want`, circling
@@ -84,8 +85,8 @@ E.gloomcap = function (dt) {
   if (runMove(this, dt, waddle)) return; this.cd -= dt;
   switch (this.state) {
     case 'chase': this.walk(nx, ny, SP(44), dt); this.face = dx >= 0 ? 1 : -1; if (d > 40 && d < 170 && tryMove(this, 'sporejump')) break; if (d < 46 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; } break;
-    case 'wind': if (this.t < 0.25) this.dir = { x: nx, y: ny }; this.warn = { lane: 42, w: 16, k: this.t / 0.5 }; if (this.t >= 0.5) { this.setState('lunge'); this.hitDone = false; sfx.skid(); } break;
-    case 'lunge': this.x += this.dir.x * 210 * dt; this.y += this.dir.y * 210 * dt; if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) { this.hitDone = true; this.reactToGuard(p.hurt(D(14), this.x, this.y - 4), 1); } if (this.t >= 0.2 && this.state === 'lunge') this.setState('rest'); break;
+    case 'wind': if (this.t < 0.25) this.dir = { x: nx, y: ny }; this.warn = { lane: 42, w: laneW(this, this.dir), k: this.t / 0.5 }; if (this.t >= 0.5) { this.setState('lunge'); this.hitDone = false; sfx.skid(); } break;
+    case 'lunge': this.x += this.dir.x * 210 * dt; this.y += this.dir.y * 210 * dt; if (!this.hitDone && touching(this, p)) { this.hitDone = true; this.reactToGuard(p.hurt(D(14), this.x, this.y - 4), 1); } if (this.t >= 0.2 && this.state === 'lunge') this.setState('rest'); break;
     case 'rest': if (this.t > 0.7) { this.setState('chase'); this.cd = rand(0.8, 1.5); } break;
   }
 };
@@ -144,8 +145,8 @@ E.bushling = function (dt) {
     case 'still': this.ivx = this.ivy = 0; if (knights().some(k => dist(k.x, k.y, this.x, this.y) < 36) || (this.t > 3 && !G.enemies.some(o => !o.dead && !o.prop && o !== this && o.state !== 'still') && !G.glyphs.some(g => !g.spawned))) wake(this); break;
     case 'wake': if (this.t > 0.45) this.setState('chase'); break;
     case 'chase': this.walk(nx, ny, SP(62), dt); this.face = dx >= 0 ? 1 : -1; if (d < 80 && tryMove(this, 'whirl')) break; if (d < 50 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; } break;
-    case 'wind': if (this.t < 0.22) this.dir = { x: nx, y: ny }; this.warn = { lane: 48, w: 20, k: this.t / 0.45 }; if (this.t >= 0.45) { this.setState('lunge'); this.hitDone = false; sfx.skid(); } break;
-    case 'lunge': this.x += this.dir.x * 250 * dt; this.y += this.dir.y * 250 * dt; if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) { this.hitDone = true; this.reactToGuard(p.hurt(D(18), this.x, this.y - 4), 1); sfx.hit(true); } if (this.t >= 0.2 && this.state === 'lunge') this.setState('rest'); break;
+    case 'wind': if (this.t < 0.22) this.dir = { x: nx, y: ny }; this.warn = { lane: 48, w: laneW(this, this.dir), k: this.t / 0.45 }; if (this.t >= 0.45) { this.setState('lunge'); this.hitDone = false; sfx.skid(); } break;
+    case 'lunge': this.x += this.dir.x * 250 * dt; this.y += this.dir.y * 250 * dt; if (!this.hitDone && touching(this, p)) { this.hitDone = true; this.reactToGuard(p.hurt(D(18), this.x, this.y - 4), 1); sfx.hit(true); } if (this.t >= 0.2 && this.state === 'lunge') this.setState('rest'); break;
     case 'rest': if (this.t > 0.7) { this.setState('chase'); this.cd = rand(0.8, 1.4); } break;
   }
 };
@@ -211,7 +212,7 @@ const enrage = (e, text) => { if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.pha
 // ---- THE ELDER STAG
 HOOKS.elderstag = {
   init(e) { e.state = 'intro'; e.phase = 1; e.spikes = []; e.rings = []; e.cd = 1; }, fx(e, dt) { updateSpikes(e, dt); rings(e, dt, 18); }, sprite: e => e.phase === 2 ? 'elderstagR' : 'elderstag',
-  ground(c, e) { drawSpikesGround(c, e); for (const q of e.rings || []) drawShockwave(c, q, 230, RIPPLE); if (e.state === 'gorewind') warnLane(c, e.x, e.y, e.aimA, e.len + 26, 40, e.t / e.wt); if (e.state === 'wind') warnCone(c, e.x, e.y, e.aimA, 1.15, 74, e.t / 0.7); if (e.state === 'crouch') warnEllipse(c, e.x, e.y, 40, 26, e.t / 0.75); },
+  ground(c, e) { drawSpikesGround(c, e); for (const q of e.rings || []) drawShockwave(c, q, 230, RIPPLE); if (e.state === 'gorewind') warnLane(c, e.x, e.y, e.aimA, e.len + 26, laneW(e, { y: Math.sin(e.aimA) }), e.t / e.wt); if (e.state === 'wind') warnCone(c, e.x, e.y, e.aimA, 1.15, 74, e.t / 0.7, ARC); if (e.state === 'crouch') warnEllipse(c, e.x, e.y, 40, 26, e.t / 0.75); },
   over(c, e) { drawSpikesOver(c, e); if (e.state === 'slash' && !fxSwipe(c, e.x, e.y - 12, e.aimA, 1.15, 72, 0.7, e.t / 0.22, 16, { dark: '#2a6a50', mid: '#8fe0b0', light: '#ffffff' }, e.face)) { c.strokeStyle = '#ffffff'; c.globalAlpha = Math.max(0, 1 - e.t / 0.2); c.lineWidth = 3; c.beginPath(); c.ellipse(e.x, e.y - 12, 66, 48, 0, e.aimA - 1.15, e.aimA + 1.15); c.stroke(); c.globalAlpha = 1; } },
   scale: e => e.state === 'crouch' ? [0.96, 1.06] : e.state === 'gorewind' ? [1.04, 0.96] : null, rot: e => (e.state === 'crouch' ? -0.22 * Math.min(1, e.t / 0.5) : 0),
 };
@@ -231,13 +232,13 @@ E.elderstag = function (dt) {
     case 'gorewind': if (this.t < this.wt - 0.25) { this.aimA = Math.atan2(ny, nx); this.len = wall(this.x, this.y, this.aimA, 340, 11); this.face = nx >= 0 ? 1 : -1; } if (this.t >= this.wt) { this.setState('gore'); this.sx = this.x; this.sy = this.y; this.gored = []; sfx.skid(); } break;
     case 'gore': {
       const g = Math.min(this.len, this.t * 330); this.x = this.sx + Math.cos(this.aimA) * g; this.y = this.sy + Math.sin(this.aimA) * g; dust(this.x, this.y, 1, '#4a3a2c');
-      hitAll(k => !this.gored.includes(k.kid ?? 0) && dist(k.x, k.y, this.x, this.y) < this.r + k.r + 4, k => { this.gored.push(k.kid ?? 0); this.reactToGuard(k.hurt(D(23), this.x - Math.cos(this.aimA) * 14, this.y - 4 - Math.sin(this.aimA) * 14, { heavy: true }), 0.6); });
+      hitAll(k => !this.gored.includes(k.kid ?? 0) && touching(this, k), k => { this.gored.push(k.kid ?? 0); this.reactToGuard(k.hurt(D(23), this.x - Math.cos(this.aimA) * 14, this.y - 4 - Math.sin(this.aimA) * 14, { heavy: true }), 0.6); });
       if (g < this.len || this.state !== 'gore') break; shake(4); sfx.boom(); if (this.phase === 2) for (const o of [-0.9, 0, 0.9]) creep(this, this.x, this.y, this.aimA + Math.PI + o, 0.45, 15);
       if (this.goes > 1) aim(this.goes - 1); else { this.setState('rest'); this.stun = 0.9; addText(this.x, this.y - this.h - 10, 'DAZED', '#ffe066'); } break;
     }
     case 'wind': if (this.t < 0.45) this.aimA += clamp(angDiff(this.aimA, Math.atan2(ny, nx)), -2 * dt, 2 * dt); this.face = Math.cos(this.aimA) >= 0 ? 1 : -1; if (this.t >= 0.7) { this.setState('slash'); cone(this, this.aimA, 1.15, 74, 22, 0.6); sfx.swing(true); shake(3); } break;
     case 'slash': if (this.t > 0.25) this.setState('rest'); break;
-    case 'crouch': if (this.t >= 0.75) { hitCircle(this.x, this.y, 32, 20); ripple(this); this.n--; if (this.n > 0) { this.setState('crouch'); this.t = 0.2; } else this.setState('rest'); } break;
+    case 'crouch': if (this.t >= 0.75) { hitCircle(this.x, this.y, 38, 20); ripple(this); this.n--; if (this.n > 0) { this.setState('crouch'); this.t = 0.2; } else this.setState('rest'); } break;
     case 'cast': if (this.t > 0.35 + this.n * 0.26 && this.n < (this.phase === 2 ? 8 : 5)) { for (const k of knights()) { addSpike(this, k.x, k.y, 0, 0.65, 14, 17, 'thorn'); if (this.phase === 2) addSpike(this, k.x + rand(-34, 34), k.y + rand(-24, 24), 0, 0.65, 14, 17, 'thorn'); } this.n++; } if (this.t > 2.6) this.setState('rest'); break;
     case 'rest': if (this.t > 0.6 * rage) { this.setState('chase'); this.cd = rand(0.8, 1.4) * rage; } break;
   }

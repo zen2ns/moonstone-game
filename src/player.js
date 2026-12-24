@@ -6,6 +6,7 @@ import { paintedHero, CELL } from './knight_art.js';
 import { playerSprites, heroSprites, shieldSet, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner, drawSlashes } from './fx.js';
 import { slide, solidAt } from './world.js';
+import { hitGap, groundGap, bodyGap, swingHits, nearX } from './hit.js';
 import { FA, fxSlash } from './fx_art.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
@@ -169,7 +170,7 @@ export class Player {
       const k = 1 - this.dashT / TUNING.dashTime;          // 0 -> 1 over the dash
       const spd = TUNING.dashSpeed * (this.dashMul || 1) * (1 - 0.55 * k * k);    // fast start, eases out (Fleetfoot boots: farther)
       if (this.dashHit) for (const e of G.enemies) { // Shoulder Charge boots
-        if (e.dead || this.dashHits.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 9) continue;
+        if (e.dead || this.dashHits.has(e) || groundGap(e, this.x, this.y) > 9) continue;
         this.dashHits.add(e); this.hurtFoe(e, Math.round(this.dashHit), this.dashDir.x, this.dashDir.y, 220, false, 0.3); hitstop(0.03); shake(0.8); sfx.hit(false);
       }
       this.vx = this.dashDir.x * spd;
@@ -410,7 +411,7 @@ export class Player {
         this.trail(dt);
         for (const e of G.enemies) {
           if (e.dead || a.hit.has(e)) continue;
-          if (dist(this.cx, this.cy, e.x, e.y - e.z - e.h / 2) < e.r + 14) {
+          if (bodyGap(e, this.cx, this.cy) < 14 && groundGap(e, this.x, this.y) < 26) {
             a.hit.add(e);
             G.player.hitEnemy(e, a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true, a.ab.stun || 0);
             G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.angle + 1.2, t: 0, life: 0.12, big: false });
@@ -474,7 +475,7 @@ export class Player {
         if (Math.floor(a.ang / Math.PI) !== Math.floor(prev / Math.PI)) sfx.weapon(a.w.key, 'swing', (a.half = (a.half || 0) + 1));
         const bx = this.x + Math.cos(a.ang) * al.radius, by = this.y + Math.sin(a.ang) * al.radius * 0.6;
         for (const e of G.enemies) {
-          if (e.dead || a.t - (a.hits.get(e) ?? -9) < al.every || dist(bx, by, e.x, e.y) > e.r + 9) continue;
+          if (e.dead || a.t - (a.hits.get(e) ?? -9) < al.every || hitGap(e, bx, by, 12) > 9) continue;
           a.hits.set(e, a.t);
           const nx = e.x - this.x, ny = e.y - this.y, l = Math.hypot(nx, ny) || 1;
           G.player.hitEnemy(e, al.dmg, nx / l, ny / l, al.kb, false, 0.1);
@@ -543,11 +544,9 @@ export class Player {
     let landed = false;
     for (const e of G.enemies) {
       if (e.dead || a.hit.has(e)) continue;
+      const ang = swingHits(e, this.x, this.y, px, py, a.angle, d.range, d.spin ? 9 : d.arc);
+      if (ang === null) continue;
       const ex = e.x, ey = e.y - e.z - e.h / 2;
-      const dd = dist(px, py, ex, ey);
-      if (dd > d.range + e.r) continue;
-      const ang = Math.atan2(ey - py, ex - px);
-      if (!d.spin && dd > e.r + 6 && Math.abs(angDiff(a.angle, ang)) > d.arc) continue;
       a.hit.add(e);
       G.player.hitEnemy(e, d.dmg, Math.cos(ang), Math.sin(ang), d.kb, d.big, d.stun);
       G.impacts.push({ x: ex, y: ey, ang: ang + a.dir * 1.2, t: 0, life: d.big ? 0.16 : 0.11, big: !!d.big });
@@ -583,7 +582,7 @@ export class Player {
     let landed = false;
     for (const e of G.enemies) {
       if (e.dead) continue;
-      const R = d.aoe + e.r, ex = (e.x - cx) / R, ey = (e.y - cy) / (R * 0.7);
+      const R = d.aoe + e.r, ex = (nearX(e, cx) - cx) / R, ey = (e.y - cy) / (R * 0.7);
       if (ex * ex + ey * ey > 1) continue;
       let nx = e.x - cx, ny = e.y - cy, l = Math.hypot(nx, ny);
       if (l < 2) { nx = Math.cos(a.angle); ny = Math.sin(a.angle); l = 1; }
@@ -597,7 +596,7 @@ export class Player {
     if (af) G.spells.push({ layer: 'ground', t: 0, update() {
       if (this.t < 0.35) return true;
       ring(cx, cy, c.mid, 3, d.aoe * 1.25, 0.35); dust(cx, cy, 8, '#8c7f78'); sfx.slam(); shake(d.shake * 0.5);
-      for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, cx, cy) < d.aoe * 1.25 + e.r) G.player.hitEnemy(e, Math.round(d.dmg * af), e.x - cx, e.y - cy, d.kb * 0.5, false, 0.3);
+      for (const e of G.enemies) if (!e.dead && groundGap(e, cx, cy) < d.aoe * 1.25) G.player.hitEnemy(e, Math.round(d.dmg * af), e.x - cx, e.y - cy, d.kb * 0.5, false, 0.3);
       return false;
     }, draw() {} });
     sfx.weapon(a.w.key, 'smash');
@@ -616,7 +615,7 @@ export class Player {
         this.x += cs * wv.speed * dt; this.y += sn * wv.speed * dt * 0.85; this.went += wv.speed * dt;
         if (this.went > wv.range || solidAt(this.x, this.y) || this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4) { spark(this.x, this.y, this.z, c.light, 6, 70); return false; }
         for (const e of G.enemies) {
-          if (e.dead || this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > e.r + 12) continue;
+          if (e.dead || this.hit.has(e) || hitGap(e, this.x, this.y, this.z) > 11) continue;
           this.hit.add(e);
           G.player.hitEnemy(e, wv.dmg, cs, sn, wv.kb, true, 0.2);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: ang + 1.2, t: 0, life: 0.12, big: !!wv.big });
@@ -684,7 +683,7 @@ export class Player {
           if (T) {
             const dx = T.x - this.x, dy = T.y - this.y, d = Math.hypot(dx, dy) || 1;
             this.x += dx / d * ab.speed * dt; this.y += dy / d * ab.speed * dt;
-            if (d < T.r + 5) { this.done.add(T); this.hits.set(T, this.t); this.hitE(T, dx, dy); this.bounces--; this.target = null; ring(this.x, this.y, c.light, 2, 12, 0.15); }
+            if (hitGap(T, this.x, this.y, this.z) < 3) { this.done.add(T); this.hits.set(T, this.t); this.hitE(T, dx, dy); this.bounces--; this.target = null; ring(this.x, this.y, c.light, 2, 12, 0.15); }
           }
         }
         if (this.state === 'back') {
@@ -701,7 +700,7 @@ export class Player {
         }
         const every = this.state === 'hover' ? 0.12 : 0.35;
         for (const e of G.enemies) {
-          if (e.dead || !canCut(e) || dist(this.x, this.y, e.x, e.y) > e.r + 7 || this.t - (this.hits.get(e) ?? -9) < every) continue;
+          if (e.dead || !canCut(e) || (this.state === 'seek' && e === this.target) || hitGap(e, this.x, this.y, this.z) > 6 || this.t - (this.hits.get(e) ?? -9) < every) continue;
           this.hits.set(e, this.t);
           const back = this.state === 'back';
           this.hitE(e, back ? P.x - this.x : e.x - this.x, back ? P.y - this.y : e.y - this.y);
@@ -821,7 +820,7 @@ export class Player {
     if (this.hp <= 0 && st.secondWind && this.windRoom !== G.zone) { // Second Wind chest: survive once per room
       this.windRoom = G.zone; this.hp = Math.round(st.secondWind); ring(this.x, this.y, '#7dff9a', 3, 30, 0.4); addText(this.cx, this.cy - 26, 'SECOND WIND', '#7dff9a');
     }
-    if (st.thorns) for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, sx, sy) < e.r + 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
+    if (st.thorns) for (const e of G.enemies) if (!e.dead && groundGap(e, sx, sy) < 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
     accHurt(this, sx, sy);
     if (this.hp <= 0 && !accRevive(this)) this.die();
     else retaliate(this); // Shell upgrades on armor

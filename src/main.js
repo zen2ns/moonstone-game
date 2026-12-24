@@ -41,6 +41,7 @@ import { initWorkshop, cutDaylight, usePool, updateRing, drawRing } from './work
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
+import { nearX } from './hit.js';
 
 // The game is laid out in 480 x 270 game pixels but drawn at 2x (960 x 540), so monsters drawn 1.5x or 2.5x their
 // sprite size still land every art pixel on whole screen pixels (crisp, not smeared). Everything else draws exactly as before.
@@ -393,7 +394,7 @@ function separate(knights) {
     }
     for (const p of knights) {
       if (p.dead || !((p.state !== 'dash' || a.prop) && a.kind !== 'spitter' && !(a.fly && a.z > 6) && a.kind !== 'crack')) continue;
-      const dx = a.x - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + p.r - 2;
+      const dx = (a.prop ? a.x : nearX(a, p.x)) - p.x, dy = a.y - p.y, d = Math.hypot(dx, dy) || 0.01, min = a.r + p.r - 2; // (big monsters have a wide stance)
       if (d < min) {
         const push = min - d, share = client ? 0 : a.prop || a.boss ? 0 : a.kind === 'brute' ? 0.15 : 0.7;
         nudge(a, dx / d * push * share, dy / d * push * share);

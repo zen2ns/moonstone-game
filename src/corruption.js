@@ -12,6 +12,7 @@
 // Only the host changes corruption (it runs the world); everyone's bar is sent to the other players with their knight.
 
 import { G, input, dist, rand, randi, clamp, TAU, angDiff, shake, hitstop } from './state.js';
+import { stance } from './hit.js';
 import { Enemy, ENEMY_DEFS } from './enemies.js';
 import { Player } from './player.js';
 import { spark, ring, addText, banner, pixelText } from './fx.js';
@@ -90,7 +91,7 @@ export function doSurge(k) {
     for (const e of G.enemies) {
       if (e.dead || e.prop || e.kind === 'shadow' && e.ownerKid === (k.kid ?? 0) && e.state === 'rise') continue;
       const dx = e.x - k.x, dy = (e.y - k.y) / 0.62, d = Math.hypot(dx, dy);
-      if (d > R + e.r) continue;
+      if (d > R + stance(e)) continue;
       e.hurt(Math.round((18 + 8 * G.tier) * (big > 1 ? 1.3 : 1)), dx / (d || 1), dy / (d || 1), 260, true, big > 1 ? 1.2 : 0.3);
     }
     ring(k.x, k.y, VIOLET, 6, R, 0.5); ring(k.x, k.y, VIOLET_L, 2, R * 0.7, 0.35);

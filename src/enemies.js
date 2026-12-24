@@ -6,6 +6,7 @@ import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { matColor, matKey, matName, PARTS, SHARD, MATERIALS, rollQuality } from './materials.js';
 import { addItem } from './weapons.js';
+import { hitGap, touching, laneW, oval, inArc, bodyTall, stance, SQ, ARC } from './hit.js';
 import { slide, steer, solidAt, free, clearLine, zoneAt, wayAround } from './world.js';
 import { blessStats } from './blessings.js';
 import { goldScale } from './forge.js';
@@ -111,7 +112,7 @@ export class Enemy {
   constructor(kind, x, y) {
     const d = ENEMY_DEFS[kind], hp = d.prop ? d.hp : Math.round(d.hp * G.hpMul), k = d.size || 1;
     Object.assign(this, {
-      nid: ++NID, kind, x, y, z: 0, ivx: 0, ivy: 0, k, r: Math.min(12, d.r * (1 + (k - 1) * 0.5)), h: Math.round(d.h * k), kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
+      nid: ++NID, kind, x, y, z: 0, ivx: 0, ivy: 0, k, r: Math.min(12, d.r * (1 + (k - 1) * 0.5)), h: bodyTall(kind) ?? Math.round(d.h * k), kbRes: d.kbRes, prop: !!d.prop, boss: !!d.boss, fly: !!d.fly,
       hp, maxHp: hp,
       state: 'chase', t: 0, cd: rand(0.6, 1.4), flash: 0, stun: 0, face: 1, alpha: 1,
       dead: false, superArmor: !!d.boss, seed: rand(0, TAU), strafe: Math.random() < 0.5 ? -1 : 1,
@@ -139,7 +140,7 @@ export class Enemy {
   setState(s) { this.state = s; this.t = 0; }
   // Elite: a tougher, faster, glowing version of a normal monster (statue duels, cursed vaults). Drops extra gold.
   makeElite() {
-    this.elite = true;
+    this.elite = true; this.h = Math.round((bodyTall(this.kind) ?? this.h) * 1.5);
     this.hp = this.maxHp = Math.round(this.maxHp * 3.2);
     this.kbRes = Math.max(this.kbRes, 0.5);
     return this;
@@ -332,12 +333,12 @@ export class Enemy {
       }
       case 'wind': // a quick crouch (it flashes): short, so watch for it
         if (this.t < 0.15) this.dir = { x: nx, y: ny };
-        this.warn = { lane: 230 * 0.16, w: 10, k: this.t / 0.3 };
+        this.warn = { lane: 230 * 0.16, w: laneW(this, this.dir), k: this.t / 0.3 };
         if (this.t >= 0.3) { this.setState('lunge'); this.hitDone = false; sfx.skid(); }
         break;
       case 'lunge':
         this.x += this.dir.x * 230 * dt; this.y += this.dir.y * 230 * dt;
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 3) {
+        if (!this.hitDone && touching(this, p)) {
           this.hitDone = true;
           this.reactToGuard(p.hurt(Math.round(6 * G.dmgMul), this.x, this.y - 3), 1.2);
         }
@@ -404,12 +405,12 @@ export class Enemy {
       }
       case 'wind': // keeps turning toward you, then locks for the last moment: dash sideways, don't just back off
         if (this.t < 0.3) this.dir = { x: nx, y: ny };
-        this.warn = { lane: 270 * 0.24, w: this.r * 2 + 4, k: this.t / 0.5 };
+        this.warn = { lane: 270 * 0.24, w: laneW(this, this.dir), k: this.t / 0.5 };
         if (this.t >= 0.5) { this.setState('lunge'); this.hitDone = false; }
         break;
       case 'lunge':
         this.x += this.dir.x * 270 * dt; this.y += this.dir.y * 270 * dt;
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 3) {
+        if (!this.hitDone && touching(this, p)) {
           this.hitDone = true;
           const res = p.hurt(Math.round(15 * G.dmgMul), this.x, this.y - 5);
           this.reactToGuard(res, 1.4);
@@ -521,7 +522,7 @@ export class Enemy {
           this.setState('slash'); sfx.swing(false);
           this.ivx += this.dir.x * 150; this.ivy += this.dir.y * 150; // the step in
           const a = Math.atan2(this.dir.y, this.dir.x);
-          if (d < 44 && Math.abs(angDiff(a, Math.atan2(p.y - this.y, p.x - this.x))) < 1.15) this.reactToGuard(p.hurt(Math.round(17 * G.dmgMul), this.x, this.y - 8), 1.6);
+          if (inArc(p, this.x, this.y, a, 1.15, 45)) this.reactToGuard(p.hurt(Math.round(17 * G.dmgMul), this.x, this.y - 8), 1.6);
         }
         break;
       case 'slash':
@@ -575,7 +576,7 @@ export class Enemy {
       if (k >= 1) {
         this.z = 0; this.setState('idle'); this.land = 0.15;
         dust(this.x, this.y, 4, '#2f8a6e');
-        if (dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) this.reactToGuard(p.hurt(Math.round(dmg * G.dmgMul), this.x, this.y - 4), 1.2);
+        if (touching(this, p)) this.reactToGuard(p.hurt(Math.round(dmg * G.dmgMul), this.x, this.y - 4), 1.2);
       }
     }
     this.land = Math.max(0, (this.land || 0) - dt);
@@ -597,12 +598,12 @@ export class Enemy {
       }
       case 'dive':
         if (this.t < 0.22) this.dir = { x: nx, y: ny };
-        this.warn = { lane: 250 * 0.35, w: this.r * 2 + 4, k: this.t / 0.4 };
+        this.warn = { lane: 250 * 0.35, w: laneW(this, this.dir), k: this.t / 0.4 };
         if (this.t >= 0.4) { this.setState('lunge'); this.hitDone = false; }
         break;
       case 'lunge':
         this.x += this.dir.x * 250 * dt; this.y += this.dir.y * 250 * dt;
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 3) { this.hitDone = true; this.reactToGuard(p.hurt(Math.round(12 * G.dmgMul), this.x, this.y - 8), 1.4); }
+        if (!this.hitDone && touching(this, p)) { this.hitDone = true; this.reactToGuard(p.hurt(Math.round(12 * G.dmgMul), this.x, this.y - 8), 1.4); }
         if (this.t >= 0.35 && this.state === 'lunge') { this.setState('flutter'); this.cd = rand(1.2, 2.2); }
         break;
       default: this.setState('flutter');
@@ -664,12 +665,12 @@ export class Enemy {
         break;
       case 'wind':
         this.dir = { x: Math.cos(this.guardA), y: Math.sin(this.guardA) };
-        this.warn = { lane: 220 * 0.22, w: 18, k: this.t / 0.6 };
+        this.warn = { lane: 220 * 0.22, w: laneW(this, this.dir), k: this.t / 0.6 };
         if (this.t >= 0.6) { this.setState('lunge'); this.hitDone = false; sfx.whoosh(); }
         break;
       case 'lunge':
         this.x += this.dir.x * 220 * dt; this.y += this.dir.y * 220 * dt;
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 6) {
+        if (!this.hitDone && touching(this, p)) {
           this.hitDone = true;
           const res = p.hurt(Math.round(16 * G.dmgMul), this.x, this.y - 6, { heavy: true });
           if (res !== 'miss' && res !== 'parry') { p.ivx += this.dir.x * 170; p.ivy += this.dir.y * 170; dust(p.x, p.y, 6, '#a8865c'); }
@@ -736,13 +737,13 @@ export class Enemy {
       }
       case 'wind':
         if (this.t < 0.4) { this.dir = { x: nx, y: ny }; this.face = nx >= 0 ? 1 : -1; }
-        this.warn = { lane: 520 * 0.3, w: 16, k: this.t / 0.6 };
+        this.warn = { lane: 520 * 0.3, w: laneW(this, this.dir), k: this.t / 0.6 };
         if (this.t >= 0.6) { this.setState('lunge'); this.hitDone = false; sfx.whoosh(); }
         break;
       case 'lunge':
         this.x += this.dir.x * 520 * dt; this.y += this.dir.y * 520 * dt;
         if (Math.random() < 0.8) G.particles.push({ x: this.x + rand(-4, 4), y: this.y, z: this.z + rand(2, 12), vx: -this.dir.x * 60, vy: -this.dir.y * 60, vz: 0, grav: 0, life: 0.3, max: 0.3, color: '#86e3d2', size: 1 });
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 6) { this.hitDone = true; this.reactToGuard(p.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 8), 1.4); }
+        if (!this.hitDone && touching(this, p)) { this.hitDone = true; this.reactToGuard(p.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 8), 1.4); }
         if (this.t >= 0.3 && this.state === 'lunge') {
           if (--this.dashes > 0) { this.setState('wind'); this.t = 0.15; sfx.telegraph(); } else this.setState('rest');
         }
@@ -854,8 +855,8 @@ export class Enemy {
           this.hitDone = true; this.slashT = 0.15; sfx.swing(true); sfx.zap();
           this.ivx += this.dir.x * 170; this.ivy += this.dir.y * 170;
           spark(this.x + this.dir.x * 24, this.y + this.dir.y * 16, 10, '#f2d43a', 6, 90);
-          const a = Math.atan2(this.dir.y, this.dir.x), pd = dist(this.x, this.y, p.x, p.y);
-          if (pd < 54 && Math.abs(angDiff(a, Math.atan2(p.y - this.y, p.x - this.x))) < 1.2) {
+          const a = Math.atan2(this.dir.y, this.dir.x);
+          if (inArc(p, this.x, this.y, a, 1.2, 53)) {
             const res = p.hurt(Math.round(17 * G.dmgMul), this.x, this.y - 10);
             if (res === 'parry' || res === 'block') { this.superArmor = false; this.combo = 0; this.reactToGuard(res, 1.4); break; }
           }
@@ -873,7 +874,7 @@ export class Enemy {
       case 'rush':
         this.x += this.dir.x * 300 * dt; this.y += this.dir.y * 300 * dt;
         if (Math.random() < 0.6) spark(this.x, this.y, 8, '#f2d43a', 1, 40);
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) {
+        if (!this.hitDone && touching(this, p)) {
           this.hitDone = true;
           const res = p.hurt(Math.round(20 * G.dmgMul), this.x, this.y - 8, { heavy: true });
           if (res === 'parry') { this.superArmor = false; this.reactToGuard(res, 1.6); break; }
@@ -1053,7 +1054,7 @@ export class Enemy {
           const a = this.swingA;
           ring(this.x + Math.cos(a) * 30, this.y + Math.sin(a) * 18, '#d6d0cc', 6, 40, 0.25);
           for (let i = 0; i < 14; i++) { const aa = a + rand(-1.2, 1.2), s = rand(80, 160); G.particles.push({ x: this.x + Math.cos(aa) * 40, y: this.y + Math.sin(aa) * 26, z: 6, vx: Math.cos(aa) * s, vy: Math.sin(aa) * s * 0.6, vz: rand(20, 60), grav: 200, life: 0.35, max: 0.35, color: i % 2 ? '#9fe0ff' : '#d6d0cc', size: 1 }); }
-          if (d < 66 && Math.abs(angDiff(a, aim)) < 1.35) {
+          if (inArc(p, this.x, this.y, a, 1.35, 69)) {
             const res = p.hurt(Math.round(26 * G.dmgMul), this.x, this.y - 14, { heavy: true });
             if (res === 'parry') { this.stun = 1.4; this.flash = 0.12; addText(this.x, this.y - this.h - 10, 'STAGGER', '#ffe066'); this.setState('rest'); this.combo = 0; }
           }
@@ -1076,7 +1077,7 @@ export class Enemy {
           this.z = 0; this.setState('land'); sfx.slam(); shake(7); hitstop(0.06);
           ring(this.x, this.y, '#9fe0ff', 6, 56, 0.4); ring(this.x, this.y, '#ffffff', 4, 36, 0.25); dust(this.x, this.y, 22, '#5a6a7a');
           for (let i = 0; i < 16; i++) { const a = rand(0, TAU); G.particles.push({ x: this.x + Math.cos(a) * 20, y: this.y + Math.sin(a) * 12, z: 1, vx: Math.cos(a) * 90, vy: Math.sin(a) * 50, vz: rand(40, 90), grav: 300, life: 0.5, max: 0.5, color: i % 2 ? '#3f6f8a' : '#9fe0ff', size: 1 }); } // splash
-          hitAll(k => dist(this.x, this.y, k.x, k.y) < 52, k => k.hurt(Math.round(24 * G.dmgMul), this.x, this.y - 10, { heavy: true }));
+          hitAll(k => oval(k, this.x, this.y) < 54, k => k.hurt(Math.round(24 * G.dmgMul), this.x, this.y - 10, { heavy: true }));
           if (this.phase === 2) this.boneRing(10, 0);
         }
         break;
@@ -1163,7 +1164,7 @@ export class Enemy {
         for (let i = 0; i < 3; i++) { const a = this.breathA + rand(-0.4, 0.4), s = rand(120, 200), mx = this.x + this.face * 12; G.particles.push({ x: mx, y: this.y, z: 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.65, vz: rand(-10, 15), grav: 0, life: 0.45, max: 0.45, color: fire[i], size: i ? 1 : 2 }); }
         if ((this.tickT -= dt) <= 0) {
           this.tickT = 0.16;
-          hitAll(k => { const dd = dist(this.x, this.y, k.x, k.y); return dd < 98 && dd > 4 && Math.abs(angDiff(this.breathA, Math.atan2(k.y - this.y, k.x - this.x))) < 0.42; },
+          hitAll(k => { return inArc(k, this.x, this.y, this.breathA, 0.42, 100); },
             k => k.hurt(Math.round(7 * G.dmgMul), this.x, this.y - 8));
         }
         if (this.t >= 1.15) this.setState('rest');
@@ -1195,7 +1196,7 @@ export class Enemy {
         if (this.t >= 0.6 * rage) {
           this.alpha = 1; this.z = 18; this.fly = false; this.setState('land'); sfx.slam(); shake(6); hitstop(0.05);
           ring(this.x, this.y, this.phase === 2 ? '#ff6a4a' : '#7fe8ff', 5, 46, 0.35); dust(this.x, this.y, 20, '#6a6478');
-          hitAll(k => dist(this.x, this.y, k.x, k.y) < 40, k => k.hurt(Math.round(22 * G.dmgMul), this.x, this.y - 8, { heavy: true }));
+          hitAll(k => oval(k, this.x, this.y) < 42, k => k.hurt(Math.round(22 * G.dmgMul), this.x, this.y - 8, { heavy: true }));
           if (this.phase === 2) this.boneRing(8, rand(0, 1));
         }
         break;
@@ -1205,7 +1206,7 @@ export class Enemy {
           this.setState('bite'); sfx.swing(true); shake(2);
           this.ivx = this.dir.x * 330; this.ivy = this.dir.y * 330; // snaps forward
           this.face = this.dir.x >= 0 ? 1 : -1;
-          if (d < 46 && Math.abs(angDiff(Math.atan2(this.dir.y, this.dir.x), aim)) < 1.1) {
+          if (inArc(p, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), 1.1, 48)) {
             const res = p.hurt(Math.round(18 * G.dmgMul), this.x, this.y - 8);
             if (res === 'parry') { this.stun = 1.2; this.flash = 0.12; addText(this.x, this.y - this.h - 10, 'STAGGER', '#ffe066'); this.setState('rest'); this.combo = 0; }
           }
@@ -1227,7 +1228,7 @@ export class Enemy {
         this.moving = true;
         if ((this.ghostT = (this.ghostT || 0) - dt) <= 0) { this.ghostT = 0.03; (this.ghosts = this.ghosts || []).push({ x: this.x, y: this.y, face: this.face, life: 0.2 }); }
         if (this.phase === 2 && (this.trailT = (this.trailT || 0) - dt) <= 0) { this.trailT = 0.07; this.fires.push({ x: this.x, y: this.y, t: 0, life: 2.6 }); } // frenzied: a trail of fire
-        if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) {
+        if (!this.hitDone && touching(this, p)) {
           this.hitDone = true; p.hurt(Math.round(24 * G.dmgMul), this.x, this.y - 8, { heavy: true });
         }
         if (!free(this.x + mx, this.y + my, this.r, false) || this.t > 2) { // slams into the wall
@@ -1248,7 +1249,7 @@ export class Enemy {
         if (k >= 1) {
           this.z = 0; this.setState('land'); sfx.slam(); shake(5); hitstop(0.04);
           ring(this.x, this.y, this.phase === 2 ? '#ff6a4a' : '#7fe8ff', 5, 44, 0.35); dust(this.x, this.y, 16, '#5a6a7a');
-          hitAll(k => dist(this.x, this.y, k.x, k.y) < 36, k => k.hurt(Math.round(20 * G.dmgMul), this.x, this.y - 8, { heavy: true }));
+          hitAll(k => oval(k, this.x, this.y) < 38, k => k.hurt(Math.round(20 * G.dmgMul), this.x, this.y - 8, { heavy: true }));
           if (this.phase === 2) this.boneRing(8, rand(0, 1));
         }
         break;
@@ -1402,7 +1403,7 @@ export class Enemy {
       if (!r.done && r.t >= r.fall) {
         r.done = true; shake(2); dust(r.x, r.y, 8, '#6a6478'); spark(r.x, r.y, 4, '#8a84a0', 8, 90);
         if (Math.random() < 0.5) sfx.slam();
-        hitAll(k => dist(r.x, r.y, k.x, k.y) < 15, k => k.hurt(Math.round(12 * G.dmgMul), r.x, r.y - 10, { heavy: true }));
+        hitAll(k => oval(k, r.x, r.y) < 17, k => k.hurt(Math.round(12 * G.dmgMul), r.x, r.y - 10, { heavy: true }));
         for (const e of G.enemies) if (!e.dead && !e.boss && e.kind !== 'pylon' && dist(r.x, r.y, e.x, e.y) < 15) e.hurt(20, 0, 0, 0, true);
       }
     }
@@ -1437,7 +1438,7 @@ export class Enemy {
         this.x += this.dir.x * 125 * G.spdMul * dt; this.y += this.dir.y * 125 * G.spdMul * dt;
         if (k >= 1) {
           this.z = 0; this.setState('idle'); dust(this.x, this.y, 5, '#5e3a22'); sfx.block();
-          if (dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) p.hurt(Math.round(10 * G.dmgMul), this.x, this.y - 4);
+          if (touching(this, p)) p.hurt(Math.round(10 * G.dmgMul), this.x, this.y - 4);
         }
         break;
       }
@@ -1541,7 +1542,7 @@ export class Enemy {
         ctx.globalAlpha = 0.8; ctx.fillStyle = red; ctx.fillRect(0, -w.w / 2, L, 1); ctx.fillRect(0, w.w / 2 - 1, L, 1); ctx.fillRect(L - 1, -w.w / 2, 1, w.w);
         ctx.restore();
       }
-      if (w.arc && FA.on) warnWedge(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), w.arc, w.R, k);
+      if (w.arc && FA.on) warnWedge(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), w.arc, w.R, k, ARC);
       else if (w.arc) {
         const a = Math.atan2(this.dir.y, this.dir.x);
         ctx.globalAlpha = 0.14 + k * 0.28; ctx.fillStyle = '#ff3a2a';
@@ -1580,7 +1581,7 @@ export class Enemy {
         ctx.setLineDash([]); ctx.globalAlpha = 1; }
       }
     }
-    if (this.kind === 'revenant' && this.state === 'rushwind') warnLane(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), 300 * 0.45 + this.r, this.r * 2 + 6, this.t / 0.75);
+    if (this.kind === 'revenant' && this.state === 'rushwind') warnLane(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), 300 * 0.45 + this.r, laneW(this, this.dir) - 8 + 6, this.t / 0.75);
     if (this.kind === 'gargoyle') {
       if ((this.state === 'dive' || this.state === 'swoop') && this.leapTo) warnEllipse(ctx, this.leapTo.x, this.leapTo.y, 30, 18, this.state === 'swoop' ? 1 : Math.min(1, this.t / 0.75));
       if (this.z > 2) { ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 9, 4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
@@ -1599,7 +1600,7 @@ export class Enemy {
     if (this.kind === 'warden') {
       if (this.state === 'wind') { // cleave arc warning
         const k = Math.min(1, this.t / (0.75 * (this.phase === 2 ? 0.75 : 1)));
-        if (!warnWedge(ctx, this.x, this.y, this.swingA, 1.35, 66, k, 40 / 66)) {
+        if (!warnWedge(ctx, this.x, this.y, this.swingA, 1.35, 66, k, ARC)) {
         ctx.globalAlpha = 0.15 + k * 0.25; ctx.fillStyle = '#ff3a2a';
         ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.ellipse(this.x, this.y, 66 * k, 40 * k, 0, this.swingA - 1.35, this.swingA + 1.35); ctx.closePath(); ctx.fill();
         ctx.globalAlpha = 0.8; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1;
@@ -1628,7 +1629,7 @@ export class Enemy {
     if (this.kind === 'hound') {
       if (this.state === 'aimcharge' || this.state === 'charge') { // the lane it's about to run down
         const k = this.state === 'charge' ? 1 : Math.min(1, this.t / 0.85), a = Math.atan2(this.dir.y, this.dir.x);
-        if (!warnRect(ctx, this.x, this.y, a, 340, this.r * 2, this.state === 'charge' ? 0.3 : k)) {
+        if (!warnRect(ctx, this.x, this.y, a, 340, laneW(this, { y: Math.sin(a) }), this.state === 'charge' ? 0.3 : k)) {
         ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(a);
         ctx.globalAlpha = this.state === 'charge' ? 0.12 : 0.12 + k * 0.2; ctx.fillStyle = '#ff3a2a'; ctx.fillRect(0, -this.r, 340, this.r * 2);
         ctx.globalAlpha = 0.7; ctx.fillStyle = '#ff6a4a'; ctx.fillRect(0, -this.r, 340 * k, 1); ctx.fillRect(0, this.r - 1, 340 * k, 1);
@@ -1636,7 +1637,7 @@ export class Enemy {
       }
       if ((this.state === 'crouch' || this.state === 'leap') && this.leapTo) warnEllipse(ctx, this.leapTo.x, this.leapTo.y, 36, 22, this.state === 'leap' ? Math.min(1, this.t / 0.5) : 0.1);
       const rage = this.phase === 2 ? 0.75 : 1, hot = this.phase === 2 ? ['#ff6a4a', '#ffd0a0', '#b0302a'] : ['#7fe8ff', '#e8fbff', '#2f9fbf'];
-      if (this.state === 'breathwind') warnCone(ctx, this.x, this.y, this.breathA, 0.42, 98, this.t / (0.7 * rage));
+      if (this.state === 'breathwind') warnCone(ctx, this.x, this.y, this.breathA, 0.42, 98, this.t / (0.7 * rage), ARC);
       if (this.state === 'breath' && FA.on) { const P = { dark: hot[2], mid: hot[0], light: hot[1] }; for (const o of [-0.26, 0.26, 0]) fxLoop(ctx, 'breath', P, this.x + Math.cos(this.breathA) * 6, this.y - 8, { rot: Math.atan2(Math.sin(this.breathA + o) * 0.62, Math.cos(this.breathA + o)), s: 0.95, fps: 20, ph: o * 20 + 6 }); }
       else if (this.state === 'breath') { // the breath itself, flickering
         ctx.globalAlpha = 0.22 + 0.1 * Math.sin(G.t * 40); ctx.fillStyle = hot[0];
@@ -1942,8 +1943,8 @@ function warnLane(ctx, x, y, a, len, w, k) {
   ctx.globalAlpha = 0.8; ctx.fillStyle = k > 0.82 ? '#ff2a1a' : '#ff6a4a'; ctx.fillRect(0, -w / 2, len, 1); ctx.fillRect(0, w / 2 - 1, len, 1); ctx.fillRect(len - 1, -w / 2, 1, w);
   ctx.restore(); ctx.globalAlpha = 1;
 }
-function warnCone(ctx, x, y, a, half, R, k) {
-  if (warnWedge(ctx, x, y, a, half, R, k)) return;
+function warnCone(ctx, x, y, a, half, R, k, sq = SQ) {
+  if (warnWedge(ctx, x, y, a, half, R, k, sq)) return;
   k = clamp(k, 0, 1);
   ctx.globalAlpha = 0.14 + k * 0.28; ctx.fillStyle = '#ff3a2a';
   ctx.beginPath(); ctx.moveTo(x, y); ctx.ellipse(x, y, R * k, R * 0.62 * k, 0, a - half, a + half); ctx.closePath(); ctx.fill();
@@ -2004,7 +2005,7 @@ export function updateProjectiles(dt) {
       b.hitSet = b.hitSet || new Set();
       for (const e of G.enemies) {
         if (e.dead || b.hitSet.has(e)) continue;
-        if (dist(b.x, b.y, e.x, e.y) < b.r + e.r + 2) {
+        if (hitGap(e, b.x, b.y, b.z) < b.r) {
           if (HOOKS[e.kind]?.reflect?.(e, b)) break; // (a mirror shield: the arrow glances off)
           b.hitSet.add(e);
           const hk = arrowKnight(b);

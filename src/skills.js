@@ -8,6 +8,7 @@ import { FA, fxAt, fxLoop, fxOnce, fxBolt, fxBeam, fxSlash, fxRing, pixRing, ite
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
 import { solidAt, free } from './world.js';
+import { hitGap, groundGap, stance, halfW } from './hit.js';
 import { treeStats } from './moontree.js';
 
 export const ELEMENTS = {
@@ -26,7 +27,7 @@ const PLAIN = { mul: 1, area: 1, extra: null };
 let active = PLAIN;
 const alive = () => G.enemies.filter(e => !e.dead);
 const foes = () => G.enemies.filter(e => !e.dead && !e.prop); // for auto-targeting: don't waste chains on crates
-const enemiesIn = (x, y, r) => alive().filter(e => dist(x, y, e.x, e.y) < r + e.r);
+const enemiesIn = (x, y, r) => alive().filter(e => groundGap(e, x, y) < r);
 
 // ---- The Moonstone's element skills (moontree.js): they make what an element already does stronger.
 // Statuses don't remember who caused them, so these work for the whole party: the best of every knight's skills.
@@ -349,7 +350,7 @@ function missile(p, o) {
       const out = this.x < ROOM.x0 - 4 || this.x > ROOM.x1 + 4 || this.y < ROOM.y0 - 6 || this.y > ROOM.y1 + 4 || solidAt(this.x, this.y);
       if (this.t > this.life || out) { this.onEnd?.(); return false; }
       for (const e of alive()) {
-        if (this.hit.has(e) || dist(this.x, this.y, e.x, e.y) > this.r + e.r) continue;
+        if (this.hit.has(e) || hitGap(e, this.x, this.y, this.z ?? 10) > this.r) continue;
         this.hit.add(e);
         if (this.onHit(e) === 'stop') { this.onEnd?.(); return false; }
       }
@@ -375,8 +376,8 @@ function drawBolt(ctx, pts, el, w = 1) {
   }
 }
 function drawIce(ctx, e) {
-  if (fxAt(ctx, 'icespike', ELEMENTS.frost, 4, e.x, e.y - e.z + 3 - 19 * Math.max(0.5, (e.r * 2 + 8) / 46, (e.h + 4) / 58), { s: Math.max(0.5, (e.r * 2 + 8) / 46, (e.h + 4) / 58), a: 0.8 })) { fxLoop(ctx, 'twinkle', ELEMENTS.frost, e.x, e.y - e.z - e.h / 2, { s: 0.6, ph: e.x }); return; }
-  const w = e.r * 2 + 6, h = e.h + 7, x = Math.round(e.x - w / 2), y = Math.round(e.y - e.z - h + 2);
+  if (fxAt(ctx, 'icespike', ELEMENTS.frost, 4, e.x, e.y - e.z + 3 - 19 * Math.max(0.5, (halfW(e) * 2 + 4) / 46, (e.h + 4) / 58), { s: Math.max(0.5, (halfW(e) * 2 + 4) / 46, (e.h + 4) / 58), a: 0.8 })) { fxLoop(ctx, 'twinkle', ELEMENTS.frost, e.x, e.y - e.z - e.h / 2, { s: 0.6, ph: e.x }); return; }
+  const w = halfW(e) * 2 + 4, h = e.h + 7, x = Math.round(e.x - w / 2), y = Math.round(e.y - e.z - h + 2);
   ctx.globalAlpha = 0.45; ctx.fillStyle = '#9fe6ff'; ctx.fillRect(x, y, w, h);
   ctx.globalAlpha = 0.9; ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y + 2, 2, 4); ctx.fillRect(x + 4, y + 2, 1, 1);
@@ -562,7 +563,7 @@ export const RUNES = {
       let hit = 0;
       for (const e of alive()) { // anyone close to the line we cross
         const k = clamp(((e.x - sx) * ux + (e.y - sy) * uy) / L, 0, 1);
-        if (dist(e.x, e.y, sx + ux * L * k, sy + uy * L * k) < e.r + 12) { strike(e, 13, ux, uy, 140, true, 0.3); hit++; }
+        if (groundGap(e, sx + ux * L * k, sy + uy * L * k) < 12) { strike(e, 13, ux, uy, 140, true, 0.3); hit++; }
       }
       for (let i = 0; i <= 6; i++) G.afterimages.push({ x: sx + (t.x - sx) * i / 6, y: sy + (t.y - sy) * i / 6, face: p.face, back: false, front: false, life: 0.12 + i * 0.03 });
       p.x = t.x; p.y = t.y; p.iframes = Math.max(p.iframes, 0.25);
@@ -634,7 +635,7 @@ export const RUNES = {
             const a = this.t * 5.5 + i * TAU / this.nb, bx = P.x + Math.cos(a) * 26, by = P.y + Math.sin(a) * 16;
             for (const e of alive()) {
               const key = e, last = this.hits.get(key) ?? -1;
-              if (this.t - last < 0.4 || dist(bx, by, e.x, e.y) > e.r + 7) continue;
+              if (this.t - last < 0.4 || hitGap(e, bx, by, 10) > 7) continue;
               this.hits.set(key, this.t);
               strike(e, 5, e.x - P.x, e.y - P.y, 140, false);
               sfx.hit(false);
@@ -661,7 +662,7 @@ export const RUNES = {
       let hit = 0;
       for (const e of alive()) {
         const d = dist(p.x, p.y, e.x, e.y);
-        if (d < [105, 135, 165][T - 1] + e.r && Math.abs(angDiff(a, Math.atan2(e.y - p.y, e.x - p.x))) < [0.75, 0.85, 1][T - 1]) { strike(e, 7, Math.cos(a), Math.sin(a), 560, true, 0.5); hit++; }
+        if (groundGap(e, p.x, p.y) < [105, 135, 165][T - 1] && Math.abs(angDiff(a, Math.atan2(e.y - p.y, e.x - p.x))) < [0.75, 0.85, 1][T - 1]) { strike(e, 7, Math.cos(a), Math.sin(a), 560, true, 0.5); hit++; }
       }
       for (const b of G.projectiles) {
         if (b.owner !== 'enemy' || dist(p.x, p.y, b.x, b.y) > 110 || Math.abs(angDiff(a, Math.atan2(b.y - p.y, b.x - p.x))) > 0.9) continue;
@@ -852,7 +853,7 @@ export const RUNES = {
       let hit = 0;
       for (const e of alive()) { // anyone close to the line we cross
         const k = clamp(((e.x - sx) * ux + (e.y - sy) * uy) / L, 0, 1);
-        if (dist(e.x, e.y, sx + ux * L * k, sy + uy * L * k) < e.r + 12) { strike(e, 12, ux, uy, 120, true, 0.5); hit++; }
+        if (groundGap(e, sx + ux * L * k, sy + uy * L * k) < 12) { strike(e, 12, ux, uy, 120, true, 0.5); hit++; }
       }
       for (let i = 0; i <= 4; i++) G.afterimages.push({ x: sx + (t.x - sx) * i / 4, y: sy + (t.y - sy) * i / 4, face: p.face, back: false, front: false, life: 0.08 + i * 0.03 });
       p.x = t.x; p.y = t.y; p.iframes = Math.max(p.iframes, 0.25);
@@ -964,7 +965,7 @@ export const RUNES = {
           update(dt) {
             this.x += this.vx * dt; this.y += this.vy * dt; this.rot += dt * 9 * (this.vx < 0 ? -1 : 1);
             if (Math.random() < 0.4) dust(this.x, this.y + 2, 1, '#a8865c');
-            for (const e of alive()) if (!this.hit.has(e) && dist(this.x, this.y, e.x, e.y) < R + e.r) { this.hit.add(e); strike(e, 16, this.vx, this.vy, 380, true, 0.5); hitstop(0.03); shake(1); }
+            for (const e of alive()) if (!this.hit.has(e) && groundGap(e, this.x, this.y) < R) { this.hit.add(e); strike(e, 16, this.vx, this.vy, 380, true, 0.5); hitstop(0.03); shake(1); }
             const wall = solidAt(this.x + Math.sign(this.vx) * R, this.y) || solidAt(this.x, this.y + Math.sign(this.vy) * R * 0.6) || this.x < ROOM.x0 || this.x > ROOM.x1 || this.y < ROOM.y0 || this.y > ROOM.y1;
             if (wall || this.t > 1.6) { sfx.boom(); blast(this.x, this.y, 30, 14, 'stone', { kb: 220, stun: 0.6, shake: 2.2 }); dust(this.x, this.y, 10, '#a8865c'); return false; }
           },
