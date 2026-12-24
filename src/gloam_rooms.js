@@ -22,6 +22,7 @@ import { KINDS, RI, corners, wavy, oval, onRing } from './hollows_rooms.js';
 import { ENEMY_DEFS, HOOKS, ATTACKING, hitAll, warnEllipse } from './enemies.js';
 import { T, tileAt, free, forgetPaths } from './world.js';
 import { GLOW, LEAF, BARK, hash, canvas } from './gloam_look.js';
+import { FA, fxLoop, hatchFill, itemAt, itemOn, itemRise, pixLine } from './fx_art.js';
 
 const TILE = 16, D = n => Math.round(n * G.dmgMul);
 const near = (x, y, d) => dist(G.me?.x ?? G.player.x, G.me?.y ?? G.player.y, x, y) < d;
@@ -181,7 +182,8 @@ Object.assign(KINDS, {
     ground(c, h) {
       const X = h.gx * TILE, Y = h.gy * TILE, k = h.st === 'warn' ? (h.t - 3.2) / (UP - 3.2) : 0, q = hash(h.gx, h.gy, 61);
       c.fillStyle = '#0e1613'; c.globalAlpha = 0.7; c.fillRect(X + 2, Y + 4 + Math.floor(q * 3), 12, 2); c.fillRect(X + 5 + Math.floor(q * 4), Y + 3, 2, 10); c.fillStyle = BARK[3]; c.globalAlpha = 0.9; c.fillRect(X + 4, Y + 8, 4, 1); c.fillRect(X + 9, Y + 5, 3, 1); c.fillRect(X + 7, Y + 11, 4, 1); // where roots sleep
-      if (k) { c.globalAlpha = 0.14 + 0.28 * k; c.fillStyle = k > 0.8 && Math.floor(G.t * 20) % 2 ? '#ff6a4a' : '#ff3a2a'; c.fillRect(X, Y, 16, 16); c.globalAlpha = 1; for (let i = 0; i < 3; i++) { const n = Math.round(4 * k + Math.sin(G.t * 30 + i)); c.fillStyle = OUT; c.fillRect(X + 2 + i * 5, Y + 11 - n - (i % 2) * 3, 3, n + 1); c.fillStyle = BARK[4]; c.fillRect(X + 3 + i * 5, Y + 11 - n - (i % 2) * 3, 1, n); } }
+      if (k && FA.on) { c.globalAlpha = 0.25 + 0.45 * k; c.fillStyle = hatchFill(c); c.fillRect(X, Y, 16, 16); c.globalAlpha = 1; itemRise(c, 'roots', h.x + Math.sin(G.t * 40), Y + 13, 0.12 + 0.12 * k); }
+      else if (k) { c.globalAlpha = 0.14 + 0.28 * k; c.fillStyle = k > 0.8 && Math.floor(G.t * 20) % 2 ? '#ff6a4a' : '#ff3a2a'; c.fillRect(X, Y, 16, 16); c.globalAlpha = 1; for (let i = 0; i < 3; i++) { const n = Math.round(4 * k + Math.sin(G.t * 30 + i)); c.fillStyle = OUT; c.fillRect(X + 2 + i * 5, Y + 11 - n - (i % 2) * 3, 3, n + 1); c.fillStyle = BARK[4]; c.fillRect(X + 3 + i * 5, Y + 11 - n - (i % 2) * 3, 1, n); } }
       c.globalAlpha = 1;
     },
     things(out, h) { if (h.st === 'up' || (h.st === 'broken' && h.t < UP + 0.35)) out.push({ y: h.y + 7, draw: c => drawRoot(c, h) }); },
@@ -196,7 +198,7 @@ Object.assign(KINDS, {
     },
     enter(h, st) { if (st === 'roll' && near(...h.pts[0], 260)) sfx.rumble(); },
     ground(c, h) {
-      const k = h.st === 'warn' ? h.t - 2.6 : 0; for (const [lw, col, al] of [[3, '#0e1613', 0.65], [1, k ? '#ff6a4a' : BARK[3], k ? 0.9 : 0.8], ...(k ? [[17, k > 0.8 && Math.floor(G.t * 20) % 2 ? '#ff6a4a' : '#ff3a2a', 0.1 + 0.25 * k]] : [])]) { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); h.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); } c.globalAlpha = 1;
+      const k = h.st === 'warn' ? h.t - 2.6 : 0; for (const [lw, col, al] of [[3, '#0e1613', 0.65], [1, k ? '#ff6a4a' : BARK[3], k ? 0.9 : 0.8], ...(k ? [[17, k > 0.8 && Math.floor(G.t * 20) % 2 ? '#ff6a4a' : '#ff3a2a', 0.1 + 0.25 * k]] : [])]) { c.globalAlpha = al; if (FA.on && lw > 3) { c.strokeStyle = hatchFill(c); c.globalAlpha = 0.25 + 0.4 * k; } else c.strokeStyle = col; if (FA.on && lw <= 3) { h.pts.forEach((q, i) => i && pixLine(c, h.pts[i - 1][0], h.pts[i - 1][1], q[0], q[1], col, lw)); continue; } c.lineWidth = lw; c.beginPath(); h.pts.forEach((q, i) => i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); } c.globalAlpha = 1;
     },
     things(out, h) { if (h.st === 'roll') h.pts.forEach(([x, y], i) => { const a = h.t - 3.6 - i * 0.06; if (a > 0 && a < 0.4) out.push({ y: y + 2, draw: c => thorns(c, x, y, a < 0.06 ? a / 0.06 : Math.max(0, 1 - (a - 0.16) / 0.24)) }); }); },
   },
@@ -230,7 +232,7 @@ Object.assign(KINDS, {
     },
     enter(h, st) { if (st === 'pulse') pop(h); },
     ground(c, h) {
-      const P = GLOW[h.col], p = 0.5 + 0.5 * Math.sin(G.t * 2 + h.x); c.globalAlpha = 0.12 + 0.1 * p + (h.st === 'pulse' ? 0.4 : 0); c.fillStyle = P.glow; c.beginPath(); c.ellipse(h.x, h.y, 15, 11, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+      const P = GLOW[h.col], p = 0.5 + 0.5 * Math.sin(G.t * 2 + h.x); fxLoop(c, 'sigil', P.glow, h.x, h.y, { s: h.st === 'pulse' ? 0.55 : 0.4, sy: 0.73, a: h.st === 'pulse' ? 1 : 0.55 + 0.25 * p, fps: 9 }); c.globalAlpha = 0.12 + 0.1 * p + (h.st === 'pulse' ? 0.4 : 0); c.fillStyle = P.glow; c.beginPath(); c.ellipse(h.x, h.y, 15, 11, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
       for (let i = 0; i < 9; i++) { const a = i * TAU / 9, x = Math.round(h.x + Math.cos(a) * 15), y = Math.round(h.y + Math.sin(a) * 11); c.fillStyle = OUT; c.fillRect(x - 2, y - 5, 5, 6); c.fillStyle = '#cfc4a8'; c.fillRect(x, y - 2, 1, 2); c.fillStyle = P.M; c.fillRect(x - 1, y - 4, 3, 2); c.fillStyle = P.L; c.fillRect(x - 1, y - 4, 1, 1); }
       for (let i = 0; i < 3; i++) { const a = G.t * 1.6 + i * TAU / 3; c.fillStyle = P.L; c.fillRect(Math.round(h.x + Math.cos(a) * 7), Math.round(h.y - 3 - ((G.t * 9 + i * 5) % 12) + Math.sin(a) * 3), 1, 1); }
     },
@@ -245,14 +247,15 @@ function pop(h) { const P = GLOW[h.col]; ring(h.x, h.y, P.glow, 3, 26, 0.35); sp
 // ---------------- the drawings
 const PIC = {}, pic = (k, w, h, fn) => (PIC[k] ||= canvas(w, h, fn)), px = (x, X, Y, c, w = 1, h = 1) => { x.fillStyle = c; x.fillRect(X, Y, w, h); };
 function drawRoot(c, h) { // a tangle of roots, one tile wide, tall enough to hide behind
-  const v = Math.floor(hash(h.gx, h.gy, 62) * 3), a = h.t - UP, k = h.st === 'broken' ? Math.max(0, 1 - a / 0.35) : Math.min(1, a / 0.12) * Math.min(1, (CYC - h.t) / 0.25), img = pic('root' + v, 22, 32, x => {
+  const v = Math.floor(hash(h.gx, h.gy, 62) * 3), a = h.t - UP, k = h.st === 'broken' ? Math.max(0, 1 - a / 0.35) : Math.min(1, a / 0.12) * Math.min(1, (CYC - h.t) / 0.25), done = itemRise(c, 'roots', h.x, h.y + 7, k, { flip: v % 2 }), img = !done && pic('root' + v, 22, 32, x => {
     for (const pass of [0, 1]) for (let i = 0; i < 4; i++) { const bx = 4 + i * 4.6, H = 19 + hash(i, v, 63) * 10; for (let j = 0; j < H; j++) { const w = Math.max(1, Math.round(4.4 * (1 - j / H) + 0.6)), X = Math.round(bx + Math.sin(j * 0.28 + i * 2 + v) * 2.4 - w / 2), Y = 31 - j; if (!pass) px(x, X - 1, Y - 1, OUT, w + 2, 3); else { px(x, X, Y, BARK[3], w); px(x, X, Y, BARK[5]); if (w > 2) px(x, X + w - 1, Y, BARK[2]); if (j % 6 === 3) px(x, X - 1, Y, '#4f8a58'); } } }
   });
-  const H = Math.round(32 * k); if (H > 1) c.drawImage(img, 0, 0, 22, H, Math.round(h.x) - 11, Math.round(h.y) + 8 - H, 22, H);
+  const H = Math.round(32 * k); if (!done && H > 1) c.drawImage(img, 0, 0, 22, H, Math.round(h.x) - 11, Math.round(h.y) + 8 - H, 22, H);
 }
-export function thorns(c, x, y, k, col = GLOW.rose) { x = Math.round(x); y = Math.round(y); for (const [o, H] of [[-5, 9], [4, 10], [0, 16]]) { const t = Math.round(H * k); if (t < 2) continue; c.fillStyle = OUT; c.beginPath(); c.moveTo(x + o - 4, y + 2); c.lineTo(x + o + 4, y + 2); c.lineTo(x + o + 1, y - t - 1); c.fill(); c.fillStyle = BARK[4]; c.beginPath(); c.moveTo(x + o - 2.5, y + 1); c.lineTo(x + o + 2.5, y + 1); c.lineTo(x + o + 0.5, y - t); c.fill(); c.fillStyle = col.M; c.fillRect(x + o, y - t, 1, Math.ceil(t * 0.35)); } }
+export function thorns(c, x, y, k, col = GLOW.rose) { x = Math.round(x); y = Math.round(y); if (itemRise(c, 'thornspikes', x, y + 3, k, { flip: x % 2 })) return; for (const [o, H] of [[-5, 9], [4, 10], [0, 16]]) { const t = Math.round(H * k); if (t < 2) continue; c.fillStyle = OUT; c.beginPath(); c.moveTo(x + o - 4, y + 2); c.lineTo(x + o + 4, y + 2); c.lineTo(x + o + 1, y - t - 1); c.fill(); c.fillStyle = BARK[4]; c.beginPath(); c.moveTo(x + o - 2.5, y + 1); c.lineTo(x + o + 2.5, y + 1); c.lineTo(x + o + 0.5, y - t); c.fill(); c.fillStyle = col.M; c.fillRect(x + o, y - t, 1, Math.ceil(t * 0.35)); } }
 function drawMaw(c, h) { // two spiked leaves on the ground: shut and small, wide open, then CLAP
   const x = Math.round(h.x), y = Math.round(h.y), open = h.st === 'shake' ? Math.min(1, h.t / 0.2) : h.st === 'gone' ? (h.t < 0.15 ? 0 : -1) : 0.35 + 0.06 * Math.sin(G.t * 2 + x), jit = h.st === 'shake' ? Math.round(Math.sin(G.t * 50)) : 0;
+  if (FA.items) { const shut = h.st === 'gone', s = 1 + 0.04 * Math.sin(G.t * 2.4 + x); itemOn(c, open < 0 ? 'mawshut' : shut ? 'mawshut' : h.st === 'shake' ? 'mawopen' : 'mawidle', x + jit, y + 5, { s: h.st === 'shake' ? 1.15 : shut || h.t % 1 < 0 ? 1 : s, a: open < 0 ? 0.6 + 0.4 * Math.min(1, h.t / 5) : 1 }); return; }
   if (open < 0) { const g = Math.min(1, h.t / 5); c.globalAlpha = 0.6 + 0.4 * g; }
   const o = Math.max(0, open), w = 7 + 5 * o, t = open < 0 ? 5 : 8 - 4 * o;
   for (const s of [-1, 1]) { c.fillStyle = OUT; c.beginPath(); c.moveTo(x + jit, y + 4); c.quadraticCurveTo(x + s * w * 1.35 + jit, y + 3, x + s * w + jit, y - t - 1); c.quadraticCurveTo(x + s * 3 + jit, y - t * 0.4, x + jit, y - 2); c.fill();
@@ -264,6 +267,7 @@ function drawMaw(c, h) { // two spiked leaves on the ground: shut and small, wid
 function drawLog(c, h) { // hung on two vines from somewhere up in the leaves
   const x = Math.round(logX(h)), z = 5 + Math.abs(Math.sin(h.t * 1.9)) * 12, y = Math.round(h.y - z), ang = Math.sin(h.t * 1.9) * 0.28;
   for (const o of [-8, 8]) { c.strokeStyle = '#2f5a3a'; c.lineWidth = 1; for (let i = 0; i < 6; i++) { c.globalAlpha = 0.75 - i * 0.12; c.beginPath(); c.moveTo(x + o + (h.x - x) * i / 9, y - 8 - i * 14); c.lineTo(x + o + (h.x - x) * (i + 1) / 9, y - 8 - (i + 1) * 14); c.stroke(); } } c.globalAlpha = 1;
+  if (itemAt(c, 'log', x, y - 5, { rot: -ang * 0.4 })) return;
   c.save(); c.translate(x, y - 5); c.rotate(-ang * 0.4); c.drawImage(pic('swinglog', 32, 14, q => { px(q, 1, 1, OUT, 30, 12); px(q, 0, 3, OUT, 32, 8); for (let Y = 2; Y < 12; Y++) for (let X = 2; X < 30; X++) px(q, X, Y, BARK[Math.max(1, Math.min(5, Math.round(4.6 - (Y - 2) * 0.36 + (Math.sin(Y * 2 + X * 0.1) > 0.6 ? -1 : 0))))]); for (const e of [1, 26]) { px(q, e, 3, BARK[5], 5, 8); px(q, e + 1, 5, BARK[3], 3, 4); } for (const X of [7, 23]) { px(q, X, 1, '#2f5a3a', 2, 12); px(q, X, 1, '#4f8a58', 1, 12); } }), -16, -7); c.restore();
 }
 function drawGrass(c, h) { // blades that lean away from whoever walks through

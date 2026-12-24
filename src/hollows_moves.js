@@ -17,6 +17,7 @@ import { sfx } from './sfx.js';
 import { ATTACKING, hitAll, shoot, warnLane, warnEllipse } from './enemies.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
+import { FA, fxAt, fxLoop, fxBeam, hatchFill, itemAt, itemRise, pixLine, pixRing, warnTrail } from './fx_art.js';
 
 const D = n => Math.round(n * G.dmgMul);
 export const R1 = n => Math.round(n * 10) / 10;
@@ -141,7 +142,7 @@ export const MOVES = {
       if (e.t > 1.3) done(e, 1.6);
     },
     ground(ctx, e) { if (e.t < 0.95) dashes(ctx, pathOf(e, BEAM, 2, 2).pts, e.t / 0.95); },
-    over(ctx, e) { if (e.t < 0.95) return; const { pts } = pathOf(e, BEAM, 2, 2), k = Math.max(0, 1 - (e.t - 0.95) / 0.35); for (let i = 1; i < pts.length; i++) light(ctx, pts[i - 1][0], pts[i - 1][1] - 8, pts[i][0], pts[i][1] - 8, k); for (const q of pts.slice(1, -1)) { ctx.globalAlpha = k; ctx.fillStyle = '#ffffff'; ctx.fillRect(q[0] - 3, q[1] - 11, 6, 6); ctx.globalAlpha = 1; } },
+    over(ctx, e) { if (e.t < 0.95) return; const { pts } = pathOf(e, BEAM, 2, 2), k = Math.max(0, 1 - (e.t - 0.95) / 0.35); for (let i = 1; i < pts.length; i++) light(ctx, pts[i - 1][0], pts[i - 1][1] - 8, pts[i][0], pts[i][1] - 8, k); for (const q of pts.slice(1, -1)) { if (fxAt(ctx, 'hit', '#7fe8ff', 2, q[0], q[1] - 8, { s: 0.6, a: k })) continue; ctx.globalAlpha = k; ctx.fillStyle = '#ffffff'; ctx.fillRect(q[0] - 3, q[1] - 11, 6, 6); ctx.globalAlpha = 1; } },
   },
 
   tether: { // two wisps: 1s to get into place, 3.2s turning
@@ -159,7 +160,7 @@ export const MOVES = {
       if (past(e, dt, 1)) sfx.zap();
       if (e.t >= 1 && e.t < 4) strike(e, 'line', q => segDist(q.x, q.y, e.x, e.y, o.x, o.y) < 4 + q.r * 0.6, 14, q => [q.x - Math.sin(a) * -8 * Math.sign(m.w), q.y - Math.cos(a) * 8 * Math.sign(m.w)], 0.8);
     },
-    ground(ctx, e, m) { if (!m.lead || e.t >= 1) return; const c = Math.cos(m.a0) * 88, s = Math.sin(m.a0) * 88; dashes(ctx, [[m.x + c, m.y + s], [m.x - c, m.y - s]], e.t); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]); ctx.beginPath(); ctx.arc(m.x, m.y, 88, 0, TAU); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; },
+    ground(ctx, e, m) { if (!m.lead || e.t >= 1) return; const c = Math.cos(m.a0) * 88, s = Math.sin(m.a0) * 88; dashes(ctx, [[m.x + c, m.y + s], [m.x - c, m.y - s]], e.t); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]); if (FA.on) pixRing(ctx, m.x, m.y, 88, 88, '#ff6a4a', 1.6, 1, 30, G.t); else { ctx.beginPath(); ctx.arc(m.x, m.y, 88, 0, TAU); ctx.stroke(); } ctx.setLineDash([]); ctx.globalAlpha = 1; },
     over(ctx, e, m) { if (!m.lead || e.t < 1) return; const o = G.enemies.find(b => b.nid === m.mate && !b.dead && b.state === 'tether'); if (o) light(ctx, e.x, e.y - e.z, o.x, o.y - o.z, clamp((4.1 - e.t) * 4, 0, 1) * (0.85 + 0.15 * Math.sin(G.t * 40))); },
   },
 
@@ -181,7 +182,7 @@ export const MOVES = {
       SLAMS.forEach((s, n) => { const b = e.t - s; if (b < 0 || b > 0.95) return;
         if (n < 2) for (const [a, len] of starArms(m, n)) for (let u = 20; u < len; u += 14) L.push([m.x + Math.cos(a) * u, m.y + Math.sin(a) * u, up(b - u / 420)]);
         else for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, r = i % 2 ? 44 : 30; L.push([m.x + Math.cos(a) * r, m.y + Math.sin(a) * r, up(b)]); } });
-      L.sort((p, q) => p[1] - q[1]); for (const [x, y, k] of L) { const h = Math.round(17 * k); if (h > 2) { prism(ctx, x + 4, y + 1, 5, Math.round(h * 0.65), GEM.aqua, 2); prism(ctx, x, y + 2, 7, h, GEM.aqua); } }
+      L.sort((p, q) => p[1] - q[1]); for (const [x, y, k] of L) { const h = Math.round(17 * k); if (itemRise(ctx, 'crystals', x, y + 3, k, { flip: Math.round(x) % 2 })) continue; if (h > 2) { prism(ctx, x + 4, y + 1, 5, Math.round(h * 0.65), GEM.aqua, 2); prism(ctx, x, y + 2, 7, h, GEM.aqua); } }
     },
   },
 
@@ -192,8 +193,8 @@ export const MOVES = {
       if (e.t >= 0.9 && e.t < 3.9) { const c = gems(m, e.t); strike(e, 'gem', k => c.some(q => dist(k.x, k.y, q[0], q[1]) < 7 + k.r * 0.7), 15, null, 0.7); }
       if (e.t > 4) done(e, 2.5);
     },
-    ground(ctx, e, m) { if (e.t < 0.9) { ctx.globalAlpha = 0.3 + 0.4 * e.t; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); for (const r of [18 + 104 * e.t / 0.9]) { ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.stroke(); } ctx.setLineDash([]); ctx.globalAlpha = 1; } else if (e.t < 3.9) for (const [x, y] of gems(m, e.t)) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 1, 6, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
-    over(ctx, e, m) { if (e.t > 3.9) return; const k = Math.min(1, e.t / 0.7); for (const [x, y] of gems(m, e.t).sort((a, b) => a[1] - b[1])) { ctx.globalAlpha = 0.3; ctx.fillStyle = '#ff9ad0'; ctx.beginPath(); ctx.arc(x, y - 9, 9 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; prism(ctx, x, y - 2, 7, Math.max(3, Math.round(15 * k)), GEM.rose); } },
+    ground(ctx, e, m) { if (e.t < 0.9) { ctx.globalAlpha = 0.3 + 0.4 * e.t; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); for (const r of [18 + 104 * e.t / 0.9]) { if (FA.on) { ctx.setLineDash([]); ctx.globalAlpha = 1; pixRing(ctx, m.x, m.y, r, r, '#ff5a3a', 0.9, 1, 36, G.t); pixRing(ctx, m.x, m.y, r - 2, r - 2, '#7a1a20', 0.6, 1); break; } ctx.beginPath(); ctx.arc(m.x, m.y, r, 0, TAU); ctx.stroke(); } ctx.setLineDash([]); ctx.globalAlpha = 1; } else if (e.t < 3.9) for (const [x, y] of gems(m, e.t)) { ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 1, 6, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
+    over(ctx, e, m) { if (e.t > 3.9) return; const k = Math.min(1, e.t / 0.7); for (const [x, y] of gems(m, e.t).sort((a, b) => a[1] - b[1])) { if (itemRise(ctx, 'crystalsP', x, y + 1, k)) { if (k >= 1) fxLoop(ctx, 'twinkle', '#ff9ad0', x + 4, y - 14, { s: 0.3, ph: x % 12 }); continue; } ctx.globalAlpha = 0.3; ctx.fillStyle = '#ff9ad0'; ctx.beginPath(); ctx.arc(x, y - 9, 9 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; prism(ctx, x, y - 2, 7, Math.max(3, Math.round(15 * k)), GEM.rose); } },
   },
 
   throw: { // 0.6s to aim, then the shield flies its path, and comes straight home
@@ -208,7 +209,8 @@ export const MOVES = {
     },
     ground(ctx, e) { const c = pathOf(e, SHIELD, 3, 4); if (e.t < 0.6) dashes(ctx, c.pts, e.t / 0.6); const q = shieldAt(e); if (q) { if (!q.home) { ctx.globalAlpha = 0.3; dashes(ctx, c.pts, 0.2); } ctx.globalAlpha = 0.35; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(q.x, q.y + 1, 8, 4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
     over(ctx, e) { const q = shieldAt(e); if (!q) return; const w = Math.max(2, Math.abs(Math.cos(e.t * 14)) * 9), x = Math.round(q.x), y = Math.round(q.y - 9);
-      for (const [r, col] of [[1, OUT], [0, '#8a8ec8'], [-2, '#e8ccff'], [-4, '#ffffff']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, w + r), 9 + r, 0, 0, TAU); ctx.fill(); } },
+      if (fxLoop(ctx, 'hex', '#c08aff', x, y, { s: 0.3, sy: 1 })) { ctx.save(); ctx.translate(x, y); ctx.scale(w / 9, 1); itemAt(ctx, 'lens', 0, 0, { s: 0.9 }); ctx.restore(); return; }
+            for (const [r, col] of [[1, OUT], [0, '#8a8ec8'], [-2, '#e8ccff'], [-4, '#ffffff']]) { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y, Math.max(1, w + r), 9 + r, 0, 0, TAU); ctx.fill(); } },
   },
 };
 const SNAP = 2.35, ROLL = 480, BEAM = 440, SHIELD = 430, SLAMS = [0.85, 1.6, 2.3];
@@ -244,10 +246,10 @@ export const moveGround = (ctx, e) => { if (e.mv && MOVES[e.state]) { MOVES[e.st
 export const moveOver = (ctx, e) => { if (e.mv && MOVES[e.state]) { MOVES[e.state].over?.(ctx, e, e.mv); ctx.globalAlpha = 1; } };
 
 // ---------------- drawing bits
-export function dashes(ctx, pts, k) { ctx.globalAlpha = 0.35 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = k > 0.75 ? 2 : 1; ctx.setLineDash([4, 3]); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+export function dashes(ctx, pts, k) { if (warnTrail(ctx, pts, k, ctx.globalAlpha)) return; ctx.globalAlpha = 0.35 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = k > 0.75 ? 2 : 1; ctx.setLineDash([4, 3]); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
 export function route(ctx, pts, w, k, al) { // a wide lane along a path, filling in
-  ctx.lineJoin = 'round'; for (const [lw, col, a] of [[w, '#ff3a2a', 0.12 + 0.2 * Math.min(1, k)], [1, '#ff6a4a', 0.7]]) { ctx.globalAlpha = a * al; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); }
+  ctx.lineJoin = 'round'; for (const [lw, col, a] of [[w, '#ff3a2a', 0.12 + 0.2 * Math.min(1, k)], [1, '#ff6a4a', 0.7]]) { ctx.globalAlpha = a * al; ctx.strokeStyle = col; if (FA.on && lw > 1) { ctx.strokeStyle = hatchFill(ctx); ctx.globalAlpha = (0.3 + 0.35 * Math.min(1, k)) * al; ctx.lineCap = 'round'; } else if (FA.on) { ctx.lineCap = 'butt'; warnTrail(ctx, pts, Math.min(1, k), al); continue; } ctx.lineWidth = lw; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); }
   ctx.lineJoin = 'miter'; ctx.globalAlpha = 1;
 }
-function light(ctx, ax, ay, bx, by, k) { for (const [lw, c, a] of [[9, '#7fe8ff', 0.25], [5, '#7fe8ff', 0.8], [2, '#ffffff', 1]]) { ctx.globalAlpha = a * k; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); } ctx.globalAlpha = 1; }
-function thread(ctx, ax, ay, bx, by, k) { for (const [lw, c, a] of [[4, '#b77bff', 0.3], [1, '#ffffff', 1]]) { ctx.globalAlpha = a * k; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); } ctx.globalAlpha = 1; }
+function light(ctx, ax, ay, bx, by, k) { if (fxBeam(ctx, ax, ay, bx, by, 3, '#7fe8ff', k)) return; for (const [lw, c, a] of [[9, '#7fe8ff', 0.25], [5, '#7fe8ff', 0.8], [2, '#ffffff', 1]]) { ctx.globalAlpha = a * k; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); } ctx.globalAlpha = 1; }
+function thread(ctx, ax, ay, bx, by, k) { if (FA.on) { ctx.globalAlpha = 0.5 * k; pixLine(ctx, ax, ay, bx, by, '#6a3aa8', 3); ctx.globalAlpha = k; pixLine(ctx, ax, ay, bx, by, '#ffffff'); ctx.globalAlpha = 1; return; } for (const [lw, c, a] of [[4, '#b77bff', 0.3], [1, '#ffffff', 1]]) { ctx.globalAlpha = a * k; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); } ctx.globalAlpha = 1; }

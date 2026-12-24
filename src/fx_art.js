@@ -101,8 +101,8 @@ export function fxBeam(ctx, x0, y0, x1, y1, w, p, a = 1) {
     const s = Math.min(seg, L - i), n = (Math.sin((i / seg + t) * 12.9898) * 43758.5) % 1, j = Math.abs(n) > 0.6 ? 1 : 0;
     ctx.globalAlpha = a0 * a * 0.3; ctx.fillStyle = c[0]; ctx.fillRect(i, -W - 2 - j, s, W * 2 + 4 + j * 2);
     ctx.globalAlpha = a0 * a; ctx.fillStyle = c[1]; ctx.fillRect(i, -W - j, s, W * 2 + j * 2);
-    ctx.fillStyle = c[2]; ctx.fillRect(i, -Math.max(1, W * 0.6), s, Math.max(1, W * 0.6) * 2);
-    ctx.fillStyle = '#ffffff'; ctx.fillRect(i, -Math.max(0.5, W * 0.3), s, Math.max(1, W * 0.6));
+    const lt = W > 6 ? W * 0.42 : W * 0.6; ctx.fillStyle = c[2]; ctx.fillRect(i, -Math.max(1, lt), s, Math.max(1, lt) * 2);
+    const wh = W > 6 ? W * 0.16 : W * 0.3; ctx.fillStyle = '#ffffff'; ctx.fillRect(i, -Math.max(0.5, wh), s, Math.max(1, wh * 2));
   }
   ctx.fillStyle = c[3]; for (let i = 0; i < L / 26; i++) { const q = ((i * 37 + G.t * 420) % L), o = ((i * 5) % 3 - 1) * (W + 2); ctx.fillRect(q, Math.round(o), 5, 1); }
   ctx.restore(); ctx.globalAlpha = a0; return true;
@@ -192,4 +192,39 @@ export function itemOn(ctx, n, x, y, o) { // standing on x,y
 export function itemTall(ctx, n, x, y, o) {
   const im = ITEM[n]; if (!im) return false; const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - im.height + 6 && Math.abs(p.x - x) < im.width / 2;
   if (hid) ctx.globalAlpha *= 0.5; itemOn(ctx, n, x, y, o); if (hid) ctx.globalAlpha = 1; return true;
+}
+// the top part of a thing coming up out of the floor (k 0..1)
+export function itemRise(ctx, n, x, y, k, o) {
+  const im = o?.dye ? dyed(n, o.dye, o.dyeA ?? 0.4) : ITEM[n]; if (!im) return false; const s = o?.s ?? 1, h = Math.round(im.height * Math.max(0, Math.min(1, k))); if (h < 1) return true;
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y) + 1); if (o?.flip) ctx.scale(-1, 1); ctx.drawImage(im, 0, 0, im.width, h, -im.width * s / 2, -h * s, im.width * s, h * s); ctx.restore(); return true;
+}
+// a monster's swing: sweeps across the arc it hits. k 0..1
+export function fxSwipe(ctx, x, y, a, half, R, sq, k, w, p, dir = 1) {
+  if (!FA.on) return false; if (k >= 1) return true;
+  const h = Math.min(1, k * 2.4); ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(1, sq);
+  fxSlash(ctx, 0, 0, R, a - half * dir, a + (h * 2 - 1) * half * dir, w, p, Math.min(1, (1 - k) * 1.8), 0.5); ctx.restore(); return true;
+}
+// a wave rolling out along the floor, from angle a0 to a1: a band with flames, ice or water standing on it
+const CREST = { flame: [0.3, 0, 12], darkfire: [0.2, 0, 12], icespike: [0.34, 3, 3], splash: [0.24, 2, 4], earthspike: [0.24, 3, 3], thornspikes: [0.7] };
+export function fxCrest(ctx, kind, p, x, y, i, s = 1) {
+  const c = CREST[kind]; if (c.length === 1) return itemOn(ctx, kind, x, y + 2, { s: c[0] * s, flip: i % 2 });
+  return fxAt(ctx, kind, p, c[1] + Math.floor(G.t * 16 + i * 5) % c[2], x, y, { s: c[0] * s * (0.85 + 0.3 * Math.abs(Math.sin(i * 2.7))), flip: i % 2 === 1 });
+}
+export function fxWave(ctx, x, y, R, ry, a0, a1, p, kind, f = 1) {
+  if (!FA.on) return false; if (f <= 0 || R < 1) return true;
+  const c = shades(p), g = ctx.globalAlpha, n = Math.max(6, Math.ceil(R * Math.abs(a1 - a0)));
+  for (const [w, col, al, o] of [[9, c[0], 0.35, 0], [5, c[0], 0.8, 0], [3, c[1], 1, 0], [1, c[2], 1, 1]]) { ctx.globalAlpha = g * al * f; ctx.fillStyle = col; for (let i = 0; i <= n; i += w > 4 ? 3 : 1) { const q = a0 + (a1 - a0) * i / n; ctx.fillRect(Math.round(x + Math.cos(q) * (R - o) - w / 2), Math.round(y + Math.sin(q) * (ry - o) - w / 2), w, w); } }
+  ctx.globalAlpha = g * f; const m = Math.max(3, Math.round(R * Math.abs(a1 - a0) / 13)), L = [];
+  for (let i = 0; i <= m; i++) { const q = a0 + (a1 - a0) * i / m; L.push([x + Math.cos(q) * R, y + Math.sin(q) * ry, i]); }
+  L.sort((u, v) => u[1] - v[1]); for (const [X, Y, i] of L) fxCrest(ctx, kind, p, X, Y, i); ctx.globalAlpha = g; return true;
+}
+export const hatchFill = ctx => hatching(ctx);
+// where something will travel: little arrowheads running along the path
+export function warnTrail(ctx, pts, k, a = 1) {
+  if (!FA.on) return false; const c = shades(warnPal(k)); let left = (G.t * 34) % 10; ctx.globalAlpha = (0.45 + 0.5 * k) * a;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], dx = pts[i][0] - x0, dy = pts[i][1] - y0, l = Math.hypot(dx, dy); if (l < 0.5) continue; const u = dx / l, v = dy / l;
+    for (; left < l; left += 10) { const X = x0 + u * left, Y = y0 + v * left; for (const s of [-1, 1]) pixLine(ctx, X, Y, X - u * 3 - v * s * 3, Y - v * 3 + u * s * 3, c[1]); ctx.fillStyle = c[2]; ctx.fillRect(Math.round(X), Math.round(Y), 1, 1); } left -= l;
+  }
+  ctx.globalAlpha = 1; return true;
 }

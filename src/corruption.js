@@ -18,6 +18,7 @@ import { spark, ring, addText, banner, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { OUT, CRYSTALS } from './sprites.js';
 import { zoneAt, free } from './world.js';
+import { FA, fxLoop, itemAt } from './fx_art.js';
 import { ctxRun, knight, isClient, toHost, hostHandlers } from './net.js';
 import { lockRoom, lockedRoom, reviveAll } from './room.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
@@ -131,13 +132,18 @@ const REMAINS = {
     const fade = t.eaten ? Math.max(0, 1 - t.t / 0.4) : Math.min(1, (t.life - t.t) / 2);
     if (fade <= 0) return;
     ctx.globalAlpha = fade;
+    if (FA.on && FA.items) { // a heart of moonlight, floating over a pool of it
+      const P = { dark: '#2a0f4a', mid: '#7a2ae0', light: '#e0b8ff' }, bob = Math.round(Math.sin(G.t * 3 + t.seed) * 1.5), beat = 1 + 0.12 * Math.max(0, Math.sin(G.t * 6 + t.seed)) ** 4;
+      fxLoop(ctx, 'pool', P, x, y, { s: 0.55, sy: 0.5, ph: t.seed * 2 }); if (!t.eaten) fxLoop(ctx, 'darkfire', P, x, y + 1, { s: 0.2, a: 0.75, ph: t.seed * 3 });
+      itemAt(ctx, 'heartgem', x, y - 11 + bob - (t.eaten ? t.t * 30 : 0), { s: beat }); if (!t.eaten && Math.random() < 0.2) G.particles.push({ x: x + rand(-6, 6), y, z: rand(0, 6), vx: 0, vy: 0, vz: rand(8, 16), grav: -4, life: 0.8, max: 0.8, color: VIOLET, size: 1, _s: 1 });
+    } else {
     ctx.fillStyle = VIOLET_D; ctx.beginPath(); ctx.ellipse(x, y, 9, 4, 0, 0, TAU); ctx.fill(); // a pool of moonlight
     ctx.fillStyle = '#6a2ab0'; ctx.beginPath(); ctx.ellipse(x, y, 6, 2.5, 0, 0, TAU); ctx.fill();
     const pulse = Math.floor(G.t * 4 + t.seed) % 2;
     ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 6, 7, 6); // the glowing heart it left behind
     ctx.fillStyle = pulse ? VIOLET : '#8a3aff'; ctx.fillRect(x - 2, y - 5, 5, 4);
     ctx.fillStyle = VIOLET_L; ctx.fillRect(x - 1, y - 5, 1, 1);
-    if (!t.eaten && Math.random() < 0.2) G.particles.push({ x: x + rand(-5, 5), y, z: rand(0, 4), vx: 0, vy: 0, vz: rand(8, 16), grav: -4, life: 0.8, max: 0.8, color: VIOLET, size: 1, _s: 1 });
+    if (!t.eaten && Math.random() < 0.2) G.particles.push({ x: x + rand(-5, 5), y, z: rand(0, 4), vx: 0, vy: 0, vz: rand(8, 16), grav: -4, life: 0.8, max: 0.8, color: VIOLET, size: 1, _s: 1 }); }
     ctx.globalAlpha = 1;
     if (!t.eaten && G.interact?.t === t) pixelText(ctx, 'HEALS ' + Math.round(30 * (1 + (treeStats().devour || 0))) + '% HP  +CORRUPTION', x, y - 32, VIOLET_L);
   },

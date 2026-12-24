@@ -11,6 +11,7 @@ import { blessStats } from './blessings.js';
 import { goldScale } from './forge.js';
 import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
 import { artFrame, noteDrawn } from './art.js';
+import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxSlash, fxSwipe, fxWave, itemAt, itemOn, playFx, pixLine, pixRing, warnCircle, warnRect, warnWedge, warnTrail } from './fx_art.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
@@ -87,6 +88,7 @@ const SHOCK = {
 };
 function drawShockwave(ctx, q, maxR, P) {
   const R = q.R, ry = R / 1.6, f = Math.max(0, 1 - R / maxR), pulse = 0.75 + 0.25 * Math.sin(G.t * 28);
+  if (fxWave(ctx, q.x, q.y, R, ry, 0, TAU, { dark: P.rim[0], mid: P.rim[1], light: P.rim[2] }, P === SHOCK.quake ? 'flame' : P === SHOCK.frost ? 'icespike' : P.crest || 'icespike', Math.min(1, f * 1.8))) return;
   ctx.globalAlpha = 0.28 * f; ctx.strokeStyle = P.band; ctx.lineWidth = 12; // glowing danger band
   ctx.beginPath(); ctx.ellipse(q.x, q.y, R, ry, 0, 0, TAU); ctx.stroke();
   const rim = [[7, P.rim[0], 0.8], [4, P.rim[1], 1], [2, P.rim[2], pulse], [1, P.rim[3], pulse]];
@@ -1523,14 +1525,16 @@ export class Enemy {
     const w = this.warn;
     if (w && !this.dead && (['wind', 'dive', 'hop', 'charge', 'swing'].includes(this.state) || (this.kind === 'shadow' && ['aim', 'mirror'].includes(this.state) && !this.go))) {
       const k = clamp(w.k, 0, 1), red = k > 0.82 ? '#ff2a1a' : '#ff6a4a';
-      if (w.lane) {
+      if (w.lane && FA.on) warnRect(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), w.lane + this.r, w.w, k);
+      else if (w.lane) {
         const a = Math.atan2(this.dir.y, this.dir.x), L = w.lane + this.r;
         ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(a);
         ctx.globalAlpha = 0.14 + k * 0.26; ctx.fillStyle = '#ff3a2a'; ctx.fillRect(0, -w.w / 2, L * k, w.w);
         ctx.globalAlpha = 0.8; ctx.fillStyle = red; ctx.fillRect(0, -w.w / 2, L, 1); ctx.fillRect(0, w.w / 2 - 1, L, 1); ctx.fillRect(L - 1, -w.w / 2, 1, w.w);
         ctx.restore();
       }
-      if (w.arc) {
+      if (w.arc && FA.on) warnWedge(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), w.arc, w.R, k);
+      else if (w.arc) {
         const a = Math.atan2(this.dir.y, this.dir.x);
         ctx.globalAlpha = 0.14 + k * 0.28; ctx.fillStyle = '#ff3a2a';
         ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.ellipse(this.x, this.y, w.R * k, w.R * 0.62 * k, 0, a - w.arc, a + w.arc); ctx.closePath(); ctx.fill();
@@ -1538,7 +1542,8 @@ export class Enemy {
         ctx.beginPath(); ctx.ellipse(this.x, this.y, w.R, w.R * 0.62, 0, a - w.arc, a + w.arc); ctx.stroke();
       }
       if (w.land) warnEllipse(ctx, w.land[0], w.land[1], w.r, w.r * 0.6, k);
-      if (w.shots) {
+      if (w.shots && FA.on) for (let i = 0; i < w.shots; i++) { const a = w.a + (i - (w.shots - 1) / 2) * w.spread; warnTrail(ctx, [[this.x, this.y], [this.x + Math.cos(a) * w.len, this.y + Math.sin(a) * w.len]], k); }
+      else if (w.shots) {
         ctx.globalAlpha = 0.25 + k * 0.45; ctx.strokeStyle = red; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
         for (let i = 0; i < w.shots; i++) { const a = w.a + (i - (w.shots - 1) / 2) * w.spread; ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x + Math.cos(a) * w.len * k, this.y + Math.sin(a) * w.len * k); ctx.stroke(); }
         ctx.setLineDash([]);
@@ -1551,15 +1556,20 @@ export class Enemy {
       if (this.state === 'under' || this.state === 'surface' || this.state === 'dive' || this.state === 'sink') { // ripples and a fin cutting the water
         if (this.state === 'surface') warnEllipse(ctx, this.x, this.y, 26, 16, Math.min(1, this.t / 0.65));
         const x = Math.round(this.x), y = Math.round(this.y), r = 6 + (G.t * 10 % 4);
+        if (FA.on && FA.items) { // murky water boiling up around a fin
+          const W = { dark: '#14281c', mid: '#3f7050', light: '#a8d8a0' }; fxLoop(ctx, 'ripple', W, x, y, { s: 0.75, sy: 0.5, fps: 14 }); fxLoop(ctx, 'bubbles', W, x + 5, y + 2, { s: 0.35, ph: 4, fps: 14 });
+          itemOn(ctx, 'fin', x, y + 1, { flip: this.face < 0 });
+        } else {
         ctx.globalAlpha = 0.5; ctx.strokeStyle = '#86d84a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r + 3, (r + 3) * 0.5, 0, 0, TAU); ctx.stroke();
         ctx.globalAlpha = 1; ctx.fillStyle = '#24401c'; ctx.beginPath(); ctx.ellipse(x, y, 7, 3, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 6, 4, 5); ctx.fillStyle = '#86d84a'; ctx.fillRect(x - 1, y - 5, 2, 4); ctx.fillRect(x + 1, y - 3, 1, 2);
+        ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 6, 4, 5); ctx.fillStyle = '#86d84a'; ctx.fillRect(x - 1, y - 5, 2, 4); ctx.fillRect(x + 1, y - 3, 1, 2); }
       }
       if (this.state === 'up' && !this.spat) { // the spit it's about to fire
         const k = clamp(this.t / 0.7, 0, 1);
+        if (FA.on) for (let i = -1; i <= 1; i++) { const a = this.aimA + i * 0.3; warnTrail(ctx, [[this.x, this.y], [this.x + Math.cos(a) * 110, this.y + Math.sin(a) * 110]], k); } else {
         ctx.globalAlpha = 0.25 + k * 0.45; ctx.strokeStyle = k > 0.82 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
         for (let i = -1; i <= 1; i++) { const a = this.aimA + i * 0.3; ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x + Math.cos(a) * 110 * k, this.y + Math.sin(a) * 110 * k); ctx.stroke(); }
-        ctx.setLineDash([]); ctx.globalAlpha = 1;
+        ctx.setLineDash([]); ctx.globalAlpha = 1; }
       }
     }
     if (this.kind === 'revenant' && this.state === 'rushwind') warnLane(ctx, this.x, this.y, Math.atan2(this.dir.y, this.dir.x), 300 * 0.45 + this.r, this.r * 2 + 6, this.t / 0.75);
@@ -1581,10 +1591,11 @@ export class Enemy {
     if (this.kind === 'warden') {
       if (this.state === 'wind') { // cleave arc warning
         const k = Math.min(1, this.t / (0.75 * (this.phase === 2 ? 0.75 : 1)));
+        if (!warnWedge(ctx, this.x, this.y, this.swingA, 1.35, 66, k, 40 / 66)) {
         ctx.globalAlpha = 0.15 + k * 0.25; ctx.fillStyle = '#ff3a2a';
         ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.ellipse(this.x, this.y, 66 * k, 40 * k, 0, this.swingA - 1.35, this.swingA + 1.35); ctx.closePath(); ctx.fill();
         ctx.globalAlpha = 0.8; ctx.strokeStyle = '#ff6a4a'; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.ellipse(this.x, this.y, 66, 40, 0, this.swingA - 1.35, this.swingA + 1.35); ctx.stroke(); ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.ellipse(this.x, this.y, 66, 40, 0, this.swingA - 1.35, this.swingA + 1.35); ctx.stroke(); ctx.globalAlpha = 1; }
       }
       if ((this.state === 'crouch' || this.state === 'leap') && this.leapTo) {
         warnEllipse(ctx, this.leapTo.x, this.leapTo.y, 52, 30, this.state === 'leap' ? Math.min(1, this.t / 0.75) : 0.1);
@@ -1598,6 +1609,7 @@ export class Enemy {
       }
       for (const w of this.waves || []) { // the rolling water
         const f = Math.max(0, 1 - w.R / 300);
+        if (fxWave(ctx, w.x, w.y, w.R, w.R * 0.62, w.a - w.half, w.a + w.half, { dark: '#1d4a66', mid: '#3f8fc0', light: '#c8f4ff' }, 'splash', Math.min(1, f * 1.7))) continue;
         for (const [lw, col, al] of [[7, '#1d4a66', 0.6], [4, '#3f8fc0', 0.85], [2, '#7fe8ff', 1], [1, '#e8fbff', 1]]) {
           ctx.globalAlpha = al * f; ctx.strokeStyle = col; ctx.lineWidth = lw;
           ctx.beginPath(); ctx.ellipse(w.x, w.y - (lw === 1 ? 2 : 0), w.R, w.R * 0.62, 0, w.a - w.half, w.a + w.half); ctx.stroke();
@@ -1608,28 +1620,32 @@ export class Enemy {
     if (this.kind === 'hound') {
       if (this.state === 'aimcharge' || this.state === 'charge') { // the lane it's about to run down
         const k = this.state === 'charge' ? 1 : Math.min(1, this.t / 0.85), a = Math.atan2(this.dir.y, this.dir.x);
+        if (!warnRect(ctx, this.x, this.y, a, 340, this.r * 2, this.state === 'charge' ? 0.3 : k)) {
         ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(a);
         ctx.globalAlpha = this.state === 'charge' ? 0.12 : 0.12 + k * 0.2; ctx.fillStyle = '#ff3a2a'; ctx.fillRect(0, -this.r, 340, this.r * 2);
         ctx.globalAlpha = 0.7; ctx.fillStyle = '#ff6a4a'; ctx.fillRect(0, -this.r, 340 * k, 1); ctx.fillRect(0, this.r - 1, 340 * k, 1);
-        ctx.restore(); ctx.globalAlpha = 1;
+        ctx.restore(); ctx.globalAlpha = 1; }
       }
       if ((this.state === 'crouch' || this.state === 'leap') && this.leapTo) warnEllipse(ctx, this.leapTo.x, this.leapTo.y, 36, 22, this.state === 'leap' ? Math.min(1, this.t / 0.5) : 0.1);
       const rage = this.phase === 2 ? 0.75 : 1, hot = this.phase === 2 ? ['#ff6a4a', '#ffd0a0', '#b0302a'] : ['#7fe8ff', '#e8fbff', '#2f9fbf'];
       if (this.state === 'breathwind') warnCone(ctx, this.x, this.y, this.breathA, 0.42, 98, this.t / (0.7 * rage));
-      if (this.state === 'breath') { // the breath itself, flickering
+      if (this.state === 'breath' && FA.on) { const P = { dark: hot[2], mid: hot[0], light: hot[1] }; for (const o of [-0.26, 0.26, 0]) fxLoop(ctx, 'breath', P, this.x + Math.cos(this.breathA) * 6, this.y - 8, { rot: Math.atan2(Math.sin(this.breathA + o) * 0.62, Math.cos(this.breathA + o)), s: 0.95, fps: 20, ph: o * 20 + 6 }); }
+      else if (this.state === 'breath') { // the breath itself, flickering
         ctx.globalAlpha = 0.22 + 0.1 * Math.sin(G.t * 40); ctx.fillStyle = hot[0];
         ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.ellipse(this.x, this.y, 98, 98 * 0.62, 0, this.breathA - 0.42, this.breathA + 0.42); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
       }
       if (this.state === 'under' || this.state === 'surface' || (this.state === 'dig' && this.t > 0.3)) { // the dirt mound moving under the floor
         if (this.state === 'surface') warnEllipse(ctx, this.x, this.y, 40, 24, Math.min(1, this.t / (0.6 * rage)));
         const x = Math.round(this.x), y = Math.round(this.y), wob = Math.sin(G.t * 30) > 0 ? 1 : 0;
+        if (FA.items) { itemOn(ctx, 'dirt', x, y + 5 - wob); fxLoop(ctx, 'flame', { dark: hot[2], mid: hot[0], light: hot[1] }, x, y - 4 - wob, { s: 0.22 }); } else {
         ctx.fillStyle = '#2a2438'; ctx.beginPath(); ctx.ellipse(x, y, 11, 5, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#5a5066'; ctx.beginPath(); ctx.ellipse(x, y - 1 - wob, 9, 4, 0, 0, TAU); ctx.fill();
         ctx.fillStyle = '#8c7f78'; ctx.fillRect(x - 4, y - 4 - wob, 3, 1); ctx.fillRect(x + 2, y - 3 - wob, 2, 1);
-        ctx.fillStyle = hot[0]; ctx.fillRect(x - 1, y - 3 - wob, 1, 1); ctx.fillRect(x + 4, y - 2, 1, 1); // ghost-fire leaking out
+        ctx.fillStyle = hot[0]; ctx.fillRect(x - 1, y - 3 - wob, 1, 1); ctx.fillRect(x + 4, y - 2, 1, 1); } // ghost-fire leaking out
       }
       for (const f of this.fires || []) { // ghost-fire left by a frenzied charge
         const a = Math.min(1, (f.life - f.t) / 0.5), x = Math.round(f.x), y = Math.round(f.y), fl = Math.floor(G.t * 12 + x) % 3;
+        if (fxLoop(ctx, 'flame', { dark: hot[2], mid: hot[0], light: hot[1] }, x, y + 3, { s: 0.36, a, ph: x % 12, flip: x % 2 > 0 })) continue;
         ctx.globalAlpha = 0.3 * a; ctx.fillStyle = hot[2]; ctx.beginPath(); ctx.ellipse(x, y, 8, 4, 0, 0, TAU); ctx.fill();
         ctx.globalAlpha = a; ctx.fillStyle = hot[0]; ctx.fillRect(x - 2, y - 3 - fl, 2, 3 + fl); ctx.fillRect(x + 1, y - 2, 2, 2);
         ctx.fillStyle = hot[1]; ctx.fillRect(x - 1, y - 2 - fl, 1, 1);
@@ -1645,6 +1661,7 @@ export class Enemy {
     }
     if (this.kind === 'archer' && this.state === 'aim') { // aim line
       const a = this.aimA, locked = this.t >= 0.45;
+      if (warnTrail(ctx, [[this.x, this.y - 8], [this.x + Math.cos(a) * 220, this.y - 8 + Math.sin(a) * 220]], locked ? 1 : 0.2)) return;
       ctx.strokeStyle = locked ? '#ff4d6d' : '#ffb347'; ctx.globalAlpha = locked ? 0.7 : 0.35; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(this.x, this.y - 8); ctx.lineTo(this.x + Math.cos(a) * 220, this.y - 8 + Math.sin(a) * 220); ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -1669,6 +1686,7 @@ export class Enemy {
     if (this.kind === 'shadow') { G.drawShadowEnemy?.(ctx, this); return; } // a knight's shadow (corruption.js)
     if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc
       const k = Math.min(1, b.t / b.fall), bx = Math.round(b.x0 + (b.x - b.x0) * k), by = Math.round(b.y0 + (b.y - b.y0) * k - Math.sin(k * Math.PI) * 46 - 8);
+      if (fxLoop(ctx, 'firebolt', '#ff7a2a', bx, by, { s: 0.6, rot: Math.atan2(b.y - b.y0 - Math.cos(k * Math.PI) * 144, b.x - b.x0), fps: 18 })) continue;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 3, by - 3, 6, 6); ctx.fillStyle = '#a3301d'; ctx.fillRect(bx - 2, by - 2, 4, 4); ctx.fillStyle = '#ffd34a'; ctx.fillRect(bx - 1, by - 4 - (Math.floor(G.t * 12) % 2), 2, 2);
     }
     if (this.kind === 'lurker' && ['under', 'surface', 'dive', 'sink'].includes(this.state) && !(this.state === 'dive' && this.t < 0.25) && !(this.state === 'sink' && this.t < 0.2)) return; // under the floor
@@ -1752,13 +1770,15 @@ export class Enemy {
     if (this.kind === 'golem') this.drawGolemFx(ctx, img);
     if (this.kind === 'revenant' && this.slashT > 0) { // crackling slash arc
       const a = Math.atan2(this.dir.y, this.dir.x);
+      if (!fxSwipe(ctx, this.x, this.y - 9, a, 1.2, 34, 0.67, 1 - this.slashT / 0.15, 8, '#f2d43a', this.face)) {
       ctx.strokeStyle = '#fffbc2'; ctx.globalAlpha = Math.max(0, this.slashT / 0.15); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(this.x, this.y - 9, 30, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y - 9, 30, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1; }
     }
     if (this.kind === 'skeleton' && this.state === 'slash') { // slash arc
       const a = Math.atan2(this.dir.y, this.dir.x);
+      if (!fxSwipe(ctx, this.x, this.y - 8, a, 1.1, 27, 0.67, this.t / 0.15, 6, { dark: '#5a5870', mid: '#b8b4c8', light: '#ffffff' }, this.face)) {
       ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - this.t / 0.15); ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, 24, 16, 0, a - 1.1, a + 1.1); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, 24, 16, 0, a - 1.1, a + 1.1); ctx.stroke(); ctx.globalAlpha = 1; }
     }
     if (this.prop) return;
 
@@ -1766,7 +1786,8 @@ export class Enemy {
     if (this.stun > 0.25) {
       for (let i = 0; i < 2; i++) {
         const a = G.t * 8 + i * Math.PI;
-        ctx.fillStyle = '#ffe066';
+        { const X = Math.round(this.x + Math.cos(a) * 7), Y = Math.round(top - 2 + Math.sin(a) * 2.5); ctx.fillStyle = '#8a4a1a'; ctx.fillRect(X - 1, Y - 1, 3, 3); ctx.fillStyle = '#ffd34a'; ctx.fillRect(X - 1, Y, 3, 1); ctx.fillRect(X, Y - 1, 1, 3); }
+        ctx.fillStyle = '#fff6c0';
         ctx.fillRect(Math.round(this.x + Math.cos(a) * 6), Math.round(top - 2 + Math.sin(a) * 2), 1, 1);
       }
     }
@@ -1783,29 +1804,33 @@ export class Enemy {
     const e = this.eyePos(), hot = this.phase === 3 ? '#ff9ae0' : '#9fe8ff';
     if (this.state === 'eyecharge') { // thin aiming line, flickering faster as it locks
       const end = this.traceBeam(e, this.beamA), on = this.t > 0.6 ? Math.floor(this.t * 20) % 2 : 1;
-      if (on) { ctx.globalAlpha = 0.6; ctx.strokeStyle = this.t > 0.6 ? '#ff6a4a' : hot; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(end.x, end.y); ctx.stroke(); ctx.globalAlpha = 1; }
+      if (on && FA.on) { ctx.globalAlpha = 0.8; pixLine(ctx, e.x, e.y, end.x, end.y, this.t > 0.6 ? '#ff6a4a' : hot); ctx.globalAlpha = 1; fxLoop(ctx, 'sigil', this.t > 0.6 ? '#ff5a3a' : hot, end.x, end.y, { s: 0.35, sy: 0.6 }); }
+      else if (on) { ctx.globalAlpha = 0.6; ctx.strokeStyle = this.t > 0.6 ? '#ff6a4a' : hot; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(end.x, end.y); ctx.stroke(); ctx.globalAlpha = 1; }
       ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(G.t * 30); ctx.fillRect(e.x - 2, e.y - 1, 4, 3); ctx.globalAlpha = 1;
     }
     if (this.state === 'beam' && this.beamEnd) { // the beam: glow, colored body, white-hot core
       const b = this.beamEnd, w = 3 + Math.sin(G.t * 40);
+      if (fxBeam(ctx, e.x, e.y, b.x, b.y, w + 1, hot)) { fxAt(ctx, 'hit', hot, 1 + Math.floor(G.t * 24) % 3, b.x, b.y, { s: 0.8 }); fxAt(ctx, 'hit', hot, 2, e.x, e.y, { s: 0.45 }); fxLoop(ctx, 'sparks', hot, b.x, b.y, { s: 0.6, fps: 24 }); } else {
       ctx.lineCap = 'round';
       ctx.globalAlpha = 0.35; ctx.strokeStyle = hot; ctx.lineWidth = w + 6; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.globalAlpha = 1; ctx.strokeStyle = hot; ctx.lineWidth = w + 1; ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, w - 2); ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(b.x, b.y); ctx.stroke();
       ctx.lineCap = 'butt';
       ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(b.x, b.y, 4 + Math.random() * 2, 0, TAU); ctx.fill();
-      ctx.globalAlpha = 0.5; ctx.fillStyle = hot; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 9, 5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.5; ctx.fillStyle = hot; ctx.beginPath(); ctx.ellipse(b.x, b.y + 2, 9, 5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
     }
     if (this.shield) { // shimmering crystal shell
       const cx = this.x, cy = this.y - (img.tall || img.height) / 2, SX = img.px ? 52 : 30, SY = img.px ? 48 : 26;
+      if (!fxLoop(ctx, 'hex', '#7fd8ff', cx, cy, { s: SX / 42, sy: SY / SX, a: 0.7 })) {
       ctx.globalAlpha = 0.18 + 0.06 * Math.sin(G.t * 5); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.ellipse(cx, cy, SX, SY, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.8; ctx.strokeStyle = '#c4f5ff'; ctx.lineWidth = 1;
       for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + G.t * 0.6; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * SX, cy + Math.sin(a) * SY); ctx.lineTo(cx + Math.cos(a + TAU / 6) * SX, cy + Math.sin(a + TAU / 6) * SY); ctx.stroke(); }
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1; }
     }
     for (const r of this.rocks) { // falling boulders
       if (r.t <= 0) continue;
       const h = r.done ? 0 : Math.max(0, (r.fall - r.t) * 260), x = Math.round(r.x), y = Math.round(r.y - h - 5);
+      if (FA.items) { r.done ? fxOnce(ctx, 'debris', '#7a7490', (r.t - r.fall) / 0.25, r.x, r.y - 4, { s: 0.8 }) : itemAt(ctx, 'boulder2', x, y - 2, { rot: r.t * 7 }); continue; }
       if (r.done) { ctx.globalAlpha = Math.max(0, 1 - (r.t - r.fall) / 0.25); }
       ctx.fillStyle = OUT; ctx.fillRect(x - 5, y - 4, 11, 9); ctx.fillRect(x - 4, y - 5, 9, 11);
       ctx.fillStyle = '#5a5470'; ctx.fillRect(x - 4, y - 3, 9, 7); ctx.fillRect(x - 3, y - 4, 7, 9);
@@ -1832,16 +1857,19 @@ export class Enemy {
     const s = this.state, t = this.t, f = this.face, eyeX = this.x + f * 3, eyeY = this.y - this.z - 49;
     if (s === 'intro' && wd.rise < 1) { // water pouring off it as it rises
       for (let i = 0; i < 2; i++) G.particles.push({ x: this.x + rand(-14, 14), y: this.y + rand(-2, 2), z: 2, vx: rand(-40, 40), vy: rand(-10, 10), vz: rand(30, 80), grav: 260, life: 0.4, max: 0.4, color: Math.random() < 0.5 ? '#7fe8ff' : '#3f6f8a', size: 1 });
-      ctx.globalAlpha = 0.5; ctx.strokeStyle = '#9fe0ff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 18 + Math.sin(t * 9) * 3, 7, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
+      if (!fxLoop(ctx, 'ripple', '#5fb0d8', this.x, this.y, { s: 1.1, sy: 0.45 })) { ctx.globalAlpha = 0.5; ctx.strokeStyle = '#9fe0ff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 18 + Math.sin(t * 9) * 3, 7, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     }
-    if (s === 'cleave' && t < 0.2) { // the swing's trail
+    const WP = this.phase === 2 ? { dark: '#6a1020', mid: '#ff5a5a', light: '#ffe0d8' } : { dark: '#1d4a66', mid: '#7fc8e8', light: '#f0fcff' };
+    if (s === 'cleave' && fxSwipe(ctx, this.x, this.y - 12, this.swingA, 1.3, 66, 0.6, t / 0.24, 18, WP, f)) { /* painted */ }
+    else if (s === 'cleave' && t < 0.2) { // the swing's trail
       const k = t / 0.2, a = this.swingA;
       ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 12, 56, 34, 0, a - 1.3, a - 1.3 + 2.6 * Math.min(1, k * 2.5)); ctx.stroke();
       ctx.strokeStyle = '#9fe0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(this.x, this.y - 12, 48, 29, 0, a - 1.2, a - 1.2 + 2.4 * Math.min(1, k * 2.5)); ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    if (s === 'spin') { // a full circle of steel
+    if (s === 'spin' && FA.on) { const h = this.swingA + f * t / 0.42 * TAU * 1.4; ctx.save(); ctx.translate(this.x, this.y - 10); ctx.scale(1, 0.62); fxSlash(ctx, 0, 0, 66, h - f * 5, h, 16, WP, Math.min(1, 2 * (1 - t / 0.42)), 0.6); ctx.restore(); }
+    else if (s === 'spin') { // a full circle of steel
       ctx.globalAlpha = 0.7 * (1 - t / 0.42); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 10, 58, 36, 0, 0, TAU); ctx.stroke();
       ctx.strokeStyle = '#9fe0ff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(this.x, this.y - 10, 50, 31, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
@@ -1852,9 +1880,10 @@ export class Enemy {
     }
     if (s === 'tidewind' || s === 'summon' || s === 'volley') { // power gathering: glowing eyes and a swirl
       const k = Math.min(1, t / 0.8), col = s === 'summon' ? '#7dff9a' : '#7fe8ff';
+      if (fxLoop(ctx, 'sigil', col, this.x, this.y, { s: 0.9 * k, sy: 0.5, a: 0.8 })) { fxLoop(ctx, 'motes', col, this.x, this.y - 18, { s: 1.2, a: k }); fxLoop(ctx, 'runes', col, this.x, this.y - 30, { s: 1, a: k * 0.8 }); } else {
       ctx.globalAlpha = 0.5 * k; ctx.strokeStyle = col; ctx.lineWidth = 1;
       for (let i = 0; i < 3; i++) { const r = 22 - i * 5 + Math.sin(t * 8 + i) * 2, st = t * (4 + i) * f; ctx.beginPath(); ctx.ellipse(this.x, this.y - 18, r, r * 0.45, 0, st, st + 2.5); ctx.stroke(); }
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1; }
     }
     if (this.phase === 2 || s === 'tidewind' || s === 'spinwind' || s === 'thrustwind' || s === 'wind') { // eye glow
       const col = this.phase === 2 ? '#ff4d5e' : '#7fe8ff';
@@ -1898,6 +1927,7 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 // A danger lane (a rectangle from x,y along angle a) and a danger cone, filling in as k goes 0 -> 1.
 function warnLane(ctx, x, y, a, len, w, k) {
+  if (warnRect(ctx, x, y, a, len, w, k)) return;
   k = clamp(k, 0, 1);
   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
   ctx.globalAlpha = 0.14 + k * 0.26; ctx.fillStyle = '#ff3a2a'; ctx.fillRect(0, -w / 2, len * k, w);
@@ -1905,6 +1935,7 @@ function warnLane(ctx, x, y, a, len, w, k) {
   ctx.restore(); ctx.globalAlpha = 1;
 }
 function warnCone(ctx, x, y, a, half, R, k) {
+  if (warnWedge(ctx, x, y, a, half, R, k)) return;
   k = clamp(k, 0, 1);
   ctx.globalAlpha = 0.14 + k * 0.28; ctx.fillStyle = '#ff3a2a';
   ctx.beginPath(); ctx.moveTo(x, y); ctx.ellipse(x, y, R * k, R * 0.62 * k, 0, a - half, a + half); ctx.closePath(); ctx.fill();
@@ -1913,6 +1944,7 @@ function warnCone(ctx, x, y, a, half, R, k) {
   ctx.globalAlpha = 1;
 }
 function warnEllipse(ctx, x, y, rx, ry, k) {
+  if (warnCircle(ctx, x, y, rx, ry, k)) return;
   ctx.globalAlpha = 0.18 + k * 0.25;
   ctx.fillStyle = '#ff3a2a';
   ctx.beginPath(); ctx.ellipse(x, y, rx * k, ry * k, 0, 0, TAU); ctx.fill();
@@ -1942,7 +1974,7 @@ export function updateProjectiles(dt) {
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     if (Math.random() < 0.6) G.particles.push({ x: b.x, y: b.y, z: b.z, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: b.color, size: 1, _s: 1 }); // (each browser makes its own trail)
     if (solidAt(b.x, b.y) || b.life <= 0) {
-      b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60);
+      b.dead = true; spark(b.x, b.y, b.z, b.color, 5, 60); if (b.owner === 'enemy') playFx('hit', b.x, b.y - b.z, b.color, { life: 0.25, s: 0.4 });
       if (b.look === 'heavenpiercer' && !b.ghost && G.arrowHit && (b.bursts || 0) < 4) { const hk = arrowKnight(b); G.ctxRun ? G.ctxRun(hk, () => G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null), { diff: true }) : G.arrowHit(b.look, b.x, b.y, b.dmg, !!b.power, null); } // (it bursts into light wherever it ends)
       continue;
     }
@@ -1997,6 +2029,7 @@ export function drawProjectile(ctx, b) {
     ctx.rotate(Math.atan2(b.vy, b.vx));
     if (b.owner !== 'enemy' && b.look && drawArrow(ctx, b)) { ctx.restore(); return; } // (each bow's own arrow)
     const L = b.power ? 14 : 10, bone = b.kind === 'bonearrow' && b.owner === 'enemy';
+    if (itemAt(ctx, bone ? 'bonearrow' : b.power ? 'magicarrow' : 'arrow', 0, 0, { rot: 0 })) { if (b.power) fxLoop(ctx, 'bolt2', b.color, 8, 0, { s: 0.7, fps: 20, a: 0.8 }); ctx.restore(); return; }
     ctx.fillStyle = OUT; ctx.fillRect(-L / 2 - 1, -1, L + 4, 3);
     ctx.fillStyle = bone ? '#e6dfc8' : b.power ? b.color : '#c9a26b'; ctx.fillRect(-L / 2, 0, L, 1);
     ctx.fillStyle = bone ? '#ff4d6d' : '#ffffff'; ctx.fillRect(L / 2, -1, 2, 3); ctx.fillRect(L / 2 + 2, 0, 1, 1);
@@ -2005,6 +2038,8 @@ export function drawProjectile(ctx, b) {
     ctx.restore();
     return;
   }
+  if (b.kind === 'bone' && b.owner === 'enemy' && itemAt(ctx, 'bone1', x, y, { rot: G.t * 14 + b.x * 0.1 })) return;
+  if (fxLoop(ctx, 'orb', b.color, x, y, { s: Math.max(0.38, b.r / 7), rot: Math.atan2(b.vy, b.vx), fps: 18, ph: b.r })) return;
   if (b.kind === 'moonorb' && b.owner === 'enemy') { // pulsing moon orb
     const r = 3 + Math.round(Math.sin(G.t * 12 + b.x) * 0.6);
     ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x, y, r + 1, 0, TAU); ctx.fill();
@@ -2110,12 +2145,14 @@ function pickUp(d, p) {
 export function drawDrop(ctx, d) {
   const bob = d.z === 0 ? Math.round(Math.sin(G.t * 4 + d.x) * 1) : 0;
   if (d.type === 'heal') { // little green orb
+    if (itemOn(ctx, 'healorb', d.x, d.y - d.z + bob)) return;
     const x = Math.round(d.x), y = Math.round(d.y - d.z - 4 + bob);
     ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillRect(x - 2, y - 3, 5, 7);
     ctx.fillStyle = '#3fbf5f'; ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5);
     ctx.fillStyle = '#c9ffd6'; ctx.fillRect(x - 1, y - 1, 1, 1);
     return;
   }
+  if (d.type === 'gold' && itemOn(ctx, ['coin0', 'coin1', 'coin2', 'coin1'][Math.floor(G.t * 9 + d.x) % 4], d.x, d.y - d.z + bob)) { if (Math.floor(G.t * 4 + d.x) % 9 === 0) fxLoop(ctx, 'twinkle', '#ffe066', d.x + 2, d.y - d.z - 6, { s: 0.25 }); return; }
   if (d.type === 'gold') { // spinning coin
     const x = Math.round(d.x), y = Math.round(d.y - d.z - 3 + bob), w = [3, 2, 1, 2][Math.floor(G.t * 8 + d.x) % 4];
     ctx.fillStyle = OUT; ctx.fillRect(x - w - 1, y - 3, w * 2 + 3, 7); ctx.fillRect(x - w, y - 4, w * 2 + 1, 9);
@@ -2128,7 +2165,7 @@ export function drawDrop(ctx, d) {
     const img = G.itemIcon && G.itemIcon(d.item);
     if (!img) return;
     const s = 14, x = Math.round(d.x - s / 2), y = Math.round(d.y - d.z - s + bob - 1);
-    ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    if (!fxLoop(ctx, 'sigil', '#ffd34a', d.x, d.y, { s: 0.36, sy: 0.45, a: 0.9 })) {     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
     ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y, s, s);
     return;
   }

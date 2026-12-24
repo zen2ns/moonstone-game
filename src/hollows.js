@@ -25,6 +25,7 @@ import { S, OUT } from './sprites.js';
 import { spark, addText, ring, dust, banner } from './fx.js';
 import { sfx } from './sfx.js';
 import { Enemy, ENEMY_DEFS, HOOKS, HEAVY, ATTACKING, hitAll, shoot, warnLane, warnEllipse, warnCone, drawShockwave, PROJ_DRAW, pickW } from './enemies.js';
+import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxSwipe, itemAt, itemOn, itemRise, playFx, pixLine, warnTrail } from './fx_art.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
 import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
@@ -85,13 +86,16 @@ export function drawSpikesOver(ctx, e) {
   for (const s of e.spikes || []) {
     if (s.kind === 'rock' && s.t >= 0 && s.t < s.warn) { // a rock falling from the ceiling
       const k = s.t / s.warn, y = s.y - 140 * (1 - k), x = Math.round(s.x);
+      if (k > 0.35 && itemAt(ctx, 'gemrock', x, y - 6, { rot: s.t * 6 })) continue;
       if (k > 0.45) { ctx.fillStyle = OUT; ctx.fillRect(x - 5, Math.round(y) - 9, 10, 9); ctx.fillStyle = '#6b6290'; ctx.fillRect(x - 4, Math.round(y) - 8, 8, 7); ctx.fillStyle = '#8a83a0'; ctx.fillRect(x - 4, Math.round(y) - 8, 4, 2); }
       continue;
     }
     if (s.t < s.warn) continue;
     const a = s.t - s.warn, up = a < 0.08 ? a / 0.08 : a > 0.3 ? Math.max(0, 1 - (a - 0.3) / 0.15) : 1;
+    if (s.kind === 'rock' && fxOnce(ctx, 'debris', '#8a80b8', a / 0.45, s.x, s.y - 4, { s: 0.7 })) continue;
     if (s.kind === 'rock') { ctx.globalAlpha = up; ctx.fillStyle = '#4a4262'; ctx.fillRect(Math.round(s.x) - 6, Math.round(s.y) - 4, 12, 4); ctx.globalAlpha = 1; continue; }
     if (SPIKE_DRAW[s.kind]) { SPIKE_DRAW[s.kind](ctx, s, up); continue; }
+    if (itemRise(ctx, s.kind === 'pink' ? 'crystalsP' : 'crystals', s.x, s.y + 3, up, { flip: Math.round(s.x) % 2 })) continue;
     const P2 = s.kind === 'pink' ? GEM.rose : GEM.aqua, h = Math.round(16 * up);
     if (h < 2) continue;
     prism(ctx, s.x - 5, s.y + 1, 5, Math.round(h * 0.7), P2, -2);
@@ -109,6 +113,7 @@ function updateDyn(e, dt) {
       b.boom = true; hitCircle(b.x, b.y, b.r, b.d);
       spark(b.x, b.y, 6, '#ffd34a', 14, 150, 0.4); spark(b.x, b.y, 6, '#ff6a2a', 10, 120, 0.3); ring(b.x, b.y, '#ffb347', 3, b.r + 6, 0.25);
       dust(b.x, b.y, 12, '#5e5680'); sfx.boom(); shake(2);
+      playFx('blast', b.x, b.y - 5, '#ff7a2a', { life: 0.45, s: (b.r + 6) / 50, sy: 0.75 }); playFx('scorch', b.x, b.y, '#4a3a4a', { life: 1.6, g: true, s: b.r / 20, sy: 0.6 });
     }
   }
   e.dyn = e.dyn.filter(b => !b.boom);
@@ -117,6 +122,7 @@ function drawDynGround(ctx, e) { for (const b of e.dyn || []) warnEllipse(ctx, b
 function drawDynOver(ctx, e) {
   for (const b of e.dyn || []) {
     const k = Math.min(1, b.t / b.fall), bx = Math.round(b.x0 + (b.x - b.x0) * k), by = Math.round(b.y0 + (b.y - b.y0) * k - Math.sin(k * Math.PI) * 50);
+    if (itemAt(ctx, 'dynamite', bx, by, { rot: b.t * 12 })) { fxLoop(ctx, 'sparks', '#ffd34a', bx, by - 5, { s: 0.25, fps: 24 }); continue; }
     ctx.save(); ctx.translate(bx, by); ctx.rotate(b.t * 12);
     ctx.fillStyle = OUT; ctx.fillRect(-4, -2, 8, 4); ctx.fillStyle = '#c0303a'; ctx.fillRect(-3, -1, 6, 2); ctx.fillStyle = '#ff6a6a'; ctx.fillRect(-3, -1, 6, 1);
     ctx.restore();
@@ -126,12 +132,14 @@ function drawDynOver(ctx, e) {
 // BEAMS: a line of light that hurts once. Used by wisps, prisms and the Prism Heart.
 function drawBeam(ctx, x, y, a, len, k, col = '#7fe8ff', w = 5) {
   const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+  if (fxBeam(ctx, x, y, ex, ey, w * 0.6, col, k)) { fxAt(ctx, 'hit', col, 1 + Math.floor(G.t * 20) % 3, ex, ey, { s: 0.55, a: k }); fxAt(ctx, 'hit', col, 2, x, y, { s: 0.35, a: k }); return; }
   for (const [lw, c, al] of [[w + 4, col, 0.25], [w, col, 0.8], [Math.max(1, w - 3), '#ffffff', 1]]) {
     ctx.globalAlpha = al * k; ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke();
   }
   ctx.globalAlpha = 1;
 }
 function drawAimLine(ctx, x, y, a, len, k) {
+  if (warnTrail(ctx, [[x, y], [x + Math.cos(a) * len, y + Math.sin(a) * len]], k)) return;
   ctx.globalAlpha = 0.3 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
 }
@@ -141,12 +149,14 @@ function beamHit(x, y, a, len, dmg, set, wide = 6) {
 }
 // projectiles of the Hollows: crystal shards and web globs
 PROJ_DRAW.crystal = (ctx, b, x, y) => {
+  if (itemAt(ctx, 'shard', x, y, { rot: Math.atan2(b.vy, b.vx), dye: b.color, dyeA: 0.35 })) return;
   ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(b.vy, b.vx));
   ctx.fillStyle = OUT; ctx.fillRect(-4, -2, 9, 4); ctx.fillRect(5, -1, 1, 2);
   ctx.fillStyle = b.color; ctx.fillRect(-3, -1, 7, 2); ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -1, 4, 1);
   ctx.restore();
 };
 PROJ_DRAW.web = (ctx, b, x, y) => {
+  if (itemAt(ctx, 'web', x, y, { rot: G.t * 9 + b.x * 0.02 })) return;
   ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 3, 6, 6);
   ctx.fillStyle = '#e8ccff'; ctx.fillRect(x - 2, y - 2, 4, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2, y - 2, 1, 1); ctx.fillRect(x + 1, y + 1, 1, 1);
 };
@@ -240,7 +250,7 @@ HOOKS.delver = {
   ground(ctx, e) { drawDynGround(ctx, e); },
   over(ctx, e) {
     drawDynOver(ctx, e);
-    if (e.state === 'slash') { const a = Math.atan2(e.dir.y, e.dir.x); ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - e.t / 0.14); ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y - 8, 28, 18, 0, a - 1.1, a + 1.1); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (e.state === 'slash' && !fxSwipe(ctx, e.x, e.y - 8, Math.atan2(e.dir.y, e.dir.x), 1.1, 32, 0.66, e.t / 0.14, 8, { dark: '#5a4a3a', mid: '#d8b070', light: '#fff4d8' }, e.face)) { const a = Math.atan2(e.dir.y, e.dir.x); ctx.strokeStyle = '#ffffff'; ctx.globalAlpha = Math.max(0, 1 - e.t / 0.14); ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y - 8, 28, 18, 0, a - 1.1, a + 1.1); ctx.stroke(); ctx.globalAlpha = 1; }
   },
 };
 E.delver = function (dt) {
@@ -376,8 +386,8 @@ HOOKS.geomancer = {
   ground(ctx, e) { drawSpikesGround(ctx, e); if (e.state === 'cast') warnEllipse(ctx, e.x, e.y, 14, 8, Math.min(1, e.t / 0.9)); },
   over(ctx, e) {
     drawSpikesOver(ctx, e);
-    if (e.state === 'cast') { const k = Math.min(1, e.t / 0.9); ctx.globalAlpha = 0.4 * k; ctx.fillStyle = '#e8ccff'; ctx.beginPath(); ctx.arc(e.x + e.face * 6, e.y - e.h - 3, 4 + 3 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
-    if (e.link && e.link.t > 0) { const t = G.enemies.find(o => o.nid === e.link.to); if (t) { ctx.globalAlpha = e.link.t / 0.4; ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x, e.y - 12); ctx.lineTo(t.x, t.y - t.h / 2); ctx.stroke(); ctx.globalAlpha = 1; } }
+    if (e.state === 'cast' && !fxLoop(ctx, 'orb', '#c08aff', e.x + e.face * 6, e.y - e.h - 3, { s: 0.3 + 0.4 * Math.min(1, e.t / 0.9), rot: -Math.PI / 2, fps: 18 })) { const k = Math.min(1, e.t / 0.9); ctx.globalAlpha = 0.4 * k; ctx.fillStyle = '#e8ccff'; ctx.beginPath(); ctx.arc(e.x + e.face * 6, e.y - e.h - 3, 4 + 3 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+    if (e.link && e.link.t > 0) { const t = G.enemies.find(o => o.nid === e.link.to); if (t && !fxBeam(ctx, e.x, e.y - 12, t.x, t.y - t.h / 2, 1.5, '#7fe8ff', e.link.t / 0.4)) { ctx.globalAlpha = e.link.t / 0.4; ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x, e.y - 12); ctx.lineTo(t.x, t.y - t.h / 2); ctx.stroke(); ctx.globalAlpha = 1; } }
   },
 };
 E.geomancer = function (dt) {
@@ -435,7 +445,7 @@ HOOKS.prismknight = {
     return true;
   },
   over(ctx, e) {
-    if (e.state === 'slash') { const a = Math.atan2(e.dir.y, e.dir.x); ctx.strokeStyle = '#e8ccff'; ctx.globalAlpha = Math.max(0, 1 - e.t / 0.12); ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y - 9, 32, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (e.state === 'slash' && !fxSwipe(ctx, e.x, e.y - 9, Math.atan2(e.dir.y, e.dir.x), 1.2, 35, 0.64, e.t / 0.12, 9, { dark: '#5a2c9a', mid: '#c08aff', light: '#ffffff' }, e.face)) { const a = Math.atan2(e.dir.y, e.dir.x); ctx.strokeStyle = '#e8ccff'; ctx.globalAlpha = Math.max(0, 1 - e.t / 0.12); ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y - 9, 32, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1; }
   },
 };
 E.prismknight = function (dt) {
@@ -494,7 +504,8 @@ HOOKS.prism = {
   over(ctx, e) {
     if (e.state === 'beam') drawBeam(ctx, e.x, e.y - 10, e.aimA, e.beamLen, 1 - e.t / 0.25, '#e8ccff', 4);
     const h = G.enemies.find(o => o.kind === 'prismheart' && !o.dead); // a thread of light to the heart it shields
-    if (h) { ctx.globalAlpha = 0.25 + 0.15 * Math.sin(G.t * 6 + e.seed); ctx.strokeStyle = '#e8ccff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(e.x, e.y - 14); ctx.lineTo(h.x, h.y - h.z - 20); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (h && FA.on) { ctx.globalAlpha = 0.45; pixLine(ctx, e.x, e.y - 14, h.x, h.y - h.z - 20, '#a86ae8'); ctx.globalAlpha = 1; for (let i = 0; i < 3; i++) { const q = (G.t * 0.7 + i / 3 + e.seed) % 1; itemAt(ctx, 'moonorb', e.x + (h.x - e.x) * q, e.y - 14 + (h.y - h.z - 6 - e.y) * q, { dye: '#c08aff', dyeA: 0.5 }); } }
+    else if (h) { ctx.globalAlpha = 0.25 + 0.15 * Math.sin(G.t * 6 + e.seed); ctx.strokeStyle = '#e8ccff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(e.x, e.y - 14); ctx.lineTo(h.x, h.y - h.z - 20); ctx.stroke(); ctx.globalAlpha = 1; }
   },
 };
 E.prism = function (dt) {
@@ -691,10 +702,11 @@ HOOKS.prismheart = {
     drawSpikesOver(ctx, e);
     const cy = e.y - e.z - 22;
     if (e.state === 'spin') for (const b of e.beams) drawBeam(ctx, e.x, cy, b, 260, 1, e.phase === 3 ? '#ff9ad0' : '#e8ccff', 6);
-    if (e.shield) { ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 5); ctx.strokeStyle = '#e8ccff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, cy, 30, 34, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (e.shield && !fxLoop(ctx, 'hex', '#c79cff', e.x, cy, { s: 0.95, a: 0.75 })) { ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 5); ctx.strokeStyle = '#e8ccff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, cy, 30, 34, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
     for (let i = 0; i < 5; i++) { // little crystals orbiting it
       const a = G.t * (1.2 + e.phase * 0.3) + i * TAU / 5, ox = Math.cos(a) * 30, oy = Math.sin(a) * 10;
       if (Math.sin(a) < 0) continue;
+      if (itemAt(ctx, 'shard', e.x + ox, cy + oy + 2, { rot: -Math.PI / 2, dye: i % 2 ? '#5fd3ee' : '#b77bff', dyeA: 0.35 })) continue;
       prism(ctx, e.x + ox, cy + oy + 6, 3, 7, i % 2 ? GEM.aqua : GEM.amethyst);
     }
   },

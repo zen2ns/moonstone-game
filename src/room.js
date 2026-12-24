@@ -32,6 +32,7 @@ import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { pic, textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
+import { FA, fxAt, fxLoop, fxOnce, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -1162,6 +1163,7 @@ function openChest(c) {
 export function drawGlyph(ctx, g) {
   if (g.t < 0) return;
   const k = Math.min(1, g.t / 0.9), R = g.big ? 30 : 12;
+  if (fxLoop(ctx, 'sigil', '#5fd3ee', g.x, g.y, { s: (4 + R * k) / 30, sy: 0.55, a: 0.4 + 0.6 * k, fps: 16 })) { fxLoop(ctx, 'motes', '#7fe8ff', g.x, g.y - 6, { s: g.big ? 1.1 : 0.6, a: k, fps: 16 }); if (k > 0.6) fxLoop(ctx, 'aura', '#5fd3ee', g.x, g.y + 2, { s: g.big ? 0.8 : 0.4, a: (k - 0.6) * 2 }); return; }
   ctx.globalAlpha = 0.4 + 0.5 * k;
   ctx.strokeStyle = '#7fe8ff'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.ellipse(g.x, g.y, 4 + R * k, (4 + R * k) * 0.55, 0, 0, TAU); ctx.stroke();
@@ -1247,9 +1249,11 @@ export function drawTraps(ctx, cam) {
     if (s.state === 'aim') {
       let ex = s.x; while (tileAt(Math.floor((ex + s.dir * 8) / TILE), s.ty) === T.FLOOR && Math.abs(ex - s.x) < 600) ex += s.dir * 8;
       const k = ((G.t + s.ph) % 3.2 - 2.3) / 0.9;
+      if (!warnTrail(ctx, [[s.x, s.y], [ex, s.y]], k)) {
       ctx.globalAlpha = 0.25 + k * 0.5; ctx.fillStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a';
-      ctx.fillRect(Math.min(s.x, ex), s.y, Math.abs(ex - s.x), 1); ctx.globalAlpha = 1;
+      ctx.fillRect(Math.min(s.x, ex), s.y, Math.abs(ex - s.x), 1); ctx.globalAlpha = 1; }
     }
+    if (itemOn(ctx, 'dartstatue', X + 8, Y + 15, { flip: s.dir < 0 })) { if (s.state === 'aim') { ctx.globalAlpha = Math.floor(G.t * 16) % 2 ? 1 : 0.6; ctx.fillStyle = '#ff5a3a'; ctx.fillRect(X + 5, Y - 4, 2, 2); ctx.fillRect(X + 9, Y - 4, 2, 2); ctx.globalAlpha = 1; } continue; }
     ctx.fillStyle = OUT; ctx.fillRect(X, Y - 8, 16, 24);
     ctx.fillStyle = '#4f4c60'; ctx.fillRect(X + 1, Y - 7, 14, 22); ctx.fillStyle = '#6b6680'; ctx.fillRect(X + 1, Y - 7, 14, 2);
     ctx.fillStyle = '#c4bfd6'; ctx.fillRect(X + 4, Y - 3, 8, 7); ctx.fillRect(X + 5, Y + 4, 6, 2);
@@ -1259,12 +1263,14 @@ export function drawTraps(ctx, cam) {
   }
   for (const d of L.darts || []) { // darts
     const x = Math.round(d.x), y = Math.round(d.y) - 1, s = Math.sign(d.vx);
+    if (itemAt(ctx, 'dart', x, y, { flip: s < 0 })) continue;
     ctx.fillStyle = OUT; ctx.fillRect(x - 5, y - 1, 11, 3);
     ctx.fillStyle = '#c4bfd6'; ctx.fillRect(x - 4, y, 7, 1); ctx.fillStyle = '#ffffff'; ctx.fillRect(x + s * 3, y, 2, 1);
     ctx.fillStyle = '#ff6a4a'; ctx.fillRect(x - s * 5, y - 1, 2, 1); ctx.fillRect(x - s * 5, y + 1, 2, 1);
   }
   for (const f of L.falls || []) { // cave-in: red circle, then a rock drops into it
     const k = Math.min(1, f.t / f.fall);
+    if (FA.on && FA.items) { if (f.done) fxOnce(ctx, 'debris', '#8a7a60', (f.t - f.fall) / 0.4, f.x, f.y - 5, { s: 0.9 }); else { warnCircle(ctx, f.x, f.y, 16, 10, k); if (k > 0.45) itemAt(ctx, 'boulder2', f.x, f.y - (1 - k) * 260 - 7, { rot: f.t * 6 }); } continue; }
     if (!f.done) {
       ctx.globalAlpha = 0.18 + k * 0.3; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(f.x, f.y, 16 * k, 10 * k, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.8; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(f.x, f.y, 16, 10, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
@@ -1274,6 +1280,12 @@ export function drawTraps(ctx, cam) {
   for (const t of L.traps) {
     const X = t.tx * TILE, Y = t.ty * TILE;
     if (!onScreen(X, Y, cam, 20)) continue;
+    if (t.kind === 'vent' && itemAt(ctx, t.state === 'up' || (t.state === 'warn' && Math.floor(G.t * 12) % 2) ? 'gratehot' : 'grate', X + 8, Y + 8)) {
+      if (t.state === 'warn') fxLoop(ctx, 'smoke', '#6a6070', X + 8, Y, { s: 0.5, a: 0.7 });
+      if (t.state === 'up') { fxLoop(ctx, 'flame', '#ff7a2a', X + 8, Y + 14, { s: 0.75, fps: 20, ph: X % 12 }); fxLoop(ctx, 'flame', '#ffb03a', X + 8, Y + 14, { s: 0.45, fps: 24, ph: 5, flip: true }); }
+      continue;
+    }
+    if (t.kind !== 'vent' && itemOn(ctx, t.state === 'up' ? 'trap2' : t.state === 'warn' ? 'trap1' : 'trap0', X + 8, Y + 14)) continue;
     if (t.kind === 'vent') { // flame vent: an iron grate that glows, then roars
       ctx.fillStyle = '#1b1a24'; ctx.fillRect(X + 2, Y + 2, 12, 12);
       const hot = t.state === 'warn' ? (Math.floor(G.t * 12) % 2 ? '#ff8a3d' : '#a3301d') : t.state === 'up' ? '#ffd34a' : '#2e2a38';

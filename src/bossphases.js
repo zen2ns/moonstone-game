@@ -22,6 +22,9 @@ import { sfx } from './sfx.js';
 import { free, solidAt, zoneAt } from './world.js';
 import { ENEMY_DEFS, hitAll, warnEllipse } from './enemies.js';
 import { isClient } from './net.js';
+import { S } from './sprites.js';
+import { tint } from './art.js';
+import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxWave, fxCrest, hatchFill, itemAt, itemOn, pixRing } from './fx_art.js';
 
 const SQ = 0.62; // circles on the floor look squashed
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -353,6 +356,8 @@ const LOOK = {
   web: { l: '#ffffff', m: '#e8ccff', d: '#7a4ab0' }, mine: { l: '#fff0b0', m: '#ffb347', d: '#8a4a1a' }, prism: { l: '#ffffff', m: '#ff9ad0', d: '#93306a' },
   stag: { l: '#f4fff0', m: '#8fe0b0', d: '#2a6a50' }, wood: { l: '#d8f0a8', m: '#5a9a4a', d: '#2a4a2a' }, briar: { l: '#ffdce4', m: '#f0708c', d: '#7a2a44' }, leaf: { l: '#fff0b0', m: '#f0a03a', d: '#8a4a1a' },
 };
+const CRESTS = { water: 'splash', ghost: 'flame', stone: 'flame', moon: 'icespike', web: 'icespike', mine: 'flame', prism: 'icespike', stag: 'flame', wood: 'thornspikes', briar: 'thornspikes', leaf: 'flame' };
+for (const k in LOOK) Object.assign(LOOK[k], { crest: CRESTS[k], dark: LOOK[k].d, mid: LOOK[k].m, light: LOOK[k].l });
 const RED = '#ff3a2a', RED2 = '#ff6a4a';
 const box = (c, x, y, w, h) => c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 function clipRoom(c, R) { c.save(); c.beginPath(); c.rect(R.x0, R.y0 - 6, R.w, R.h + 6); c.clip(); }
@@ -362,6 +367,8 @@ export function drawBossOver(ctx) {
     ctx.save(); for (const h of [...e.hz || [], ...e.hzd || []]) { const a = e.t - h.t0; if (a >= 0 && a < span(h, e.hzR)) OVER[h.k]?.(ctx, h, a, e.hzR, LOOK[e.ult]); ctx.globalAlpha = 1; } ctx.restore();
     if (e.alpha > 0.5) { // can't be hurt: a bubble around it
       const L = LOOK[e.ult], y = e.y - e.z - e.h * 0.55, p = 0.5 + 0.2 * Math.sin(G.t * 5);
+      const T = S[e.sprite()]?.tall || e.h, rx = Math.max(e.r + 18, T * 0.46), ry = T * 0.56;
+      if (fxLoop(ctx, 'hex', L, e.x, e.y - e.z - T * 0.47, { s: rx / 42, sy: ry / rx, a: 0.38 })) { pixRing(ctx, e.x, e.y - e.z - T * 0.47, rx, ry, L.l, 0.5, 1, 14, G.t); continue; }
       ctx.globalAlpha = p * 0.25; ctx.fillStyle = L.m; ctx.beginPath(); ctx.ellipse(e.x, y, e.r + 16, e.h * 0.55 + 14, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = p + 0.2; ctx.strokeStyle = L.l; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(e.x, y, e.r + 16, e.h * 0.55 + 14, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -369,7 +376,7 @@ export function drawBossOver(ctx) {
 }
 export const ultOn = () => G.enemies.some(e => e.ult && !e.dead);
 
-const warnFill = (c, k) => { c.globalAlpha = 0.12 + 0.24 * k; c.fillStyle = k > 0.82 && Math.floor(G.t * 20) % 2 ? RED2 : RED; };
+const warnFill = (c, k) => { if (FA.on) { c.globalAlpha = (0.2 + 0.36 * k) * (k > 0.82 && Math.floor(G.t * 20) % 2 ? 1.3 : 1); c.fillStyle = hatchFill(c); return; } c.globalAlpha = 0.12 + 0.24 * k; c.fillStyle = k > 0.82 && Math.floor(G.t * 20) % 2 ? RED2 : RED; };
 const rowBox = (h, i, R) => h.ax === 'x' ? [R.x0, R.y0 + i * R.h / h.of, R.w, R.h / h.of] : [R.x0 + i * R.w / h.of, R.y0, R.w / h.of, R.h];
 function barsDo(c, h, R, fn) { // run fn(offset) for each stripe, with the room's middle as the origin and the stripes lying flat
   c.save(); c.translate(R.cx, R.cy); c.rotate(h.a); const n = Math.ceil(260 / h.step) + 1;
@@ -392,6 +399,7 @@ const GROUND = {
     if (a < h.warn) { warnEllipse(c, h.x, h.y, 30, 30 * SQ, a / h.warn); return; }
     const r = 12 + (a - h.warn) * h.sp, gs = h.gaps.map(g => ((g % TAU) + TAU) % TAU).sort((p, q) => p - q);
     gs.forEach((g, i) => { const from = g + h.half, to = (gs[i + 1] ?? gs[0] + TAU) - h.half;
+      c.globalAlpha = 1; if (fxWave(c, h.x, h.y, r, r * SQ, from, to, L, L.crest)) return;
       for (const [lw, col, al] of [[14, L.m, 0.25], [7, L.d, 0.8], [4, L.m, 1], [1, L.l, 1]]) { c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.ellipse(h.x, h.y, r, r * SQ, 0, from, to); c.stroke(); }
       const n = Math.max(4, Math.round(r * (to - from) / 14)); c.globalAlpha = 1; // a crest of rubble
       for (let j = 0; j <= n; j++) { const b = from + (to - from) * j / n, x = h.x + Math.cos(b) * r, y = h.y + Math.sin(b) * r * SQ, t = 4 + 3 * Math.abs(Math.sin(G.t * 16 + j * 1.7)); c.fillStyle = OUT; box(c, x - 2, y - t - 1, 4, t + 2); c.fillStyle = L.m; box(c, x - 1, y - t, 2, t); c.fillStyle = L.l; box(c, x - 1, y - t, 1, 2); }
@@ -411,7 +419,7 @@ const GROUND = {
     for (let j = 0; j * h.cell < R.h; j++) for (let i = 0; i * h.cell < R.w; i++) if ((i + j + h.ph) % 2 === 0) {
       const x = R.x0 + i * h.cell, y = R.y0 + j * h.cell, w = Math.min(h.cell, R.x1 - x), t = Math.min(h.cell, R.y1 - y);
       if (b < 0) { warnFill(c, k); const m = 2 + (1 - k) * 10; box(c, x + m, y + m, w - 2 * m, t - 2 * m); c.globalAlpha = 0.7; c.fillStyle = RED2; box(c, x + 1, y + 1, w - 2, 1); box(c, x + 1, y + t - 2, w - 2, 1); box(c, x + 1, y + 1, 1, t - 2); box(c, x + w - 2, y + 1, 1, t - 2); }
-      else { c.globalAlpha = 0.5 * (1 - b / 0.45); c.fillStyle = L.m; box(c, x + 1, y + 1, w - 2, t - 2); }
+      else { c.globalAlpha = (FA.on ? 0.25 : 0.5) * (1 - b / 0.45); c.fillStyle = L.m; box(c, x + 1, y + 1, w - 2, t - 2); if (FA.on) { c.globalAlpha = 1; fxOnce(c, 'cracks', L, b / 0.45, x + w / 2, y + t / 2, { s: 0.5, sy: 0.7 }); } }
     }
   },
   bars(c, h, a, R) {
@@ -421,9 +429,10 @@ const GROUND = {
   safe(c, h, a, R, L) {
     const k = Math.min(1, a / h.warn), b = a - h.warn, hole = () => { for (const [x, y, r] of h.spots) { c.moveTo(x + r, y); c.ellipse(x, y, r, r * SQ, 0, 0, TAU); } };
     c.beginPath(); c.rect(R.x0, R.y0, R.w, R.h); hole();
-    if (b < 0) { c.globalAlpha = 0.08 + 0.3 * k; c.fillStyle = k > 0.8 && Math.floor(G.t * 20) % 2 ? RED2 : RED; } else { c.globalAlpha = 0.85 * (1 - b / 0.6); c.fillStyle = b < 0.1 ? '#ffffff' : L.m; }
+    if (b < 0 && FA.on) warnFill(c, k * 0.8); else if (b < 0) { c.globalAlpha = 0.08 + 0.3 * k; c.fillStyle = k > 0.8 && Math.floor(G.t * 20) % 2 ? RED2 : RED; } else { c.globalAlpha = 0.85 * (1 - b / 0.6); c.fillStyle = b < 0.1 ? '#ffffff' : L.m; }
     c.fill('evenodd');
     for (const [x, y, r] of h.spots) { // the safe spots: bright, with a rim that draws in as time runs out
+      c.globalAlpha = 1; if (fxLoop(c, 'rune', '#3fe08a', x, y, { s: r / 61, sy: SQ })) { c.globalAlpha = 0.22; c.fillStyle = '#7dffb0'; c.beginPath(); c.ellipse(x, y, r, r * SQ, 0, 0, TAU); c.fill(); c.globalAlpha = 1; pixRing(c, x, y, r, r * SQ, '#0f4a30', 1, 3); pixRing(c, x, y, r, r * SQ, '#d8ffe8', 1, 1); if (b < 0) { const q = r + (1 - k) * 34; pixRing(c, x, y, q, q * SQ, '#a0ffcc', 0.9, 1, 24); } continue; }
       c.globalAlpha = 0.28 + 0.1 * Math.sin(G.t * 7); c.fillStyle = '#7dffb0'; c.beginPath(); c.ellipse(x, y, r, r * SQ, 0, 0, TAU); c.fill();
       c.globalAlpha = 1; c.strokeStyle = '#d8ffe8'; c.lineWidth = 2; c.stroke();
       if (b < 0) { const q = r + (1 - k) * 34; c.globalAlpha = 0.7; c.lineWidth = 1; c.beginPath(); c.ellipse(x, y, q, q * SQ, 0, 0, TAU); c.stroke(); }
@@ -434,10 +443,11 @@ const GROUND = {
     for (const b of arms(h, Math.max(a, h.warn))) { c.save(); c.translate(h.x, h.y); c.rotate(b); if (a < h.warn) { warnFill(c, k); c.fillRect(0, -7, 330 * k, 14); c.globalAlpha = 0.7; c.fillStyle = RED2; c.fillRect(0, -7, 330, 1); c.fillRect(0, 6, 330, 1); } else { c.globalAlpha = 0.3; c.fillStyle = '#000'; c.fillRect(0, -4, 330, 10); } c.restore(); }
   },
   shots(c, h, a) { if (a < h.warn) warnEllipse(c, h.x, h.y, 26, 26 * SQ, a / h.warn); },
-  circ(c, h, a, R, L) { if (a < h.warn) warnEllipse(c, h.x, h.y, h.r, h.r * SQ, a / h.warn); else { c.globalAlpha = 0.8 * (1 - (a - h.warn) / 0.45); c.fillStyle = L.m; c.beginPath(); c.ellipse(h.x, h.y, h.r, h.r * SQ, 0, 0, TAU); c.fill(); } },
+  circ(c, h, a, R, L) { if (a < h.warn) warnEllipse(c, h.x, h.y, h.r, h.r * SQ, a / h.warn); else if (fxOnce(c, 'blast', L, (a - h.warn) / 0.45, h.x, h.y, { s: h.r / 48, sy: SQ + 0.1 })) return; else { c.globalAlpha = 0.8 * (1 - (a - h.warn) / 0.45); c.fillStyle = L.m; c.beginPath(); c.ellipse(h.x, h.y, h.r, h.r * SQ, 0, 0, TAU); c.fill(); } },
   edge(c, h, a, R, L) {
     const f = edgeAt(h, a), rx = R.w / 2 * f, ry = R.h / 2 * f;
     c.beginPath(); c.rect(R.x0, R.y0, R.w, R.h); c.moveTo(R.cx + rx, R.cy); c.ellipse(R.cx, R.cy, rx, ry, 0, 0, TAU); c.globalAlpha = 0.28; c.fillStyle = L.d; c.fill('evenodd');
+    if (FA.on) { const P = []; for (let i = 0; i < 54; i++) { const b = i / 54 * TAU, q = 1.02 + (i % 3) * 0.07; P.push([R.cx + Math.cos(b) * rx * q, R.cy + Math.sin(b) * ry * q, i]); } c.globalAlpha = 1; P.sort((u, v) => u[1] - v[1]); for (const [x, y, i] of P) fxCrest(c, L.crest, L, x, y, i, 1.5); pixRing(c, R.cx, R.cy, rx, ry, L.l, 0.9, 1); return; }
     for (let i = 0; i < 90; i++) { const b = i / 90 * TAU, q = 1 + (i % 3) * 0.05, x = R.cx + Math.cos(b) * rx * q, y = R.cy + Math.sin(b) * ry * q, t = 5 + 5 * Math.abs(Math.sin(G.t * 9 + i * 2.1)); c.globalAlpha = 0.85; c.fillStyle = L.m; box(c, x - 2, y - t, 4, t); c.fillStyle = L.l; box(c, x - 1, y - t * 0.6, 2, t * 0.6); }
   },
 };
@@ -445,6 +455,10 @@ const OVER = {
   wall(c, h, a, R, L) {
     const p = wallPos(h, a, R); if (p === null) return;
     const x = h.ax === 'x', lo = x ? R.y0 : R.x0, hi = x ? R.y1 : R.x1;
+    if (FA.on) { // a wall of flames, water, ice or thorns, two rows deep
+      for (const back of x ? [0] : [1, 0]) for (let v = lo + 4 + back * 4, i = 0; v < hi; v += x ? 7 : 9, i++) { if (Math.abs(v - h.gap) < h.half + 3) continue; const w = Math.sin(v * 0.2 + G.t * 6) * 2; if (x) { fxCrest(c, L.crest, L, p - h.s * 6 + w, v + 3, i + 7, 1.25); fxCrest(c, L.crest, L, p + w, v + 5, i, 1.7); } else fxCrest(c, L.crest, L, v, p + 5 - back * 6 + w, i + back * 7, back ? 1.3 : 1.7); }
+      return;
+    }
     for (let v = lo; v < hi; v += 4) {
       if (Math.abs(v + 2 - h.gap) < h.half) continue;
       const t = 13 + 4 * Math.sin(v * 0.35 + G.t * 11), X = x ? p + Math.sin(v * 0.2 + G.t * 6) * 2 : v, Y = x ? v + 4 : p + Math.sin(v * 0.2 + G.t * 6) * 2, w = x ? 11 : 4;
@@ -455,6 +469,8 @@ const OVER = {
     if (a < h.warn) return; const p = moverPos(h, a, R), cart = L === LOOK.mine;
     for (const i of h.on) {
       const [bx, by, w, t] = rowBox(h, i, R), x = h.ax === 'x' ? p : bx + w / 2, y = (h.ax === 'x' ? by + t / 2 : p) + 6, s = h.s, bob = Math.floor(G.t * 18) % 2;
+      if (cart && itemOn(c, 'cart', x, y + 5 - bob, { s: 1.4, flip: s < 0 })) { fxLoop(c, 'sparks', '#ffb347', x - s * 8, y + 3, { s: 0.5, fps: 24 }); continue; }
+      if (!cart && beast(c, h, L, x, y, s, i)) continue;
       if (cart) { c.fillStyle = OUT; box(c, x - 16, y - 19 - bob, 32, 18); c.fillStyle = '#5a5066'; box(c, x - 15, y - 17 - bob, 30, 15); c.fillStyle = '#7a7090'; box(c, x - 15, y - 17 - bob, 30, 2); c.fillStyle = '#7fe8ff'; for (const o of [-9, -2, 6]) box(c, x + o, y - 22 - bob, 4, 5); c.fillStyle = OUT; box(c, x - 12, y - 4, 7, 6); box(c, x + 5, y - 4, 7, 6); c.fillStyle = '#ffd34a'; box(c, x - s * 18, y - 2 + bob, 3, 2); }
       else if (h.ax === 'x') { // a ghost hound, running
         for (let g = 2; g >= 0; g--) { c.globalAlpha = [0.95, 0.4, 0.2][g]; const X = x - s * g * 12; c.fillStyle = L.d; box(c, X - 14, y - 16, 26, 11); c.fillStyle = L.m; box(c, X - 13, y - 15, 24, 8); box(c, X + (s > 0 ? 9 : -17), y - 20, 10, 9); for (let q = 0; q < 4; q++) box(c, X - 12 + q * 7, y - 6 + (Math.floor(G.t * 16 + q) % 2), 3, 6); c.fillStyle = L.l; box(c, X + (s > 0 ? 14 : -15), y - 18, 2, 2); if (L === LOOK.stag) { const q = X + (s > 0 ? 13 : -14); for (const o of [-4, 0, 4]) box(c, q + o, y - 27, 1, 6); box(c, q - 4, y - 22, 9, 1); } }
@@ -463,26 +479,37 @@ const OVER = {
   },
   grid(c, h, a, R, L) { // the legs come down
     const b = a - h.warn; if (b < -0.12) return; const drop = clamp((b + 0.12) / 0.12, 0, 1), up = b > 0.25 ? (b - 0.25) / 0.2 : 0;
-    for (let j = 0; j * h.cell < R.h; j++) for (let i = 0; i * h.cell < R.w; i++) if ((i + j + h.ph) % 2 === 0) { const x = R.x0 + (i + 0.5) * h.cell, y = R.y0 + (j + 0.5) * h.cell + 8; if (y > R.y1 + 4 || x > R.x1) continue; const o = (1 - drop + up) * -90; c.globalAlpha = 1 - up; for (const [dx, t] of [[-9, 26], [8, 30], [0, 40]]) spike(c, x + dx, y + o + (dx ? -3 : 3), t, L); }
+    for (let j = 0; j * h.cell < R.h; j++) for (let i = 0; i * h.cell < R.w; i++) if ((i + j + h.ph) % 2 === 0) { const x = R.x0 + (i + 0.5) * h.cell, y = R.y0 + (j + 0.5) * h.cell + 8; if (y > R.y1 + 4 || x > R.x1) continue; const o = (1 - drop + up) * -90; c.globalAlpha = 1 - up; if (FA.items) { for (const [dx, sz] of [[-10, 1.1], [9, 1.25], [0, 1.7]]) itemAt(c, 'stalactite', x + dx, y + o - 11 * sz + (dx ? -3 : 3), { s: sz, dye: L.m, dyeA: 0.45, flip: dx > 0 }); continue; } for (const [dx, t] of [[-9, 26], [8, 30], [0, 40]]) spike(c, x + dx, y + o + (dx ? -3 : 3), t, L); }
   },
   bars(c, h, a, R, L) {
     if (a < h.warn) return; const f = 1 - (a - h.warn) / h.live; clipRoom(c, R);
-    barsDo(c, h, R, o => { for (const [w, col, al] of [[h.wide, L.d, 0.45], [h.wide * 0.6, L.m, 0.75], [h.wide * 0.22, L.l, 1]]) { c.globalAlpha = al * Math.min(1, f * 1.6); c.fillStyle = col; c.fillRect(-260, o - w / 2, 520, w); } }); c.restore();
+    barsDo(c, h, R, o => { if (fxBeam(c, -260, o, 260, o, h.wide * 0.42, L, Math.min(1, f * 1.6))) return; for (const [w, col, al] of [[h.wide, L.d, 0.45], [h.wide * 0.6, L.m, 0.75], [h.wide * 0.22, L.l, 1]]) { c.globalAlpha = al * Math.min(1, f * 1.6); c.fillStyle = col; c.fillRect(-260, o - w / 2, 520, w); } }); c.restore();
   },
   spin(c, h, a, R, L) {
     if (a < h.warn) return; const f = Math.min(1, (h.warn + h.live - a) * 3); clipRoom(c, R);
-    for (const b of arms(h, a)) { c.save(); c.translate(h.x, h.y); c.rotate(b); for (const [w, col, al] of [[15, L.d, 0.45], [9, L.m, 0.85], [3, L.l, 1]]) { c.globalAlpha = al * f * (0.9 + 0.1 * Math.sin(G.t * 30)); c.fillStyle = col; c.fillRect(0, -w / 2, 330, w); } c.restore(); } c.restore();
+    for (const b of arms(h, a)) { c.save(); c.translate(h.x, h.y); c.rotate(b); if (fxBeam(c, 0, 0, 330, 0, 5.5, L, f)) { c.restore(); fxAt(c, 'hit', L, 1 + Math.floor(G.t * 16) % 3, h.x, h.y, { s: 0.9, a: f }); continue; } for (const [w, col, al] of [[15, L.d, 0.45], [9, L.m, 0.85], [3, L.l, 1]]) { c.globalAlpha = al * f * (0.9 + 0.1 * Math.sin(G.t * 30)); c.fillStyle = col; c.fillRect(0, -w / 2, 330, w); } c.restore(); } c.restore();
   },
   shots(c, h, a, R, L) {
     if (a < h.warn) return; const r = 16 + (a - h.warn) * h.sp;
-    for (let i = 0; i < h.n; i++) { if (shotGone(h, i, r)) continue; const b = h.a0 + i * TAU / h.n, x = h.x + Math.cos(b) * r, y = h.y + Math.sin(b) * r - 5; c.globalAlpha = 0.3; c.fillStyle = L.m; box(c, x - 6, y - 6, 12, 12); c.globalAlpha = 1; c.fillStyle = OUT; box(c, x - 5, y - 4, 10, 8); box(c, x - 4, y - 5, 8, 10); c.fillStyle = L.m; box(c, x - 4, y - 3, 8, 6); box(c, x - 3, y - 4, 6, 8); c.fillStyle = L.l; box(c, x - 2, y - 3, 3, 3); }
+    for (let i = 0; i < h.n; i++) { if (shotGone(h, i, r)) continue; const b = h.a0 + i * TAU / h.n, x = h.x + Math.cos(b) * r, y = h.y + Math.sin(b) * r - 5; c.globalAlpha = 1; if (fxLoop(c, 'orb', L, x, y, { s: 0.72, rot: b, fps: 18, ph: i * 3 })) continue; c.globalAlpha = 0.3; c.fillStyle = L.m; box(c, x - 6, y - 6, 12, 12); c.globalAlpha = 1; c.fillStyle = OUT; box(c, x - 5, y - 4, 10, 8); box(c, x - 4, y - 5, 8, 10); c.fillStyle = L.m; box(c, x - 4, y - 3, 8, 6); box(c, x - 3, y - 4, 6, 8); c.fillStyle = L.l; box(c, x - 2, y - 3, 3, 3); }
   },
   circ(c, h, a, R, L) {
-    const b = a - h.warn; if (h.big) { if (b >= 0) { const q = h.r * (1 + b * 1.5); c.globalAlpha = 1 - b / 0.45; c.strokeStyle = L.l; c.lineWidth = 3; c.beginPath(); c.ellipse(h.x, h.y, q, q * SQ, 0, 0, TAU); c.stroke(); } return; }
+    const b = a - h.warn; if (h.big) { if (FA.on) return; if (b >= 0) { const q = h.r * (1 + b * 1.5); c.globalAlpha = 1 - b / 0.45; c.strokeStyle = L.l; c.lineWidth = 3; c.beginPath(); c.ellipse(h.x, h.y, q, q * SQ, 0, 0, TAU); c.stroke(); } return; }
     if (b < -0.45) return; const y = b < 0 ? h.y - -b / 0.45 * 130 : h.y; if (b > 0.12) return; // a rock coming down
+    if (FA.items) { const w = [LOOK.wood, LOOK.leaf, LOOK.briar, LOOK.stag].includes(L), d = Math.floor(h.x) % 2 ? 1 : -1; b < 0 ? itemAt(c, w ? 'log' : L === LOOK.prism || L === LOOK.web ? 'gemrock' : 'boulder2', h.x, y - 8, { rot: b * 9 * d, s: w ? 0.9 : 1.15 }) : 0; return; }
     c.fillStyle = OUT; box(c, h.x - 8, y - 13, 16, 14); const wd = L === LOOK.wood || L === LOOK.leaf || L === LOOK.briar || L === LOOK.stag; c.fillStyle = wd ? '#5a4030' : '#6b6290'; box(c, h.x - 7, y - 12, 14, 12); c.fillStyle = wd ? '#8a6a44' : '#9a92b8'; box(c, h.x - 7, y - 12, 7, 4);
   },
 };
+// a ghostly copy of the hound or the stag, running down its lane
+const GHOSTS = {};
+function beast(c, h, L, x, y, s, i) {
+  const kind = L === LOOK.stag || L === LOOK.wood || L === LOOK.leaf || L === LOOK.briar ? 'elderstag' : 'hound', f = Math.floor(G.t * 16 + i * 3) % 8;
+  for (let g = 2; g >= 0; g--) {
+    const n = kind + '@move' + ((f - g * 2 + 16) % 8), src = S[n]; if (!src?.px) return false; const im = GHOSTS[n + L.m] ||= tint(src, L.m, 0.55), sz = kind === 'hound' ? 0.75 : 0.6, X = h.ax === 'x' ? x - s * g * 16 : x, Y = h.ax === 'x' ? y : y - s * g * 14;
+    c.globalAlpha = [0.92, 0.35, 0.18][g]; c.save(); c.translate(Math.round(X), Math.round(Y)); c.scale((h.ax === 'x' ? s : i % 2 ? 1 : -1) * sz, sz); c.drawImage(im, -Math.floor(im.width / 2), im.foot - im.height); c.restore();
+  }
+  c.globalAlpha = 1; return true;
+}
 function spike(c, x, y, t, L) { // a crystal leg, point down
   c.fillStyle = OUT; c.beginPath(); c.moveTo(x - 5, y - t); c.lineTo(x + 5, y - t); c.lineTo(x, y + 1); c.fill();
   c.fillStyle = L.d; c.beginPath(); c.moveTo(x - 4, y - t); c.lineTo(x + 4, y - t); c.lineTo(x, y - 1); c.fill(); c.fillStyle = L.m; c.beginPath(); c.moveTo(x - 4, y - t); c.lineTo(x, y - t); c.lineTo(x, y - 1); c.fill();

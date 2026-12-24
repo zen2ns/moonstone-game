@@ -22,6 +22,7 @@ import { Enemy, ENEMY_DEFS, HOOKS, HEAVY, ATTACKING, hitAll, shoot, warnLane, wa
 import { solidAt, free } from './world.js';
 import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
 import { addSpike, updateSpikes, drawSpikesGround, drawSpikesOver, SPIKE_DRAW } from './hollows.js';
+import { FA, fxLoop, fxSwipe, fxAt, itemAt, pixLine, pixRing } from './fx_art.js';
 import { bramble } from './gloam_moves.js';
 import { thorns } from './gloam_rooms.js';
 import { GLOW } from './gloam_look.js';
@@ -60,8 +61,8 @@ function orbit(e, want, sp, dt) { const { dx, d, nx, ny } = e.toPlayer(), r = d 
 // SEEDS: thrown in an arc; where one lands, a seedling sprouts. { x0, y0, x, y, t, fall }
 function throwSeed(e, x, y, fall = 0.8) { if (!free(x, y, 6)) return false; (e.seeds ||= []).push({ x0: Math.round(e.x), y0: Math.round(e.y - e.h), x: Math.round(x), y: Math.round(y), t: 0, fall }); return true; }
 function updateSeeds(e, dt) { if (!e.seeds?.length) return; for (const s of e.seeds) { s.t += dt; if (s.t >= s.fall) { const o = new Enemy('seedling', s.x, s.y); o.noLoot = true; G.enemies.push(o); spark(s.x, s.y, 3, '#8fe070', 8, 80); sfx.bubble(); } } e.seeds = e.seeds.filter(s => s.t < s.fall); }
-function drawSeeds(c, e) { for (const s of e.seeds || []) { const k = Math.min(1, s.t / s.fall), x = Math.round(s.x0 + (s.x - s.x0) * k), y = Math.round(s.y0 + (s.y - s.y0) * k - Math.sin(k * Math.PI) * 44); c.fillStyle = '#14101c'; c.fillRect(x - 3, y - 3, 7, 7); c.fillStyle = '#a87a4a'; c.fillRect(x - 2, y - 2, 5, 5); c.fillStyle = '#8fe070'; c.fillRect(x, y - 4, 1, 3); } }
-const drawSeedSpots = (c, e) => { for (const s of e.seeds || []) { c.globalAlpha = 0.6; c.strokeStyle = '#8fe070'; c.lineWidth = 1; c.beginPath(); c.ellipse(s.x, s.y, 8, 5, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; } };
+function drawSeeds(c, e) { for (const s of e.seeds || []) { const k = Math.min(1, s.t / s.fall), x = Math.round(s.x0 + (s.x - s.x0) * k), y = Math.round(s.y0 + (s.y - s.y0) * k - Math.sin(k * Math.PI) * 44); if (itemAt(c, 'acorn', x, y, { rot: s.t * 8 })) continue; c.fillStyle = '#14101c'; c.fillRect(x - 3, y - 3, 7, 7); c.fillStyle = '#a87a4a'; c.fillRect(x - 2, y - 2, 5, 5); c.fillStyle = '#8fe070'; c.fillRect(x, y - 4, 1, 3); } }
+const drawSeedSpots = (c, e) => { for (const s of e.seeds || []) { if (fxLoop(c, 'sigil', '#7ac85a', s.x, s.y, { s: 0.28, sy: 0.6 })) continue; c.globalAlpha = 0.6; c.strokeStyle = '#8fe070'; c.lineWidth = 1; c.beginPath(); c.ellipse(s.x, s.y, 8, 5, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; } };
 function sow(e, n, spread) { for (let i = 0; i < n; i++) for (let j = 0; j < 8; j++) { const a = rand(0, TAU), r = rand(24, spread); if (throwSeed(e, e.x + Math.cos(a) * r, e.y + Math.sin(a) * r * 0.8, 0.7 + i * 0.12)) break; } }
 
 // ================================================================= the monsters
@@ -149,7 +150,7 @@ E.bushling = function (dt) {
   }
 };
 // ---- Stag Knight
-HOOKS.stagknight = { over(c, e) { if (e.state === 'thrust') { const a = Math.atan2(e.dir.y, e.dir.x); c.save(); c.globalAlpha = Math.max(0, 1 - e.t / 0.18); c.translate(e.x, e.y - 10); c.rotate(a); c.fillStyle = '#ffffff'; c.fillRect(8, -2, 48, 3); c.fillRect(20, -4, 26, 1); c.fillRect(20, 3, 26, 1); c.restore(); } } };
+HOOKS.stagknight = { over(c, e) { if (e.state === 'thrust') { const a = Math.atan2(e.dir.y, e.dir.x); if (fxAt(c, 'thrust', { dark: '#2a6a50', mid: '#8fe0b0', light: '#f4fff0' }, 1 + e.t / 0.18 * 8, e.x, e.y - 10, { rot: a, s: 1.6 })) return; c.save(); c.globalAlpha = Math.max(0, 1 - e.t / 0.18); c.translate(e.x, e.y - 10); c.rotate(a); c.fillStyle = '#ffffff'; c.fillRect(8, -2, 48, 3); c.fillRect(20, -4, 26, 1); c.fillRect(20, 3, 26, 1); c.restore(); } } };
 E.stagknight = function (dt) {
   const { dx, d, nx, ny } = this.toPlayer(); if (runMove(this, dt)) return; this.cd -= dt;
   switch (this.state) {
@@ -173,7 +174,7 @@ E.mosshulk = function (dt) {
 // ---- Dryad
 HOOKS.dryad = {
   init(e) { e.spikes = []; e.cd = rand(1, 2); e.sig = rand(2, 3.5); }, fx: updateSpikes, ground: drawSpikesGround,
-  over(c, e) { drawSpikesOver(c, e); if (e.state === 'mend') { c.globalAlpha = 0.5 * Math.min(1, e.t * 2); c.strokeStyle = '#8fe070'; c.lineWidth = 1; c.beginPath(); c.ellipse(e.x, e.y, 90 * Math.min(1, e.t / 0.9), 58 * Math.min(1, e.t / 0.9), 0, 0, TAU); c.stroke(); c.globalAlpha = 1; } },
+  over(c, e) { drawSpikesOver(c, e); if (e.state === 'mend') { if (fxLoop(c, 'rune', '#7ae070', e.x, e.y, { s: 90 / 61 * Math.min(1, e.t / 0.9), sy: 0.64, a: 0.5 })) { fxLoop(c, 'heal', '#7ae070', e.x, e.y + 2, { s: 0.7 }); return; } c.globalAlpha = 0.5 * Math.min(1, e.t * 2); c.strokeStyle = '#8fe070'; c.lineWidth = 1; c.beginPath(); c.ellipse(e.x, e.y, 90 * Math.min(1, e.t / 0.9), 58 * Math.min(1, e.t / 0.9), 0, 0, TAU); c.stroke(); c.globalAlpha = 1; } },
 };
 E.dryad = function (dt) {
   const { d } = this.toPlayer(), away = () => orbit(this, 125, 46, dt); if (runMove(this, dt, away)) return; this.cd -= dt;
@@ -211,7 +212,7 @@ const enrage = (e, text) => { if (e.phase === 1 && e.hp < e.maxHp * 0.5) { e.pha
 HOOKS.elderstag = {
   init(e) { e.state = 'intro'; e.phase = 1; e.spikes = []; e.rings = []; e.cd = 1; }, fx(e, dt) { updateSpikes(e, dt); rings(e, dt, 18); }, sprite: e => e.phase === 2 ? 'elderstagR' : 'elderstag',
   ground(c, e) { drawSpikesGround(c, e); for (const q of e.rings || []) drawShockwave(c, q, 230, RIPPLE); if (e.state === 'gorewind') warnLane(c, e.x, e.y, e.aimA, e.len + 26, 40, e.t / e.wt); if (e.state === 'wind') warnCone(c, e.x, e.y, e.aimA, 1.15, 74, e.t / 0.7); if (e.state === 'crouch') warnEllipse(c, e.x, e.y, 40, 26, e.t / 0.75); },
-  over(c, e) { drawSpikesOver(c, e); if (e.state === 'slash') { c.strokeStyle = '#ffffff'; c.globalAlpha = Math.max(0, 1 - e.t / 0.2); c.lineWidth = 3; c.beginPath(); c.ellipse(e.x, e.y - 12, 66, 48, 0, e.aimA - 1.15, e.aimA + 1.15); c.stroke(); c.globalAlpha = 1; } },
+  over(c, e) { drawSpikesOver(c, e); if (e.state === 'slash' && !fxSwipe(c, e.x, e.y - 12, e.aimA, 1.15, 72, 0.7, e.t / 0.22, 16, { dark: '#2a6a50', mid: '#8fe0b0', light: '#ffffff' }, e.face)) { c.strokeStyle = '#ffffff'; c.globalAlpha = Math.max(0, 1 - e.t / 0.2); c.lineWidth = 3; c.beginPath(); c.ellipse(e.x, e.y - 12, 66, 48, 0, e.aimA - 1.15, e.aimA + 1.15); c.stroke(); c.globalAlpha = 1; } },
   scale: e => e.state === 'crouch' ? [0.96, 1.06] : e.state === 'gorewind' ? [1.04, 0.96] : null, rot: e => (e.state === 'crouch' ? -0.22 * Math.min(1, e.t / 0.5) : 0),
 };
 E.elderstag = function (dt) {
@@ -246,7 +247,7 @@ E.elderstag = function (dt) {
 HOOKS.briarwitch = {
   init(e) { e.state = 'intro'; e.phase = 1; e.spikes = []; e.seeds = []; e.cd = 1; e.moves = 0; }, fx(e, dt) { updateSpikes(e, dt); updateSeeds(e, dt); }, sprite: e => e.phase === 2 ? 'briarwitchR' : 'briarwitch',
   ground(c, e) { drawSpikesGround(c, e); drawSeedSpots(c, e); if (e.state === 'sink' && e.to) warnEllipse(c, e.to[0], e.to[1], 34, 22, Math.min(1, e.t / 0.9)); if (e.state === 'rise') { c.globalAlpha = 0.5; c.fillStyle = '#0c1210'; c.beginPath(); c.ellipse(e.x, e.y, 22, 9, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } },
-  over(c, e) { drawSpikesOver(c, e); drawSeeds(c, e); if (e.state === 'charge') for (let i = 0; i < 3; i++) { const a = G.t * 5 + i * TAU / 3; c.fillStyle = GLOW.violet.glow; c.beginPath(); c.arc(e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, 3 + e.t * 2, 0, TAU); c.fill(); } },
+  over(c, e) { drawSpikesOver(c, e); drawSeeds(c, e); if (e.state === 'charge') for (let i = 0; i < 3; i++) { const a = G.t * 5 + i * TAU / 3; if (fxLoop(c, 'orb', '#b77bff', e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, { s: 0.25 + e.t * 0.2, rot: a + 1.57, ph: i * 4 })) continue; c.fillStyle = GLOW.violet.glow; c.beginPath(); c.arc(e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, 3 + e.t * 2, 0, TAU); c.fill(); } },
   scale: e => { const k = e.state === 'sink' ? Math.max(0.02, 1 - Math.max(0, e.t - 0.15) / 0.4) : e.state === 'rise' ? Math.min(1, 0.05 + e.t / 0.3) : 1; return k < 1 ? [0.7 + 0.3 * k, k] : [1, 1 + Math.sin(G.t * 2) * 0.012]; }, hidden: e => e.state === 'sink' && e.t > 0.55,
 };
 E.briarwitch = function (dt) {
@@ -273,7 +274,7 @@ E.briarwitch = function (dt) {
 // ---- Heart-roots (the Heartwood's shield): break all four. They grow thorns under you while they stand.
 HOOKS.heartroot = {
   init(e) { e.state = 'idle'; e.noLoot = true; e.cd = rand(1.5, 3.5); e.spikes = []; e.superArmor = true; e.far = true; }, fx: updateSpikes, ground: drawSpikesGround,
-  over(c, e) { drawSpikesOver(c, e); const h = G.enemies.find(o => o.kind === 'heartwood' && !o.dead); if (h) { const k = (G.t * 0.8 + (e.seed || 0)) % 1; c.globalAlpha = 0.3; c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x, e.y - 8); c.lineTo(h.x, h.y - 6); c.stroke(); c.globalAlpha = 0.9; c.fillStyle = '#fff6cc'; c.beginPath(); c.arc(e.x + (h.x - e.x) * k, e.y - 8 + (h.y + 2 - e.y) * k, 2, 0, TAU); c.fill(); c.globalAlpha = 1; } },
+  over(c, e) { drawSpikesOver(c, e); const h = G.enemies.find(o => o.kind === 'heartwood' && !o.dead); if (h) { const k = (G.t * 0.8 + (e.seed || 0)) % 1; if (FA.on) { c.globalAlpha = 0.5; pixLine(c, e.x, e.y - 8, h.x, h.y - 6, '#8a5a1a', 3); pixLine(c, e.x, e.y - 8, h.x, h.y - 6, '#ffd23f'); c.globalAlpha = 1; fxLoop(c, 'orb', '#ffd23f', e.x + (h.x - e.x) * k, e.y - 8 + (h.y + 2 - e.y) * k, { s: 0.4, rot: Math.atan2(h.y + 2 - e.y, h.x - e.x) }); return; } c.globalAlpha = 0.3; c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x, e.y - 8); c.lineTo(h.x, h.y - 6); c.stroke(); c.globalAlpha = 0.9; c.fillStyle = '#fff6cc'; c.beginPath(); c.arc(e.x + (h.x - e.x) * k, e.y - 8 + (h.y + 2 - e.y) * k, 2, 0, TAU); c.fill(); c.globalAlpha = 1; } },
 };
 E.heartroot = function (dt) { this.cd -= dt; if (this.cd <= 0) { this.cd = rand(2.6, 3.6); const { d } = this.toPlayer(); if (d < 280) { const p = P(); for (const [x, y] of [[0, 0], [22, 0], [-22, 0], [0, 15], [0, -15]]) addSpike(this, p.x + x, p.y + y, 0, 0.8, 11, 15, 'thorn'); sfx.telegraph(); } } };
 
@@ -294,9 +295,9 @@ HOOKS.heartwood = {
     for (const f of e.fruit || []) warnEllipse(c, f.x, f.y, 18, 12, Math.max(0, f.t / f.fall));
   },
   over(c, e) {
-    drawSpikesOver(c, e); drawSeeds(c, e); for (const f of e.fruit || []) { const y = f.y - 170 * (1 - f.t / f.fall); if (f.t > 0.25) { c.fillStyle = '#14100e'; c.beginPath(); c.arc(f.x, y - 5, 7, 0, TAU); c.fill(); c.fillStyle = e.phase === 3 ? '#ff6a3a' : '#ffb03a'; c.beginPath(); c.arc(f.x, y - 5, 6, 0, TAU); c.fill(); c.fillStyle = '#fff0b0'; c.fillRect(Math.round(f.x) - 3, Math.round(y) - 9, 2, 2); } }
+    drawSpikesOver(c, e); drawSeeds(c, e); for (const f of e.fruit || []) { const y = f.y - 170 * (1 - f.t / f.fall); if (f.t > 0.25) { if (itemAt(c, 'amber', f.x, y - 6, e.phase === 3 ? { dye: '#ff4a2a', dyeA: 0.4 } : null)) continue; c.fillStyle = '#14100e'; c.beginPath(); c.arc(f.x, y - 5, 7, 0, TAU); c.fill(); c.fillStyle = e.phase === 3 ? '#ff6a3a' : '#ffb03a'; c.beginPath(); c.arc(f.x, y - 5, 6, 0, TAU); c.fill(); c.fillStyle = '#fff0b0'; c.fillRect(Math.round(f.x) - 3, Math.round(y) - 9, 2, 2); } }
     if (e.state === 'spin') for (const a of e.arms) bramble(c, e.x + Math.cos(a) * 14, e.y - 8 + Math.sin(a) * 8, e.x + Math.cos(a) * 205, e.y - 6 + Math.sin(a) * 205, 7);
-    if (e.shield) { c.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 5); c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.ellipse(e.x, e.y - 42, 48, 54, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
+    if (e.shield && !fxLoop(c, 'hex', '#ffc83a', e.x, e.y - 42, { s: 1.25, a: 0.6 })) { c.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 5); c.strokeStyle = '#ffd23f'; c.lineWidth = 2; c.beginPath(); c.ellipse(e.x, e.y - 42, 48, 54, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; }
   },
 };
 E.heartwood = function (dt) {

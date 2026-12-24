@@ -16,6 +16,7 @@ import { ATTACKING, shoot, warnLane, warnEllipse, PROJ_DRAW } from './enemies.js
 import { solidAt, free } from './world.js';
 import { MOVES, strike, past, start, done, R1, dashes, route, segDist } from './hollows_moves.js';
 import { GLOW, BARK } from './gloam_look.js';
+import { FA, fxLoop, itemAt, pixLine } from './fx_art.js';
 
 const D = n => Math.round(n * G.dmgMul), at = (e, p) => Math.round(Math.atan2(p.y - e.y, p.x - e.x) * 100) / 100;
 const ray = (x, y, a, len, r = 5) => { let d = 0; while (d < len && free(x + Math.cos(a) * (d + 5), y + Math.sin(a) * (d + 5), r)) d += 5; return d; };
@@ -24,13 +25,14 @@ const px = (c, x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x)
 // a bramble, from a to b, wriggling (whirl, and the Heartwood's branches)
 export function bramble(c, ax, ay, bx, by, w = 4, P = BARK) {
   const l = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / l, ny = (bx - ax) / l, q = d => { const s = Math.sin(d * 0.13 + G.t * 9) * 3 * Math.min(1, d / 20); return [ax + (bx - ax) * d / l + nx * s, ay + (by - ay) * d / l + ny * s]; };
+  if (FA.on) { for (const [lw, col] of [[w + 2, OUT], [w, P[3]], [Math.max(1, w - 3), P[5]]]) { let [x0, y0] = q(0); for (let d = 6; d <= l; d += 6) { const [x, y] = q(d); pixLine(c, x0, y0, x, y, col, lw); x0 = x; y0 = y; } } for (let d = 10; d < l; d += 13) { const [x, y] = q(d); itemAt(c, 'thorn', x, y, { rot: d * 0.7 + (d % 2) * 3 }); } return; }
   for (const [lw, col] of [[w + 2, OUT], [w, P[3]], [Math.max(1, w - 3), P[5]]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); for (let d = 0; d <= l; d += 6) { const [x, y] = q(d); d ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); }
   for (let d = 8; d < l; d += 9) { const [x, y] = q(d), s = (d / 9 | 0) % 2 ? 1 : -1; px(c, x + nx * s * w * 0.8 - 1, y + ny * s * w * 0.8 - 1, 2, 2, GLOW.rose.M); }
 }
-PROJ_DRAW.thorn = (c, b, x, y) => { c.save(); c.translate(x, y); c.rotate(Math.atan2(b.vy, b.vx)); px(c, -6, -2, 12, 4, OUT); px(c, -5, -1, 9, 1, '#a07a48'); px(c, 2, -1, 4, 2, '#e8f0d8'); px(c, -6, -1, 3, 2, '#8ac068'); c.restore(); };
+PROJ_DRAW.thorn = (c, b, x, y) => { if (itemAt(c, 'thorn', x, y, { rot: Math.atan2(b.vy, b.vx) + Math.PI / 4 })) return; c.save(); c.translate(x, y); c.rotate(Math.atan2(b.vy, b.vx)); px(c, -6, -2, 12, 4, OUT); px(c, -5, -1, 9, 1, '#a07a48'); px(c, 2, -1, 4, 2, '#e8f0d8'); px(c, -6, -1, 3, 2, '#8ac068'); c.restore(); };
 PROJ_DRAW.petal = (c, b, x, y) => petal(c, x, y, Math.atan2(b.vy, b.vx) + G.t * 7, b.color);
-PROJ_DRAW.seed = (c, b, x, y) => { px(c, x - 3, y - 3, 6, 6, OUT); px(c, x - 2, y - 2, 4, 4, '#e08a3c'); px(c, x - 2, y - 2, 2, 1, '#ffe0a0'); };
-function petal(c, x, y, a, col) { c.save(); c.translate(Math.round(x), Math.round(y)); c.rotate(a); px(c, -5, -3, 10, 6, OUT); px(c, -4, -2, 8, 4, col); px(c, -2, -2, 5, 1, '#ffffff'); c.restore(); }
+PROJ_DRAW.seed = (c, b, x, y) => { if (itemAt(c, 'seed', x, y, { rot: G.t * 8 })) return; px(c, x - 3, y - 3, 6, 6, OUT); px(c, x - 2, y - 2, 4, 4, '#e08a3c'); px(c, x - 2, y - 2, 2, 1, '#ffe0a0'); };
+function petal(c, x, y, a, col) { if (itemAt(c, 'petal', x, y, { rot: a, dye: col || '#ff9ab0', dyeA: 0.35 })) return; c.save(); c.translate(Math.round(x), Math.round(y)); c.rotate(a); px(c, -5, -3, 10, 6, OUT); px(c, -4, -2, 8, 4, col); px(c, -2, -2, 5, 1, '#ffffff'); c.restore(); }
 
 const HOP = 0.95, SW = [0.75, 1.45, 1.75, 2.45], ARM = 76, LOG = 34, PET = 36;
 const bez = (m, k) => { const u = 1 - k; return [u * u * m.x + 2 * u * k * m.cx + k * k * m.ex, u * u * m.y + 2 * u * k * m.cy + k * k * m.ey]; };
@@ -63,7 +65,7 @@ Object.assign(MOVES, {
       if (e.t > 1.5) away?.(); if (e.t > 3.9) done(e, 1.8);
     },
     ground(c, e, m) { if (e.t < 1) warnEllipse(c, ...m.to, 22, 14, e.t); },
-    over(c, e, m) { const f = Math.min(1, (3.9 - e.t) * 2); if (e.t > 1) spores(m, e.t).forEach(([x, y], i) => { const r = 9 + Math.sin(G.t * 4 + i * 2) * 1.5; for (const [q, col, al] of [[r + 2, '#4a2a78', 0.35], [r, '#8a5ad0', 0.4], [r * 0.55, '#d8b8ff', 0.35]]) { c.globalAlpha = al * f; c.fillStyle = col; c.beginPath(); c.ellipse(x, y - 5, q, q * 0.75, 0, 0, TAU); c.fill(); } c.globalAlpha = 0.9 * f; for (let j = 0; j < 3; j++) px(c, x + Math.sin(G.t * 2 + j * 2 + i) * 6, y - 5 + Math.cos(G.t * 2.4 + j * 3) * 4, 1, 1, '#ffffff'); }); },
+    over(c, e, m) { const f = Math.min(1, (3.9 - e.t) * 2); if (e.t > 1) spores(m, e.t).forEach(([x, y], i) => { const r = 9 + Math.sin(G.t * 4 + i * 2) * 1.5; if (fxLoop(c, 'gas', { dark: '#4a2a78', mid: '#8a5ad0', light: '#d8b8ff' }, x, y - 3, { s: r / 21, a: 0.8 * f, ph: i * 5, fps: 10 })) { itemAt(c, 'gasorb', x, y - 6, { dye: '#b77bff', dyeA: 0.75, a: f }); return; } for (const [q, col, al] of [[r + 2, '#4a2a78', 0.35], [r, '#8a5ad0', 0.4], [r * 0.55, '#d8b8ff', 0.35]]) { c.globalAlpha = al * f; c.fillStyle = col; c.beginPath(); c.ellipse(x, y - 5, q, q * 0.75, 0, 0, TAU); c.fill(); } c.globalAlpha = 0.9 * f; for (let j = 0; j < 3; j++) px(c, x + Math.sin(G.t * 2 + j * 2 + i) * 6, y - 5 + Math.cos(G.t * 2.4 + j * 3) * 4, 1, 1, '#ffffff'); }); },
   },
   treehop: {
     begin(e, p) {
@@ -112,7 +114,7 @@ Object.assign(MOVES, {
       if (t > 1.7 + Math.max(0.5, m.lb / 150)) done(e, 3);
     },
     ground(c, e, m) { for (const g of logs(m, e.t)) if (e.t < g.t0 && e.t > g.t0 - 0.85 && g.len) warnLane(c, m.x, m.y, g.a, g.len, LOG * 2, 1 - (g.t0 - e.t) / 0.85); },
-    over(c, e, m) { for (const g of logs(m, e.t)) if (e.t >= g.t0 && g.d < g.len) { c.save(); c.translate(m.x + Math.cos(g.a) * g.d, m.y + Math.sin(g.a) * g.d - 5); c.rotate(g.a); px(c, -8, -LOG, 16, LOG * 2, OUT); for (let i = 0; i < 7; i++) px(c, -7 + i * 2, -LOG + 1, 2, LOG * 2 - 2, BARK[1 + ((i + Math.floor(G.t * 24)) % 5)]); px(c, -7, -LOG + 1, 14, 3, BARK[5]); px(c, -7, LOG - 4, 14, 3, BARK[5]); px(c, -3, -LOG / 2, 6, 6, '#4f8a58'); px(c, -4, LOG / 3, 6, 5, '#35603b'); c.restore(); } },
+    over(c, e, m) { for (const g of logs(m, e.t)) if (e.t >= g.t0 && g.d < g.len) { c.save(); c.translate(m.x + Math.cos(g.a) * g.d, m.y + Math.sin(g.a) * g.d - 5); c.rotate(g.a); if (FA.items) { c.rotate(Math.PI / 2); const v = Math.floor(G.t * 10) % 2; for (const o of [-20, 20]) itemAt(c, 'log', o, 0, { s: 1.4, flip: o > 0, rot: v ? 0.12 : -0.05 }); c.restore(); fxLoop(c, 'puff', '#6a5a4a', m.x + Math.cos(g.a) * (g.d - 10), m.y + Math.sin(g.a) * (g.d - 10), { s: 1.2, a: 0.6, fps: 18 }); continue; } px(c, -8, -LOG, 16, LOG * 2, OUT); for (let i = 0; i < 7; i++) px(c, -7 + i * 2, -LOG + 1, 2, LOG * 2 - 2, BARK[1 + ((i + Math.floor(G.t * 24)) % 5)]); px(c, -7, -LOG + 1, 14, 3, BARK[5]); px(c, -7, LOG - 4, 14, 3, BARK[5]); px(c, -3, -LOG / 2, 6, 6, '#4f8a58'); px(c, -4, LOG / 3, 6, 5, '#35603b'); c.restore(); } },
   },
   petals: {
     begin(e, p) { start(e, 'petals', { x: R1(e.x), y: R1(e.y), a: R1(at(e, p) + 0.8), s: e.strafe }); sfx.chime(); return true; },

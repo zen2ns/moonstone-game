@@ -23,6 +23,7 @@ import { spark, ring, dust } from './fx.js';
 import { sfx } from './sfx.js';
 import { ctxRun } from './net.js';
 import { GEM, prism } from './hollows_look.js';
+import { FA, fxAt, fxLoop, fxBeam, hatchFill, itemAt, itemOn, warnCircle, warnTrail } from './fx_art.js';
 import { T, tileAt } from './world.js';
 
 const TILE = 16;
@@ -381,7 +382,8 @@ export function drawHollowsGround(ctx, onScreen) {
       for (let x = h.x0; x < h.x1; x += 6) { ctx.fillStyle = '#3e2818'; ctx.fillRect(x, h.y - 5, 3, 11); ctx.fillStyle = '#5a3a22'; ctx.fillRect(x, h.y - 5, 3, 1); } // sleepers
       ctx.fillStyle = hot ? '#ff4d3d' : '#6b7288'; ctx.fillRect(h.x0, h.y - 4, h.x1 - h.x0, 1); ctx.fillRect(h.x0, h.y + 3, h.x1 - h.x0, 1);
       ctx.fillStyle = hot ? '#ffb0a0' : '#9aa2b8'; ctx.fillRect(h.x0, h.y - 5, h.x1 - h.x0, 1); ctx.fillRect(h.x0, h.y + 2, h.x1 - h.x0, 1);
-      if (warn) { ctx.globalAlpha = 0.15 + 0.15 * (h.t - 3.6); ctx.fillStyle = '#ff3a2a'; ctx.fillRect(h.x0, h.y - 7, h.x1 - h.x0, 15); ctx.globalAlpha = 1; }
+      if (warn && FA.on) { ctx.globalAlpha = 0.5; ctx.fillStyle = hatchFill(ctx); ctx.fillRect(h.x0, h.y - 7, h.x1 - h.x0, 15); ctx.globalAlpha = 1; }
+      else if (warn) { ctx.globalAlpha = 0.15 + 0.15 * (h.t - 3.6); ctx.fillStyle = '#ff3a2a'; ctx.fillRect(h.x0, h.y - 7, h.x1 - h.x0, 15); ctx.globalAlpha = 1; }
       continue;
     }
     if (!onScreen(h.x ?? h.pts[0][0], h.y ?? h.pts[0][1], h.pts || h.amp ? 400 : 40)) continue;
@@ -428,11 +430,13 @@ export function drawHollowsGround(ctx, onScreen) {
       if (h.st === 'gone') { const k = Math.min(1, h.t / 7); ctx.globalAlpha = 0.15 * k; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 5 * k, 3 * k, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; continue; }
       const danger = h.st === 'shake' || h.st === 'fall', k = h.st === 'shake' ? h.t / 0.65 : h.st === 'fall' ? 1 : 0;
       ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 6, 3.5, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-      if (danger) {
+      if (danger && warnCircle(ctx, h.x, h.y, 15, 9, k)) { /* painted */ }
+      else if (danger) {
         ctx.globalAlpha = 0.15 + 0.3 * k; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 15 * k, 9 * k, 0, 0, TAU); ctx.fill();
         ctx.globalAlpha = 0.85; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(h.x, h.y, 15, 9, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       } else { // waiting: a stalactite you can just make out up in the dark, and now and then a drip
         const x = Math.round(h.x), top = Math.round(h.y) - 64;
+        if (itemAt(ctx, 'stalactite', x, top + 6, { a: 0.55 })) { const f = (G.t * 0.6 + h.x * 0.013) % 1; if (f < 0.25) { ctx.fillStyle = '#c4f5ff'; ctx.fillRect(x, Math.round(top + 16 + f * 4 * 48), 1, 2); } continue; }
         ctx.globalAlpha = 0.45; ctx.fillStyle = GEM.aqua.D; ctx.beginPath(); ctx.moveTo(x - 4, top); ctx.lineTo(x + 4, top); ctx.lineTo(x, top + 13); ctx.closePath(); ctx.fill();
         ctx.fillStyle = GEM.aqua.M; ctx.fillRect(x - 2, top, 1, 6); ctx.globalAlpha = 1;
         const f = (G.t * 0.6 + h.x * 0.013) % 1; if (f < 0.25) { ctx.fillStyle = '#c4f5ff'; ctx.fillRect(x, Math.round(top + 14 + f * 4 * 50), 1, 2); }
@@ -441,11 +445,13 @@ export function drawHollowsGround(ctx, onScreen) {
     }
     if (h.k === 'node' && h.st === 'warn') {
       const k = (h.t - 2.5) / 0.85;
+      if (warnCircle(ctx, h.x, h.y, 46, 28, k)) continue;
       ctx.globalAlpha = 0.12 + 0.28 * k; ctx.fillStyle = '#ff3a2a'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 46 * k, 28 * k, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.8; ctx.strokeStyle = k > 0.8 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(h.x, h.y, 46, 28, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
     }
     if (h.k === 'lens' && h.st === 'aim') {
       const k = (h.t - 2.3) / 0.8, len = beamLen(h);
+      if (warnTrail(ctx, [[h.x, h.y], [h.x + h.dir * len, h.y]], k)) continue;
       ctx.globalAlpha = 0.3 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + h.dir * len, h.y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
@@ -465,6 +471,7 @@ export function hollowsThingsToDraw(out, onScreen) {
 function drawNode(ctx, h) { // a tall crystal cluster that glows brighter as it charges
   const x = Math.round(h.x), y = Math.round(h.y), warn = h.st === 'warn', k = warn ? (h.t - 2.5) / 0.85 : h.st === 'pulse' ? 1 : 0;
   const glow = 0.15 + 0.35 * k + (warn && Math.floor(G.t * 14) % 2 ? 0.2 : 0);
+  if (FA.items) { if (k) fxLoop(ctx, 'aura', '#5fd3ee', x, y + 2, { s: 0.7 + 0.3 * k, a: 0.4 + 0.6 * k, fps: 18 }); itemAt(ctx, 'crystals', x, y - 12, k > 0.6 && Math.floor(G.t * 14) % 2 ? { dye: '#ffffff', dyeA: 0.7 } : null); fxLoop(ctx, 'twinkle', '#c4f5ff', x + 5, y - 20, { s: 0.35, ph: x % 12 }); return; }
   ctx.globalAlpha = glow; ctx.fillStyle = '#7fe8ff'; ctx.beginPath(); ctx.arc(x, y - 14, 12 + 6 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   ctx.fillStyle = '#2e2842'; ctx.fillRect(x - 8, y - 3, 16, 4);
   prism(ctx, x - 5, y, 5, 14, GEM.aqua, -2); prism(ctx, x + 5, y, 5, 12, GEM.aqua, 2);
@@ -476,12 +483,14 @@ function drawLens(ctx, h) { // a rock block on the wall holding a prism; it glow
   const X = h.tx * TILE, Y = h.ty * TILE, aim = h.st === 'aim', on = h.st === 'beam';
   ctx.fillStyle = OUT; ctx.fillRect(X, Y - 8, 16, 24);
   ctx.fillStyle = '#352f4a'; ctx.fillRect(X + 1, Y - 7, 14, 22); ctx.fillStyle = '#4a4262'; ctx.fillRect(X + 1, Y - 7, 14, 2);
+  if (itemAt(ctx, 'lens', X + 8, Y + 4, aim && Math.floor(G.t * 14) % 2 ? { dye: '#ffffff', dyeA: 0.5 } : null)) { if (aim || on) fxAt(ctx, 'hit', '#c08aff', 1 + Math.floor(G.t * 16) % 2, X + 8 + h.dir * 7, Y + 6, { s: on ? 0.7 : 0.3 }); return; }
   const P = aim && Math.floor(G.t * 14) % 2 ? { ...GEM.amethyst, M: '#ffffff' } : GEM.amethyst;
   prism(ctx, X + 8 + h.dir * 2, Y + 12, 7, 14, P, h.dir * 2);
   if (aim || on) { ctx.globalAlpha = on ? 0.6 : 0.3; ctx.fillStyle = '#e8ccff'; ctx.beginPath(); ctx.arc(X + 8 + h.dir * 6, Y + 8, on ? 8 : 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
 }
 function drawLensBeam(ctx, h) {
   const k = 1 - (h.t - 3.1) / 0.3, len = h.len || beamLen(h);
+  if (fxBeam(ctx, h.x, h.y, h.x + h.dir * len, h.y, 3, '#c79cff', Math.max(0, k))) { fxAt(ctx, 'hit', '#c79cff', 1 + Math.floor(G.t * 20) % 3, h.x + h.dir * len, h.y, { s: 0.6, a: Math.max(0, k) }); return; }
   for (const [lw, c, al] of [[9, '#e8ccff', 0.25], [5, '#e8ccff', 0.8], [2, '#ffffff', 1]]) {
     ctx.globalAlpha = al * Math.max(0, k); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x + h.dir * len, h.y); ctx.stroke();
   }
@@ -490,12 +499,14 @@ function drawLensBeam(ctx, h) {
 function drawDrip(ctx, h) { // the stalactite: shaking up near the ceiling, then dropping
   const fallK = h.st === 'fall' ? Math.min(1, h.t / 0.22) : 0, shakeX = h.st === 'shake' ? Math.sin(G.t * 60) * 1.2 : 0;
   const top = Math.round(h.y - 70 * (1 - fallK) - 14), x = Math.round(h.x + shakeX);
+  if (itemAt(ctx, 'stalactite', x, top + 6)) return;
   ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x - 5, top - 1); ctx.lineTo(x + 5, top - 1); ctx.lineTo(x, top + 16); ctx.closePath(); ctx.fill();
   ctx.fillStyle = GEM.aqua.M; ctx.beginPath(); ctx.moveTo(x - 4, top); ctx.lineTo(x + 4, top); ctx.lineTo(x, top + 14); ctx.closePath(); ctx.fill();
   ctx.fillStyle = GEM.aqua.L; ctx.fillRect(x - 2, top, 2, 7); ctx.fillStyle = '#4a4262'; ctx.fillRect(x - 4, top, 8, 2);
 }
 function drawCart(ctx, h) { // a rickety mine cart full of glowing ore
   const x = Math.round(h.cx), y = Math.round(h.y), bob = Math.floor(G.t * 20) % 2;
+  if (itemOn(ctx, 'cart', x, y + 4 - bob)) { fxLoop(ctx, 'sparks', '#ffb347', x, y + 3, { s: 0.35, fps: 24 }); return; }
   ctx.fillStyle = OUT; ctx.fillRect(x - 11, y - 15 - bob, 22, 14);
   ctx.fillStyle = '#5a5066'; ctx.fillRect(x - 10, y - 13 - bob, 20, 11); ctx.fillStyle = '#7a7090'; ctx.fillRect(x - 10, y - 13 - bob, 20, 2);
   ctx.fillStyle = '#3a3248'; ctx.fillRect(x - 10, y - 8 - bob, 20, 1); ctx.fillRect(x - 6, y - 13 - bob, 1, 11); ctx.fillRect(x + 5, y - 13 - bob, 1, 11);
