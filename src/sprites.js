@@ -1,6 +1,7 @@
 // Pixel-art sprites, drawn from text grids. Each character is one pixel; '.' is transparent.
 // Edit the grids below to change the art — every row in a sprite should be the same length.
 
+import { drawTurned } from './turn.js';
 import { variantArt, shieldArt, SHIELD_PAL, SHIELD_SIZE } from './weapon_art.js';
 import { addPictureWeapons } from './custom_art.js';
 import { KA, paintedArmorIcon } from './knight_art.js';
@@ -447,7 +448,12 @@ export function weaponIcon(key, crystalKey) {
   if (w.icon) return w.icon; // a picture weapon's icon is the picture itself, unchanged
   if (w.painted) { // turned to the up-right diagonal without smearing its pixels; pairs are crossed
     const lay = (o, dx, flip) => { const p = w.crossbow || base === 'bow' ? { img: o.img } : o.rots[42]; x.save(); x.translate(20 + dx, 20); if (flip) x.scale(-1, 1); x.drawImage(p.img, -Math.floor(p.img.width / 2), -Math.floor(p.img.height / 2)); x.restore(); };
-    if (def.dual) { lay((def.spriteOff && S.weapons[def.spriteOff]) || w, 3, true); lay(w, -3, false); } else lay(w, 0, false);
+    if (def.dual) { // a crossed pair, as big as fits, each worked out from its own drawing (turn.js)
+      const k = Math.min(1.7, 34 / (Math.max(w.img.width, w.img.height) * 0.72 + w.img.height * 0.5));
+      for (const [o, side] of [[(def.spriteOff && S.weapons[def.spriteOff]) || w, -1], [w, 1]]) { x.save(); x.translate(20 + side * 3, 20); x.scale(k * side, k); drawTurned(x, o.img, o.img.width / 2, o.img.height / 2, -Math.PI / 4); x.restore(); }
+      return c;
+    }
+    lay(w, 0, false);
     return c;
   }
   const fit = Math.min(1, 52 / Math.hypot(w.img.width, w.img.height)); // very long weapons are shrunk a bit to fit

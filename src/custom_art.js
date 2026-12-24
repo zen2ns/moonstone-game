@@ -23,7 +23,7 @@ export function addPictureWeapons(S) {
     // snap: only ever turn it by whole quarter turns (see drawWeapon in player.js).
     // (a picture that turns freely gets a square icon: itself turned to the up-right diagonal, so it fits the item boxes)
     const icon = o.turns ? document.createElement('canvas') : pic;
-    const entry = (S.weapons[key] = { img: pic, px: o.px || 0, py: o.py || 0, rot: o.rot ?? Math.PI / 4, snap: true, icon, half: o.half, string: o.string });
+    const entry = (S.weapons[key] = { img: pic, px: o.px || 0, py: o.py || 0, rot: o.rot ?? Math.PI / 4, snap: true, turns: o.turns, icon, half: o.half, string: o.string });
     const img = new Image();
     img.onload = () => {
       pic.width = img.naturalWidth; pic.height = img.naturalHeight;

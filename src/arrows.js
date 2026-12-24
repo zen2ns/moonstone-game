@@ -12,6 +12,7 @@
 import { G, rand } from './state.js';
 import { OUT, CRYSTALS } from './sprites.js';
 import { fxLoop, itemAt } from './fx_art.js';
+import { drawTurned, bake } from './turn.js';
 
 // trail: the color of the little trail it leaves; streak: a longer streak of light behind it
 export const ARROW = {
@@ -45,7 +46,7 @@ export function drawArrow(ctx, b) {
   const L = (A.L || 10) + (b.power ? 4 : 0), h = L / 2;
   if (A.zap && fxLoop(ctx, 'bolt2', '#f2d43a', h + 2, 0, { s: b.power ? 0.85 : 0.6, fps: 22 })) return true;
   if (b.look === 'frost_bow' && fxLoop(ctx, 'icelance', '#6fd0f4', h + 3, 0, { s: b.power ? 0.55 : 0.4, fps: 18 })) return true;
-  if (b.look === 'moonbow' && fxLoop(ctx, 'smoketrail', '#b9b2ff', 0, 0, { s: 0.45, fps: 20 })) itemAt(ctx, 'moonorb', h, 0);
+  if (b.look === 'moonbow' && fxLoop(ctx, 'smoketrail', '#b9b2ff', 0, 0, { s: 0.45, fps: 20 })) itemAt(ctx, 'moonorb', h, 0, { turn: true });
   if (b.look === 'heavenpiercer' && fxLoop(ctx, 'bolt2', { dark: '#c98a1a', mid: '#ffe066', light: '#fffbe0' }, h + 5, 0, { s: b.power ? 1.1 : 0.9, fps: 20 })) return true;
   if (A.zap) { // a jagged bolt of lightning
     const pts = [[-h - 2, 0], [-h / 2, -1], [0, 1], [h / 2, -1], [h + 2, 0]];
@@ -58,6 +59,7 @@ export function drawArrow(ctx, b) {
   }
   const th = A.thick ? 2 : 1;
   if (A.glow) { ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 20); ctx.fillStyle = A.glow; ctx.fillRect(-h - 2, -2, L + 6, 5); ctx.globalAlpha = 1; }
+  drawTurned(ctx, bake('arrow' + b.look + L, 40, 14, 20, 6, ctx => {
   ctx.fillStyle = OUT; ctx.fillRect(-h - 1, -1, L + 4, th + 2);                       // outline
   ctx.fillStyle = A.shaft; ctx.fillRect(-h, 0, L, th);                                // shaft
   if (A.head === 'ice') { ctx.fillStyle = OUT; ctx.fillRect(h, -2, 4, 5); ctx.fillStyle = '#8fe3ff'; ctx.fillRect(h, -1, 3, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(h + 1, 0, 2, 1); ctx.fillRect(h + 3, 0, 1, 1); }
@@ -65,5 +67,6 @@ export function drawArrow(ctx, b) {
   else { ctx.fillStyle = A.head; ctx.fillRect(h, -1, 2, th + 2); ctx.fillRect(h + 2, 0, 1, th); }
   ctx.fillStyle = A.fletch; ctx.fillRect(-h - 1, -1, 2, 1); ctx.fillRect(-h - 1, th, 2, 1);
   if (A.thick) { ctx.fillStyle = '#8d93a8'; ctx.fillRect(-h + 2, 0, L - 4, 1); }   // a highlight along the iron
+  }), 20, 6);
   return true;
 }

@@ -67,6 +67,17 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
     torso: part(x => { rect(x, [0, NECK, C, HIP - NECK]); mine(x, 't'); }),
     legA: part(x => rect(x, [0, HIP, 24, C - HIP])), legB: part(x => rect(x, [24, HIP, 24, C - HIP])),
   };
+  { // the helmet ends where it narrows to the neck: bits of its own collar or shoulders that stick out below that are cut off
+    const hx = L.head.getContext('2d'), d = hx.getImageData(0, 0, C, NECK).data; let a = 0, b = C - 1;
+    for (let y = NECK - 5; y < NECK; y++) {
+      let l = a, r = b; while (l < r && !d[(y * C + l) * 4 + 3]) l++; while (r > l && !d[(y * C + r) * 4 + 3]) r--;
+      if (y > NECK - 5) { hx.clearRect(0, y, a, 1); hx.clearRect(b + 1, y, C, 1); } a = l; b = r;
+    }
+  }
+  if (v === 'side') for (let y = HIP + 3; y < C; y++) { // the tip of the near boot crosses the middle: keep it on its own leg
+    const n = (l, x, w) => { const d = l.getContext('2d').getImageData(x, y, w, 1).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) k++; return k; };
+    if (n(L.legB, 24, 24) && n(L.legB, 26, 22) === 0 && n(L.legA, 0, 24)) { rect(L.legA.getContext('2d'), [24, y, 2, 1]); L.legB.getContext('2d').clearRect(24, y, 2, 1); }
+  }
   if (v !== 'side') { // the body without its right (M) or left (O) painted arm: that one is holding something
     const bare = (x, edge) => part(o => { o.drawImage(L.torso, 0, 0); const d = o.getImageData(edge, 31, 1, 6).data; o.clearRect(x, 31, 48 - 29, 6); o.fillStyle = '#0b0910'; for (let r = 0; r < 6; r++) if (d[r * 4 + 3]) o.fillRect(edge, 31 + r, 1, 1); });
     L.torsoM = bare(29, 28); L.torsoO = bare(0, 19);
@@ -81,6 +92,19 @@ function armColors(L) {
   if (!A.length) return { mid: '#4a4458', light: '#6b6480', dark: '#2e2a3c', hand: '#5e4636', handHi: '#8a6a50' };
   return { mid: css(at(A, 0.5)), light: css(at(A, 0.9)), dark: css(at(A, 0.1)), hand: H.length ? css(at(H, 0.45)) : '#5e4636', handHi: H.length ? css(at(H, 0.95)) : '#8a6a50' };
 }
+// The scarf's wrap round the neck: a clean, outlined band that every helmet sits down into, whatever is worn below it.
+const WRAP = { front: [18, 29], side: [17, 28], back: [18, 29] };
+function wrap(v, crystal) {
+  const cloth = canvas(C, C), x = cloth.getContext('2d'), [l, r] = WRAP[v], c = CRYSTALS[crystal], D = rgb(c.dark), M = rgb(c.mid), mix = k => `rgb(${D.map((q, i) => Math.round(q + (M[i] - q) * k))})`;
+  const row = (y, a, b, col) => { x.fillStyle = col; x.fillRect(a, y, b - a + 1, 1); };
+  row(26, l + 1, r - 1, c.dark); row(27, l, r, c.dark); row(28, l, r, mix(0.45)); row(29, l, r, mix(0.6)); row(30, l + 1, r - 1, mix(0.35)); row(31, l + 3, r - 3, c.dark);
+  x.fillStyle = c.mid; x.fillRect(l + 1, 29, 3, 1); x.fillRect(r - 4, 28, 3, 1); // light on the folds
+  x.fillStyle = c.dark; for (const [X, Y] of [[4, 30], [5, 29], [6, 29], [7, 28], [r - l - 1, 29]]) x.fillRect(l + X, Y, 1, 1); // creases
+  const o = canvas(C, C), y = o.getContext('2d'), edge = fill(cloth, '#0b0910');
+  for (const [a, b] of [[-1, 0], [1, 0], [0, 1]]) y.drawImage(edge, a, b);
+  y.drawImage(cloth, 0, 0); return o;
+}
+const brimOf = head => { const c = fill(head, '#0b0910'); c.getContext('2d').clearRect(0, 0, C, NECK - 4); return c; }; // only the very bottom of the helmet
 // Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
 export function paintedHero(crystal, helm, chest, boots) {
   if (!KA.knight) return null;
@@ -89,8 +113,8 @@ export function paintedHero(crystal, helm, chest, boots) {
   const out = {};
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
-    const scarf = dye(cut(KA.knight, VIEWS.indexOf(v) * C, 5 * C, C, C), ramp(crystal), () => true);
-    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, scarf, head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
+    const scarf = wrap(v, crystal);
+    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, scarf, brim: brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
     out[v] = { plain, white, tint, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
@@ -99,14 +123,14 @@ export function paintedHero(crystal, helm, chest, boots) {
   if (heroCache.size > 60) heroCache.clear();
   heroCache.set(key, out); return out;
 }
-export const CELL = { C, FOOT, X: 24 };
+export const CELL = { C, FOOT, HIP, X: 24 };
 
 // a small square picture of a knight's head and shoulders (32x32, shown at half size: one art pixel = one screen pixel)
 export function paintedPortrait(crystal, helm, chest) {
   const H = paintedHero(crystal, helm, chest, null); if (!H) return null;
   const c = canvas(32, 32), x = c.getContext('2d'), P = H.front.plain;
   x.fillStyle = '#13101b'; x.fillRect(0, 0, 32, 32);
-  for (const n of ['torso', 'scarf', 'head']) x.drawImage(P[n], -8, -4);
+  for (const n of ['torso', 'scarf', 'brim', 'head']) x.drawImage(P[n], -8, n === 'brim' ? -3 : -4);
   return c;
 }
 
@@ -199,8 +223,8 @@ const lazyRots = (o, name, make) => Object.defineProperty(o, name, { configurabl
 function buildWeapons() {
   for (const [k, [sheet, x, y, w, h, gx, gy]] of Object.entries(W)) {
     const old = S.weapons[k] || {}, n = { half: old.half, string: old.string, crossbow: old.crossbow, painted: true, ...trim(cut(KA.weapons, AT[sheet][0] + x, AT[sheet][1] + y, w, h), gx, gy) };
-    lazyRots(n, 'rots', () => rotations(n.img, n.px, n.py, 48)); // turned at 48 angles without smearing a pixel, made the first time it's held
-    if (n.crossbow || sheet === 'scythes') lazyRots(n, 'rotsF', () => { const f = canvas(n.img.width, n.img.height), c = f.getContext('2d'); c.translate(0, f.height); c.scale(1, -1); c.drawImage(n.img, 0, 0); return rotations(f, n.px, f.height - 1 - n.py, 48); }); // facing left: the right way up
+    lazyRots(n, 'rots', () => rotations(n.img, n.px, n.py, 48)); // turned, for the inventory icon (in your hand it's turn.js)
+    n.flips = sheet === 'scythes'; // facing left: the right way up
     S.weapons[k] = n;
   }
   const big = {}; SHIELDS.forEach((k, i) => { big[k] = [0, 32].map(y => trim(cut(KA.weapons, AT.shields[0] + i * 28, AT.shields[1] + y, 28, 32), 14, 16).img); });

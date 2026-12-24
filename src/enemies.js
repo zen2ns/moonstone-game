@@ -2038,7 +2038,7 @@ export function drawProjectile(ctx, b) {
     ctx.rotate(Math.atan2(b.vy, b.vx));
     if (b.owner !== 'enemy' && b.look && drawArrow(ctx, b)) { ctx.restore(); return; } // (each bow's own arrow)
     const L = b.power ? 14 : 10, bone = b.kind === 'bonearrow' && b.owner === 'enemy';
-    if (itemAt(ctx, bone ? 'bonearrow' : b.power ? 'magicarrow' : 'arrow', 0, 0, { rot: 0 })) { if (b.power) fxLoop(ctx, 'bolt2', b.color, 8, 0, { s: 0.7, fps: 20, a: 0.8 }); ctx.restore(); return; }
+    if (itemAt(ctx, bone ? 'bonearrow' : b.power ? 'magicarrow' : 'arrow', 0, 0, { turn: true })) { if (b.power) fxLoop(ctx, 'bolt2', b.color, 8, 0, { s: 0.7, fps: 20, a: 0.8 }); ctx.restore(); return; }
     ctx.fillStyle = OUT; ctx.fillRect(-L / 2 - 1, -1, L + 4, 3);
     ctx.fillStyle = bone ? '#e6dfc8' : b.power ? b.color : '#c9a26b'; ctx.fillRect(-L / 2, 0, L, 1);
     ctx.fillStyle = bone ? '#ff4d6d' : '#ffffff'; ctx.fillRect(L / 2, -1, 2, 3); ctx.fillRect(L / 2 + 2, 0, 1, 1);
@@ -2175,7 +2175,7 @@ export function drawDrop(ctx, d) {
     if (!img) return;
     const s = 14, x = Math.round(d.x - s / 2), y = Math.round(d.y - d.z - s + bob - 1);
     if (!fxLoop(ctx, 'sigil', '#ffd34a', d.x, d.y, { s: 0.36, sy: 0.45, a: 0.9 })) {     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
-    ctx.imageSmoothingEnabled = false; ctx.drawImage(img, x, y, s, s);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, x, y, s, s); ctx.imageSmoothingEnabled = false; // (shrunk evenly: no missing pixels)
     return;
   }
   const img = S['drop_' + d.type];

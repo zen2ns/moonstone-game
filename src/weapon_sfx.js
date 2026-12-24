@@ -267,6 +267,7 @@ const steps = (o, w) => tuned(o) && !['guard', 'catch', 'draw', 'charge', 'smash
 const takes = (o, w) => tuned(o) && steps(o, w).length > 1 ? 1 : TAKES[w] || 1;
 const lastTake = {}, lastAt = {};
 export function playWeapon(ac, out, key, what, step = 0) {
+  step = Math.max(0, step | 0); // (-1 before your first swing)
   const o = VOICE[key] || VOICE.sword; if (!VOICE[key]) key = 'sword';
   const now = ac.currentTime, id = key + what; if (now - (lastAt[id] ?? -9) < 0.03) return; lastAt[id] = now; // (a sweep through five monsters is one sound)
   const stp = steps(o, what), st = stp[step % stp.length], n = takes(o, what);

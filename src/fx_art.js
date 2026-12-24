@@ -4,6 +4,7 @@
 // assets/art/items.png holds the painted small things (coins, arrows, traps, merchants...).
 // Until the pictures have loaded (or if they're missing) every function here answers false and the old shapes are drawn.
 import { G, TAU } from './state.js';
+import { drawTurned } from './turn.js';
 import { FXS, ITS } from './fx_data.js';
 
 export const FA = { on: false, items: false, v: 0 };
@@ -182,11 +183,11 @@ export function warnShots(ctx, x, y, a, len, k) { // where a shot will fly: a ro
 export const item = n => ITEM[n];
 const DYED = {};
 export function dyed(n, col, a) { const k = n + col + a; if (DYED[k] || !ITEM[n]) return DYED[k] || null; const s = ITEM[n], c = canvas(s.width, s.height), x = c.getContext('2d'); x.drawImage(s, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return (DYED[k] = c); }
-export function itemAt(ctx, n, x, y, o) { // centred on x,y
+export function itemAt(ctx, n, x, y, o) { // centred on x,y (turn: ctx itself is turned)
   const im = o?.dye ? dyed(n, o.dye, o.dyeA ?? 0.4) : ITEM[n]; if (!im) return false;
   const s = o?.s ?? 1, a0 = ctx.globalAlpha; if (o?.a != null) ctx.globalAlpha = a0 * o.a;
-  if (!o?.rot && !o?.flip) { ctx.drawImage(im, Math.round(x - im.width * s / 2), Math.round(y - im.height * s / 2), im.width * s, im.height * s); ctx.globalAlpha = a0; return true; }
-  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); if (o.rot) ctx.rotate(o.rot); if (o.flip) ctx.scale(-1, 1); ctx.drawImage(im, -im.width * s / 2, -im.height * s / 2, im.width * s, im.height * s); ctx.restore(); ctx.globalAlpha = a0; return true;
+  if (!o?.rot && !o?.flip && !o?.turn) { ctx.drawImage(im, Math.round(x - im.width * s / 2), Math.round(y - im.height * s / 2), im.width * s, im.height * s); ctx.globalAlpha = a0; return true; }
+  ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(s, s); drawTurned(ctx, im, im.width / 2, im.height / 2, (o.rot || 0) + (o.flip ? Math.PI : 0), !!o.flip); ctx.restore(); ctx.globalAlpha = a0; return true;
 }
 export function itemOn(ctx, n, x, y, o) { // standing on x,y
   const im = ITEM[n]; if (!im) return false; const s = o?.s ?? 1; return itemAt(ctx, n, x, y - im.height * s / 2 + 1, o);

@@ -30,6 +30,8 @@ import { oval, inArc, touching, laneW, SQ, ARC } from './hit.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
 import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
+import { drawTurned, bake } from './turn.js';
+import { artFrame } from './art.js';
 
 // hq: their materials drop at Rare quality or better (sometimes Epic), not the crypt's Common
 Object.assign(ENEMY_DEFS, {
@@ -602,6 +604,7 @@ HOOKS.gemcutter = {
   },
   over(ctx, e) {
     drawSpikesOver(ctx, e); drawDynOver(ctx, e);
+    if (artFrame(e)) return; // (the painted Gemcutter carries his own pick and lamp)
     // the pickaxe, in his right hand: raised during the wind-up, then brought down
     const rage = e.phase === 2 ? 0.75 : 1;
     let a = 0.9; // resting, over the shoulder
@@ -609,13 +612,15 @@ HOOKS.gemcutter = {
     else if (e.state === 'slam') a = -1.7 + 3.4 * Math.min(1, e.t / 0.1);
     else if (e.state === 'raise') a = -1.7 - Math.sin(e.t * 20) * 0.1;
     const f = e.face, hx = Math.round(e.x + f * 12), hy = Math.round(e.y - 16);
-    ctx.save(); ctx.translate(hx, hy); ctx.scale(f, 1); ctx.rotate(a);
+    ctx.save(); ctx.translate(hx, hy); ctx.scale(f, 1);
+    drawTurned(ctx, bake('pickhammer', 34, 40, 17, 34, ctx => {
     ctx.fillStyle = OUT; ctx.fillRect(-2, -28, 5, 32);
     ctx.fillStyle = '#8a5a34'; ctx.fillRect(-1, -27, 3, 30); ctx.fillStyle = '#b07a48'; ctx.fillRect(-1, -27, 1, 30);
     ctx.fillStyle = OUT; ctx.fillRect(-14, -33, 28, 7); ctx.fillRect(-16, -31, 3, 6); ctx.fillRect(13, -31, 3, 6);
     ctx.fillStyle = '#9aa2b8'; ctx.fillRect(-13, -32, 26, 5); ctx.fillStyle = '#e4e8f2'; ctx.fillRect(-13, -32, 26, 1);
     ctx.fillStyle = '#7fe8ff'; ctx.fillRect(-1, -31, 3, 3); // a crystal set in the head
     ctx.fillStyle = '#9aa2b8'; ctx.fillRect(-15, -30, 2, 4); ctx.fillRect(13, -30, 2, 4);
+    }), 17, 34, a);
     ctx.restore();
     // the lantern on his helmet
     ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 7); ctx.fillStyle = e.phase === 2 ? '#ff6a4a' : '#fff3a0'; ctx.beginPath(); ctx.arc(e.x, e.y - e.h - 2, 10, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
