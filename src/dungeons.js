@@ -32,18 +32,19 @@ let onPick = null;
 let preview = null; // (room.js's dungeonPreview: a little painted scene of each dungeon)
 export const setDungeonPreview = f => { preview = f; };
 export function openDungeonMenu(current, pick) {
-  onPick = pick; G.dungeonOpen = true;
+  onPick = pick;
   const box = $('dg-list'); box.innerHTML = '';
   for (const d of Object.values(DUNGEONS)) {
     const el = document.createElement('div');
     el.className = 'dg-card' + (d.key === current ? ' on' : '');
     el.style.setProperty('--dc', d.color);
-    const pic = preview?.(d.key); if (pic) el.style.backgroundImage = `url(${pic.toDataURL()})`;
+    let pic = null; try { pic = preview?.(d.key); } catch (err) { console.error(err); } // (a card without its picture still works)
+    if (pic) el.style.backgroundImage = `url(${pic.toDataURL()})`;
     el.innerHTML = `<div class="dg-rank">${d.rank}</div><div class="dg-name">${d.name}</div>`;
     el.addEventListener('mousedown', e => { e.stopPropagation(); choose(d.key); });
     box.appendChild(el);
   }
-  $('dungeons').classList.add('show');
+  $('dungeons').classList.add('show'); G.dungeonOpen = true;
 }
 export function closeDungeonMenu() { G.dungeonOpen = false; $('dungeons').classList.remove('show'); }
 function choose(key) { const f = onPick; closeDungeonMenu(); f?.(key); }

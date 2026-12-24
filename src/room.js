@@ -1610,8 +1610,8 @@ const previews = {};
 export function dungeonPreview(key) {
   if (previews[key]) return previews[key];
   const P = PREVIEW[key] || PREVIEW.crypt, cols = 14, rows = 9;
-  const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), deepT: new Uint8Array(cols * rows), deep: [], halls: [], puddles: [], carpets: [], hx: [], theme: THEMES[key] || THEME_CRYPT,
-    rooms: [{ tx0: 0, ty0: 3, tx1: cols - 1, ty1: rows - 1, px0: 0, py0: 48, px1: cols * TILE, py1: rows * TILE, dcx: 7, dcy: 6, doors: [], moss: 0.3 }] };
+  const L = { cols, rows, tiles: new Uint8Array(cols * rows), wet: new Uint8Array(cols * rows), deepT: new Uint8Array(cols * rows), deep: [], halls: [], puddles: [], carpets: [], hx: [], things: [], traps: [], shooters: [], theme: THEMES[key] || THEME_CRYPT,
+    rooms: [{ tx0: 0, ty0: 3, tx1: cols - 1, ty1: rows - 1, px0: 0, py0: 48, px1: cols * TILE, py1: rows * TILE, pw: cols * TILE, ph: rows * TILE - 48, dcx: 7, dcy: 6, doors: [], moss: 0.3 }] };
   for (let y = 3; y < rows; y++) for (let x = 0; x < cols; x++) L.tiles[y * cols + x] = T.FLOOR;
   for (const [px, py, rx, ry] of P.pools) L.puddles.push({ x: px, y: py, rx, ry });
   const saved = G.level, c = document.createElement('canvas'); c.width = 192; c.height = 120;
