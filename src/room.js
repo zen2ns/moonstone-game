@@ -632,7 +632,21 @@ function paintLevel(L, r) {
       const w = Math.sin(X * 0.23 + Math.sin(Y * 0.5) * 2) + Math.sin(Y * 0.9 + X * 0.05); px(X, Y, pass !== 'a' ? th.deep[pass] : w > 1.75 ? th.deep.rim : w > 0.9 ? th.deep.b : w < -1.5 ? th.deep.dark : th.deep.a);
     }
   }
-  else for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
+  else if (tx_ && L.deepT.some(v => v)) { // sunken pools: worn, rounded banks with a wet stone lip, dark in the middle, light playing on the water
+    const dp = th.deep || { a: '#14283a', b: '#1a3448', dark: '#0e1c2a', rim: '#4f86a8', foam: '#9fd0ea' }, C = L.cols, D = (a, b) => (a >= 0 && b >= 0 && a < C && L.deepT[b * C + a] ? 1 : 0);
+    const depth = (X, Y) => { const u = (X - 7.5) / 16, v = (Y - 7.5) / 16, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b; return (D(a, b) * (1 - f) + D(a + 1, b) * f) * (1 - g) + (D(a, b + 1) * (1 - f) + D(a + 1, b + 1) * f) * g + Math.sin(X * 0.31 + Math.sin(Y * 0.23) * 1.7) * 0.035 + Math.sin(Y * 0.47 + X * 0.11) * 0.03; };
+    for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < C; tx++) {
+      let any = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) any |= D(tx + a, ty + b); if (!any || tileAt(tx, ty) === T.WALL) continue;
+      for (let Y = ty * 16; Y < ty * 16 + 16; Y++) for (let X = tx * 16; X < tx * 16 + 16; X++) {
+        const k = depth(X, Y); if (k < 0.38) continue;
+        if (k < 0.47) { x.globalAlpha = 0.45; px(X, Y, '#0a0d16'); x.globalAlpha = 1; continue; }         // wet stone
+        if (k < 0.5) { px(X, Y, Y % 7 === 0 || X % 9 === 0 ? '#20222e' : '#3a3f52'); continue; }           // the lip
+        if (depth(X, Y - 4) < 0.5) { px(X, Y, depth(X, Y - 3) < 0.5 ? '#12141e' : dp.rim); continue; }     // the far bank goes down into the water
+        const w = Math.sin(X * 0.23 + Math.sin(Y * 0.5) * 2) + Math.sin(Y * 0.9 + X * 0.05);
+        px(X, Y, k < 0.54 ? dp.rim : w > 1.8 ? dp.foam : w > 1.55 ? dp.rim : k > 0.9 ? (w > 0.6 ? dp.a : dp.dark) : w > 0.8 ? dp.b : dp.a);
+      }
+    }
+  } else for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
     const X = tx * TILE, Y = ty * TILE, edge = (a, b) => !L.deepT[(ty + b) * L.cols + tx + a];
     const dp = th.deep || { a: '#14283a', b: '#162d40', dark: '#0e1c2a', rim: '#4f86a8', foam: '#9fd0ea' };
     x.fillStyle = (tx + ty) % 3 ? dp.a : dp.b; x.fillRect(X, Y, 16, 16);

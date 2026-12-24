@@ -8,10 +8,14 @@ import { FXS, ITS } from './fx_data.js';
 
 export const FA = { on: false, items: false, v: 0 };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-let sheet = null; const ITEM = {};
+let grey = null, greyW = 0; const ITEM = {}; // grey: how bright and how solid every pixel of the effects sheet is (read once, so colouring an effect later is quick)
 
 export function loadFxArt() {
-  const a = new Image(); a.onload = () => { sheet = a; FA.on = true; FA.v++; }; a.src = 'assets/art/fx.png';
+  const a = new Image(); a.onload = () => {
+    const c = canvas(a.width, a.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data; grey = new Uint8Array(d.length / 2); greyW = c.width; for (let i = 0, j = 0; i < d.length; i += 4) { grey[j++] = d[i]; grey[j++] = d[i + 3]; }
+    FA.on = true; FA.v++;
+  }; a.src = 'assets/art/fx.png';
   const b = new Image(); b.onload = () => {
     for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); ITEM[n] = c; }
     FA.items = true; FA.v++; G.repaint?.(); // (the floors have some of these lying on them)
@@ -40,9 +44,8 @@ const STRIPS = new Map();
 function strip(name, p) {
   const L = lut(p), key = name + L.key; let s = STRIPS.get(key);
   if (s) { s.at = G.t; return s.c; }
-  const [x, y, w, h] = FXS[name], c = canvas(w * 12, h), g = c.getContext('2d'); g.drawImage(sheet, x, y, w * 12, h, 0, 0, w * 12, h);
-  const im = g.getImageData(0, 0, w * 12, h), d = im.data, T = L.T;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) { const v = d[i] * 3; d[i] = T[v]; d[i + 1] = T[v + 1]; d[i + 2] = T[v + 2]; }
+  const [x, y, w, h] = FXS[name], c = canvas(w * 12, h), g = c.getContext('2d'), im = g.createImageData(w * 12, h), d = im.data, T = L.T;
+  for (let Y = 0, i = 0; Y < h; Y++) for (let X = 0, j = ((y + Y) * greyW + x) * 2; X < w * 12; X++, i += 4, j += 2) if (grey[j + 1]) { const v = grey[j] * 3; d[i] = T[v]; d[i + 1] = T[v + 1]; d[i + 2] = T[v + 2]; d[i + 3] = grey[j + 1]; }
   g.putImageData(im, 0, 0);
   if (STRIPS.size > 220) { let old = null, t = 1e9; for (const [k, q] of STRIPS) if (q.at < t) { t = q.at; old = k; } STRIPS.delete(old); }
   STRIPS.set(key, { c, at: G.t }); return c;
