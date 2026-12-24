@@ -157,7 +157,7 @@ export const HOLLOWS_TEMPLATES = {
     for (const k of [-1, 1]) { a.tomb(m.dcx + k * 7, m.dcy - k * 2); a.candle(m.dcx + k * 5, m.dcy + k * 3); a.pillar(m.dcx + k * 8, m.dcy + k * 3); a.puddle((m.dcx + k * 6) * TILE, (m.dcy + k) * TILE, 22, 10); }
   } },
   crystal_forest: { type: 'combat', dg: 'hollows', size: [21, 25, 15, 17], build(m, a, r) { // slim crystals everywhere, sprouts between them
-    for (let y = m.ty0 + 1; y < m.ty1; y += 3) for (let x = m.tx0 + 1 + (y % 2) * 2; x < m.tx1; x += 4) { const X = x + RI(r, 0, 1), Y = y + RI(r, 0, 1), q = r(); if (q < 0.66) a.pillar(X, Y); else if (q < 0.85) a.candle(X, Y); }
+    for (let y = m.ty0 + 2, j = 0; y < m.ty1; y += 4, j++) for (let x = m.tx0 + 2 + (j % 2) * 3; x < m.tx1 - 1; x += 6) { const X = x + RI(r, 0, 1), Y = y + RI(r, 0, 1), q = r(); if (q < 0.8) { a.pillar(X, Y); a.pillar(X + 1, Y - (q < 0.3 ? 1 : 0)); if (q < 0.5) a.pillar(X + 1, Y); a.candle(X - 1, Y + 1); } else a.candle(X, Y); }
   } },
   echo_ring: { type: 'combat', traps: true, dg: 'hollows', size: [23, 25, 15, 17], build(m, a, r) { // resonance crystals that go off one after another, round and round
     a.cave(oval(m, r));

@@ -30,7 +30,7 @@ export function stampFace(x, k, X, Y, low) {
 const PIC = {}; // name -> canvas
 export const pic = n => PIC[n];
 const lit = {}; // (a spent fountain, for example)
-const dulled = (n, c, a) => (lit[n + c + a] ||= tint(PIC[n], c, a));
+export const dulled = (n, c, a) => PIC[n] && (lit[n + c + a] ||= tint(PIC[n], c, a));
 const put1 = (ctx, im, x, y, flip) => {
   if (!flip) { ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height)); return; }
   ctx.save(); ctx.translate(Math.round(x + im.width / 2), Math.round(y - im.height)); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0); ctx.restore();
@@ -109,6 +109,7 @@ function block(w, d, h) {
 }
 // draws this prop if there's a painting of it. false: use the old drawing
 export function paintThing(ctx, t) {
+  if (t.kind === 'low') { G.drawLow?.(ctx, t); return true; } // (ground.js)
   const f = DRAW[t.kind]; if (!f || !PIC.forge || (t.kind === 'cover' && !TEX.flag)) return false;
   f(ctx, t, Math.round(t.x), Math.round(t.y), SUF[G.level?.theme?.tex] || ''); return true;
 }
@@ -149,7 +150,7 @@ const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG'
 export function buildDecor() {
   const g = new Image(), p = new Image();
   g.onload = () => {
-    NAMES.forEach((n, i) => { const [c, x] = canvas(64, 64); x.drawImage(g, -i * 64, 0); TEX[n] = c; if (i > 5) DATA[n] = x.getImageData(0, 0, 64, 64).data; });
+    NAMES.forEach((n, i) => { const [c, x] = canvas(64, 64); x.drawImage(g, -i * 64, 0); TEX[n] = c; if (i > 5 || n === 'cryptW') DATA[n] = x.getImageData(0, 0, 64, 64).data; });
     G.repaint?.();
   };
   p.onload = () => {

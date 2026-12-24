@@ -75,7 +75,7 @@ export const forgetPaths = () => fields.clear(); // (the walls changed: living r
 export const reachable = (x, y, px, py) => field(px, py).has(Math.floor(y / TILE) * G.level.cols + Math.floor(x / TILE));
 // Which way to walk from (x, y) to get to (px, py): a direction, or null if the way is clear (or there isn't one).
 export function wayAround(x, y, px, py, fly) {
-  const z = zoneAt(x, y); if (!z || !(z.big || z.cave) || clearLine(x, y, px, py, fly)) return null;
+  const z = zoneAt(x, y); if (!z || !(z.big || z.cave || z.type === 'combat') || clearLine(x, y, px, py, fly)) return null;
   const L = G.level, f = field(px, py); let tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), d = f.get(ty * L.cols + tx) ?? 1e9;
   const D = (a, b) => f.get(b * L.cols + a) ?? 1e9;
   for (let step = 0; step < 2; step++) { // look two tiles ahead, so they cut corners a little

@@ -38,10 +38,28 @@ const stone = src => recolor(src, (d, i) => { const v = d[i] * 0.3 + d[i + 1] * 
 const lazy = (name, make) => Object.defineProperty(S, name, { configurable: true, enumerable: true, get() { const v = make(); Object.defineProperty(S, name, { configurable: true, enumerable: true, writable: true, value: v }); return v; } });
 export function put(name, make) { lazy(name, make); lazy(name + 'W', () => tint(S[name], '#ffffff', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.35 : 0.6)); lazy(name + 'T', () => tint(S[name], '#ff9a3a', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.18 : 0.24)); }
 
+// how far a picture's lowest pixel is above the line it stands on
+function low(c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = d.length - 1; i > 0; i -= 4) if (d[i] > 100) return c.height - 1 - ((i >> 2) / c.width | 0) - (c.foot || 0); return 0; }
+// What a monster's shadow looks like, from its picture: one spot under every foot that's on (or near) the floor, and a wide
+// soft one under its body. [[middle, how far up, half width]...], and the body's middle and half width.
+export function footing(c) {
+  if (c.feet) return c.feet;
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, base = h - (c.foot || 0), spots = []; let x0 = w, x1 = 0, run = null;
+  for (let x = 0; x < w; x++) {
+    let y = h - 1; while (y >= 0 && d[(y * w + x) * 4 + 3] < 100) y--;
+    if (y >= 0 && y > base - c.tall * 0.55) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+    const up = base - 1 - y; if (y >= 0 && up < Math.max(4, c.tall * 0.14)) { if (!run) spots.push(run = [x, x, up]); run[1] = x; run[2] = Math.min(run[2], up); } else run = null;
+  }
+  return c.feet = { spots: spots.filter(s => s[1] - s[0] > 1).map(([a, b, up]) => [(a + b) / 2 - w / 2, up, (b - a) / 2 + 2]), mid: (x0 + x1) / 2 - w / 2, half: Math.max(4, (x1 - x0) / 2) };
+}
+export const hovers = kind => HOVER.has(kind) && !['slime', 'slimelet', 'sapling', 'heartwood', 'briarwitch', 'seedling'].includes(kind);
+
 function register(kind, img) {
   const a = ART[kind], cut = (c, r) => { const o = canvas(a.w, a.h); o.getContext('2d').drawImage(img, c * a.w, r * a.h, a.w, a.h, 0, 0, a.w, a.h); o.foot = a.foot; o.tall = a.top; o.px = true; return o; };
+  const step = (c, r) => { const o = cut(c, r); o.foot += low(o); return o; }; // a walking frame: its lowest foot is ON the floor, never above it
+  const walks = !HOVER.has(kind) && kind !== 'warden';
   const add = (name, c, r) => {
-    put(name, () => cut(c, r));
+    put(name, walks && name.includes('@move') ? () => step(c, r) : () => cut(c, r));
     if (RAGE[kind]) put(name + 'R', () => rage(S[name], RAGE[kind]));
     if (kind === 'gargoyle') put(name + 'S', () => stone(S[name]));
   };
@@ -82,7 +100,9 @@ export function artFrame(e) {
   const a = ART[e.kind]; if (!a?.ready) return null;
   // is it walking? (measured, so it's also right on a joined player's screen)
   if (e._at !== G.t) {
-    const dt = G.t - (e._at ?? G.t); if (dt > 0 && dt < 0.5) { const v = Math.hypot(e.x - e._ax, e.y - e._ay) / dt; e._mv = (e._mv || 0) * 0.8 + v * 0.2; e._wt = (e._wt || e.seed || 0) + dt; }
+    const dt = G.t - (e._at ?? G.t); if (dt > 0 && dt < 0.5) { const v = Math.hypot(e.x - e._ax, e.y - e._ay) / dt; e._mv = (e._mv || 0) * 0.8 + v * 0.2; e._vx = (e._vx || 0) * 0.8 + (e.x - e._ax) / dt * 0.2; e._wt = (e._wt || e.seed || 0) + dt;
+      // its legs move as fast as it does (and backwards when it backs away), so its feet don't slide over the floor
+      const sp = SPEED[e.kind] || 10; e._ph = (e._ph ?? (e.seed || 0) * 8) + dt * (HOVER.has(e.kind) ? sp : Math.max(sp * 0.4, Math.min(sp * 1.5, e._mv * 8 / (a.top * 0.72))) * (e._vx * (e.face || 1) < -e._mv * 0.45 ? -1 : 1)); }
     e._at = G.t; e._ax = e.x; e._ay = e.y;
   }
   const end = RAGE[e.kind] && e.phase >= (['golem', 'prismheart', 'heartwood'].includes(e.kind) ? 3 : 2) ? 'R' : e.kind === 'gargoyle' && (e.state === 'perch' || e.state === 'dazed') ? 'S' : '';
@@ -93,7 +113,7 @@ export function artFrame(e) {
     const [n, f0, f1, dur, loop] = p, k = e.t / dur, m = f1 - f0 + 1;
     return e.kind + '@' + n + (f0 + (loop ? Math.floor(k * m) % m : Math.min(m - 1, Math.floor(k * m)))) + end;
   }
-  if (has(e.kind, 'move') && ((e._mv || 0) > 5 || HOVER.has(e.kind))) return e.kind + '@move' + Math.floor((e._wt || 0) * (SPEED[e.kind] || 10)) % 8 + end;
+  if (has(e.kind, 'move') && ((e._mv || 0) > 5 || HOVER.has(e.kind))) return e.kind + '@move' + ((Math.floor(e._ph || 0) % 8) + 8) % 8 + end;
   return e.kind + end;
 }
 

@@ -291,8 +291,12 @@ export class Enemy {
       }
     }
     const s = this.spread(nx, ny); nx += s.x; ny += s.y;
-    const l2 = Math.hypot(nx, ny) || 1;
-    steer(this, nx / l2, ny / l2, sp * Math.min(1, l), dt, this.fly);
+    const l2 = Math.hypot(nx, ny) || 1; nx /= l2; ny /= l2;
+    // caught on a corner (barely moved for a third of a second): step off to one side for a bit, the other side next time
+    const st = this.stuck ||= { x: this.x, y: this.y, t: 0, slip: 0, s: this.strafe || 1 }; st.t += dt;
+    if (st.slip > 0) { st.slip -= dt; const a = st.s * 1.75, c = Math.cos(a), q = Math.sin(a); [nx, ny] = [nx * c - ny * q, nx * q + ny * c]; }
+    if (st.t > 0.35) { if (Math.hypot(this.x - st.x, this.y - st.y) < sp * Math.min(1, l) * st.t * 0.3 && !this.waiting) { if (st.slip <= 0) { st.slip = 0.55 + (st.n = (st.n || 0) + 1) % 4 * 0.3; st.s = -st.s; } } st.x = this.x; st.y = this.y; st.t = 0; }
+    steer(this, nx, ny, sp * Math.min(1, l), dt, this.fly);
   }
   // Monsters don't bunch up: each one steers away from others close by, and if another monster is already
   // between it and the knight, it swings around to come from a different side instead of queuing behind.
@@ -1129,8 +1133,11 @@ export class Enemy {
         const want = d > 95 ? 1 : d < 55 ? -0.7 : 0.1;
         this.walk(nx * want - ny * this.strafe * 0.9, ny * want + nx * this.strafe * 0.9, (this.phase === 2 ? 98 : 82) * G.spdMul, dt);
         this.moving = true;
+        { const vx = nx * want - ny * this.strafe * 0.9, vy = ny * want + nx * this.strafe * 0.9; this.turnT = (this.turnT || 0) - dt; // it runs the way it's heading, and turns on you to attack
+          if (Math.abs(vx) > Math.hypot(vx, vy) * 0.4) { const f = vx > 0 ? 1 : -1; if (f !== this.runF && this.turnT <= 0) { this.runF = f; this.turnT = 0.4; } } if (this.runF) this.face = this.runF; }
         if (Math.random() < dt * 0.35) this.strafe *= -1;
         if (this.cd > 0) break;
+        this.face = dx >= 0 ? 1 : -1;
         const pick = d < 48 ? 'bitewind'
           : d > 105 ? pickW({ aimcharge: 4, burrow: 2.5, crouch: 2, breathwind: 1.5 })
           : pickW({ crouch: 3, breathwind: 3.5, burrow: 2.5 });

@@ -1,11 +1,11 @@
 // Entry point: setup, input, main loop, rendering, lighting and HUD.
 
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
-import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
+import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites, S } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { loadFxArt, updateFxs, drawFxs } from './fx_art.js';
 import { KA, loadKnightArt, paintedPortrait } from './knight_art.js';
-import { buildArt } from './art.js';
+import { buildArt, footing, hovers } from './art.js';
 import { drawFades } from './deaths.js';
 import { buildDecor } from './decor.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
@@ -27,7 +27,7 @@ import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
 import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
-import { updateFx, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
+import { updateFx, dust, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, toggleMusic, sfx, uiSfx } from './sfx.js';
 import { audioTick } from './music.js';
 import { isMuted } from './sfx.js';
@@ -431,6 +431,17 @@ function shadow(x, y, rx, a = 0.35) {
   ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), rx, rx * 0.45, 0, 0, TAU); ctx.fill();
 }
 
+// A painted monster's shadow fits its body, with a darker spot under every foot that's down. Big ones kick up dust as they step.
+function monsterShadow(e) {
+  const img = e.alpha === 0 || e.hidden ? null : S[e.sprite?.()], air = e.fly || e.kind === 'spitter' || hovers(e.kind);
+  if (!img?.px || e.prop) { if (e.alpha !== 0) shadow(e.x, e.y, e.r + 1, air ? 0.2 : 0.35); return; }
+  const f = footing(img), k = e.elite ? 1.5 : 1, s = e.face < 0 ? -1 : 1, up = clamp(1 - (e.z || 0) / 90, 0.45, 1), a = e.alpha ?? 1, rx = f.half * 0.86 * k * up;
+  ctx.fillStyle = `rgba(4,3,10,${(air ? 0.24 : 0.38) * a * up})`; ctx.beginPath(); ctx.ellipse(Math.round(e.x + f.mid * s * k), Math.round(e.y - 2), rx, clamp(rx * 0.3, 3, 11), 0, 0, TAU); ctx.fill();
+  if (air || e.z > 2) return;
+  ctx.fillStyle = `rgba(4,3,10,${0.5 * a})`; for (const [x, h, w] of f.spots) { ctx.beginPath(); ctx.ellipse(Math.round(e.x + x * s * k), Math.round(e.y - h * k), w * k, clamp(w * 0.4, 1.5, 4) * k, 0, 0, TAU); ctx.fill(); }
+  if (e.boss && img.width > 60 && e._mv > 14) { const n = Math.floor((e._ph || 0) / 4); if (n !== e._stepN) { e._stepN = n; const q = f.spots[Math.abs(n) % Math.max(1, f.spots.length)]; if (q) dust(e.x + q[0] * s, e.y - q[1], 3, '#6a6478'); } }
+}
+
 function render() {
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.fillStyle = '#0b0910';
@@ -456,7 +467,7 @@ function render() {
   const p = G.player;
   // shadows
   for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && vis(k.x, k.y)) shadow(k.x, k.y, 9);
-  for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack' && e.kind !== 'spar') shadow(e.x, e.y, e.r + 1, e.fly || e.kind === 'spitter' ? 0.2 : 0.35);
+  for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack' && e.kind !== 'spar') monsterShadow(e);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
 

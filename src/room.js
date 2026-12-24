@@ -31,6 +31,7 @@ import { THEME_HOLLOWS } from './hollows_look.js';
 import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
+import { settle, paintGround, drawLow } from './ground.js';
 import { pic, textured, stamp, stampFace, litter, hash, paintThing, paintSconce } from './decor.js';
 import { FA, fxAt, fxLoop, fxOnce, item, itemRise, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
@@ -67,8 +68,11 @@ const TEMPLATES = {
     a.puddle(m.px0 + m.pw * 0.2, m.py1 - 20, 22, 10);
   } },
   graveyard: { type: 'combat', size: [17, 21, 11, 13], build(m, a, r) {
-    for (let ty = m.ty0 + 2; ty <= m.ty1 - 2; ty += 3) for (let tx = m.tx0 + 2; tx <= m.tx1 - 3; tx += 5) {
-      if (r() < 0.8) { a.tomb(tx, ty); if (r() < 0.35) a.candle(tx + 2, ty); }
+    // family plots on both sides of the walk: tomb, headstone, tomb, in rows
+    for (const s of [-1, 1]) for (let ty = m.ty0 + 2; ty <= m.ty1 - 1; ty += 3) {
+      const x = s < 0 ? m.dcx - 7 : m.dcx + 3, q = r();
+      if (q < 0.85) a.tomb(x, ty); else a.grave(x + 1, ty); a.grave(x + 2, ty); if (q > 0.12) a.tomb(x + 3, ty); else a.grave(x + 3, ty);
+      if (r() < 0.4) a.candle(s < 0 ? x + 5 : x - 1, ty);
     }
     a.moss = 0.5;
   } },
@@ -117,7 +121,7 @@ const TEMPLATES = {
   cave_in: { type: 'combat', traps: true, size: [17, 21, 11, 13], build(m, a, r) {
     // the ceiling is coming down: rocks keep falling while you fight (watch for the red circles)
     a.caveIn();
-    for (let i = 0; i < 6; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.6 ? a.pillar(x, y) : a.urn(x, y); }
+    for (let i = 0; i < 6; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.5 ? a.pair(x, y) : a.urn(x, y); }
     a.moss = 0.4;
   } },
   storage: { type: 'combat', size: [15, 19, 11, 13], build(m, a, r) {
@@ -133,8 +137,8 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 2, m.ty0 + 1], [m.tx1 - 2, m.ty0 + 1], [m.tx0 + 2, m.ty1 - 1], [m.tx1 - 2, m.ty1 - 1]]) { a.candle(x, y); a.urn(x + (x < m.dcx ? -1 : 1), y); }
   } },
   scattered: { type: 'combat', size: [17, 23, 11, 13], build(m, a, r) { // fully random
-    const n = RI(r, 6, 10);
-    for (let i = 0; i < n; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.75 ? a.pillar(x, y) : a.tomb(x, y); }
+    const n = RI(r, 4, 6);
+    for (let i = 0; i < n; i++) { const x = RI(r, m.tx0 + 2, m.tx1 - 2), y = RI(r, m.ty0 + 2, m.ty1 - 2); r() < 0.7 ? a.pair(x, y) : (a.tomb(x, y), a.grave(x + 2, y)); }
     for (let i = 0; i < 5; i++) r() < 0.6 ? a.crate(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1)) : a.urn(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1));
     for (let i = 0; i < 2; i++) a.puddle(m.px0 + r() * m.pw, m.py0 + r() * m.ph, 18 + r() * 16, 8 + r() * 6);
   } },
@@ -440,6 +444,8 @@ function furnish(m, L, r) {
       L.things.push({ kind: 'bigpillar', tx: x, ty: y, x: (x + 1) * TILE, y: (y + 2) * TILE - 1, seed: r() });
     },
     tomb(x, y) { if (!okTile(x, y) || !okTile(x + 1, y)) return; solid(x, y); solid(x + 1, y); L.things.push({ kind: 'tomb', x: (x + 1) * TILE, y: (y + 1) * TILE - 1, seed: r() }); },
+    grave(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'low', v: 'grave', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    pair(x, y) { const flat = r() < 0.6, s = r() < 0.5 ? 1 : -1, n = RI(r, 2, 3); api.pillar(x, y); api.pillar(x + (flat ? s * n : 0), y + (flat ? 0 : s * n)); }, // two pillars near each other (settle() puts broken wall between them)
     statue(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'statue', x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
     candle(x, y) { if (!inside(x, y) || tileAt(x, y) === T.WALL) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
     crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
@@ -464,6 +470,9 @@ function furnish(m, L, r) {
   const before = { things: L.things.length, props: L.props.length, traps: L.traps.length, hx: L.hx.length };
   tpl.build(m, api, r);
   if (m.type === 'combat' && !tpl.traps && r() < (m.big ? 0.7 : 0.35)) for (let i = RI(r, 1, 2) * m.nx * m.ny; i > 0; i--) api.prop(L.theme.kit?.keg || 'keg', RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
+  const graves = L.things.slice(before.things).filter(t => t.kind === 'low'); // (gravestones a template put down itself)
+  if (m.type === 'combat' && doorsIn.length) settle(m, L, r, L.things.slice(before.things), (x, y) => okTile(x, y) && !L.deep.some(p => p.room === m && ((x * TILE + 8 - p.x) / (p.rx + 10)) ** 2 + ((y * TILE + 8 - p.y) / (p.ry + 10)) ** 2 < 1), doorsIn[0]);
+  for (const t of L.things.slice(before.things)) if (t.kind === 'low' && !graves.includes(t)) placed.push([t.tx, t.ty]);
   // every doorway must be reachable from every other: flood fill; if not, drop the obstacles
   if (doorsIn.length > 1) {
     const seen = flood((x, y) => tileAt(x, y) === T.FLOOR);
@@ -479,6 +488,7 @@ function furnish(m, L, r) {
   }
 }
 
+G.drawLow = drawLow;
 // ---------------- painting the static floor & walls (Flooded Crypt)
 const THEME_CRYPT = {
   floor: ['#252634', '#272836', '#242537', '#2a2a38'], grout: '#1a1a26', hi: '#30323f', speck: ['#1e1f2b', '#33354a'],
@@ -656,6 +666,7 @@ function paintLevel(L, r) {
     if (edge(-1, 0)) x.fillRect(X, Y, 2, 16); if (edge(1, 0)) x.fillRect(X + 14, Y, 2, 16);
     x.fillStyle = dp.foam; if (edge(0, -1)) for (let i = 0; i < 16; i += 4) x.fillRect(X + i + Math.floor(r() * 2), Y, 2, 1);
   }
+  if (tx_ && !th.hub) paintGround(x, L); // (what everything stands on: ground.js)
   // cobwebs in room corners (crystals in the Hollows, leaves and flowers in the Gloamwood)
   if (th.kit) th.kit.extras(x, L, r, isFloor, TILE);
   else for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
