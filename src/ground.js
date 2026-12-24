@@ -7,8 +7,8 @@
 import { G } from './state.js';
 import { OUT } from './sprites.js';
 import { T, tileAt } from './world.js';
-import { hash, pic, texel, textured, dulled } from './decor.js';
-import { item, dyed } from './fx_art.js';
+import { hash, pic, texel, textured } from './decor.js';
+import { item } from './fx_art.js';
 
 const TILE = 16, DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
@@ -80,15 +80,27 @@ function ruin(mask, look) { // a stretch of broken wall: open or joined on the l
   }
   return stone[key] = c;
 }
-const GROW = { crypt: [['rubble2', 0.95], ['rubble', 1.05], ['rubble2', 0.8], ['rubble', 0.9]], hollows: [['crystals', 0.62], ['gemrock', 0.9], ['crystalsP', 0.62], ['rock', 0.8], ['gemrock', 1]], gloam: [['thornspikes', 0.7], ['mossrock', 1], ['roots', 0.75], ['mossrock', 1.15], ['thornspikes', 0.6]] };
+// what stands on a low tile: one whole thing at its painted size, in the colors of the big ones beside it (never several piled into each other)
+const GROW = {
+  crypt: [['rubble2', '#6a7288', 0.7], ['rubble', '#6a7288', 0.7]],
+  hollows: [['gemrock', '#5a7088', 0.75], ['crystals', '#3fd8d0', 0.7], ['rubble2', '#5a7088', 0.75]],
+  gloam: [['mossrock'], ['thornspikes', '#7a6844', 0.6], ['mossrock']],
+};
+const tints = {};
+function tinted(n, col, a) { // recolored by brightness, so dark outlines stay dark
+  const im = item(n) || pic(n); if (!col || !im) return im; const k = n + col; if (tints[k]) return tints[k];
+  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
+  const D = x.getImageData(0, 0, c.width, c.height), d = D.data, C = [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16));
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 400; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] * (1 - a) + C[j] * v * a); }
+  x.putImageData(D, 0, 0); return tints[k] = c;
+}
 export function drawLow(ctx, t) {
   const tex = G.level?.theme?.tex, x = t.tx * TILE, y = (t.ty + 1) * TILE, h = n => hash(t.tx, t.ty, 40 + n);
   const put = (im, X, Y, s, flip) => { const w = Math.round(im.width * s), H = Math.round(im.height * s); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(X), Math.round(Y)); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -Math.round(w / 2), -H, w, H); ctx.restore(); };
   const solid = (a, b) => low(t.tx + a, t.ty + b), upright = tex === 'crypt' && t.v !== 'grave' && !solid(-1, 0) && !solid(1, 0); // (a wall that ran up and down has fallen into a heap)
   if (GROW[tex] && (tex !== 'crypt' || upright)) { // three or four growths that run into the next tile's, back to front
-    const list = GROW[tex]; let any = false;
-    for (let i = 0; i < 4; i++) { const [n, s] = list[Math.floor(h(i) * list.length)], im = tex === 'crypt' ? dyed(n, '#59607a', 0.42) || dulled(n, '#59607a', 0.42) : item(n) || pic(n); if (!im) continue; any = true; put(im, x + [3, 13, 8, 5 + h(9) * 6][i] + (h(i + 4) - 0.5) * 3, y - [7, 6, 3, 0][i] + 1, s * (0.9 + h(i + 10) * 0.25), h(i + 14) < 0.5); }
-    if (any) return;
+    const list = GROW[tex], [n, dye, k] = list[(t.tx + t.ty + (h(0) < 0.3 ? 1 : 0)) % list.length], im = tinted(n, dye, k);
+    if (im) { put(im, x + 8 + Math.round((h(4) - 0.5) * 2), y + 1, 1, h(14) < 0.5); return; }
   } else if (t.v === 'grave' && item('gravestone')) { put(item('gravestone'), x + 8 + (h(1) - 0.5) * 3, y, 0.95, h(2) < 0.5); if (h(3) < 0.4 && item('candle2')) put(item('candle2'), x + 12, y + 2, 0.6, false); return; }
   else if (textured('cryptW')) {
     const mask = (solid(-1, 0) ? 1 : 0) | (solid(1, 0) ? 2 : 0) | (solid(0, -1) ? 4 : 0) | (solid(0, 1) ? 8 : 0), im = ruin(mask, Math.floor(h(5) * 4)); ctx.drawImage(im, x, y - im.height + 1); return;

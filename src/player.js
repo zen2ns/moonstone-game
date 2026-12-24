@@ -65,7 +65,7 @@ const LEG_STYLE = {
   diver_boots:   { pants: ['#8a7a5a'], boot: '#3a3a44', hi: '#c8923a', bootH: 4, cuff: '#c8923a', knee: '#f2cf7a' },
   void_greaves:  { pants: ['#2a2140', '#140f22'], boot: '#140f22', hi: '#c48cff', bootH: 3, knee: '#c48cff' },
 };
-// The scarf is your character's color (the one picked with 1-6), so players can tell each other apart.
+// The scarf is your character's color (the one picked with 1-6), so players can tell each other apart. A chestplate takes its place.
 const scarfColors = () => { const c = CRYSTALS[G.crystal]; return { mid: c.mid, dark: c.dark, stripe: c.light }; };
 const BTN = { left: { held: 'lmb', buf: 'atkBuffer' }, right: { held: 'rmb', buf: 'rmbBuffer' } };
 
@@ -96,7 +96,8 @@ function tinted(img, el, n) {
 const strongest = lv => { let best = null, bn = 0; for (const [el, n] of Object.entries(lv)) if (n > bn) { bn = n; best = el; } return best ? [best, bn] : null; };
 
 // The painted knight is drawn at KS of its painted size (26 pixels tall in the world), and its weapons a touch larger (WS on top of that).
-// It's painted first on this layer, three dots to a pixel, then shrunk to exactly half of that on screen, so the art stays even and clean.
+// It's painted first on this layer, three dots to a pixel, then every second dot goes on screen: whole colors, never mixed (mixing them
+// made the knight blurry). The left half takes the other dot of each pair, so both sides of the face come out the same.
 const KS = 0.75, WS = 1.15, DOTS = 3;
 const layers = {};
 function layerFor(half) { // half = how far it must reach from the feet, in world pixels
@@ -858,7 +859,7 @@ export class Player {
 
   // ---------------- drawing
   bob() {
-    if (this.moving && this.state !== 'dash' && !this.action) return -Math.round(Math.abs(Math.sin(this.walkT * 11)) * 1.2);
+    if (this.moving && this.state !== 'dash' && !this.action) return -Math.round(Math.abs(Math.sin(this.walkT * 11)) * 1.2) * (this.kScale < 1 ? 4 / 3 : 1); // (two whole screen pixels, so the shrunk picture doesn't shimmer)
     return 0;
   }
 
@@ -1173,7 +1174,7 @@ export class Player {
     this.kScale = shrink ? KS : 1; this.wScale = shrink ? WS : 1;
     const layer = shrink ? layerFor(a && a.kind === 'whirl' ? a.w.alt.radius + 26 : 72) : null;
     const begin = () => { if (!layer) return; const { g, n } = layer; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.setTransform(DOTS, 0, 0, DOTS, n / 2 - x * DOTS, n / 2 - y * DOTS); ctx = g; };
-    const end = () => { if (!layer) return; ctx = out; const s = layer.n / DOTS * KS; ctx.imageSmoothingEnabled = true; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); ctx.imageSmoothingEnabled = false; };
+    const end = () => { if (!layer) return; ctx = out; const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = this.lookAng;
@@ -1360,7 +1361,7 @@ export class Player {
     if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
     const B = tint ? null : this.busyArm;
     ctx.drawImage((!side && B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
-    const tail = (from = 0) => { // the long end of the scarf always flies out to the side, whichever way you face
+    const tail = (from = 0) => { if (!V.scarf) return; // the long end of the scarf always flies out to the side, whichever way you face
       const n = dashing ? 14 : walking ? 12 : 10, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
       for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-16 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.62) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
       pts.splice(0, from);

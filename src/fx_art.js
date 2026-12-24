@@ -11,6 +11,15 @@ export const FA = { on: false, items: false, v: 0 };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let grey = null, greyW = 0; const ITEM = {}; // grey: how bright and how solid every pixel of the effects sheet is (read once, so colouring an effect later is quick)
 
+function unspeck(c) { // keeps only the biggest piece of a picture (the rocks were painted with bits flying off them)
+  const x = c.getContext('2d'), w = c.width, D = x.getImageData(0, 0, w, c.height), d = D.data, id = new Int16Array(d.length / 4), size = [0];
+  for (let s = 0; s < id.length; s++) if (d[s * 4 + 3] && !id[s]) {
+    const k = size.push(0) - 1, q = [s]; id[s] = k;
+    while (q.length) { const p = q.pop(), X = p % w; size[k]++; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const o = p + a + b * w; if (X + a < 0 || X + a >= w || o < 0 || o >= id.length || !d[o * 4 + 3] || id[o]) continue; id[o] = k; q.push(o); } }
+  }
+  const big = size.indexOf(Math.max(...size)); for (let s = 0; s < id.length; s++) if (id[s] !== big) d[s * 4 + 3] = 0;
+  x.putImageData(D, 0, 0);
+}
 export function loadFxArt() {
   const a = new Image(); a.onload = () => {
     const c = canvas(a.width, a.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0);
@@ -18,7 +27,7 @@ export function loadFxArt() {
     FA.on = true; FA.v++;
   }; a.src = 'assets/art/fx.png';
   const b = new Image(); b.onload = () => {
-    for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); ITEM[n] = c; }
+    for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); if (n === 'rock' || n === 'gemrock') unspeck(c); ITEM[n] = c; }
     FA.items = true; FA.v++; G.repaint?.(); // (the floors have some of these lying on them)
   }; b.src = 'assets/art/items.png';
 }

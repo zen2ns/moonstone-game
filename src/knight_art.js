@@ -113,10 +113,10 @@ export function paintedHero(crystal, helm, chest, boots) {
   const out = {};
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
-    const scarf = wrap(v, crystal);
+    const scarf = chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
     const plain = { legA: b.legA, legB: b.legB, torso: t.torso, scarf, brim: brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
-    out[v] = { plain, white, tint, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
+    out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
   }
   out.arm = armColors(layers(setOf(chest), 'front', crystal)); if (setOf(chest) === 'bare') Object.assign(out.arm, { hand: '#7a4c34', handHi: '#b07a52' }); // plain leather gloves
