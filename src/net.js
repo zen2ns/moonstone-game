@@ -595,7 +595,7 @@ function onClientMessage(msg) {
 }
 
 function jump(x, y, n) { // the host moved us
-  const p = G.me; if (Math.hypot(p.x - x, p.y - y) > 120) { G.cam.x += x - p.x; G.cam.y += y - p.y; } // (the camera comes along)
+  const p = G.me; G.camHop?.(x, y); // (the camera only moves if you'd land off screen)
   p.x = x; p.y = y; p.ivx = p.ivy = 0; NET.tpN = n || 0;
 }
 function applySnap(s) {

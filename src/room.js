@@ -863,11 +863,14 @@ const inRoom = (k, m) => k.x > m.px0 + 10 && k.x < m.px1 - 10 && k.y > m.py0 + 1
 // Move a knight somewhere. A friend's browser keeps reporting its old spot until it hears about this, so each teleport is
 // numbered and the host ignores their position until they answer with the same number (net.js 'st').
 export function teleport(k, x, y) {
-  if (k === G.me && Math.hypot(k.x - x, k.y - y) > 120) { G.cam.x += x - k.x; G.cam.y += y - k.y; } // (the camera comes along)
+  if (k === G.me) camHop(x, y);
   k.x = x; k.y = y; k.ivx = k.ivy = 0;
   if (k !== G.me && k.kid != null) { k.tpN = (k.tpN || 0) + 1; sendTo(k.kid, ['tp', x, y, k.tpN]); }
 }
 
+// The camera stays put when you land somewhere already on screen. Otherwise it cuts straight to where it will rest (no slide).
+export function camHop(x, y) { const sx = x - G.cam.x, sy = y - G.cam.y; if (sx < 24 || sx > W - 24 || sy < 36 || sy > H - 24) G.camCut = true; }
+G.camHop = camHop;
 G.hopTo = (...a) => teleport(...a); // (fairy rings, gloam_rooms.js)
 
 export function updateRoom(dt) {

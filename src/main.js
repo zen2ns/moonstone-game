@@ -410,7 +410,7 @@ function updateCamera(dt) {
     tx = lock(tx, z.px0 - 12, z.px1 + 12, W);
     ty = lock(ty, z.py0 - 40, z.py1 + 14, H); // top edge includes the tall north wall
   }
-  const k = 1 - Math.exp(-dt * (z && !z.hall ? 6 : 9)); // a slightly softer glide when it snaps onto a room
+  const k = G.camCut ? 1 : 1 - Math.exp(-dt * (z && !z.hall ? 6 : 9)); G.camCut = false; // a slightly softer glide when it snaps onto a room
   G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k;
   G.mouse.x = G.mouseS.x + G.cam.x; G.mouse.y = G.mouseS.y + G.cam.y;
 }
