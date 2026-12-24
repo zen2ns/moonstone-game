@@ -4,7 +4,7 @@
 // floor); every other floor has a portal room instead, with the portal already open: rush it or explore first.
 //
 // How a floor is made (generateFloor):
-//   1. LAYOUT  - rooms are placed on a 5x5 grid of cells by growing out from the start cell (a random tree,
+//   1. LAYOUT  - rooms (now and then a big one, over 2 or 4 cells) are placed on a 5x5 grid by growing out from the start (a random tree,
 //                plus a few extra links for loops). The boss goes in the farthest dead end; treasure, forge
 //                and healing rooms take other dead ends. Everything else is a combat room.
 //   2. ROOMS   - every room picks a template for its type (colonnade, graveyard, flooded hall, spike gauntlet...)
@@ -134,6 +134,47 @@ const TEMPLATES = {
     for (let i = 0; i < 5; i++) r() < 0.6 ? a.crate(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1)) : a.urn(RI(r, m.tx0, m.tx1), RI(r, m.ty0, m.ty1));
     for (let i = 0; i < 2; i++) a.puddle(m.px0 + r() * m.pw, m.py0 + r() * m.ph, 18 + r() * 16, 8 + r() * 6);
   } },
+  // ---- BIGGER ROOMS: twice the size of the others (span: [cells wide, cells tall]). About one every other floor.
+  long_nave: { type: 'combat', span: [2, 1], size: [47, 51, 13, 15], build(m, a, r) { // a long nave: two rows of great pillars, tombs along the walls
+    for (let x = m.tx0 + 4; x < m.tx1 - 4; x += 7) { a.bigPillar(x, m.dcy - 4); a.bigPillar(x, m.dcy + 3); if (r() < 0.6) a.candle(x + 3, m.dcy + (r() < 0.5 ? -4 : 4)); }
+    for (let x = m.tx0 + 7; x < m.tx1 - 4; x += 7) for (const y of [m.ty0 + 1, m.ty1 - 1]) if (r() < 0.6) a.tomb(x, y);
+    for (const s of [-1, 1]) a.statue(m.dcx + s * 3, m.dcy);
+    for (let i = 0; i < 4; i++) a.puddle(m.px0 + m.pw * (i + 0.5) / 4, m.py0 + m.ph * (0.35 + r() * 0.3), 24 + r() * 16, 10 + r() * 5);
+  } },
+  great_cistern: { type: 'combat', traps: true, span: [2, 1], size: [47, 51, 13, 15], build(m, a, r) { // deep pools the length of the room, with dry stone between them
+    for (let i = 0; i < 5; i++) a.deep(m.px0 + m.pw * (0.12 + i * 0.19), m.py0 + m.ph * (i % 2 ? 0.3 : 0.7), 44 + r() * 14, 26 + r() * 8);
+    for (let i = 0; i < 6; i++) { const x = Math.round(m.tx0 + m.w * (0.2 + i * 0.125)); a.pillar(x, m.dcy + (i % 2 ? 4 : -4)); if (r() < 0.5) a.candle(x + 1, m.dcy + (i % 2 ? 4 : -4)); }
+    for (const x of [m.tx0 + 4, m.tx1 - 4]) a.statue(x, m.ty0 + 1);
+    for (const [x, y] of [[m.tx0 + 1, m.ty1], [m.tx1 - 1, m.ty1], [m.tx1 - 2, m.ty1]]) a.urn(x, y);
+  } },
+  spike_gallery: { type: 'combat', traps: true, span: [2, 1], size: [47, 51, 13, 14], build(m, a, r) { // two runs of spikes, rolling out from a safe middle
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      const x = m.dcx + s * (6 + i * 4), top = i % 2 === 0;
+      for (let y = m.ty0 + 1; y <= m.ty1 - 1; y++) if (top ? y > m.ty0 + 3 : y < m.ty1 - 3) a.trap(x, y, i * 0.4);
+    }
+    for (const [x, y] of [[-3, -3], [2, -3], [-3, 2], [2, 2]]) a.bigPillar(m.dcx + x, m.dcy + y);
+    for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
+  } },
+  burial_rows: { type: 'combat', span: [1, 2], size: [19, 23, 33, 36], build(m, a, r) { // rows and rows of tombs, with a clear walk up the middle
+    for (let y = m.ty0 + 3; y <= m.ty1 - 2; y += 3) for (const s of [-1, 1]) for (const d of [4, 8]) if (r() < 0.78) { const x = m.dcx + s * d - (s < 0 ? 1 : 0); a.tomb(x, y); if (r() < 0.3) a.candle(x + (s < 0 ? 2 : -1), y); }
+    a.statue(m.dcx, m.dcy); for (const s of [-1, 1]) a.candle(m.dcx + s, m.dcy + 1);
+    a.moss = 0.5;
+  } },
+  cloister: { type: 'combat', span: [1, 2], size: [21, 23, 35, 37], build(m, a, r) { // a walk around two walled-off blocks of stone, with a court between them
+    const blocks = m.ly.map(y => [m.dcx - 4, y - 3, m.dcx + 4, y + 3]);
+    a.cave((x, y) => !blocks.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1));
+    for (const [x, y] of [[-6, -2], [6, -2], [-6, 2], [6, 2]]) a.pillar(m.dcx + x, m.dcy + y);
+    a.statue(m.dcx, m.dcy - 1); a.puddle(m.dcx * TILE + 8, m.dcy * TILE + 12, 34, 14);
+    for (const y of [m.ty0 + 1, m.ty1 - 1]) for (const x of [m.tx0 + 1, m.tx1 - 1]) { a.candle(x, y); if (r() < 0.6) a.urn(x, y + (y < m.dcy ? 1 : -1)); }
+    for (let i = 0; i < 5; i++) a.crate(r() < 0.5 ? m.tx0 : m.tx1, RI(r, m.ty0 + 3, m.ty1 - 3));
+  } },
+  fire_well: { type: 'combat', traps: true, span: [1, 2], size: [19, 23, 33, 36], build(m, a, r) { // rings of flame vents around two statues, firing outward
+    for (const cy of [m.dcy - 9, m.dcy + 9]) {
+      a.statue(m.dcx, cy);
+      [[3, 2.4, 8], [6, 5, 14]].forEach(([rx, ry, n], k) => { for (let i = 0; i < n; i++) { const b = i / n * TAU; a.vent(m.dcx + Math.round(Math.cos(b) * rx), cy + Math.round(Math.sin(b) * ry), k * 0.7 + (cy > m.dcy ? 1.6 : 0)); } });
+    }
+    for (const s of [-1, 1]) { a.bigPillar(m.dcx + (s < 0 ? -6 : 5), m.dcy - 1); a.keg(m.dcx + s * 8, m.ty0 + 1); a.keg(m.dcx + s * 8, m.ty1 - 1); }
+  } },
   // ---- special rooms
   start: { type: 'start', size: [13, 13, 9, 9], build(m, a) {
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
@@ -171,15 +212,28 @@ Object.assign(TEMPLATES, HOLLOWS_TEMPLATES); // the Geode Hollows' own rooms (ho
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
 // each dungeon's combat rooms: the ones marked with its key (the crypt: the unmarked ones)
 const combatTemplates = dg => Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat' && !TEMPLATES[k].span && (TEMPLATES[k].dg || 'crypt') === dg);
-const bigTemplates = (dg, nx, ny) => Object.keys(TEMPLATES).filter(k => TEMPLATES[k].dg === dg && TEMPLATES[k].span?.[0] === nx && TEMPLATES[k].span[1] === ny); // (rooms that cover several grid cells)
+const bigTemplates = (dg, nx, ny) => Object.keys(TEMPLATES).filter(k => (TEMPLATES[k].dg || 'crypt') === dg && TEMPLATES[k].span?.[0] === nx && TEMPLATES[k].span[1] === ny); // (rooms that cover several grid cells)
 const plainTemplates = dg => combatTemplates(dg).filter(k => !TEMPLATES[k].traps), trapTemplates = dg => combatTemplates(dg).filter(k => TEMPLATES[k].traps);
 
 // ---------------- generation
-function layoutFloor(r, bossFloor) {
-  const at = new Map(), key = (x, y) => x + ',' + y;
-  const rooms = [{ gx: 2, gy: 2, links: [] }];
-  at.set(key(2, 2), rooms[0]);
-  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+// `spans`: the BIG ROOMS this floor should have, as [cells wide, cells tall]. They're put down while the floor grows, and
+// their hallways are kept well apart: you come in at one end, and the way on is at another.
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], cellKey = (x, y) => x + ',' + y;
+const maxLinks = m => (m.cells.length > 2 ? 4 : 3);
+const doorSpot = (c, d) => [c[0] * CW + d[0] * CW / 2, c[1] * CH + d[1] * CH / 2]; // about where a doorway on that side of a cell is (tiles)
+const doorGap = (m, p) => Math.min(999, ...m.ways.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))); // how far that is from the room's other doorways
+const GAP = 20; // big rooms: doorways are at least this far apart (never two in the same corner)
+function layoutFloor(r, bossFloor, spans = []) {
+  const at = new Map(), key = cellKey, rooms = [];
+  const open = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH && !at.has(key(x, y));
+  const add = (cells, span) => { const m = { gx: cells[0][0], gy: cells[0][1], cells, links: [], ways: [], via: new Map() }; if (span) m.span = span; rooms.push(m); for (const [x, y] of cells) at.set(key(x, y), m); return m; };
+  const join = (a, ca, b, cb) => { // a hallway from cell ca of room a to the neighbouring cell cb of room b
+    const d = [cb[0] - ca[0], cb[1] - ca[1]];
+    a.links.push(b); b.links.push(a); a.via.set(b, [ca, cb]); b.via.set(a, [cb, ca]);
+    a.ways.push(doorSpot(ca, d)); b.ways.push(doorSpot(cb, [-d[0], -d[1]]));
+  };
+  const exits = m => m.cells.flatMap(c => DIRS.map(d => ({ c, n: [c[0] + d[0], c[1] + d[1]], p: doorSpot(c, d) }))).filter(e => open(...e.n));
+  add([[2, 2]]);
   let guard = 0;
   // which special rooms this floor gets: 2, or 3 if you're lucky (weighted, no repeats)
   const total = RI(r, ROOMS_MIN, ROOMS_MAX), specials = [], bag = SPECIAL_POOL.slice();
@@ -189,14 +243,29 @@ function layoutFloor(r, bossFloor) {
     specials.push(bag.splice(i, 1)[0][0]);
   }
   const secret = specials.includes('secret'); // the secret room is hidden off the side of another room
-  while (rooms.length < total - (secret ? 1 : 0) && guard++ < 500) {
-    const from = rooms[Math.floor(r() * rooms.length)];
-    if (from.links.length >= 3) continue;
-    const [dx, dy] = pickR(r, DIRS), gx = from.gx + dx, gy = from.gy + dy;
-    if (gx < 0 || gy < 0 || gx >= GW || gy >= GH || at.has(key(gx, gy))) continue;
-    const nr = { gx, gy, links: [] };
-    rooms.push(nr); at.set(key(gx, gy), nr);
-    from.links.push(nr); nr.links.push(from);
+  const want = total - (secret ? 1 : 0), big = spans.slice(0, want < 9 ? 2 : 3).map(s => ({ s, when: RI(r, 1, Math.max(1, want - 4)), tries: 0 }));
+  let far = null; // the big room that was just put down: the next room goes at its other end
+  while (rooms.length < want && guard++ < 1500) {
+    const from = far || pickR(r, rooms);
+    if (!far && from.links.length >= maxLinks(from)) continue;
+    let ex = exits(from);
+    if (from.span) ex = ex.map(e => ({ ...e, g: doorGap(from, e.p) })).filter(e => e.g >= GAP).sort((a, b) => b.g - a.g).filter((e, i, l) => i < Math.ceil(l.length / 3));
+    if (!ex.length) { far = null; continue; }
+    const e = pickR(r, ex), b = !far && rooms.length <= want - 2 && big.find(q => rooms.length >= q.when);
+    if (b) {
+      const [nx, ny] = b.s, fits = [];
+      for (let ox = 0; ox < nx; ox++) for (let oy = 0; oy < ny; oy++) {
+        const cells = []; for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) cells.push([e.n[0] - ox + x, e.n[1] - oy + y]);
+        if (!cells.every(c => open(...c))) continue;
+        const inn = doorSpot(e.n, [e.c[0] - e.n[0], e.c[1] - e.n[1]]); // is there somewhere to go on to, at the other end?
+        const best = Math.max(0, ...cells.flatMap(c => DIRS.filter(d => open(c[0] + d[0], c[1] + d[1]) && !cells.some(q => q[0] === c[0] + d[0] && q[1] === c[1] + d[1])).map(d => { const p = doorSpot(c, d); return Math.hypot(p[0] - inn[0], p[1] - inn[1]); })));
+        if (best >= (nx * ny > 2 ? 40 : nx > 1 ? 30 : 22)) fits.push(cells);
+      }
+      if (fits.length) { big.splice(big.indexOf(b), 1); far = add(pickR(r, fits), b.s); join(from, e.c, far, e.n); }
+      else if (++b.tries > 60) big.splice(big.indexOf(b), 1); // (no space for it on this floor)
+      continue;
+    }
+    join(from, e.c, add([e.n]), e.n); far = null;
   }
   // distance from start
   const dist0 = new Map([[rooms[0], 0]]), q = [rooms[0]];
@@ -204,54 +273,33 @@ function layoutFloor(r, bossFloor) {
   for (const m of rooms) m.depth = dist0.get(m);
   rooms[0].type = 'start';
   const leaves = rooms.filter(m => m !== rooms[0] && m.links.length === 1).sort((a, b) => b.depth - a.depth);
-  const boss = leaves[0] || rooms.slice(1).sort((a, b) => b.depth - a.depth)[0];
+  const boss = leaves.find(m => !m.span) || rooms.slice(1).filter(m => !m.span).sort((a, b) => b.depth - a.depth)[0];
   boss.type = bossFloor ? 'boss' : 'portal';
-  const spare = shuffleR(r, leaves.filter(m => m !== boss));
-  const others = shuffleR(r, rooms.filter(m => !m.type && !spare.includes(m)));
+  const spare = shuffleR(r, leaves.filter(m => m !== boss && !m.span));
+  const others = shuffleR(r, rooms.filter(m => !m.type && !m.span && !spare.includes(m)));
   for (const t of specials) if (t !== 'secret') { const m = spare.shift() || others.shift(); if (m) m.type = t; }
   for (const m of rooms) if (!m.type) m.type = 'combat';
   // a few extra doors make loops (never into the boss or portal room)
-  for (const a of rooms) for (const [dx, dy] of DIRS) {
-    const b = at.get(key(a.gx + dx, a.gy + dy));
-    if (b && b !== boss && a !== boss && !a.links.includes(b) && r() < 0.25) { a.links.push(b); b.links.push(a); }
+  for (const a of rooms) for (const c of a.cells) for (const d of DIRS) {
+    const n = [c[0] + d[0], c[1] + d[1]], b = at.get(key(...n));
+    if (!b || b === a || b === boss || a === boss || a.links.includes(b) || r() >= (a.span || b.span ? 0.35 : 0.25)) continue;
+    const ok = (m, p) => !m.span || (m.links.length < maxLinks(m) && doorGap(m, p) >= GAP);
+    if (ok(a, doorSpot(c, d)) && ok(b, doorSpot(n, [-d[0], -d[1]]))) join(a, c, b, n);
   }
   // the secret room: an empty cell right above a room, behind a cracked wall in that room's north wall
   if (secret) {
-    const hosts = shuffleR(r, rooms.filter(m => m !== boss && m.gy > 0 && !at.has(key(m.gx, m.gy - 1))));
+    const hosts = shuffleR(r, rooms.filter(m => m !== boss && !m.span && open(m.gx, m.gy - 1)));
     const host = hosts.find(m => m.type === 'combat') || hosts[0];
-    if (host) { const s = { gx: host.gx, gy: host.gy - 1, links: [host], type: 'secret', depth: host.depth + 1, secretHost: host }; host.links.push(s); rooms.push(s); at.set(key(s.gx, s.gy), s); }
+    if (host) { const s = add([[host.gx, host.gy - 1]]); Object.assign(s, { type: 'secret', depth: host.depth + 1, secretHost: host }); join(host, host.cells[0], s, s.cells[0]); }
   }
   return rooms;
 }
 
-// BIG ROOMS (the Geode Hollows): some fights spread out over the empty grid cells next to them: 2x1, 1x2 or 2x2.
-// A room keeps its first cell (gx, gy) at the front of `cells`; doors line up with the middle of the cell they're in.
+// BIG ROOMS cover several cells of the grid (templates with a `span`); doorways line up with the middle of a cell. How many
+// a floor gets: the Geode Hollows is full of them (often a giant 2x2 one too), the Flooded Crypt has one now and then.
 const cellsOf = s => s.cells || [[s.gx, s.gy]];
-function touching(a, b) { // the two neighbouring cells where rooms a and b meet
-  for (const p of cellsOf(a)) for (const q of cellsOf(b)) if (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) === 1) return [p, q];
-  return null;
-}
-function growRooms(rooms, r) {
-  const taken = new Set(rooms.map(m => m.gx + ',' + m.gy)), key = (x, y) => x + ',' + y;
-  const wants = [...(r() < 0.95 ? [[2, 2]] : []), ...shuffleR(r, [[2, 1], [1, 2]]).slice(0, r() < 0.5 ? 2 : 1)];
-  const grown = [];
-  for (const [nx, ny] of wants) {
-    const spots = [];
-    for (const m of rooms) if (m.type === 'combat' && !m.cells) for (let ox = 0; ox < nx; ox++) for (let oy = 0; oy < ny; oy++) {
-      const x0 = m.gx - ox, y0 = m.gy - oy, cells = [[m.gx, m.gy]];
-      if (x0 < 0 || y0 < 0 || x0 + nx > GW || y0 + ny > GH) continue;
-      for (let x = x0; x < x0 + nx; x++) for (let y = y0; y < y0 + ny; y++) if (x !== m.gx || y !== m.gy) cells.push([x, y]);
-      if (cells.slice(1).every(([x, y]) => !taken.has(key(x, y)))) spots.push([m, cells]);
-    }
-    if (!spots.length) continue;
-    const [m, cells] = pickR(r, spots);
-    m.cells = cells; m.span = [nx, ny]; grown.push(m);
-    for (const [x, y] of cells) taken.add(key(x, y));
-  }
-  // a big room often opens onto its new neighbours too (never the boss, the portal or the secret room)
-  for (const a of grown) for (const b of rooms) if (a !== b && !['boss', 'portal', 'secret'].includes(b.type) && !a.links.includes(b) && touching(a, b) && r() < 0.45) { a.links.push(b); b.links.push(a); }
-  return rooms;
-}
+const bigSpans = (dg, r) => dg === 'hollows' ? [...(r() < 0.8 ? [[2, 2]] : []), ...shuffleR(r, [[2, 1], [1, 2]]).slice(0, r() < 0.5 ? 2 : 1)]
+  : r() < 0.6 ? [r() < 0.5 ? [2, 1] : [1, 2]] : [];
 
 // Builds G.level from a list of rooms ({gx, gy, type, links}).
 function buildLevel(layout, r, theme) {
@@ -296,7 +344,7 @@ function buildLevel(layout, r, theme) {
     if (done.has(k)) continue; done.add(k);
     a.links.push(b); b.links.push(a);
     let hall;
-    const [pa, pb] = touching(a, b);
+    const [pa, pb] = s.via.get(o);
     if (pa[1] === pb[1]) { // side by side
       const [l, rr] = pa[0] < pb[0] ? [a, b] : [b, a], cy = pa[1] * CH + 11;
       hall = { x0: l.tx1 + 1, x1: rr.tx0 - 1, y0: cy - 1, y1: cy + 1, horiz: true };
@@ -651,7 +699,7 @@ export function newFloor(depth, opts = {}) {
   resetWorld(); G.depth = depth; setDifficulty();
   G.seed = opts.client ? opts.seed : (Math.random() * 1e9) | 0;
   const r = mulberry32(G.seed);
-  const L = buildLevel(dungeon().key === 'hollows' ? growRooms(layoutFloor(r, isBossFloor(depth)), r) : layoutFloor(r, isBossFloor(depth)), r, THEMES[dungeon().key]);
+  const L = buildLevel(layoutFloor(r, isBossFloor(depth), bigSpans(dungeon().key, r)), r, THEMES[dungeon().key]);
   finishLevel(L);
   const start = L.rooms.find(m => m.type === 'start');
   start.seen = start.visited = true;
@@ -701,7 +749,7 @@ function buildWaves(m) {
   // a couple more. Friends don't add monsters (they add health: setDifficulty). A pack of rats counts as 2.
   // Wave rooms: the same idea spread over 2-3 smaller waves (about 30% more in total).
   const d = Math.max(1, Math.min(9, G.depth)), big = m.w * m.h > 220; // (rooms over several cells: a few more still)
-  let total = 2.6 + (dungeon().tierBase > 1 ? 1 : 0) + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (m.big ? 1 + m.nx * m.ny * 1.6 : big ? 1.5 : 0) + Math.random();
+  let total = 2.6 + (dungeon().tierBase > 1 ? 1 : 0) + (d - 1) * 0.95 + Math.min(2, m.depth * 0.35) + (m.big ? (dungeon().tierBase > 1 ? 1 + m.nx * m.ny * 1.6 : 2.5) : big ? 1.5 : 0) + Math.random();
   const nw = m.waveRoom ? (big ? 3 : 2) : 1, waves = [];
   if (m.waveRoom) total *= 1.3;
   const pool = poolHere();
