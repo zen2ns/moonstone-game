@@ -127,7 +127,7 @@ HOOKS.sapling = { init(e) { e.state = 'idle'; e.noLoot = true; e.cd = rand(0.8, 
 E.sapling = function (dt) {
   const { dx, d, nx, ny } = this.toPlayer(); this.cd -= dt; this.face = dx >= 0 ? 1 : -1;
   switch (this.state) {
-    case 'chase': case 'rest': case 'idle': if (this.cd <= 0 && d < 200) { this.aimA = Math.atan2(ny, nx); this.setState(d < 42 ? 'wind' : 'charge'); this.warn = null; } break;
+    case 'chase': case 'rest': case 'idle': if (this.cd <= 0 && d < 200) { this.aimA = Math.atan2(ny, nx); this.setState(oval(P(), this.x, this.y) < 38 ? 'wind' : 'charge'); this.warn = null; } break;
     case 'wind': this.warn = { land: [this.x, this.y], r: 34, k: this.t / 0.6 }; if (this.t >= 0.6) { this.setState('bite'); hitCircle(this.x, this.y, 32, 15); sfx.hit(true); } break;
     case 'bite': if (this.t > 0.2) { this.setState('idle'); this.cd = rand(1, 1.8); } break;
     case 'charge': if (this.t < 0.4) this.aimA = Math.atan2(ny, nx); this.warn = { shots: 2, a: this.aimA, spread: 0.18, len: 120, k: this.t / 0.65 }; if (this.t >= 0.65) { for (const o of [-0.09, 0.09]) shoot(this.x, this.y, 10, this.aimA + o, 175, 3, D(11), '#e08a3c', 'seed'); sfx.shoot(); this.setState('idle'); this.cd = rand(2, 3); } break;
