@@ -288,7 +288,7 @@ export class Player {
     this.action = { kind: 'lunge', t: 0, ab, w, slot: 'main', btn: 'left', angle: this.aim, hit: new Set(), combo };
     if (iframes) this.iframes = Math.max(this.iframes, ab.dur);
     this.ivx = this.ivy = 0;
-    sfx.dash(); sfx.swing(false);
+    sfx.dash(); sfx.weapon(w.key, ab.big ? 'swingBig' : 'swing', this.comboStep || 0);
   }
 
   startCombo(s, ab, btn) {
@@ -410,7 +410,7 @@ export class Player {
             a.hit.add(e);
             G.player.hitEnemy(e, a.ab.dmg, Math.cos(a.angle), Math.sin(a.angle), a.ab.kb, true, a.ab.stun || 0);
             G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.angle + 1.2, t: 0, life: 0.12, big: false });
-            hitstop(a.ab.big ? 0.09 : 0.05); shake(a.ab.big ? 1.8 : 0.8); sfx.hit(!!a.ab.big);
+            hitstop(a.ab.big ? 0.09 : 0.05); shake(a.ab.big ? 1.8 : 0.8); sfx.weapon(a.w.key, a.ab.big ? 'hitBig' : 'hit', this.comboStep || 0);
           }
         }
         if (a.t >= a.ab.dur) {
@@ -434,7 +434,7 @@ export class Player {
         const c = CRYSTALS[G.crystal];
         if (k >= 1 && !a.full) {
           a.full = true;
-          sfx.chargeFull();
+          sfx.weapon(a.w.key, 'charge');
           ring(this.x, this.y, '#ffffff', 2, 22, 0.25);
           spark(this.cx, this.cy, 6, c.light, 10, 80);
         }
@@ -467,7 +467,7 @@ export class Player {
         if (!input.lmb) { this.action = { kind: 'recover', t: 0, dur: 0.15, slot: 'main', w: a.w }; whirlSig(this, a.w, a.t); return; }
         const prev = a.ang;
         a.ang += dt * 12 * this.face;
-        if (Math.floor(a.ang / Math.PI) !== Math.floor(prev / Math.PI)) sfx.swing(false);
+        if (Math.floor(a.ang / Math.PI) !== Math.floor(prev / Math.PI)) sfx.weapon(a.w.key, 'swing', (a.half = (a.half || 0) + 1));
         const bx = this.x + Math.cos(a.ang) * al.radius, by = this.y + Math.sin(a.ang) * al.radius * 0.6;
         for (const e of G.enemies) {
           if (e.dead || a.t - (a.hits.get(e) ?? -9) < al.every || dist(bx, by, e.x, e.y) > e.r + 9) continue;
@@ -475,7 +475,7 @@ export class Player {
           const nx = e.x - this.x, ny = e.y - this.y, l = Math.hypot(nx, ny) || 1;
           G.player.hitEnemy(e, al.dmg, nx / l, ny / l, al.kb, false, 0.1);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: a.ang + 1.5, t: 0, life: 0.1, big: false });
-          hitstop(0.03); shake(0.6); sfx.hit(false);
+          hitstop(0.03); shake(0.6); sfx.weapon(a.w.key, 'hit');
         }
         for (const b of G.projectiles) if (b.owner === 'enemy' && dist(bx, by, b.x, b.y) < 10) { b.dead = true; spark(b.x, b.y, b.z, '#ffffff', 5, 80); }
         return;
@@ -489,7 +489,7 @@ export class Player {
       a.active = true;
       this.ivx += Math.cos(a.angle) * d.lunge;
       this.ivy += Math.sin(a.angle) * d.lunge * 0.8;
-      sfx.swing(d.big);
+      sfx.weapon(a.w.key, d.big ? 'swingBig' : 'swing', a.step);
       if (d.big) dust(this.x, this.y, 4);
       if (d.shock) {
         const fx = this.x + Math.cos(a.angle) * 16, fy = this.y + Math.sin(a.angle) * 12;
@@ -531,7 +531,7 @@ export class Player {
     shake(d.shake);
     G.kickX += Math.cos(a.angle) * d.kick;
     G.kickY += Math.sin(a.angle) * d.kick;
-    sfx.hit(d.big);
+    sfx.weapon(a.w.key, d.big ? 'hitBig' : 'hit', a.step);
   }
 
   checkHits(a) {
@@ -596,7 +596,7 @@ export class Player {
       for (const e of G.enemies) if (!e.dead && dist(e.x, e.y, cx, cy) < d.aoe * 1.25 + e.r) G.player.hitEnemy(e, Math.round(d.dmg * af), e.x - cx, e.y - cy, d.kb * 0.5, false, 0.3);
       return false;
     }, draw() {} });
-    sfx.slam();
+    sfx.weapon(a.w.key, 'smash');
     shake(landed ? d.shake : d.shake * 0.5);
     if (landed) { hitstop(d.hitstop); G.kickX += Math.cos(a.angle) * d.kick; G.kickY += Math.sin(a.angle) * d.kick; }
   }
@@ -606,7 +606,7 @@ export class Player {
     const wb = this.wm().waveBoost || 0;
     if (wb) wv = { ...wv, dmg: Math.round(wv.dmg * (1 + wb)), range: wv.range * (1 + wb), big: true };
     const c = wv.color || (wv.el ? { ...ELEMENTS[wv.el], glow: ELEMENTS[wv.el].mid } : CRYSTALS[G.crystal]), cs = Math.cos(ang), sn = Math.sin(ang);
-    sfx.swing(true);
+    sfx.weapon(weapon().key, 'swingBig', 1);
     G.spells.push({ layer: 'air', depth: true, t: 0, x: this.x + cs * 14, y: this.y + sn * 10, z: 12, went: 0, hit: new Set(),
       update(dt) {
         this.x += cs * wv.speed * dt; this.y += sn * wv.speed * dt * 0.85; this.went += wv.speed * dt;
@@ -640,7 +640,7 @@ export class Player {
     // One throw can only cut so many different monsters: 2, +1 for each rarity, +1 for each extra ricochet you've added.
     const cap = 2 + (W0.rarity || 0) + Math.max(0, Math.round((gs.bounces || 0) - (W0.innate?.bounces || 0))), struck = new Set();
     const canCut = e => e.prop || struck.has(e) || struck.size < cap;
-    sfx.swing(!!ab.big);
+    sfx.weapon(W0.key, ab.big ? 'swingBig' : 'swing', combo ? this.comboStep || 0 : 2);
     const g = { layer: 'air', t: 0, x: this.x + Math.cos(a0) * 10, y: this.y + Math.sin(a0) * 7, z: 12,
       vx: Math.cos(a0) * ab.speed, vy: Math.sin(a0) * ab.speed * 0.85, state: 'out', went: 0, hits: new Map(), done: new Set(),
       bounces: ab.bounces || 0, target: null, spin: 0, ht: 0, bt: 0, sprite: weapon().sprite,
@@ -652,7 +652,7 @@ export class Player {
           dx / l, dy / l, hover ? 60 : ab.kb, !!ab.big && !hover, 0, this.burst);
         if (ab.big && !hover) this.burst = true; // one burst a throw, not one for every monster it cuts
         G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: this.spin, t: 0, life: 0.1, big: false });
-        hitstop(0.03); shake(0.5); sfx.hit(false);
+        hitstop(0.03); shake(0.5); sfx.weapon(W0.key, ab.big && !hover ? 'hitBig' : 'hit', combo ? P.comboStep || 0 : 2);
       },
       update(dt) {
         this.spin += dt * 28;
@@ -690,7 +690,7 @@ export class Player {
             P.glaive = null;
             if (combo) P.comboTimer = TUNING.comboWindow + 0.3;
             if (this.again) P.atkBuffer = 0.2;
-            sfx.pickup(); spark(P.cx, P.cy, 0, c.light, 5, 60);
+            sfx.weapon(W0.key, 'catch'); spark(P.cx, P.cy, 0, c.light, 5, 60);
             return false;
           }
         }
@@ -730,7 +730,7 @@ export class Player {
     this.bowSnap = 0.12;
     this.ivx -= Math.cos(a) * (o.power ? 60 : 15);
     this.ivy -= Math.sin(a) * (o.power ? 60 : 15);
-    sfx.bow(o.power);
+    if (look && weapon().base === 'bow') sfx.weapon(look, o.power ? 'shotBig' : 'shot', this.comboStep || 0); else sfx.weapon('dagger', 'swing', 1);
     if (o.power) { shake(1.5); spark(this.cx + Math.cos(a) * 14, this.cy + Math.sin(a) * 10, 0, c.light, 10, 100); }
   }
 
@@ -780,7 +780,7 @@ export class Player {
         }
         this.ivx += Math.cos(away) * 90; this.ivy += Math.sin(away) * 90;
         spark(shX, shY, 0, '#ffe7a0', 8, 110);
-        shake(1); hitstop(0.04); sfx.block();
+        shake(1); hitstop(0.04); sfx.weapon(weapon().key, 'guard');
         return 'block';
       }
     }

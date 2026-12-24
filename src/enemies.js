@@ -1971,7 +1971,7 @@ export function updateProjectiles(dt) {
 
           else e.hurt(b.dmg, b.vx / len, b.vy / len, b.kb ?? 160, b.kind !== 'arrow' || b.power);
           G.impacts.push({ x: e.x, y: e.y - e.z - e.h / 2, ang: Math.atan2(b.vy, b.vx), t: 0, life: 0.1, big: !!b.power });
-          hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4);
+          hitstop(b.power ? 0.06 : 0.03); shake(b.power ? 1.5 : 0.4); sfx.weapon(b.weapon && b.look ? b.look : 'dagger', b.power ? 'hitBig' : 'hit');
           b.pierce = (b.pierce ?? 1) - 1;
           if (b.pierce <= 0) { b.dead = true; break; }
         }

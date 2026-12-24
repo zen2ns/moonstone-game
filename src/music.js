@@ -13,7 +13,8 @@
 // N toggles the music (sfx.js toggleMusic), M mutes everything.
 
 import { G } from './state.js';
-import { audio, impulse, footstep } from './sfx.js';
+import { audio, impulse, footstep, readyWeapon } from './sfx.js';
+import { weapon } from './weapons.js';
 
 const SR = 32000;
 const hz = m => 440 * 2 ** ((m - 69) / 12);
@@ -319,11 +320,13 @@ export function musicFor() {
   return { hollows: 'hollows', gloam: 'gloam' }[G.run?.dungeon] || 'dungeon';
 }
 
-let stepD = 0, px = null, py = 0;
+let held = null, stepD = 0, px = null, py = 0;
 export function audioTick(dt) {
   const { ac } = audio(); if (!ac || ac.state !== 'running') return;
   const name = musicFor();
   if (name !== cur && want(name)) play(name, name === 'boss' || name === 'shadow' ? 1 : 2.4);
+  // whatever weapon you're holding, get its sounds ready
+  if (G.state === 'play') { const k = weapon()?.key; if (k && k !== held) readyWeapon(held = k); }
   // your own footsteps
   const p = G.me || G.player;
   if (G.state === 'play' && p && !p.dead && px !== null && !(p.dashT > 0) && !G.paused) {

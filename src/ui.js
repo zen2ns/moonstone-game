@@ -121,7 +121,7 @@ function onClick(e, button) {
       G.equip[slot] = id; uiSfx('equip', 'weapon');
     } else if (ARMOR[it.type]) { G.equip[ARMOR[it.type].slot] = id; uiSfx('equip', 'armor'); }
     else if (ACCESSORIES[it.type]) { G.equip[ACCESSORIES[it.type].slot] = id; uiSfx('equip'); }
-    else { equip(id); uiSfx('equip', 'weapon'); }
+    else { equip(id); uiSfx('equip', 'weapon', it.type); }
   }
   G.player.action = null; G.player.blocking = false;
   G.player.refreshStats();

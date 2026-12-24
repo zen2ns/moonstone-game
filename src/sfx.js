@@ -6,6 +6,8 @@
 // Every sound varies its pitch a little each time so repeated hits don't sound copy-pasted.
 // (net.js wraps every sfx.* below so the host's sounds play for everyone; keep arguments plain values.)
 
+import { playWeapon, prepareWeapon } from './weapon_sfx.js';
+
 let ac = null, master = null, sfxBus = null, musicBus = null, verbIn = null, nbuf = null;
 let muted = localStorage.getItem('moonstone-mute') === '1', musicOn = localStorage.getItem('moonstone-music') !== '0';
 const VOL = 0.55, MUSIC_VOL = 0.12; // (music sits well under the sound effects)
@@ -116,25 +118,11 @@ const CRYSTAL = ['shardling', 'geode', 'wisp', 'sentinel', 'prismknight', 'glint
 
 export const sfx = {
   // ---- weapons and combat
-  // A weapon swing: a tight, fast-falling "swish" (the dash is a wide rising rush, so they never sound alike),
-  // with a thin steely edge on top and some weight underneath. Big swings are slower, lower and heavier.
-  swing: big => { if (!ok() || busy('swing', 30)) return; const o = out(1, 0.1);
-    if (big) {
-      noise(o, 0.2, 0.45, { f: vary(5200), f2: vary(1500), q: 3, a: 0.04 });
-      noise(o, 0.16, 0.2, { type: 'highpass', f: 7500, f2: 4000, a: 0.03 });
-      tone(o, 'sine', vary(330), 160, 0.15, 0.08, { a: 0.03 });
-    } else {
-      noise(o, 0.09, 0.42, { f: vary(7000), f2: vary(2400), q: 3.5, a: 0.015 });
-      noise(o, 0.07, 0.16, { type: 'highpass', f: 9000, f2: 5500, a: 0.01 });
-    } },
-  // A weapon connecting: a sharp crack, a gritty slicing thwack, and a deep punch you feel. Big hits add a sub-boom,
-  // more crunch and flying debris.
-  hit: big => { if (!ok() || busy('hit', 28)) return; const o = out(1, big ? 0.18 : 0.1), g = grit(o, big ? 5 : 3.5);
-    noise(o, 0.012, big ? 0.6 : 0.5, { type: 'highpass', f: 4500 });                                          // the crack
-    noise(g, big ? 0.1 : 0.07, big ? 0.5 : 0.42, { f: vary(big ? 2600 : 3300), f2: big ? 1000 : 1300, q: 1.4 }); // the slice
-    ring(o, vary(big ? 1900 : 2500), big ? 0.18 : 0.12, big ? 0.06 : 0.05, { ratios: [1, 2.76] });              // steel biting
-    tone(g, 'sine', vary(big ? 300 : 420), big ? 120 : 180, big ? 0.09 : 0.05, big ? 0.32 : 0.22);            // a light punch (no big thud)
-    if (big) clicks(o, 5, 0.08, 0.14, { f: 3200 }); },
+  // A knight's own weapon (weapon_sfx.js). what = swing | swingBig | hit | hitBig | smash | shot | shotBig | guard | charge | catch | draw
+  weapon: (key, what, step = 0) => { if (ok()) playWeapon(ac, out, key, what, step); },
+  // Swings and hits that aren't a knight's weapon: monsters' blades, rocks, traps.
+  swing: big => { if (ok()) playWeapon(ac, out, 'foe', big ? 'swingBig' : 'swing'); },
+  hit: big => { if (ok()) playWeapon(ac, out, 'blow', big ? 'hitBig' : 'hit'); },
   kill: kind => { if (!ok() || busy('kill', 40)) return; const o = out(1, 0.25);
     if (CRYSTAL.includes(kind)) { ring(o, vary(2900), 0.35, 0.1, { ratios: [1, 2.41, 3.93] }); clicks(o, 12, 0.3, 0.22, { f: 5200, q: 6, d: 0.03 }); noise(o, 0.16, 0.3, { type: 'highpass', f: 3800 }); thump(o, vary(200), 0.08, 0.12); }
     else if (BONES.includes(kind)) { clicks(o, 9, 0.28, 0.3, { f: 2600, q: 9, d: 0.04 }); thump(o, vary(240), 0.1, 0.18); noise(o, 0.12, 0.25, { f: 900, q: 2 }); }
@@ -247,12 +235,13 @@ export const sfx = {
   click: () => { if (!ok() || busy('click', 30)) return; const o = out(1, 0); noise(o, 0.015, 0.2, { type: 'highpass', f: 4000 }); tone(o, 'sine', 1300, 1100, 0.03, 0.05); },
   open: () => { if (!ok() || busy('open', 80)) return; const o = out(1, 0.2); noise(o, 0.18, 0.25, { f: 600, f2: 2400, q: 1, a: 0.06 }); thump(o, 180, 0.08, 0.2); }, // a bag / book opening
   close: () => { if (!ok() || busy('open', 80)) return; const o = out(1, 0.2); noise(o, 0.14, 0.22, { f: 2200, f2: 600, q: 1, a: 0.02 }); thump(o, 150, 0.08, 0.25, 0.08); },
-  equip: kind => { if (!ok()) return; const o = out(1, 0.2);
+  equip: (kind, key) => { if (!ok()) return; if (key) return playWeapon(ac, out, key, 'draw'); const o = out(1, 0.2);
     if (kind === 'armor') { ring(o, vary(420), 0.3, 0.14); noise(o, 0.12, 0.2, { f: 1500, q: 2 }); }
     else if (kind === 'weapon') { noise(o, 0.25, 0.3, { type: 'highpass', f: 3000, f2: 6000, a: 0.08 }); ring(o, vary(1600), 0.5, 0.08, { delay: 0.18 }); } // a blade drawn
     else { noise(o, 0.1, 0.2, { f: 1200, q: 2 }); ring(o, 2200, 0.3, 0.05, { ratios: GLASS }); } },
 };
 
+export const readyWeapon = key => { if (ok()) prepareWeapon(ac, key); };
 // Menu sounds only you should hear (not sent to the rest of the party).
 export const uiSfx = (n, ...a) => (sfx[n].raw || sfx[n])(...a);
 
