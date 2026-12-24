@@ -336,7 +336,7 @@ export const foundTier = type => type.startsWith('rune_') && G.depth && G.tierBa
 export const goldScale = () => G.depth && G.tierBase > 1 ? 1 + (G.tierBase - 1) * 0.25 : 1;
 export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, exclude = [] } = {}) {
   const d = G.tier + boost;
-  const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
+  const weight = [10, 2 + d * 1.8, 0, 0]; // the Crypt: only Common and Rare, however good the chest
   if (G.depth && G.tierBase > 1) { weight[0] = 0; weight[1] = 4; weight[2] = 1 + boost * 0.4; weight[3] = 0; } // the Hollows: only Rare and Epic, mostly Rare
   if (G.depth && G.tierBase > 4) { weight[1] = 1; weight[2] = 6; weight[3] = 0.35 + Math.max(0, G.tier - G.tierBase) * 0.35 + boost * 0.25; } // the Gloamwood: mostly Epic, and a Legendary now and then (more often deeper in)
   let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
