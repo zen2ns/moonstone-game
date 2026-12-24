@@ -564,8 +564,8 @@ function shadowHurt(ohurt) {
 }
 
 // ---------------- drawing the shadow: your knight, drawn into a little canvas, then dyed dark violet
-const OFF = document.createElement('canvas'); OFF.width = 160; OFF.height = 120;
-const SIL = document.createElement('canvas'); SIL.width = 160; SIL.height = 120;
+const OFF = document.createElement('canvas'); OFF.width = 320; OFF.height = 240; // (two dots to a pixel, like the screen)
+const SIL = document.createElement('canvas'); SIL.width = 320; SIL.height = 240;
 const OX = 80, OY = 92; // where the knight's feet go in the little canvas
 const shows = new WeakMap(); // (other browsers: a copy posed from what the host sends)
 function displayBody(e) {
@@ -578,7 +578,7 @@ function displayBody(e) {
 function renderBody(e, owner, pp) {
   const x = OFF.getContext('2d');
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, OFF.width, OFF.height); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  x.setTransform(1, 0, 0, 1, OX - Math.round(pp.x), OY - Math.round(pp.y));
+  x.setTransform(2, 0, 0, 2, 2 * (OX - Math.round(pp.x)), 2 * (OY - Math.round(pp.y)));
   const parts = G.particles.length, fl = pp.flash, ifr = pp.iframes;
   pp.flash = 0; pp.iframes = 0; const fm = G.fxMute; G.fxMute = true;
   try { if (owner) ctxRun(owner, () => pp.draw(x)); else pp.draw(x); } catch (err) { /* nothing to draw */ } finally { G.fxMute = fm; }
@@ -597,8 +597,8 @@ function blitBody(ctx, x, y, alpha = 1) {
   const bx = Math.round(x) - OX, by = Math.round(y) - OY;
   ctx.save();
   ctx.globalAlpha = alpha * (0.6 + 0.3 * Math.sin(G.t * 7));
-  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(SIL, bx + ox, by + oy);
-  ctx.globalAlpha = alpha; ctx.drawImage(OFF, bx, by);
+  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(SIL, bx + ox, by + oy, 160, 120);
+  ctx.globalAlpha = alpha; ctx.drawImage(OFF, bx, by, 160, 120);
   ctx.restore();
 }
 function drawShadowEnemy(ctx, e) {

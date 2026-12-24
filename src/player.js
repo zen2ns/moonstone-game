@@ -94,6 +94,15 @@ function tinted(img, el, n) {
 }
 const strongest = lv => { let best = null, bn = 0; for (const [el, n] of Object.entries(lv)) if (n > bn) { bn = n; best = el; } return best ? [best, bn] : null; };
 
+// The painted knight is drawn at KS of its painted size (26 pixels tall in the world), and its weapons a touch larger (WS on top of that).
+// It's painted first on this layer, three dots to a pixel, then shrunk to exactly half of that on screen, so the art stays even and clean.
+const KS = 0.75, WS = 1.15, DOTS = 3;
+const layers = {};
+function layerFor(half) { // half = how far it must reach from the feet, in world pixels
+  const n = half > 72 ? 1024 : 576; if (layers[n]) return layers[n];
+  const c = document.createElement('canvas'); c.width = c.height = n; return (layers[n] = { c, g: c.getContext('2d'), n });
+}
+
 export class Player {
   constructor(x, y) {
     Object.assign(this, {
@@ -856,6 +865,15 @@ export class Player {
   fwd(a) { return this.face > 0 ? a : Math.PI - a; }
 
   // Where a weapon in `slot` is and how it's angled right now. Weapons are held in front of the body.
+  // While painting: from a spot in the world to the same spot on the bigger painting, and back.
+  toArt(px, py) { const x = Math.round(this.x), y = Math.round(this.y), k = this.kScale || 1; return [x + (px - x) / k, y + (py - y) / k]; }
+  toWorld(px, py) { const x = Math.round(this.x), y = Math.round(this.y), k = this.kScale || 1; return [x + (px - x) * k, y + (py - y) * k]; }
+  inWorld(ctx, f) { const x = Math.round(this.x), y = Math.round(this.y), k = 1 / (this.kScale || 1); ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); f(); ctx.restore(); }
+  heldPose(w, slot) { // hands that rest by your side belong to the painting; hands in a swing are where the swing really is
+    this.atRest = false; const o = this.weaponPose(w, slot);
+    if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
+    return o;
+  }
   weaponPose(w, slot) {
     const f = this.face, bob = this.bob(), a = this.action;
     // For twin daggers `slot` is the hand ('main' / 'off'); a swing only moves the hand it uses.
@@ -896,9 +914,10 @@ export class Player {
     const up = Math.sin(this.lookAng) < -0.45, flat = !up && Math.sin(this.lookAng) <= 0.6; // seen from behind / from the side
     const mainX = this.x + f * (flat ? 8 : 7), offX = this.x - f * 6, handY = this.y - 8 + bob; // where the hands hang
     const aiming = mine && (a.kind === 'load' || a.kind === 'charge');
+    this.atRest = true;
     if (aiming) this.bowT = G.t;
     if (w.base === 'bow' && !aiming && !(Math.abs(G.t - (this.bowT ?? -9)) < 0.45)) return { ang: this.fwd(0.12), hx: mainX + f, hy: handY - 1, rest: true, hang: up }; // at your side, no arrow on it
-    if (w.base === 'bow') { const ba = aiming ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
+    if (w.base === 'bow') { this.atRest = false; const ba = aiming ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
     if (w.hands === 2 && !w.dual) {
       if (w.base === 'spear' || w.base === 'scythe') return { ang: this.fwd(-1.38), hx: this.x + f * (flat ? 11 : 10), hy: handY - 1, one: true, hang: up, flip: f < 0 }; // stood upright beside you
       if (up) return { ang: this.fwd(-1.05), hx: mainX, hy: handY, one: true, hang: true };
@@ -1011,7 +1030,7 @@ export class Player {
     const c = Math.cos(pose.ang), s = Math.sin(pose.ang);
     if (w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) this.drawArm(ctx, pose.hx + c * 5, pose.hy + s * 5, -1);
     const a = this.action;
-    if (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge')) { const pull = 1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max)); this.drawArm(ctx, pose.hx - c * pull, pose.hy - s * pull, -1); }
+    if (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge')) { const pull = (this.wScale || 1) * (1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max))); this.drawArm(ctx, pose.hx - c * pull, pose.hy - s * pull, -1); }
     this.drawArm(ctx, pose.hx, pose.hy, hand === 'off' ? -1 : 1);
   }
 
@@ -1019,6 +1038,7 @@ export class Player {
     const spr = S.weapons[(hand === 'off' && w.spriteOff) || w.sprite]; // (Ember & Rime: a different blade in each hand)
     if (!spr) return;
     if (pose.whirl) { // flail: chain from your hand out to the spinning ball
+      this.inWorld(ctx, () => {
       const a = this.action, al = a.w.alt, c = CRYSTALS[G.crystal]; // the action's copy has Long Chain etc. applied
       const bx = Math.round(this.x + Math.cos(a.ang) * al.radius), by = Math.round(this.y - 8 + Math.sin(a.ang) * al.radius * 0.6);
       if (FA.on) { // a streak behind the ball, and a chain of links
@@ -1032,11 +1052,12 @@ export class Player {
       const ball = S.weapons[w.sprite + 'Ball'] || S.weapons.flailBall;
       this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);
-      this.drawArm(ctx, pose.hx, pose.hy);
+      });
+      this.drawArm(ctx, ...this.toArt(pose.hx, pose.hy));
       return;
     }
     ctx.save();
-    ctx.translate(Math.round(pose.hx), Math.round(pose.hy));
+    ctx.translate(Math.round(pose.hx), Math.round(pose.hy)); ctx.scale(this.wScale || 1, this.wScale || 1);
     // picture weapons are drawn diagonally (rot turns them to face forward), and only turn in whole quarter turns (snap)
     // so their pixels stay exactly as drawn
     const turn = pose.ang + (spr.rot || 0);
@@ -1051,7 +1072,8 @@ export class Player {
     }
     if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string, pose.rest);
     ctx.restore();
-    this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.base === 'bow' ? 6 : 2);
+    const [ax, ay] = this.toWorld(pose.hx, pose.hy), al = Math.max(4, spr.img.width - spr.px - 2) * (this.wScale || 1) * (this.kScale || 1);
+    this.inWorld(ctx, () => this.elementAura(ctx, ax, ay, pose.ang, al, w.base === 'bow' ? 6 : 2));
   }
 
   drawBowString(ctx, half = 13, color = '#efe6d2', rest = false) {
@@ -1078,20 +1100,19 @@ export class Player {
   }
 
   drawShield(ctx, sp, slot, bob, back) {
-    this.elementAura(ctx, this.x + this.face * 9, this.y - 9, 0, 0, 5);
+    this.inWorld(ctx, () => this.elementAura(ctx, this.x + this.face * 7, this.y - 7, 0, 0, 5));
     const bashing = this.action && this.action.kind === 'lunge' && this.action.w.base === 'shield';
     sp = shieldSet(weapon().key, G.crystal);
     if ((this.blocking && this.blockSlot === slot) || bashing) {
       // Big shield held up in front, with a "pop" when raised. Glows white during the parry window.
       const ang = bashing ? this.action.angle : this.aim;
-      const sx = Math.round(this.cx + Math.cos(ang) * (bashing ? 13 : 11));
-      const sy = Math.round(this.cy + Math.sin(ang) * 7 + 2);
+      const [sx, sy] = this.toArt(this.cx + Math.cos(ang) * (bashing ? 13 : 11), this.cy + Math.sin(ang) * 7 + 2).map(Math.round);
       const pop = bashing ? 1.1 : this.blockT < 0.09 ? 1.3 - (this.blockT / 0.09) * 0.3 : 1;
       const big = sp.bigShield;
       if (!back) this.drawArm(ctx, sx, sy);
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.scale(pop, pop);
+      ctx.scale(pop * (this.wScale || 1), pop * (this.wScale || 1));
       if (!bashing && this.blockT < TUNING.parryWindow * (1 + (this.wm().parryWin || 0))) {
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(sp.bigShieldWhite, -Math.floor(big.width / 2) + ox, -Math.floor(big.height / 2) + oy);
       }
@@ -1105,6 +1126,7 @@ export class Player {
     ctx.save();
     ctx.translate(Math.round(hx), Math.round(hy));
     if (this.guardBreak > 0) ctx.rotate(f * -0.8);
+    ctx.scale(this.wScale || 1, this.wScale || 1);
     this.elDraw(ctx, sp.shield, -Math.floor(sp.shield.width / 2), -Math.floor(sp.shield.height / 2));
     ctx.restore();
   }
@@ -1127,6 +1149,11 @@ export class Player {
 
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
+    const painted = !!paintedHero(G.crystal, null, null, null), shrink = painted && !this.fullSize, out = ctx;
+    this.kScale = shrink ? KS : 1; this.wScale = shrink ? WS : 1;
+    const layer = shrink ? layerFor(a && a.kind === 'whirl' ? a.w.alt.radius + 26 : 72) : null;
+    const begin = () => { if (!layer) return; const { g, n } = layer; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.setTransform(DOTS, 0, 0, DOTS, n / 2 - x * DOTS, n / 2 - y * DOTS); ctx = g; };
+    const end = () => { if (!layer) return; ctx = out; const s = layer.n / DOTS * KS; ctx.imageSmoothingEnabled = true; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); ctx.imageSmoothingEnabled = false; };
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = this.lookAng;
@@ -1143,7 +1170,7 @@ export class Player {
       held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob, back) });
     } else if (w.sprite && !(w.base === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
-        const pose = this.weaponPose(w, hand);
+        const pose = this.heldPose(w, hand);
         const behind = !!pose.behind || (back && idleItem(hand) && (w.base !== 'bow' || pose.rest));
         if (pose.whirl || !pose.hang) this.busyArm[hand] = true;
         if ((w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) || (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge'))) this.busyArm.off = true;
@@ -1153,6 +1180,7 @@ export class Player {
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
     drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
+    begin();
     for (const h of held) if (h.behind) h.draw();
 
     // body (squash & stretch), drawn facing right then mirrored
@@ -1176,6 +1204,7 @@ export class Player {
     this.overHead = null;
     this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     ctx.restore();
+    end();
     // element upgrades on armor show where that piece is: head, body, feet
     for (const [slot, oy, spr] of [['helmet', 20, 5], ['chest', 9, 4], ['boots', 2, 4]]) {
       const lv = this.armorElementLevels(slot);
@@ -1183,16 +1212,18 @@ export class Player {
     }
 
     drawSlashes(ctx, cr, this, 1); // the part in front of you: over your body, under the weapon
+    begin();
     for (const h of held) if (!h.behind) h.draw();
     if (this.overHead) { // e.g. the plague doctor's beak sticks out past your weapon
       const o = this.overHead; ctx.save(); ctx.setTransform(o.m); ctx.drawImage(o.spr, o.x, o.y); ctx.restore();
     }
+    end();
     drawAccWorld(ctx, this);
 
     // (your guard is shown under your health bar in the corner, not over your head)
     // charge meter (right-click charges only; quick shots have none)
     if (a && a.kind === 'charge') {
-      const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 40;
+      const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
       ctx.globalAlpha = 1;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 4);
       ctx.fillStyle = '#2a2438'; ctx.fillRect(bx, by, w, 2);
@@ -1327,7 +1358,7 @@ export class Player {
       ctx.globalAlpha = (a.life / 0.22) * 0.55;
       ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.face < 0) ctx.scale(-1, 1);
-      ctx.scale(1.2, 0.85);
+      const k = paintedHero(G.crystal, null, null, null) ? KS : 1; ctx.scale(1.2 * k, 0.85 * k);
       this.drawBody(ctx, sp, { tint: true, dashing: true, back: !!a.back, front: !!a.front });
       ctx.restore();
     }

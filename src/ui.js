@@ -237,7 +237,7 @@ export function drawPreview() {
   Object.assign(p, { x: c.width / 2 - 4, y: c.height - 5, aim: -0.25, lookAng: 0.3, face: 1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, state: 'idle' });
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y, 10, 3, 0, 0, Math.PI * 2); ctx.fill();
-  p.draw(ctx);
+  p.fullSize = true; p.draw(ctx); p.fullSize = false; // (up close: the whole painting)
   Object.assign(p, saved);
 }
 

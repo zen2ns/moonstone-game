@@ -535,8 +535,8 @@ function drawNameTags() {
   for (const k of G.knights) {
     if (!vis(k.x, k.y)) continue;
     const c = CRYSTALS[kColor(k)];
-    pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 48), k === G.me ? '#e6dfc8' : c.light);
-    if (k.ready) drawCheck(ctx, k.x, k.y - 57);
+    pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 40), k === G.me ? '#e6dfc8' : c.light);
+    if (k.ready) drawCheck(ctx, k.x, k.y - 49);
   }
 }
 
