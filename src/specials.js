@@ -28,6 +28,7 @@ import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
 import { KA } from './knight_art.js';
+import { FA, fxLoop, fxOnce, item, itemAt, itemOn, itemTall } from './fx_art.js';
 import { accIcon } from './accessories.js';
 import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
 import { treeStats } from './moontree.js';
@@ -45,7 +46,7 @@ export const ROOM_LABEL = {
   altar: 'MOON ALTAR', sacrifice: 'BLOOD ALTAR', adventurer: 'LOST ADVENTURER', mimic: 'TREASURE', secret: 'SECRET ROOM',
 };
 // how high the "F  ..." prompt floats over each thing
-export const PROMPT_Y = { portal: 44, pedestal: -14, gamble: 50, obelisk: 52, duelstatue: 46, bloodaltar: 32, cursed: 26, goldpile: 20, npc: 30 };
+export const PROMPT_Y = { portal: 72, pedestal: -14, gamble: 66, obelisk: 66, duelstatue: 68, bloodaltar: 52, cursed: 30, goldpile: 30, npc: 54 };
 export const MAP_ICON = {
   boss: '#ff4d5e', portal: '#b77bff', treasure: '#ffe066', mimic: '#ffe066', secret: '#ffe066', forge: '#ff8a3d', heal: '#7dff9a', start: '#7fd6f0',
   shop: '#ffd34a', witch: '#9fe05a', gamble: '#ffb347', cursed: '#b05fd0', trial: '#ff6a4a', duel: '#d6d0cc',
@@ -248,15 +249,16 @@ export const SPECIAL = {
       const x = Math.round(t.x), y = Math.round(t.y);
       const done = t.group && (t.picked || []).includes(G.player.kid ?? 0); // you already chose: the rest look faded to you
       // stone pedestal
-      R(ctx, x - 7, y - 12, 14, 13, OUT); R(ctx, x - 6, y - 11, 12, 3, '#7a7393'); R(ctx, x - 6, y - 11, 12, 1, '#a39db8');
-      R(ctx, x - 4, y - 8, 8, 6, '#5e5872'); R(ctx, x - 4, y - 8, 2, 6, '#6b6480'); R(ctx, x - 6, y - 2, 12, 2, '#4a4560');
+      const lift = itemOn(ctx, 'pedestal2', x, y + 1) ? 10 : 0;
+      if (!lift) { R(ctx, x - 7, y - 12, 14, 13, OUT); R(ctx, x - 6, y - 11, 12, 3, '#7a7393'); R(ctx, x - 6, y - 11, 12, 1, '#a39db8');
+      R(ctx, x - 4, y - 8, 8, 6, '#5e5872'); R(ctx, x - 4, y - 8, 2, 6, '#6b6480'); R(ctx, x - 6, y - 2, 12, 2, '#4a4560'); }
       if (t.gone && t.t > 0.3) return;
       if (t.sold) return;
-      const bob = Math.round(Math.sin(G.t * 3 + x) * 1.5), cy = y - 24 + bob;
+      const bob = Math.round(Math.sin(G.t * 3 + x) * 1.5), cy = y - 24 - lift + bob;
       ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       // glow under the item
       ctx.globalAlpha *= 0.35; ctx.fillStyle = t.pact ? blessingDef(t.pact).color : t.potion ? '#ff5c6c' : t.item.startsWith('rune_') ? '#b77bff' : '#ffe066';
-      ctx.beginPath(); ctx.ellipse(x, y - 12, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
+      ctx.beginPath(); ctx.ellipse(x, y - 12 - lift, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.pact) drawBlessOrb(ctx, x, cy, blessingDef(t.pact).color);
       else if (t.potion) drawPotion(ctx, x, cy);
       else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] ? 20 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
@@ -300,13 +302,14 @@ export const SPECIAL = {
     },
     draw(ctx, t) {
       if (t.who === 'merchant') drawMerchant(ctx, t); else if (t.who === 'witch') drawWitch(ctx, t); else drawAdventurer(ctx, t);
-      if (G.player && dist(t.x, t.y, G.player.x, G.player.y) < 60 && t.say) pixelText(ctx, t.say, t.x, t.y - (t.who === 'adventurer' ? 40 : 56), '#eafffa');
+      if (G.player && dist(t.x, t.y, G.player.x, G.player.y) < 60 && t.say) pixelText(ctx, t.say, t.x, t.y - (t.who === 'adventurer' ? 46 : 62), '#eafffa');
     },
     light: t => t.who === 'merchant' ? [t.x + 12, t.y - 26, 60, 0.8, '#ffb35c', 0.25] : null,
   },
   cauldron: {
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      if (itemTall(ctx, 'cauldron', x, y + 1)) { fxLoop(ctx, 'steam', '#7fe05a', x, y - 24, { s: 0.5, a: 0.5, fps: 9 }); return; }
       R(ctx, x - 9, y - 11, 18, 12, OUT); R(ctx, x - 8, y - 10, 16, 10, '#2c2836'); R(ctx, x - 8, y - 10, 16, 2, '#4a4458');
       R(ctx, x - 7, y - 10, 14, 2, '#6fd34a');
       for (let i = 0; i < 3; i++) { const k = (G.t * 1.5 + i * 0.33) % 1; R(ctx, x - 4 + i * 4, Math.round(y - 11 - k * 5), 2, 2, k > 0.8 ? '#c9ff8a' : '#6fd34a'); }
@@ -343,7 +346,12 @@ export const SPECIAL = {
       ring(t.x, t.y - 20, '#ffd34a', 3, 30, 0.4);
     },
     draw(ctx, t) {
-      const x = Math.round(t.x), y = Math.round(t.y), on = t.uses < (t.max || 4);
+      const x = Math.round(t.x), y = Math.round(t.y), on = t.uses < (t.max || 4), hop = t.spin > 0 ? Math.round(Math.sin(G.t * 40)) : 0;
+      if (itemTall(ctx, 'idol', x + hop, y + 1, on ? undefined : { dye: '#1a1820', dyeA: 0.55 })) {
+        if (t.spin > 0 && Math.floor(G.t * 12) % 2) for (const dx of [-6, 5]) R(ctx, x + hop + dx, y - 38, 2, 2, '#ffffff'); // its eyes flash
+        if (t.spin > 0) fxLoop(ctx, 'twinkle', '#ffd34a', x, y - 40, { s: 0.9 });
+        else if (t.t < 0.7 && t.result) fxOnce(ctx, 'collect', '#ffd34a', t.t / 0.7, x, y - 32, { s: 1.1 });
+      } else {
       R(ctx, x - 15, y - 8, 30, 9, OUT); R(ctx, x - 14, y - 7, 28, 7, '#5e5872'); R(ctx, x - 14, y - 7, 28, 1, '#8a83a0'); // plinth
       // golden idol head
       R(ctx, x - 11, y - 34, 22, 27, OUT);
@@ -353,12 +361,16 @@ export const SPECIAL = {
       R(ctx, x - 7, y - 27, 5, 4, OUT); R(ctx, x + 2, y - 27, 5, 4, OUT); // eyes: gems
       const eye = t.spin > 0 ? (Math.floor(G.t * 16) % 2 ? '#ff4d5e' : '#7fe8ff') : on ? '#ff4d5e' : '#3a2a2a';
       R(ctx, x - 6, y - 26, 3, 2, eye); R(ctx, x + 3, y - 26, 3, 2, eye);
-      R(ctx, x - 5, y - 18, 10, 6, OUT); R(ctx, x - 4, y - 17, 8, 1, '#1b1626'); R(ctx, x - 4, y - 15, 8, 2, on ? '#8a5a1a' : '#4a3a2a'); // mouth / coin slot
+      R(ctx, x - 5, y - 18, 10, 6, OUT); R(ctx, x - 4, y - 17, 8, 1, '#1b1626'); R(ctx, x - 4, y - 15, 8, 2, on ? '#8a5a1a' : '#4a3a2a'); } // mouth / coin slot
       // the reels
       if (t.spin > 0 || (t.t < 2.5 && t.result)) {
-        const sym = ['#ffd34a', '#ff4d5e', '#7fe8ff', '#7dff9a', '#b77bff'];
+        const sym = ['#ffd34a', '#ff4d5e', '#7fe8ff', '#7dff9a', '#b77bff'], SYM = ['coin0', 'heartgem', 'moonorb', 'healorb', 'skull2'];
         for (let i = 0; i < 3; i++) {
           const rx = x - 13 + i * 9, ry = y - 58;
+          if (FA.items) { // three little windows with a picture in each
+            const X = x - 24 + i * 16, Y = y - 78, k = t.spin > 0 ? Math.floor(G.t * 20 + i * 3) % 5 : (t.uses * 3 + i) % 5;
+            R(ctx, X, Y, 16, 16, OUT); R(ctx, X + 1, Y + 1, 14, 14, '#8a6a2a'); R(ctx, X + 2, Y + 2, 12, 12, '#1b1626'); const im = item(SYM[k]), s = Math.min(1, 10 / Math.max(im.width, im.height)); itemAt(ctx, SYM[k], X + 8, Y + 8, { s }); continue;
+          }
           R(ctx, rx, ry, 8, 10, OUT); R(ctx, rx + 1, ry + 1, 6, 8, '#e6dfc8');
           const k = t.spin > 0 ? Math.floor(G.t * 20 + i * 3) % 5 : (t.uses * 3 + i) % 5;
           R(ctx, rx + 2, ry + 3, 4, 4, sym[k]);
@@ -386,6 +398,8 @@ export const SPECIAL = {
     },
     draw(ctx, t) {
       const img = t.opened ? S.chestOpen : S.chest, x = Math.round(t.x), y = Math.round(t.y);
+      if (!t.opened) fxLoop(ctx, 'darkfire', '#9a4ad8', x, y - 1, { s: 0.42, a: 0.55, fps: 10 });
+      if (itemOn(ctx, t.opened ? 'cursedOpen' : 'cursed', x + (t.armed && !t.opened ? Math.round(Math.sin(G.t * 30)) : 0), y + 1)) return;
       ctx.drawImage(img, x - img.width / 2, y - img.height);
       if (!t.opened) { // purple tint, chains and a skull lock
         ctx.fillStyle = '#b05fd0'; ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillRect(x - img.width / 2 + 1, y - img.height + 1, img.width - 2, img.height - 2); ctx.globalAlpha = 1;
@@ -432,6 +446,13 @@ export const SPECIAL = {
     },
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y), run = t.state === 'running', done = t.state === 'done';
+      if (FA.on && FA.items) {
+        const k = run ? t.time / 30 : 0;
+        if (run) { fxLoop(ctx, 'flamering', '#ff7a3a', x, y - 2, { s: 0.75, sy: 0.55, a: 0.8 }); for (let i = 0; i < 30; i++) { const a = -Math.PI / 2 + i / 30 * TAU; R(ctx, Math.round(x + Math.cos(a) * 30) - 1, Math.round(y - 2 + Math.sin(a) * 15) - 1, 2, 2, i / 30 < k ? '#ffb35c' : '#3a2530'); } }
+        itemTall(ctx, 'obelisk', x, y + 2, done ? { dye: '#15131c', dyeA: 0.6 } : undefined);
+        if (run) { ctx.globalAlpha = 0.35 + 0.35 * Math.sin(G.t * 9); itemOn(ctx, 'obelisk', x, y + 2, { dye: '#ff5a3a', dyeA: 0.7 }); ctx.globalAlpha = 1; }
+        return;
+      }
       R(ctx, x - 9, y - 4, 18, 5, OUT); R(ctx, x - 8, y - 3, 16, 3, '#5e5872');
       R(ctx, x - 6, y - 40, 12, 37, OUT); R(ctx, x - 5, y - 39, 10, 35, '#2c2836'); R(ctx, x - 5, y - 39, 2, 35, '#4a4458');
       R(ctx, x - 3, y - 44, 6, 5, OUT); R(ctx, x - 2, y - 43, 4, 4, '#2c2836');
@@ -461,6 +482,10 @@ export const SPECIAL = {
     },
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      if (FA.items) {
+        if (t.woke) { itemOn(ctx, 'rubble2', x, y + 1); return; }
+        itemTall(ctx, 'champion', x, y + 1); const g = 0.4 + 0.6 * Math.abs(Math.sin(G.t * 1.6)); ctx.globalAlpha = g; R(ctx, x - 3, y - 52, 2, 1, '#ff6a4a'); R(ctx, x + 1, y - 52, 2, 1, '#ff6a4a'); ctx.globalAlpha = 1; return;
+      }
       R(ctx, x - 11, y - 8, 22, 9, OUT); R(ctx, x - 10, y - 7, 20, 7, '#5e5872'); R(ctx, x - 10, y - 7, 20, 1, '#8a83a0');
       if (t.woke) { for (const [dx, dy] of [[-6, -9], [3, -10], [7, -9], [-2, -11]]) { R(ctx, x + dx - 1, y + dy - 1, 4, 3, OUT); R(ctx, x + dx, y + dy, 2, 1, '#8a83a0'); } return; }
       // an armored warrior holding a greatsword point-down
@@ -480,6 +505,7 @@ export const SPECIAL = {
   moonaltar: {
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      if (FA.items) { fxLoop(ctx, 'motes', '#c4f5ff', x, y - 40, { s: 0.9, a: 0.7, fps: 8 }); itemTall(ctx, 'moonaltar', x, y + 1); return; }
       R(ctx, x - 22, y - 16, 44, 17, OUT); R(ctx, x - 21, y - 15, 42, 15, '#8a83a0'); R(ctx, x - 21, y - 15, 42, 3, '#c4bfd6'); R(ctx, x - 21, y - 3, 42, 3, '#5e5872');
       R(ctx, x - 6, y - 32, 13, 17, OUT); R(ctx, x - 5, y - 31, 11, 16, '#a39db8');
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x + 0.5, y - 40, 8, 0, TAU); ctx.fill();
@@ -493,6 +519,7 @@ export const SPECIAL = {
   campfire: {
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      if (itemOn(ctx, 'firewood', x, y + 3)) { fxLoop(ctx, 'campfire', '#ff8a2a', x, y - 2, { s: 0.42, fps: 13 }); return; }
       for (const [dx, dy] of [[-6, 0], [4, -1], [-1, 1]]) { R(ctx, x + dx - 1, y + dy - 2, 8, 3, OUT); R(ctx, x + dx, y + dy - 1, 6, 1, '#6b4a2a'); }
       for (let i = 0; i < 4; i++) {
         const f = Math.sin(G.t * 14 + i * 2), h = 5 + Math.round(f * 2) + (i % 2) * 2, fx = x - 4 + i * 3;
@@ -510,6 +537,7 @@ export const SPECIAL = {
     draw(ctx, t) {
       if (t.taken) return;
       const x = Math.round(t.x), y = Math.round(t.y);
+      if (itemOn(ctx, 'treasure', x, y + 1)) { if (Math.floor(G.t * 3) % 4 === 0) R(ctx, x + Math.round(rand(-9, 9)), y - Math.round(rand(2, 16)), 1, 1, '#ffffff'); return; }
       for (const [dx, dy, w] of [[-8, 0, 16], [-6, -2, 12], [-4, -4, 8], [-2, -6, 4]]) { R(ctx, x + dx - 1, y + dy - 2, w + 2, 3, OUT); R(ctx, x + dx, y + dy - 1, w, 2, '#e8b030'); R(ctx, x + dx, y + dy - 1, w, 1, '#ffd34a'); }
       if (Math.floor(G.t * 3) % 4 === 0) R(ctx, x + Math.round(rand(-6, 6)), y - Math.round(rand(2, 7)), 1, 1, '#ffffff');
     },
@@ -519,19 +547,34 @@ export const SPECIAL = {
 
 // ---------------- little drawings
 function drawBlessOrb(ctx, x, y, c) {
+  if (FA.on && FA.items) { // a pearl of moonlight in the blessing's color, with sparks circling it
+    fxLoop(ctx, 'motes', c, x, y, { s: 0.45, fps: 9, a: 0.8 }); itemAt(ctx, 'blessorb', x, y, { dye: c, dyeA: 0.62 });
+    for (let i = 0; i < 3; i++) { const a = G.t * 3 + i * TAU / 3; R(ctx, Math.round(x + Math.cos(a) * 11), Math.round(y + Math.sin(a) * 4), 1, 1, '#ffffff'); }
+    return;
+  }
   ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
   ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.globalAlpha *= 0.7; ctx.beginPath(); ctx.arc(x - 2, y - 2, 2, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   for (let i = 0; i < 3; i++) { const a = G.t * 3 + i * TAU / 3; R(ctx, Math.round(x + Math.cos(a) * 9), Math.round(y + Math.sin(a) * 4), 1, 1, c); }
 }
 function drawPotion(ctx, x, y) {
+  if (itemAt(ctx, 'potion', x, y)) return;
   R(ctx, x - 5, y - 4, 10, 10, OUT); R(ctx, x - 2, y - 8, 4, 5, OUT);
   R(ctx, x - 4, y - 3, 8, 8, '#d0204a'); R(ctx, x - 4, y - 3, 8, 2, '#ff5c6c'); R(ctx, x - 3, y - 2, 1, 2, '#ffd0d8');
   R(ctx, x - 1, y - 7, 2, 4, '#c4bfd6'); R(ctx, x - 2, y - 9, 4, 2, '#8a5a34');
 }
 // The merchant: a big hooded trader behind a stall, lantern on a pole.
+// Painted people breathe: everything above the waist rises and sinks by a pixel.
+function person(ctx, n, x, y, sp) {
+  const im = item(n); if (!im) return false;
+  const up = Math.sin(G.t * sp + x) > 0.2 ? 1 : 0, cut = Math.round(im.height * 0.62), X = Math.round(x - im.width / 2), Y = Math.round(y - im.height + 1);
+  ctx.globalAlpha = 0.35; ctx.fillStyle = '#05040a'; ctx.beginPath(); ctx.ellipse(x, y - 1, im.width * 0.42, 4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  if (up) ctx.drawImage(im, 0, cut - 1, im.width, 1, X, Y + cut - 1, im.width, 1);
+  ctx.drawImage(im, 0, 0, im.width, cut, X, Y - up, im.width, cut); ctx.drawImage(im, 0, cut, im.width, im.height - cut, X, Y + cut, im.width, im.height - cut); return true;
+}
 function drawMerchant(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 2) * 0.6);
+  if (person(ctx, 'merchant', x, y, 1.9)) return;
   // pack on his back
   R(ctx, x - 12, y - 30 + bob, 24, 14, OUT); R(ctx, x - 11, y - 29 + bob, 22, 12, '#6b4a2a'); R(ctx, x - 11, y - 29 + bob, 22, 2, '#8a5a34');
   // hood and robe
@@ -552,6 +595,7 @@ function drawMerchant(ctx, t) {
 // The witch: pointed hat, green skin, crooked nose.
 function drawWitch(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 2.5) * 0.8);
+  if (person(ctx, 'witch', x, y, 2.4)) return;
   R(ctx, x - 8, y - 22 + bob, 16, 22, OUT); R(ctx, x - 7, y - 21 + bob, 14, 21, '#3a2a5a'); R(ctx, x - 7, y - 21 + bob, 3, 21, '#4f3a7a'); // robe
   R(ctx, x - 5, y - 30 + bob, 11, 9, OUT); R(ctx, x - 4, y - 29 + bob, 9, 7, '#7fb84a'); // face
   R(ctx, x - 3, y - 27 + bob, 2, 1, '#1b1626'); R(ctx, x + 2, y - 27 + bob, 2, 1, '#1b1626'); // eyes
@@ -567,6 +611,7 @@ function drawWitch(ctx, t) {
 // The lost adventurer: sits by his fire, bandaged, sword resting beside him.
 function drawAdventurer(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y);
+  if (person(ctx, 'adventurer', x, y, 1.5)) { if (t.done && t.t < 3) itemAt(ctx, 'heartgem', x, y - 48 + Math.round(Math.sin(G.t * 4) * 2), { dye: '#ff4d6a', dyeA: 0.6 }); return; }
   R(ctx, x - 8, y - 12, 16, 12, OUT); R(ctx, x - 7, y - 11, 14, 10, '#6b6480'); R(ctx, x - 7, y - 11, 14, 2, '#8a83a0'); // body (sitting)
   R(ctx, x - 6, y - 20, 12, 9, OUT); R(ctx, x - 5, y - 19, 10, 7, '#e0b48a'); // face
   R(ctx, x - 6, y - 23, 12, 5, OUT); R(ctx, x - 5, y - 22, 10, 3, '#8a83a0'); R(ctx, x - 5, y - 22, 10, 1, '#c4bfd6'); // helmet

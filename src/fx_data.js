@@ -76,6 +76,8 @@ export const FXS = {
 };
 // ITS: painted objects in assets/art/items.png: [x, y, width, height]
 export const ITS = {
+  stall: [0, 125, 63, 57],
+  moonpool: [64, 125, 62, 36],
   portalstone: [0, 0, 49, 68],
   champion: [50, 0, 34, 60],
   idol: [85, 0, 34, 59],

@@ -32,7 +32,7 @@ import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { pic, textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
-import { FA, fxAt, fxLoop, fxOnce, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
+import { FA, fxAt, fxLoop, fxOnce, item, itemRise, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -598,9 +598,17 @@ function paintLevel(L, r) {
   // treasure room carpet
   for (const m of L.rooms) if (m.carpet) {
     const X0 = m.dcx * TILE - 16, Y0 = m.py0 + 4, X1 = m.dcx * TILE + 32, Y1 = m.py1 - 4;
-    x.fillStyle = '#5a1f2e'; x.fillRect(X0, Y0, X1 - X0, Y1 - Y0);
-    x.fillStyle = '#8a2f3e'; x.fillRect(X0 + 2, Y0 + 2, X1 - X0 - 4, Y1 - Y0 - 4);
-    x.fillStyle = '#c99a3a'; x.fillRect(X0 + 4, Y0 + 4, 1, Y1 - Y0 - 8); x.fillRect(X1 - 5, Y0 + 4, 1, Y1 - Y0 - 8);
+    // an old woven runner: dim threads, a gold border with little moons down the middle, worn patches, frayed ends
+    const w = X1 - X0, h = Y1 - Y0, hs = (a, b) => (((a * 73856093) ^ (b * 19349663)) >>> 0) % 997 / 997, red = ['#431724', '#4e1b29', '#5a202f', '#662636'];
+    for (let j = -3; j < h + 3; j++) for (let i = 0; i < w; i++) {
+      if (j < 0 || j >= h) { if (i % 3 !== 1 && hs(i, j < 0 ? 1 : 2) * 4 > (j < 0 ? -j : j - h + 1)) px(X0 + i, Y0 + j, '#6b5230'); continue; } // the fringe
+      if ((i === 0 || i === w - 1) && hs(i, j) < 0.25) continue; // ragged edge
+      const worn = Math.sin((X0 + i) * 0.21 + Math.sin(j * 0.13) * 2) + Math.sin(j * 0.17 + i * 0.05) > 1.35, e = Math.min(i, w - 1 - i, j, h - 1 - j), fold = i % 16 === 5 || j % 37 === 20 ? -1 : 0;
+      let c = red[Math.max(0, Math.min(3, 1 + fold + (((i + j) % 2) ? 1 : 0) + (hs(i, j * 3) > 0.8 ? 1 : 0) - (worn ? 1 : 0)))];
+      if (e < 1) c = '#24101a'; else if (e === 3 || (e === 5 && (i + j) % 4 < 2)) c = worn ? '#5e4a2c' : hs(j, i) > 0.5 ? '#a07a38' : '#86642e';
+      const my = ((j - h / 2) % 26 + 39) % 26 - 13, mx = i - w / 2 + 0.5; if (e > 7 && Math.hypot(mx, my) < 6 && Math.hypot(mx - 2.5, my + 1.5) > 4.6) c = worn ? '#5e4a2c' : '#8f6d34'; // a crescent
+      px(X0 + i, Y0 + j, c);
+    }
   }
   // puddles
   for (const p of L.puddles) {
@@ -1184,6 +1192,18 @@ export function drawWalls(ctx, cam) {
   for (const m of L.rooms) if (m.locked) for (const d of m.doors) {
     if (!onScreen(d.tx * TILE, d.ty * TILE, cam, 60)) continue;
     const X = d.tx * TILE, Y = d.ty * TILE, glow = 0.35 + 0.15 * Math.sin(G.t * 6);
+    const grown = { hollows: 'crystals', gloam: 'thornspikes' }[L.theme?.tex];
+    if (grown && FA.items && item(grown)) { // the Hollows' doors are shut by crystal, the Gloamwood's by thorns
+      const n = d.w > 1 ? d.w * 2 : d.h * 2; for (let i = 0; i < n; i++) { const sh = i % 2; itemOn(ctx, i % 3 === 2 && grown === 'crystals' ? 'crystalsP' : grown, X + (d.w > 1 ? (i + 0.5) * 8 : 8 + (sh ? 3 : -3)), Y + (d.w > 1 ? 12 + sh * 4 : (i + 1) * 8), { flip: sh === 1 }); }
+      ctx.fillStyle = grown === 'crystals' ? `rgba(127,232,255,${glow * 0.25})` : `rgba(143,236,160,${glow * 0.18})`; ctx.fillRect(X, Y, d.w * TILE, d.h * TILE); continue;
+    }
+    if (FA.items) { // an iron gate: round bars with a shine, spiked feet, two riveted bands
+      const bar = (bx, y0, y1) => { ctx.fillStyle = OUT; ctx.fillRect(bx - 1, y0 - 1, 5, y1 - y0 + 2); ctx.fillRect(bx, y1 + 1, 3, 2); ctx.fillStyle = '#2e2c3a'; ctx.fillRect(bx, y0, 3, y1 - y0); ctx.fillStyle = '#57546a'; ctx.fillRect(bx, y0, 2, y1 - y0); ctx.fillStyle = '#8f8ca6'; ctx.fillRect(bx, y0, 1, y1 - y0 - 3); ctx.fillStyle = '#5c3a2c'; ctx.fillRect(bx + 1, y1 - 5, 1, 4); };
+      if (d.w > 1) { const W = d.w * TILE; for (let bx = X + 3; bx < X + W - 2; bx += 7) bar(bx, Y - 13, Y + 12);
+        for (const y of [Y - 9, Y + 4]) { ctx.fillStyle = OUT; ctx.fillRect(X, y - 1, W, 5); ctx.fillStyle = '#3d3a4c'; ctx.fillRect(X, y, W, 3); ctx.fillStyle = '#6f6c84'; ctx.fillRect(X, y, W, 1); ctx.fillStyle = '#a9a6bd'; for (let bx = X + 4; bx < X + W; bx += 7) ctx.fillRect(bx, y + 1, 1, 1); }
+      } else for (let by = Y + 6; by <= Y + d.h * TILE + 2; by += 8) bar(X + 6, by - 20, by - 1);
+      ctx.fillStyle = `rgba(127,232,255,${glow * 0.2})`; ctx.fillRect(X, Y, d.w * TILE, d.h * TILE); continue;
+    }
     ctx.fillStyle = `rgba(127,232,255,${glow * 0.35})`; ctx.fillRect(X, Y, d.w * TILE, d.h * TILE);
     if (d.w > 1) { // bars across a north/south doorway
       for (let bx = X + 2; bx < X + d.w * TILE - 1; bx += 6) { ctx.fillStyle = OUT; ctx.fillRect(bx - 1, Y - 12, 4, 26); ctx.fillStyle = '#8a83a0'; ctx.fillRect(bx, Y - 11, 2, 24); ctx.fillStyle = '#c4bfd6'; ctx.fillRect(bx, Y - 11, 1, 24); }
@@ -1399,10 +1419,11 @@ function drawThing(ctx, t) {
       // glow and crystal
       ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 3); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(x, y - (ped ? 34 : 30) + bob, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
       const cy = y - (ped ? 34 : 30) + bob;
+      if (FA.items && item('crystals')) itemAt(ctx, 'crystals', x, cy, { dye: c.mid, dyeA: 0.55 }); else {
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x + 6, cy); ctx.lineTo(x, cy + 9); ctx.lineTo(x - 6, cy); ctx.closePath(); ctx.fill();
       ctx.fillStyle = c.mid; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x + 4, cy); ctx.lineTo(x, cy + 7); ctx.lineTo(x - 4, cy); ctx.closePath(); ctx.fill();
       ctx.fillStyle = c.light; ctx.beginPath(); ctx.moveTo(x, cy - 7); ctx.lineTo(x - 4, cy); ctx.lineTo(x, cy); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, cy - 4, 1, 2);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 1, cy - 4, 1, 2); }
       if (Math.random() < 0.08) G.particles.push({ x: x + rand(-6, 6), y, z: rand(16, 36), vx: 0, vy: 0, vz: 10, grav: 0, life: 0.8, max: 0.8, color: c.light, size: 1, _s: 1 });
       break;
     }
@@ -1423,6 +1444,13 @@ function drawThing(ctx, t) {
     }
     case 'portal': {
       const k = Math.min(1, (t.t || 0) / 0.6), idle = t.to === 'dungeon' && !t.dest, dg = idle ? NO_DUNGEON : t.dest ? DUNGEONS[t.dest] : dungeon();
+      if (FA.on && FA.items && item('portalstone')) { // a ring of moon-marked stone; the way opens inside it
+        if (t.to === 'dungeon' && t.dest) pixelText(ctx, dg.name, x, y - 80, dg.color);
+        itemRise(ctx, 'portalstone', x, y + 2, k); if (k < 1) return;
+        if (!idle) { ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 34, 15.5, 24, 0, 0, TAU); ctx.clip(); fxLoop(ctx, 'portal', { dark: dg.ring[0], mid: dg.ring[1], light: dg.ring[2] }, x, y - 34, { s: 0.5, fps: 12 }); ctx.restore();
+          if (Math.random() < 0.25) G.particles.push({ x: x + rand(-12, 12), y: y + 2, z: rand(6, 50), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: dg.ring[2], size: 1 }); }
+        break;
+      }
       if (t.to === 'dungeon' && t.dest) pixelText(ctx, dg.name, x, y - 54, dg.color);
       for (let i = 0; i < 3; i++) {
         ctx.strokeStyle = dg.ring[i]; ctx.lineWidth = 3 - i;
@@ -1518,8 +1546,8 @@ export function drawForge(ctx, f) {
 }
 
 export function drawChest(ctx, c) {
-  const img = c.opened ? S.chestOpen : S.chest;
   const pop = c.t < 0.2 ? Math.round((1 - c.t / 0.2) * -6) : 0;
+  const img = (c.boost && !c.dev && item(c.opened ? 'grandchestOpen' : 'grandchest')) || (c.opened ? S.chestOpen : S.chest); // (the ones bosses leave are grand)
   ctx.drawImage(img, Math.round(c.x - img.width / 2), Math.round(c.y - img.height + pop));
   if (c.dev) { // label the developer chest
     ctx.fillStyle = '#7fd6f0'; ctx.fillRect(Math.round(c.x) - 6, Math.round(c.y) - img.height - 7, 13, 5);
