@@ -22,7 +22,7 @@ import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { BASE_MATS, ESSENCES, MATERIALS, matKey, have, haveType, rollQuality, SHARD } from './materials.js';
 import { TILE } from './world.js';
-import { addItem } from './weapons.js';
+import { addItem, WEAPONS } from './weapons.js';
 import { RECIPES, baseName, rollGear, rarityOf, foundTier, goldScale } from './forge.js';
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
@@ -261,7 +261,7 @@ export const SPECIAL = {
       ctx.beginPath(); ctx.ellipse(x, y - 12 - lift, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.pact) drawBlessOrb(ctx, x, cy, blessingDef(t.pact).color);
       else if (t.potion) drawPotion(ctx, x, cy);
-      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] ? 20 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
+      else { const ic = iconOf(t.item), s = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] || ['glaive', 'gauntlets'].includes(WEAPONS[t.item]?.base) ? 20 : ic.width > 40 ? ic.width : 40; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, x - s / 2, cy - s / 2, s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) { const p = priceFor(t); pixelText(ctx, p + 'G', x, y + 3, G.gold >= p ? '#ffd34a' : '#ff5c6c'); }
