@@ -635,7 +635,7 @@ function applySnap(s) {
     if (x !== undefined) e._tx = x; if (y !== undefined) e._ty = y;
     if (Math.hypot(e.x - e._tx, e.y - e._ty) > 60) { e.x = e._tx; e.y = e._ty; }
   }
-  if (s.ei) { const next = new Map(); for (const id of s.ei) { const e = enemyMap.get(id); if (e) next.set(id, e); else lost = true; } enemyMap = next; }
+  if (s.ei) { const next = new Map(); for (const id of s.ei) { const e = enemyMap.get(id); if (e) next.set(id, e); else lost = true; } for (const [id, e] of enemyMap) if (!next.has(id)) e.gone = true; enemyMap = next; }
   G.enemies = [...enemyMap.values()]; G.sparSync?.();
   const list = n => { const [out, ok] = applyList(n, s); if (!ok) lost = true; return out; };
   G.projectiles = [...G.projectiles.filter(b => b.mine), ...list('p').filter(b => !b.dead && !(b.ghost && b.kid === NET.myKid))];
