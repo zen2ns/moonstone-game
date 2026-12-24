@@ -134,7 +134,7 @@ export function fxSlash(ctx, cx, cy, R, tail, head, w, p, fade, wild = 0) {
   slashG.putImageData(slashI, 0, 0); ctx.drawImage(slashC, 0, 0, N, N, Math.round(cx) - S, Math.round(cy) - S, N, N); return true;
 }
 
-// ---------------- danger marks on the floor: hatched red ground inside a rune-edged outline. Same shapes and sizes as
+// ---------------- danger marks on the floor: hatched red ground inside an outline. Same shapes and sizes as
 // the attack itself, filling in as it gets closer.
 let hatch = null;
 function hatching(ctx) {
@@ -146,11 +146,11 @@ function hatching(ctx) {
 export function warnFill(ctx, k, a = 1) { ctx.globalAlpha = (0.22 + k * 0.4) * a; ctx.fillStyle = hatching(ctx); ctx.fill(); ctx.globalAlpha = 1; }
 const WARN = { dark: '#4a0a12', mid: '#e8382a', light: '#ffb070' }, HOT = { dark: '#7a0a10', mid: '#ff2a1a', light: '#ffe0b0' };
 export const warnPal = k => (k > 0.82 ? HOT : WARN);
-export function warnCircle(ctx, x, y, rx, ry, k) {
+export function warnCircle(ctx, x, y, rx, ry, k, magic = false) { // magic: a spell, so there's a magic circle in it. Leaps, slams, bites and falling rocks are plain
   if (!FA.on) return false;
   k = Math.max(0, Math.min(1, k)); const P = warnPal(k), c = shades(P);
   ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx * k), Math.max(0.1, ry * k), 0, 0, TAU); warnFill(ctx, k);
-  if (rx > 34) fxLoop(ctx, 'rune', P, x, y, { s: rx / 61, sy: ry / rx, a: 0.4 + 0.35 * k }); else if (rx > 12) fxLoop(ctx, 'sigil', P, x, y, { s: rx / 30, sy: ry / rx, a: 0.45 + 0.4 * k });
+  if (magic && rx > 34) fxLoop(ctx, 'rune', P, x, y, { s: rx / 61, sy: ry / rx, a: 0.4 + 0.35 * k }); else if (magic && rx > 12) fxLoop(ctx, 'sigil', P, x, y, { s: rx / 30, sy: ry / rx, a: 0.45 + 0.4 * k });
   pixRing(ctx, x, y, rx, ry, c[0], 0.8, 2); pixRing(ctx, x, y, rx, ry, c[1], 1, 1); pixRing(ctx, x, y, rx, ry, c[2], 1, 1, Math.max(6, Math.round(rx / 4)), G.t * 1.2);
   return true;
 }

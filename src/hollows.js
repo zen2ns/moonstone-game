@@ -82,8 +82,9 @@ export function updateSpikes(e, dt) {
   }
   e.spikes = e.spikes.filter(s => s.t < s.warn + 0.45);
 }
+const CASTS = new Set(['geomancer', 'dryad', 'briarwitch']); // these grow them by magic
 export function drawSpikesGround(ctx, e) {
-  for (const s of e.spikes || []) if (s.t >= 0 && s.t < s.warn) warnEllipse(ctx, s.x, s.y, s.r + 2, (s.r + 2) * 0.6, s.t / s.warn);
+  for (const s of e.spikes || []) if (s.t >= 0 && s.t < s.warn) warnEllipse(ctx, s.x, s.y, s.r + 2, (s.r + 2) * 0.6, s.t / s.warn, CASTS.has(e.kind));
 }
 export function drawSpikesOver(ctx, e) {
   for (const s of e.spikes || []) {
@@ -386,7 +387,7 @@ E.sentinel = function (dt) {
 HOOKS.geomancer = {
   init(e) { e.spikes = []; e.cd = rand(1.5, 2.5); e.blinkCd = 0; },
   fx(e, dt) { updateSpikes(e, dt); },
-  ground(ctx, e) { drawSpikesGround(ctx, e); if (e.state === 'cast') warnEllipse(ctx, e.x, e.y, 14, 8, Math.min(1, e.t / 0.9)); },
+  ground(ctx, e) { drawSpikesGround(ctx, e); if (e.state === 'cast') warnEllipse(ctx, e.x, e.y, 14, 8, Math.min(1, e.t / 0.9), true); },
   over(ctx, e) {
     drawSpikesOver(ctx, e);
     if (e.state === 'cast' && !fxLoop(ctx, 'orb', '#c08aff', e.x + e.face * 6, e.y - e.h - 3, { s: 0.3 + 0.4 * Math.min(1, e.t / 0.9), rot: -Math.PI / 2, fps: 18 })) { const k = Math.min(1, e.t / 0.9); ctx.globalAlpha = 0.4 * k; ctx.fillStyle = '#e8ccff'; ctx.beginPath(); ctx.arc(e.x + e.face * 6, e.y - e.h - 3, 4 + 3 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
@@ -701,7 +702,7 @@ HOOKS.prismheart = {
     drawSpikesGround(ctx, e);
     ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(e.x, e.y, 22, 8, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     if (e.state === 'charge') for (const b of e.beams) drawAimLine(ctx, e.x, e.y, b, 250, Math.min(1, e.t / 1.0));
-    if (e.state === 'wind') warnEllipse(ctx, e.x, e.y, 46, 28, Math.min(1, e.t / 0.9));
+    if (e.state === 'wind') warnEllipse(ctx, e.x, e.y, 46, 28, Math.min(1, e.t / 0.9), true);
     for (const q of e.rings) drawShockwave(ctx, q, 220, PRISMWAVE);
   },
   over(ctx, e) {

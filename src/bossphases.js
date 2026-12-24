@@ -382,6 +382,7 @@ function barsDo(c, h, R, fn) { // run fn(offset) for each stripe, with the room'
   c.save(); c.translate(R.cx, R.cy); c.rotate(h.a); const n = Math.ceil(260 / h.step) + 1;
   for (let i = -n; i <= n; i++) fn(h.off + i * h.step); c.restore();
 }
+const spell = L => L === LOOK.moon || L === LOOK.prism || L === LOOK.briar; // (the golem's moon, the Prism Heart, the Briar Witch: real magic)
 const GROUND = {
   wall(c, h, a, R, L) {
     const x = h.ax === 'x', edge = x ? (h.s > 0 ? R.x0 : R.x1) : (h.s > 0 ? R.y0 : R.y1), g0 = h.gap - h.half, g1 = h.gap + h.half;
@@ -396,7 +397,7 @@ const GROUND = {
     c.fillStyle = L.d; for (let i = 0; i < 3; i++) { c.globalAlpha = 0.3 - i * 0.09; const o = -h.s * (8 + i * 9) - (h.s > 0 ? 9 : 0); if (x) { box(c, p + o, R.y0, 9, g0 - R.y0); box(c, p + o, g1, 9, R.y1 - g1); } else { box(c, R.x0, p + o, g0 - R.x0, 9); box(c, g1, p + o, R.x1 - g1, 9); } }
   },
   ring(c, h, a, R, L) {
-    if (a < h.warn) { warnEllipse(c, h.x, h.y, 30, 30 * SQ, a / h.warn); return; }
+    if (a < h.warn) { warnEllipse(c, h.x, h.y, 30, 30 * SQ, a / h.warn, spell(L)); return; }
     const r = 12 + (a - h.warn) * h.sp, gs = h.gaps.map(g => ((g % TAU) + TAU) % TAU).sort((p, q) => p - q);
     gs.forEach((g, i) => { const from = g + h.half, to = (gs[i + 1] ?? gs[0] + TAU) - h.half;
       c.globalAlpha = 1; if (fxWave(c, h.x, h.y, r, r * SQ, from, to, L, L.crest)) return;
@@ -442,8 +443,8 @@ const GROUND = {
     const k = Math.min(1, a / h.warn);
     for (const b of arms(h, Math.max(a, h.warn))) { c.save(); c.translate(h.x, h.y); c.rotate(b); if (a < h.warn) { warnFill(c, k); c.fillRect(0, -7, 330 * k, 14); c.globalAlpha = 0.7; c.fillStyle = RED2; c.fillRect(0, -7, 330, 1); c.fillRect(0, 6, 330, 1); } else { c.globalAlpha = 0.3; c.fillStyle = '#000'; c.fillRect(0, -4, 330, 10); } c.restore(); }
   },
-  shots(c, h, a) { if (a < h.warn) warnEllipse(c, h.x, h.y, 26, 26 * SQ, a / h.warn); },
-  circ(c, h, a, R, L) { if (a < h.warn) warnEllipse(c, h.x, h.y, h.r, h.r * SQ, a / h.warn); else if (fxOnce(c, 'blast', L, (a - h.warn) / 0.45, h.x, h.y, { s: h.r / 48, sy: SQ + 0.1 })) return; else { c.globalAlpha = 0.8 * (1 - (a - h.warn) / 0.45); c.fillStyle = L.m; c.beginPath(); c.ellipse(h.x, h.y, h.r, h.r * SQ, 0, 0, TAU); c.fill(); } },
+  shots(c, h, a, R, L) { if (a < h.warn) warnEllipse(c, h.x, h.y, 26, 26 * SQ, a / h.warn, spell(L)); },
+  circ(c, h, a, R, L) { if (a < h.warn) warnEllipse(c, h.x, h.y, h.r, h.r * SQ, a / h.warn, spell(L)); else if (fxOnce(c, 'blast', L, (a - h.warn) / 0.45, h.x, h.y, { s: h.r / 48, sy: SQ + 0.1 })) return; else { c.globalAlpha = 0.8 * (1 - (a - h.warn) / 0.45); c.fillStyle = L.m; c.beginPath(); c.ellipse(h.x, h.y, h.r, h.r * SQ, 0, 0, TAU); c.fill(); } },
   edge(c, h, a, R, L) {
     const f = edgeAt(h, a), rx = R.w / 2 * f, ry = R.h / 2 * f;
     c.beginPath(); c.rect(R.x0, R.y0, R.w, R.h); c.moveTo(R.cx + rx, R.cy); c.ellipse(R.cx, R.cy, rx, ry, 0, 0, TAU); c.globalAlpha = 0.28; c.fillStyle = L.d; c.fill('evenodd');

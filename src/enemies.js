@@ -1550,7 +1550,7 @@ export class Enemy {
         ctx.globalAlpha = 0.8; ctx.strokeStyle = red; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.ellipse(this.x, this.y, w.R, w.R * 0.62, 0, a - w.arc, a + w.arc); ctx.stroke();
       }
-      if (w.land) warnEllipse(ctx, w.land[0], w.land[1], w.r, w.r * 0.6, k);
+      if (w.land) warnEllipse(ctx, w.land[0], w.land[1], w.r, w.r * 0.6, k, this.kind === 'shadow' && this.state === 'charge'); // (the Shadow's corrupted rune is a spell)
       if (w.shots && FA.on) for (let i = 0; i < w.shots; i++) { const a = w.a + (i - (w.shots - 1) / 2) * w.spread; warnTrail(ctx, [[this.x, this.y], [this.x + Math.cos(a) * w.len, this.y + Math.sin(a) * w.len]], k); }
       else if (w.shots) {
         ctx.globalAlpha = 0.25 + k * 0.45; ctx.strokeStyle = red; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
@@ -1592,7 +1592,7 @@ export class Enemy {
         drawShockwave(ctx, q, 160, SHOCK.frost);
       }
     }
-    if (this.kind === 'priest' && this.state === 'cast') warnEllipse(ctx, this.x, this.y, 22, 13, Math.min(1, this.t));
+    if (this.kind === 'priest' && this.state === 'cast') warnEllipse(ctx, this.x, this.y, 22, 13, Math.min(1, this.t), true);
     if (this.kind === 'brute' && this.state === 'wind' && this.slam) {
       const s = this.slam;
       warnEllipse(ctx, s.x, s.y, s.r, s.r * 0.6, Math.min(1, this.t / 0.85));
@@ -1952,8 +1952,8 @@ function warnCone(ctx, x, y, a, half, R, k, sq = SQ) {
   ctx.beginPath(); ctx.moveTo(x, y); ctx.ellipse(x, y, R, R * 0.62, 0, a - half, a + half); ctx.closePath(); ctx.stroke();
   ctx.globalAlpha = 1;
 }
-function warnEllipse(ctx, x, y, rx, ry, k) {
-  if (warnCircle(ctx, x, y, rx, ry, k)) return;
+function warnEllipse(ctx, x, y, rx, ry, k, magic = false) {
+  if (warnCircle(ctx, x, y, rx, ry, k, magic)) return;
   ctx.globalAlpha = 0.18 + k * 0.25;
   ctx.fillStyle = '#ff3a2a';
   ctx.beginPath(); ctx.ellipse(x, y, rx * k, ry * k, 0, 0, TAU); ctx.fill();

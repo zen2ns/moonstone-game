@@ -123,7 +123,7 @@ Object.assign(MOVES, {
       const P = petals(m, e.t); if (e.t > 0.7) strike(e, 'p', k => P.some(q => dist(k.x, k.y, q[0], q[1]) < 5 + k.r * 0.7), 13, null, 0.5);
       if (e.t > 4.6) done(e, 2.6);
     },
-    ground(c, e, m) { if (e.t < 0.7) warnEllipse(c, m.x, m.y, 26, 17, e.t / 0.7); },
+    ground(c, e, m) { if (e.t < 0.7) warnEllipse(c, m.x, m.y, 26, 17, e.t / 0.7, true); },
     over(c, e, m) { if (e.t > 0.7) for (const [x, y, a, i] of petals(m, e.t)) petal(c, x, y - 6, a + G.t * 6, i % 3 ? '#f0708c' : '#ff9ab0'); else for (let i = 0; i < 6; i++) { const a = G.t * 6 + i; petal(c, m.x + Math.cos(a) * 14, m.y - 10 + Math.sin(a) * 7, a, '#ff9ab0'); } },
   },
 });

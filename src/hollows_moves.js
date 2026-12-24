@@ -111,7 +111,7 @@ export const MOVES = {
       pts.forEach((q, i) => { if (past(e, dt, 1.4 + i * 0.13)) { strike(e, 'p' + i, k => dist(k.x, k.y, q[0], q[1]) < 19 + k.r, 13, () => [q[0], q[1] - 4]); spark(q[0], q[1], 6, '#ffd6ec', 10, 120, 0.35); ring(q[0], q[1], '#ff9ad0', 2, 21, 0.2); sfx.block(); } });
       if (e.t > 1.55 + pts.length * 0.13) done(e, 2.2);
     },
-    ground(ctx, e, m) { m.pts.forEach((q, i) => { const a = e.t - 0.35 - i * 0.13; if (a > 0 && a < 1.05) { warnEllipse(ctx, q[0], q[1], 19, 12, a / 1.05); for (let j = 0; j < 6; j++) { const b = j * TAU / 6 + G.t * 2 + i, r = 6 + 4 * Math.sin(G.t * 5 + j); ctx.fillStyle = j % 2 ? '#ffd6ec' : '#ffffff'; ctx.fillRect(Math.round(q[0] + Math.cos(b) * r), Math.round(q[1] - 3 + Math.sin(b) * r * 0.5), 1, 1); } } }); },
+    ground(ctx, e, m) { m.pts.forEach((q, i) => { const a = e.t - 0.35 - i * 0.13; if (a > 0 && a < 1.05) { warnEllipse(ctx, q[0], q[1], 19, 12, a / 1.05, true); for (let j = 0; j < 6; j++) { const b = j * TAU / 6 + G.t * 2 + i, r = 6 + 4 * Math.sin(G.t * 5 + j); ctx.fillStyle = j % 2 ? '#ffd6ec' : '#ffffff'; ctx.fillRect(Math.round(q[0] + Math.cos(b) * r), Math.round(q[1] - 3 + Math.sin(b) * r * 0.5), 1, 1); } } }); },
   },
 
   roll: { // 0.8s winding up, then along the path
