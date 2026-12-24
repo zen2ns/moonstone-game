@@ -363,9 +363,29 @@ const WEAPON_PAL = {
 
 export const S = {};
 
+// Paints light and shadow onto a flat text-grid sprite, so it sits next to the painted monsters: lit from the upper left,
+// violet in the shadows, a bright rim along lit edges and a dark one underneath. Black faces, outlines and glowing
+// eyes are left exactly as they are. `round`: how much it's shaded like a ball (heads 1, blades 0.3).
+export function enrich(c, round = 1) {
+  const w = c.width, h = c.height, x = c.getContext('2d'), im = x.getImageData(0, 0, w, h), d = im.data, src = d.slice();
+  const lum = (i, j) => { if (i < 0 || j < 0 || i >= w || j >= h) return -1; const o = (j * w + i) * 4; return src[o + 3] ? Math.max(src[o], src[o + 1], src[o + 2]) : -1; };
+  const solid = (i, j) => lum(i, j) > 48; // (not outline, not the dark of a face, not empty)
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const v = lum(i, j); if (v <= 48 || v >= 250) continue;
+    const o = (j * w + i) * 4, u = (i + 0.5) / w * 2 - 1, q = (j + 0.5) / h * 2 - 1;
+    let k = (-u * 0.45 - q * 0.75) * round * 0.42 - (u * u + q * q) * 0.1 * round;
+    if (!solid(i, j - 1) || !solid(i - 1, j)) k += 0.2; // rim light
+    if (!solid(i, j + 1)) k -= 0.26; else if (!solid(i + 1, j)) k -= 0.16;
+    k += (((i * 7 + j * 13) % 5) - 2) * 0.022; // a little grain
+    const s = Math.max(-0.5, Math.min(0.45, k)), to = s > 0 ? [255, 244, 224] : [22, 12, 48], a = Math.abs(s) * (s > 0 ? 0.75 : 1);
+    for (let n = 0; n < 3; n++) d[o + n] = Math.round(src[o + n] + (to[n] - src[o + n]) * a);
+  }
+  x.putImageData(im, 0, 0); return c;
+}
+
 export function buildSprites() {
   S.weapons = {};
-  const add = (key, { rows, px, py }) => (S.weapons[key] = { img: makeSprite(rows, WEAPON_PAL), px, py });
+  const add = (key, { rows, px, py }) => (S.weapons[key] = { img: enrich(makeSprite(rows, WEAPON_PAL), 0.35), px, py });
   add('sword', blade({ handle: 4, len: 17, half: 1, guard: 2 }));
   add('dagger', blade({ handle: 3, len: 9, half: 1, guard: 1 }));
   add('greatsword', blade({ handle: 7, len: 30, half: 2, guard: 3 }));
@@ -378,14 +398,14 @@ export function buildSprites() {
   add('glaive', glaive());
   add('gauntlet', gauntlet());
   // Rare / Epic / Legendary weapons (weapon_art.js), each with its own colors
-  for (const [k, a] of Object.entries(variantArt())) S.weapons[k] = { img: makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow };
+  for (const [k, a] of Object.entries(variantArt())) S.weapons[k] = { img: enrich(makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), 0.35), px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow };
   addPictureWeapons(S); // weapons drawn as pictures (custom_art.js)
   // their shields, small (carried) and big (raised)
   S.shields = {};
   for (const k of Object.keys(SHIELD_PAL)) {
     const [[w1, h1], [w2, h2]] = SHIELD_SIZE[k], pal = { ...WEAPON_PAL, ...SHIELD_PAL[k] };
-    const big = makeSprite(shieldArt(k, w2, h2), pal);
-    S.shields[k] = { shield: makeSprite(shieldArt(k, w1, h1), pal), bigShield: big, bigShieldWhite: silhouette(big, '#ffffff') };
+    const big = enrich(makeSprite(shieldArt(k, w2, h2), pal), 0.8);
+    S.shields[k] = { shield: enrich(makeSprite(shieldArt(k, w1, h1), pal), 0.8), bigShield: big, bigShieldWhite: silhouette(big, '#ffffff') };
   }
 
   const enemy = (name, rows, pal) => {
@@ -549,8 +569,8 @@ export function playerSprites(key) {
   const headBack = makeSprite(HOOD_BACK, pal), torsoBack = makeSprite(TORSO_BACK, pal);
   const headFront = makeSprite(HOOD_FRONT, pal), torsoFront = makeSprite(TORSO_FRONT, pal);
   const shPal = { y: '#c9a24a', r: '#56607e', R: '#7a86a8', C: c.mid, W: c.light };
-  const shield = makeSprite(shieldRows(11, 14), shPal);
-  const bigShield = makeSprite(shieldRows(17, 21), shPal);
+  const shield = enrich(makeSprite(shieldRows(11, 14), shPal), 0.8);
+  const bigShield = enrich(makeSprite(shieldRows(17, 21), shPal), 0.8);
   return (pcache[key] = {
     head, torso,
     headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
@@ -803,7 +823,7 @@ export function heroSprites(crystalKey, helmKey, chestKey) {
     const grand = GRAND_HELMS.includes(helmKey) ? grandHelm(v, helmKey) : null;
     const hood = !grand && !['leather_cap', 'iron_helm', 'moon_helm', ...FANCY_HELMS].includes(helmKey);
     const headRows = grand ? grand.rows : hood ? applyHelmet(h, v, helmKey) : FANCY_HELMS.includes(helmKey) ? fancyHelm(v, helmKey) : helmetHead(v, helmKey);
-    const head = makeSprite(headRows, { ...pal, ...PIECE_PAL[helmKey], ...(grand ? HELM_PAL[helmKey] : {}) }), torso = makeSprite(applyChest(t, v, chestKey), { ...pal, ...PIECE_PAL[chestKey] });
+    const head = enrich(makeSprite(headRows, { ...pal, ...PIECE_PAL[helmKey], ...(grand ? HELM_PAL[helmKey] : {}) })), torso = enrich(makeSprite(applyChest(t, v, chestKey), { ...pal, ...PIECE_PAL[chestKey] }), 0.7);
     out[v] = {
       head, torso, hx: -Math.floor(head.width / 2), hy: -11 - head.height,
       headW: silhouette(head, '#ffffff'), torsoW: silhouette(torso, '#ffffff'),
