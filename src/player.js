@@ -2,6 +2,7 @@
 
 import { upgradeStats, itemOf } from './state.js';
 import { G, input, key, ROOM, clamp, angDiff, dist, shake, hitstop, rand, TAU } from './state.js';
+import { paintedHero, CELL } from './knight_art.js';
 import { playerSprites, heroSprites, shieldSet, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner, drawSlashes } from './fx.js';
 import { slide, solidAt } from './world.js';
@@ -998,7 +999,7 @@ export class Player {
     // so their pixels stay exactly as drawn
     const turn = pose.ang + (spr.rot || 0);
     if (spr.rots) { // pre-turned at many angles (custom_art.js): pick the nearest, then turn the string to match it
-      const N = spr.rots.length, i = ((Math.round(turn / (TAU / N)) % N) + N) % N, R = spr.rots[i];
+      const N = spr.rots.length, i = ((Math.round(turn / (TAU / N)) % N) + N) % N, R = (spr.rotsF && Math.cos(pose.ang) < 0 ? spr.rotsF : spr.rots)[i];
       this.elDraw(ctx, R.img, -R.ox, -R.oy);
       ctx.rotate(i * TAU / N);
     } else {
@@ -1145,7 +1146,7 @@ export class Player {
     // (your guard is shown under your health bar in the corner, not over your head)
     // charge meter (right-click charges only; quick shots have none)
     if (a && a.kind === 'charge') {
-      const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 32;
+      const k = Math.min(1, a.t / a.ab.max), w = 16, bx = x - 8, by = y - 40;
       ctx.globalAlpha = 1;
       ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 4);
       ctx.fillStyle = '#2a2438'; ctx.fillRect(bx, by, w, 2);
@@ -1161,6 +1162,8 @@ export class Player {
     const t = G.t;
     const helm = armorDef('helmet')?.key, chest = armorDef('chest')?.key, boots = armorDef('boots')?.key || 'none';
     const col = c => (white ? '#ffffff' : tint ? CRYSTALS[G.crystal].mid : c);
+    const hero = paintedHero(G.crystal, helm, chest, armorDef('boots')?.key);
+    if (hero) return this.drawPainted(ctx, hero[back ? 'back' : front ? 'front' : 'side'], { white, tint, bob, dashing, walking, back, front, col, helm });
 
     drawCape(ctx, 'behind', { back, front, bob, walking, dashing, col });
     // legs: two little legs that step when walking and kick back when dashing
@@ -1238,6 +1241,36 @@ export class Player {
     if (V.over && !white && !tint) this.overHead = { m: ctx.getTransform(), spr: V.over.spr, x: V.hx + V.over.x, y: V.hy + bob + (dashing ? 1 : 0) + V.over.y };
     if (V.fx && !white && !tint) helmFx(ctx, helm, V.fx, V.hx, V.hy + bob + (dashing ? 1 : 0)); // flames, frost, sparks on grand helmets
     if (back) drawCape(ctx, 'top', { back, front, bob, walking, dashing, col }); // wings, packs, banners: nearer to you than the head
+  }
+
+  // The painted knight (knight_art.js): cape, boots that step, body, scarf, head, each its own layer.
+  drawPainted(ctx, V, { white, tint, bob, dashing, walking, back, front, col, helm }) {
+    const P = white ? V.white : tint ? V.tint : V.plain, t = G.t, X = -CELL.X, Y = -CELL.FOOT, SC = scarfColors(), side = !back && !front;
+    const cape = { back, front, bob, walking, dashing, col, white, tint: tint ? CRYSTALS[G.crystal].mid : null };
+    drawCape(ctx, 'behind', cape);
+    const ph = Math.sin(this.walkT * 11);
+    for (const [leg, sgn] of [['legA', 1], ['legB', -1]]) {
+      let ox = 0, lift = 0;
+      if (walking) { ox = side ? Math.round(ph * sgn * 2) : 0; lift = ph * sgn > 0.25 ? 2 : 0; }
+      if (dashing) ox = sgn > 0 ? -3 : 1;
+      ctx.drawImage(P[leg], X + ox, Y - lift);
+    }
+    if (side) { // the long end of the scarf flies out behind
+      const n = dashing ? 14 : walking ? 11 : 8, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
+      for (let i = 0; i < n; i++) pts.push([-6 - i, Math.round(-14 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.7) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
+      ctx.fillStyle = OUT; for (const [px, py, h] of pts) ctx.fillRect(px - 1, py - 1, 3, h + 2);
+      pts.forEach(([px, py, h], i) => { ctx.fillStyle = col(SC.mid); ctx.fillRect(px, py, 1, h); ctx.fillStyle = col(SC.dark); ctx.fillRect(px, py + h - 1, 1, 1); if (i % 4 === 1) { ctx.fillStyle = col(SC.stripe); ctx.fillRect(px, py, 1, 1); } });
+    }
+    if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
+    ctx.drawImage(P.torso, X, Y + bob);
+    drawCharm(ctx, { back, front, bob, walking, col });
+    drawCape(ctx, 'over', cape);
+    const dip = dashing ? 1 : 0;
+    ctx.drawImage(P.head, X, Y + bob + dip);
+    ctx.drawImage(P.scarf, X, Y + bob);
+    if (V.over && !white && !tint) this.overHead = { m: ctx.getTransform(), spr: V.over, x: X + 30, y: Y + bob + dip + 12 };
+    if (V.fx.length && !white && !tint) helmFx(ctx, helm, V.fx, X, Y + bob + dip);
+    if (back) drawCape(ctx, 'top', cape);
   }
 
   drawAfterimages(ctx) {

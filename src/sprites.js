@@ -3,6 +3,7 @@
 
 import { variantArt, shieldArt, SHIELD_PAL, SHIELD_SIZE } from './weapon_art.js';
 import { addPictureWeapons } from './custom_art.js';
+import { KA, paintedArmorIcon } from './knight_art.js';
 import { GRAND_HELMS, grandHelm, HELM_PAL } from './helms.js';
 
 export const OUT = '#1b1626'; // shared dark outline color
@@ -426,7 +427,7 @@ export function buildSprites() {
 
 // 40x40 inventory icon for a weapon (long weapons drawn diagonally).
 // Shield sprites for the shield in your hand (the plain shield wears your color; better shields have their own).
-export const shieldSet = (key, crystalKey) => S.shields?.[key] || playerSprites(crystalKey);
+export const shieldSet = (key, crystalKey) => S.shields?.[key] || KA.baseShield?.[crystalKey] || playerSprites(crystalKey);
 export function weaponIcon(key, crystalKey) {
   const c = document.createElement('canvas');
   c.width = 40; c.height = 40;
@@ -444,6 +445,11 @@ export function weaponIcon(key, crystalKey) {
   const w = S.weapons[def.sprite];
   if (!w) return c; // (not a weapon we have a picture for: draw nothing instead of crashing)
   if (w.icon) return w.icon; // a picture weapon's icon is the picture itself, unchanged
+  if (w.painted) { // turned to the up-right diagonal without smearing its pixels; pairs are crossed
+    const lay = (o, dx, flip) => { const p = w.crossbow || base === 'bow' ? { img: o.img } : o.rots[42]; x.save(); x.translate(20 + dx, 20); if (flip) x.scale(-1, 1); x.drawImage(p.img, -Math.floor(p.img.width / 2), -Math.floor(p.img.height / 2)); x.restore(); };
+    if (def.dual) { lay((def.spriteOff && S.weapons[def.spriteOff]) || w, 3, true); lay(w, -3, false); } else lay(w, 0, false);
+    return c;
+  }
   const fit = Math.min(1, 52 / Math.hypot(w.img.width, w.img.height)); // very long weapons are shrunk a bit to fit
   x.translate(20, 20);
   if (def.dual && def.base === 'scythe') { // two sickles side by side
@@ -862,6 +868,7 @@ const BOOT_ICON = {
   diver_boots: ['#3a3a44', '#c8923a', '#5e5e6a'],
 };
 export function armorIcon(key, slot, crystalKey) {
+  const painted = paintedArmorIcon(key, slot, crystalKey); if (painted) return painted;
   const c = document.createElement('canvas');
   c.width = 40; c.height = 40;
   const x = c.getContext('2d');

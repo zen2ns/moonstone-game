@@ -3,6 +3,7 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
+import { KA, loadKnightArt, paintedPortrait } from './knight_art.js';
 import { buildArt, drawFades } from './art.js';
 import { buildDecor } from './decor.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
@@ -58,7 +59,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); setDungeonPreview(dungeonPreview);
+buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); loadKnightArt(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites(); buildDecor();
 startMaterials();
 initInventory();
@@ -519,8 +520,8 @@ function drawNameTags() {
   for (const k of G.knights) {
     if (!vis(k.x, k.y)) continue;
     const c = CRYSTALS[kColor(k)];
-    pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 40), k === G.me ? '#e6dfc8' : c.light);
-    if (k.ready) drawCheck(ctx, k.x, k.y - 49);
+    pixelText(ctx, k.name || 'KNIGHT', k.x, k.y - (k.dead ? 34 : 48), k === G.me ? '#e6dfc8' : c.light);
+    if (k.ready) drawCheck(ctx, k.x, k.y - 57);
   }
 }
 
@@ -529,7 +530,8 @@ const portraits = new Map();
 function portrait(k) {
   const p = k === G.me ? { crystal: G.crystal, items: G.items, equip: G.equip } : k.p || {};
   const find = slot => (p.items || []).find(i => i.id === p.equip?.[slot])?.type || null;
-  const key = [p.crystal, find('helmet'), find('chest')].join('|');
+  const key = [p.crystal, find('helmet'), find('chest'), KA.v].join('|');
+  if (!portraits.has(key)) { const pic = paintedPortrait(p.crystal || 'frost', find('helmet'), find('chest')); if (pic) portraits.set(key, pic); }
   if (!portraits.has(key)) {
     const c = document.createElement('canvas'); c.width = 16; c.height = 16;
     const x = c.getContext('2d'), hs = heroSprites(p.crystal || 'frost', find('helmet'), find('chest')).front;
@@ -548,7 +550,7 @@ function drawParty() {
     const x = x0 + i * pw, c = CRYSTALS[kColor(k)], { img, runes } = portrait(k);
     ctx.fillStyle = OUT; ctx.fillRect(x - 1, y0 - 1, 18, 18);
     ctx.fillStyle = k === G.me ? c.light : c.dark; ctx.fillRect(x - 1, y0 - 1, 18, 1); ctx.fillRect(x - 1, y0 + 16, 18, 1);
-    ctx.drawImage(img, x, y0);
+    ctx.drawImage(img, x, y0, 16, 16);
     if (k.dead) { ctx.globalAlpha = 0.65; ctx.fillStyle = '#13101b'; ctx.fillRect(x, y0, 16, 16); ctx.globalAlpha = 1; pixelText(ctx, 'X', x + 8, y0 + 5, '#ff5c6c'); }
     pixelText(ctx, (k.name || 'YOU').slice(0, 10), x + 19 + 20, y0 - 5, k === G.me ? '#ffffff' : c.light);
     const bw = 40, f = Math.max(0, k.hp / (k.maxHp || 1));

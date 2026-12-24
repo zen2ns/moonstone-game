@@ -62,7 +62,7 @@ function scale2x(px, w, h) {
   return out;
 }
 // The picture turned to `n` angles around (px, py). Each is { img, ox, oy }: draw img at (hand - ox, hand - oy).
-function rotations(pic, px, py, n) {
+export function rotations(pic, px, py, n) {
   const w = pic.width, h = pic.height, src = new Uint32Array(pic.getContext('2d').getImageData(0, 0, w, h).data.buffer.slice(0));
   let big = src, bw = w, bh = h;
   for (let i = 0; i < 3; i++) { big = scale2x(big, bw, bh); bw *= 2; bh *= 2; } // 8x

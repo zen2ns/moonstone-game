@@ -27,6 +27,7 @@ import { RECIPES, baseName, rollGear, rarityOf, foundTier, goldScale } from './f
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
+import { KA } from './knight_art.js';
 import { accIcon } from './accessories.js';
 import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
 import { treeStats } from './moontree.js';
@@ -65,7 +66,7 @@ function freshPicks(list, n) {
 const priceOf = type => (ARMOR[type] ? ({ light: 14, medium: 18, heavy: 22, arcane: 22, lunar: 28 }[ARMOR[type].tier] || 18) : 26) + Math.round(5 * (G.tier - 1)) + [0, 16, 36, 70, 140][rarityOf(type)];
 const iconCache = {};
 function iconOf(type) {
-  const ck = type + G.crystal + foundTier(type);
+  const ck = type + G.crystal + foundTier(type) + KA.v;
   if (!iconCache[ck]) iconCache[ck] = type.startsWith('rune_') ? runeIcon(type.slice(5), foundTier(type)) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal); // (shops can sell accessories too)
   return iconCache[ck];
 }

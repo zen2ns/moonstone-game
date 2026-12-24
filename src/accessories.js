@@ -5,6 +5,7 @@ import { G, dist, rand, TAU, shake } from './state.js';
 import { OUT, makeSprite, outlineGrid } from './sprites.js';
 import { spark, ring, addText, banner } from './fx.js';
 import { sfx } from './sfx.js';
+import { KA, paintedCape, paintedAccIcon } from './knight_art.js';
 import { ACCESSORIES, accHas, accIn } from './acc_data.js';
 import { ELEMENTS, spell, enemiesIn, strike, blast, hazard, chill } from './skills.js';
 
@@ -195,9 +196,10 @@ export function accRevive(p) {
 // Capes hang from your shoulders. Called by Player.drawBody in local space (feet at 0,0, facing right).
 // part: 'behind' (side and front views, before the body), 'over' (back view, over the torso) or 'top' (back view, after the
 // head: wings, packs, quivers, shells and banners sit on your back, between you and the camera, so they cover the hood).
-export function drawCape(ctx, part, { back, front, bob, walking, dashing, col }) {
+export function drawCape(ctx, part, { back, front, bob, walking, dashing, col, white, tint }) {
   const a = accIn('cape');
   if (!a) return;
+  if (paintedCape(ctx, part, a, { back, front, bob, walking, dashing, white, tint })) return;
   if (a.look.back && a.look.back !== 'cape') return drawBackItem(ctx, part, a, { back, front, bob, walking, dashing, col });
   if (part === 'top') return; // plain capes hang from under the hood
   const { c1, c2, c3, jag } = a.look, t = G.t;
@@ -427,10 +429,12 @@ const BACK_ROWS = {
   dragon: ['T............T', 'BB..........BB', 'BAB........BAB', 'BAAB......BAAB', 'BAAAB....BAAAB', 'BAAAAB..BAAAAB', '.BAAAABBBAAAB.', '..BABA.BABAB..'],
 };
 CHARM_ROWS.idol = ['.B.B.B.', '.BBBBB.', '..AAA..', '.AWAWA.', '.AAAAA.', '..AAA..', '.AAAAA.', 'AAAAAAA'];
-const iconCache = {};
+const iconCache = {}; let iconV = 0;
 export function accIcon(type) {
+  if (iconV !== KA.v) { iconV = KA.v; for (const k of Object.keys(iconCache)) delete iconCache[k]; }
   if (iconCache[type]) return iconCache[type];
   const a = ACCESSORIES[type], L = a.look;
+  const painted = paintedAccIcon(type, a); if (painted) return (iconCache[type] = painted);
   const rows = a.slot === 'cape' ? (BACK_ROWS[L.back] || CAPE_ROWS(L.jag)) : a.slot === 'neck' ? NECK_ROWS : a.slot === 'ring' ? RING_ROWS : CHARM_ROWS[L.shape] || CHARM_ROWS.coin;
   const pal = a.slot === 'cape' ? { A: L.c1, B: L.c2, C: L.back === 'pack' ? L.c3 : L.c2, T: L.c3 } : a.slot === 'charm' ? { A: L.c1, B: L.c2, W: '#ffffff' } : { A: L.c1, B: L.c2, G: L.gem, W: '#ffffff' };
   const spr = makeSprite(outlineGrid(rows), pal);

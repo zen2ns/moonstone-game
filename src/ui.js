@@ -11,6 +11,7 @@ import { MAT_TYPES, MATERIALS, TIER_COLOR, TIER_NAME as MAT_TIER, matIconURL, ma
 import { requestDrop } from './net.js';
 import { itemRarity, innateOf, describe, byRarity, describeAcc } from './forge.js';
 import { ACCESSORIES, ACC_SLOTS } from './acc_data.js';
+import { KA } from './knight_art.js';
 import { accIcon } from './accessories.js';
 
 const $ = id => document.getElementById(id);
@@ -18,7 +19,7 @@ const iconCache = {};
 // class + style that give a slot its rarity border
 const rarCls = it => 'r' + itemRarity(it), rarStyle = it => `style="--rar:${TIER_COLOR[itemRarity(it)]}"`;
 export function iconURL(type, tier = 1) { // tier: for runes (I-III)
-  const k = type + ':' + G.crystal + ':' + tier;
+  const k = type + ':' + G.crystal + ':' + tier + ':' + KA.v;
   if (S.weapons?.[WEAPONS[type]?.sprite]?.icon && !S.weapons[WEAPONS[type].sprite].ready) return weaponIcon(type, G.crystal).toDataURL();
   if (!iconCache[k]) iconCache[k] = (type.startsWith('rune_') ? runeIcon(type.slice(5), tier) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal)).toDataURL();
   return iconCache[k];
@@ -43,7 +44,7 @@ let bagTab = 'gear'; // 'gear' (equipment) or 'mats' (materials)
 // Item icons as little canvases, for items lying on the ground.
 const groundIcons = {};
 export function itemIcon(it) {
-  const k = it.type + ':' + (it.tier || 1);
+  const k = it.type + ':' + (it.tier || 1) + ':' + KA.v;
   if (!groundIcons[k]) groundIcons[k] = it.type.startsWith('rune_') ? runeIcon(it.type.slice(5), it.tier || 1) : ACCESSORIES[it.type] ? accIcon(it.type) : ARMOR[it.type] ? armorIcon(it.type, ARMOR[it.type].slot, 'frost') : weaponIcon(it.type, 'frost');
   return groundIcons[k];
 }

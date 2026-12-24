@@ -1,0 +1,205 @@
+// The painted knight: every armor set is one strip of three pictures (side facing right, front, back) on the same little body,
+// so a helmet, a chest piece and boots from different sets can be stacked on top of each other and always line up.
+// Also the painted capes, weapons, shields and accessory icons. All sheets are in assets/art/.
+// Until a sheet has loaded (or if it's missing) the old text-grid art stands in for it.
+import { S, CRYSTALS, OUT } from './sprites.js';
+import { G } from './state.js';
+import { ARMOR } from './armor.js';
+import { rotations } from './custom_art.js';
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const cut = (img, x, y, w, h) => { const c = canvas(w, h); c.getContext('2d').drawImage(img, x, y, w, h, 0, 0, w, h); return c; };
+const fill = (src, color) => { const c = canvas(src.width, src.height), x = c.getContext('2d'); x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height); return c; };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export const KA = { v: 0 }; // the loaded sheets: knight, capes, weapons, trinkets. v goes up when one arrives (icons are made again)
+
+// Repaint every pixel `pick` says yes to in a ramp of colors, keeping its light and shade.
+function dye(src, stops, pick) {
+  const c = canvas(src.width, src.height), x = c.getContext('2d'); x.drawImage(src, 0, 0);
+  const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3] || !pick(d[i], d[i + 1], d[i + 2])) continue;
+    const l = (d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15) / 255;
+    let k = 1; while (k < stops.length - 1 && l > stops[k][0]) k++;
+    const [l0, a] = stops[k - 1], [l1, b] = stops[k], t = Math.max(0, Math.min(1, (l - l0) / (l1 - l0)));
+    for (let j = 0; j < 3; j++) d[i + j] = a[j] + (b[j] - a[j]) * t;
+  }
+  x.putImageData(im, 0, 0); return c;
+}
+const blue = (r, g, b) => b > r + 14 && b >= g && !(r > 170); // the painted hood and scarf are blue: that's what takes your color
+const ramp = k => { const c = CRYSTALS[k], D = rgb(c.dark); return [[0, D.map(v => v * 0.22)], [0.2, D.map(v => v * 0.85)], [0.42, rgb(c.mid)], [0.75, rgb(c.light)]]; };
+
+// ---------------- the knight
+const C = 48, FOOT = 43, NECK = 28, HIP = 38; // one picture; where the feet, neck and hips are in it
+const SETS = ['bare', 'light', 'medium', 'heavy', 'arcane', 'lunar', 'ranger', 'gladiator', 'shadow', 'frost', 'fire', 'storm', 'wolf', 'stag', 'grove', 'plague', 'void', 'bone', 'ronin', 'diver'];
+const VIEWS = ['side', 'front', 'back'];
+const DYED = new Set(['bare', 'light', 'medium', 'gladiator']);
+// Places where the straight cut at the neck is wrong: [x, y, w, h] that belongs to the head ('h') or the body ('t').
+const SPECIAL = {
+  plague: { front: [['h', 21, 27, 6, 7]], side: [['h', 28, 27, 12, 4]] },
+  frost: { side: [['t', 12, 23, 6, 5], ['t', 31, 24, 6, 4]], front: [['t', 11, 24, 5, 4], ['t', 32, 24, 5, 4]], back: [['t', 11, 24, 5, 4], ['t', 32, 24, 5, 4]] },
+  ranger: { side: [['t', 8, 21, 7, 7]] },
+};
+// little live touches on the grand helmets (see helmFx): [kind, x, y] in the side picture, then the front and back ones
+const FX = {
+  flame_crown: { side: [['flame', 21, 8], ['flame', 25, 6], ['flame', 29, 8]], front: [['flame', 19, 8], ['flame', 24, 5], ['flame', 29, 8]] },
+  frost_crown: { side: [['snow', 24, 10]], front: [['snow', 24, 10]] },
+  storm_helm: { side: [['spark', 11, 6], ['spark', 30, 6]], front: [['spark', 13, 6], ['spark', 35, 6]] },
+  grove_crown: { side: [['twinkle', 17, 9], ['twinkle', 30, 10]], front: [['twinkle', 14, 10], ['twinkle', 34, 10]] },
+  stag_helm: { side: [['twinkle', 11, 4], ['twinkle', 30, 4]], front: [['twinkle', 13, 4], ['twinkle', 35, 4]] },
+  plague_mask: { side: [['puff', 37, 22]], front: [['glint', 28, 17]] },
+  diver_helm: { side: [['bubble', 16, 12]], front: [['bubble', 33, 12]] },
+  void_crown: { side: [['orbit', 23, 6]], front: [['orbit', 24, 6]] },
+};
+const setOf = key => { const t = key && ARMOR[key]?.tier; return SETS.includes(t) ? t : 'bare'; };
+const layerCache = new Map(), heroCache = new Map();
+function layers(set, v, crystal) { // one set, one view -> head, body, left and right boot
+  const key = set + v + (DYED.has(set) ? crystal : '');
+  if (layerCache.has(key)) return layerCache.get(key);
+  const i = SETS.indexOf(set), ox = (i % 4) * 144 + VIEWS.indexOf(v) * C, oy = Math.floor(i / 4) * C;
+  let pic = cut(KA.knight, ox, oy, C, C);
+  if (DYED.has(set)) pic = dye(pic, ramp(crystal), blue);
+  const part = f => { const o = canvas(C, C); f(o.getContext('2d')); return o; };
+  const rect = (x, r) => x.drawImage(pic, ...r, ...r), sp = SPECIAL[set]?.[v] || [];
+  const mine = (x, me) => { for (const [who, ...r] of sp) if (who === me) rect(x, r); else x.clearRect(...r); };
+  const L = {
+    head: part(x => { rect(x, [0, 0, C, NECK]); mine(x, 'h'); }),
+    torso: part(x => { rect(x, [0, NECK, C, HIP - NECK]); mine(x, 't'); }),
+    legA: part(x => rect(x, [0, HIP, 24, C - HIP])), legB: part(x => rect(x, [24, HIP, 24, C - HIP])),
+  };
+  layerCache.set(key, L); return L;
+}
+// Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
+export function paintedHero(crystal, helm, chest, boots) {
+  if (!KA.knight) return null;
+  const key = [crystal, helm, chest, boots].join('|');
+  if (heroCache.has(key)) return heroCache.get(key);
+  const out = {};
+  for (const v of VIEWS) {
+    const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
+    const scarf = dye(cut(KA.knight, VIEWS.indexOf(v) * C, 5 * C, C, C), ramp(crystal), () => true);
+    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, scarf, head: h.head }, white = {}, tint = {};
+    for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
+    out[v] = { plain, white, tint, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
+    if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
+  }
+  if (heroCache.size > 60) heroCache.clear();
+  heroCache.set(key, out); return out;
+}
+export const CELL = { C, FOOT, X: 24 };
+
+// a small square picture of a knight's head and shoulders (32x32, shown at half size: one art pixel = one screen pixel)
+export function paintedPortrait(crystal, helm, chest) {
+  const H = paintedHero(crystal, helm, chest, null); if (!H) return null;
+  const c = canvas(32, 32), x = c.getContext('2d'), P = H.front.plain;
+  x.fillStyle = '#13101b'; x.fillRect(0, 0, 32, 32);
+  for (const n of ['torso', 'scarf', 'head']) x.drawImage(P[n], -8, -4);
+  return c;
+}
+
+// ---------------- icons (40x40)
+function fitIcon(src, max = 3, min = 1) { // the picture's own pixels, as big as whole steps allow, in the middle
+  const w = src.width, h = src.height, d = src.getContext('2d').getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const c = canvas(40, 40), x = c.getContext('2d'); if (x1 < 0) return c;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1, s = Math.max(min, Math.min(max, Math.floor(40 / Math.max(bw, bh))));
+  x.imageSmoothingEnabled = false;
+  x.drawImage(src, x0, y0, bw, bh, Math.floor((40 - bw * s) / 2), Math.floor((40 - bh * s) / 2), bw * s, bh * s);
+  return c;
+}
+export function paintedArmorIcon(key, slot, crystal) {
+  if (!KA.knight || setOf(key) === 'bare') return null;
+  const L = layers(setOf(key), 'front', crystal);
+  if (slot === 'helmet') return fitIcon(L.head, 1);
+  if (slot === 'chest') return fitIcon(L.torso, 2, 2);
+  const o = canvas(C, C), x = o.getContext('2d'); x.drawImage(L.torso, 13, 34, 22, 4, 13, 34, 22, 4); x.drawImage(L.legA, 0, 0); x.drawImage(L.legB, 0, 0); return fitIcon(o, 2, 2);
+}
+const TRINKETS = ['bone_necklace', 'copper_pendant', 'wolf_tooth', 'amber_amulet', 'vampire_fang', 'moon_locket', 'second_heart', 'star_pendant', 'heartseed_amulet', 'mountain_heart', 'serpent_choker', 'zephyr_amulet', 'storm_eye',
+  'iron_ring', 'silver_ring', 'jade_ring', 'ruby_ring', 'sapphire_ring', 'emerald_ring', 'topaz_ring', 'berserker_band', 'quicksilver', 'granite_band', 'four_winds', 'moonstone_ring', 'kings_ring',
+  'lucky_coin', 'rabbit_foot', 'wax_candle', 'sand_hourglass', 'owl_feather', 'war_horn', 'wisp_jar', 'firefly_lantern', 'cursed_doll', 'bottled_lightning', 'mountain_idol', 'phoenix_feather', 'stasis_glass'];
+export function paintedAccIcon(type, a) {
+  const i = TRINKETS.indexOf(type);
+  if (i >= 0 && KA.trinkets) { const c = canvas(40, 40); c.getContext('2d').drawImage(KA.trinkets, (i % 8) * 32, Math.floor(i / 8) * 32, 32, 32, 4, 4, 32, 32); return c; }
+  if (a.slot === 'cape' && KA.capes) return fitIcon(cape(a, 'back').plain, 2);
+  return null;
+}
+
+// ---------------- capes, packs, wings and banners
+const CW = 64, CH = 56, CAPES = ['cape', 'jag', 'pack', 'potion', 'quiver', 'shell', 'banner', 'gale', 'wyrm', 'seraph'];
+const capeCache = new Map();
+const capeKind = L => { const b = L.back || 'cape'; return b === 'cape' ? (L.jag ? 'jag' : 'cape') : b === 'pack' ? (L.bottles ? 'potion' : 'pack') : b === 'dragon' ? 'wyrm' : b === 'wings' ? (L.big ? 'seraph' : 'gale') : b; };
+function cape(a, v) {
+  const kind = capeKind(a.look), key = [a.look.c1, a.look.c2, kind, v].join('|');
+  if (capeCache.has(key)) return capeCache.get(key);
+  const i = CAPES.indexOf(kind);
+  let p = cut(KA.capes, (i % 2) * 192 + VIEWS.indexOf(v) * CW, Math.floor(i / 2) * CH, CW, CH);
+  if (i < 2) p = dye(p, [[0, [8, 6, 12]], [0.12, rgb(a.look.c2).map(x => x * 0.55)], [0.26, rgb(a.look.c2)], [0.4, rgb(a.look.c1)], [0.62, rgb(a.look.c3)]], () => true);
+  const o = { kind, plain: p, white: fill(p, '#ffffff') }; capeCache.set(key, o); return o;
+}
+// Same three moments as drawCape in accessories.js: 'behind' the body, 'over' the back, or 'top' (after the head).
+export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, white, tint }) {
+  if (!KA.capes) return false;
+  const v = back ? 'back' : front ? 'front' : 'side', c = cape(a, v), cloth = c.kind === 'cape' || c.kind === 'jag', wing = ['gale', 'wyrm', 'seraph'].includes(c.kind);
+  if (part !== (!back ? 'behind' : cloth || c.kind === 'pack' || c.kind === 'potion' || c.kind === 'shell' ? 'over' : 'top')) return true;
+  const img = white ? c.white : tint ? fillTint(c, tint) : c.plain, t = G.t, X = -32, Y = -51 + bob;
+  if (cloth) { // it hangs from the shoulders: every row lower down swings a bit more, and streams back when you run
+    const top = 33, amp = walking ? 1.6 : 0.8, sp = walking ? 10 : 2.6, pull = !back && !front ? (dashing ? 0.95 : walking ? 0.4 : 0.05) : 0;
+    ctx.drawImage(img, 0, 0, CW, top, X, Y, CW, top);
+    for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }
+  } else if (wing) { // the tips beat, the roots stay put
+    const beat = Math.sin(t * (walking ? 9 : 2.6)) * (walking ? 3 : 1.6) + (dashing ? 4 : 0);
+    for (let x = 0; x < CW; x += 2) { const d = Math.max(0, Math.abs(x - 31) - 8) / 22; ctx.drawImage(img, x, 0, 2, CH, X + x, Y - Math.round(beat * d), 2, CH); }
+  } else if (c.kind === 'banner') { // the pole stands still, the cloth waves
+    const pole = v === 'side' ? 26 : v === 'front' ? 22 : 24;
+    ctx.drawImage(img, pole, 0, CW - pole, CH, X + pole, Y, CW - pole, CH);
+    for (let x = 0; x < pole; x++) { const k = (pole - x) / pole; ctx.drawImage(img, x, 0, 1, CH, X + x, Y + Math.round(Math.sin(t * (walking ? 9 : 4) + x * 0.35) * 1.8 * k), 1, CH); }
+  } else ctx.drawImage(img, X, Y);
+  return true;
+}
+const fillTint = (c, color) => (c['t' + color] ||= fill(c.plain, color));
+
+// ---------------- weapons and shields: [sheet x, y, cell w, h, grip x, y]
+const AT = { swords: [0, 0], daggers: [0, 80], fists: [0, 128], flails: [96, 0], great: [176, 0], hammers: [112, 80], scythes: [208, 80], shields: [0, 184], spears: [112, 164], bows: [112, 224] };
+const W = {
+  sword: ['swords', 0, 0, 48, 20, 15, 9], jade_scimitar: ['swords', 48, 0, 48, 20, 14, 11], frostbrand: ['swords', 0, 20, 48, 20, 14, 9], ember_saber: ['swords', 48, 20, 48, 20, 15, 10],
+  ember_rime_f: ['swords', 0, 40, 48, 20, 14, 9], ember_rime_i: ['swords', 48, 40, 48, 20, 14, 9], moonblade: ['swords', 0, 60, 48, 20, 12, 9], twin_blades: ['swords', 48, 60, 48, 20, 16, 9],
+  dagger: ['daggers', 0, 0, 32, 16, 10, 7], fang_knives: ['daggers', 32, 0, 32, 16, 10, 8], venom_kris: ['daggers', 0, 16, 32, 16, 9, 7], thornfangs: ['daggers', 32, 16, 32, 16, 8, 8], shadow_fangs: ['daggers', 0, 32, 32, 16, 9, 7],
+  greatsword: ['great', 0, 0, 64, 20, 16, 9], claymore: ['great', 0, 20, 64, 20, 17, 9], obsidian_cleaver: ['great', 0, 40, 64, 20, 19, 9], dragonfang: ['great', 0, 60, 64, 20, 16, 9],
+  hammer: ['hammers', 0, 0, 48, 24, 13, 11], iron_maul: ['hammers', 48, 0, 48, 24, 13, 11], geode_crusher: ['hammers', 0, 24, 48, 24, 12, 12], puffcap_maul: ['hammers', 48, 24, 48, 24, 14, 12], thunder_hammer: ['hammers', 0, 48, 48, 24, 12, 11],
+  spear: ['spears', 0, 0, 64, 20, 22, 9], war_pike: ['spears', 64, 0, 64, 20, 17, 9], trident: ['spears', 0, 20, 64, 20, 21, 9], halberd: ['spears', 64, 20, 64, 20, 20, 10], antler_lance: ['spears', 0, 40, 64, 20, 20, 9], dragon_lance: ['spears', 64, 40, 64, 20, 19, 9],
+  scythe: ['scythes', 0, 0, 48, 28, 16, 8], bone_reaper: ['scythes', 48, 0, 48, 28, 16, 9], shadow_scythe: ['scythes', 0, 28, 48, 28, 16, 7], twin_sickles: ['scythes', 48, 28, 48, 28, 15, 16], soul_harvester: ['scythes', 0, 56, 48, 28, 23, 13],
+  flail: ['flails', 0, 0, 40, 20, 10, 9], flailBall: ['flails', 40, 0, 40, 20, 19, 9], morning_star: ['flails', 0, 20, 40, 20, 8, 9], morning_starBall: ['flails', 40, 20, 40, 20, 19, 9],
+  venom_flail: ['flails', 0, 40, 40, 20, 9, 9], venom_flailBall: ['flails', 40, 40, 40, 20, 19, 9], comet_flail: ['flails', 0, 60, 40, 20, 8, 9], comet_flailBall: ['flails', 40, 60, 40, 20, 19, 9],
+  gauntlet: ['fists', 0, 0, 28, 28, 13, 14], iron_knuckles: ['fists', 28, 0, 28, 28, 13, 14], magma_fists: ['fists', 56, 0, 28, 28, 13, 14], storm_fists: ['fists', 84, 0, 28, 28, 13, 14],
+  glaive: ['fists', 0, 28, 28, 28, 13, 13], chakram: ['fists', 28, 28, 28, 28, 13, 13], gale_disc: ['fists', 56, 28, 28, 28, 13, 13], eclipse_disc: ['fists', 84, 28, 28, 28, 13, 13],
+  bow: ['bows', 0, 0, 32, 40, 12, 19], longbow: ['bows', 32, 0, 32, 40, 11, 19], frost_bow: ['bows', 64, 0, 32, 40, 11, 19], briar_bow: ['bows', 96, 0, 32, 40, 11, 19], moonbow: ['bows', 0, 40, 32, 40, 11, 19],
+  arbalest: ['bows', 32, 40, 32, 40, 12, 18], storm_repeater: ['bows', 64, 40, 32, 40, 12, 18],
+};
+const SHIELDS = ['shield', 'tower_shield', 'storm_aegis', 'sun_aegis'];
+function trim(c, gx, gy) { // cut away the empty edge around a picture; the grip moves with it
+  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { img: cut(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1), px: gx - x0, py: gy - y0 };
+}
+const lazyRots = (o, name, make) => Object.defineProperty(o, name, { configurable: true, get() { const v = make(); Object.defineProperty(o, name, { value: v, writable: true }); return v; } });
+function buildWeapons() {
+  for (const [k, [sheet, x, y, w, h, gx, gy]] of Object.entries(W)) {
+    const old = S.weapons[k] || {}, n = { half: old.half, string: old.string, crossbow: old.crossbow, painted: true, ...trim(cut(KA.weapons, AT[sheet][0] + x, AT[sheet][1] + y, w, h), gx, gy) };
+    lazyRots(n, 'rots', () => rotations(n.img, n.px, n.py, 48)); // turned at 48 angles without smearing a pixel, made the first time it's held
+    if (n.crossbow) lazyRots(n, 'rotsF', () => { const f = canvas(n.img.width, n.img.height), c = f.getContext('2d'); c.translate(0, f.height); c.scale(1, -1); c.drawImage(n.img, 0, 0); return rotations(f, n.px, f.height - 1 - n.py, 48); }); // facing left: the right way up
+    S.weapons[k] = n;
+  }
+  const big = {}; SHIELDS.forEach((k, i) => { big[k] = [0, 32].map(y => trim(cut(KA.weapons, AT.shields[0] + i * 28, AT.shields[1] + y, 28, 32), 14, 16).img); });
+  const set = ([b, s]) => ({ shield: s, bigShield: b, bigShieldWhite: fill(b, '#ffffff') });
+  for (const k of SHIELDS.slice(1)) S.shields[k] = set(big[k]);
+  KA.baseShield = {}; for (const c of Object.keys(CRYSTALS)) KA.baseShield[c] = set(big.shield.map(p => dye(p, ramp(c), (r, g, b) => b > 150 && b > r + 60))); // the plain shield's gem is your color
+}
+
+export function loadKnightArt() {
+  for (const n of ['knight', 'capes', 'weapons', 'trinkets']) {
+    const img = new Image();
+    img.onload = () => { KA[n] = img; if (n === 'weapons') buildWeapons(); KA.v++; };
+    img.src = `assets/art/${n}.png`;
+  }
+}
