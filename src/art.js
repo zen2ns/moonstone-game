@@ -36,7 +36,7 @@ const stone = src => recolor(src, (d, i) => { const v = d[i] * 0.3 + d[i + 1] * 
 
 // a name on S that builds its picture the first time someone asks for it
 const lazy = (name, make) => Object.defineProperty(S, name, { configurable: true, enumerable: true, get() { const v = make(); Object.defineProperty(S, name, { configurable: true, enumerable: true, writable: true, value: v }); return v; } });
-export function put(name, make) { lazy(name, make); lazy(name + 'W', () => tint(S[name], '#ffffff', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.35 : 0.6)); lazy(name + 'T', () => tint(S[name], '#ffb347', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.28 : 0.42)); }
+export function put(name, make) { lazy(name, make); lazy(name + 'W', () => tint(S[name], '#ffffff', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.35 : 0.6)); lazy(name + 'T', () => tint(S[name], '#ff9a3a', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.18 : 0.24)); }
 
 function register(kind, img) {
   const a = ART[kind], cut = (c, r) => { const o = canvas(a.w, a.h); o.getContext('2d').drawImage(img, c * a.w, r * a.h, a.w, a.h, 0, 0, a.w, a.h); o.foot = a.foot; o.tall = a.top; o.px = true; return o; };

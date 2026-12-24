@@ -509,7 +509,7 @@ function paintLevel(L, r) {
     if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
     if (tx_ && isFloor(tx, ty)) { // painted ground (decor.js), with the odd thing lying on it
       stamp(x, tx_, X, Y, isHall(tx, ty) ? 0.3 : 0);
-      if (!th.kit) { const q = r(); if (q < 0.03) decal(x, q < 0.012 ? 'bones' : q < 0.018 ? 'skull' : 'rubble', X + 4 + r() * 8, Y + 6 + r() * 6); }
+      if (!th.kit) { const q = r(); if (q < 0.018) decal(x, q < 0.007 ? 'bones' : q < 0.011 ? 'skull' : 'rubble', X + 4 + r() * 8, Y + 6 + r() * 6); }
       continue;
     }
     if (isFloor(tx, ty)) {
