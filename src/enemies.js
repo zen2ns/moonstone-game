@@ -10,7 +10,8 @@ import { slide, steer, solidAt, free, clearLine, zoneAt, wayAround } from './wor
 import { blessStats } from './blessings.js';
 import { goldScale } from './forge.js';
 import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
-import { artFrame, noteDrawn } from './art.js';
+import { artFrame } from './art.js';
+import { noteDrawn } from './deaths.js';
 import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxSlash, fxSwipe, fxWave, itemAt, itemOn, playFx, pixLine, pixRing, warnCircle, warnRect, warnWedge, warnTrail } from './fx_art.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).

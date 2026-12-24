@@ -400,8 +400,8 @@ export function drawHollowsGround(ctx, onScreen) {
       const B = L._brit ||= new Set(L.hx.filter(o => o.k === 'brittle').map(o => o.tx + ',' + o.ty)), has = (dx, dy) => B.has((h.tx + dx) + ',' + (h.ty + dy));
       const hs = (a, b) => ((a * 73856093) ^ (b * 19349663)) >>> 0, s = hs(h.tx, h.ty);
       const pulse = h.st === 'crack' ? 0.25 + 0.2 * Math.sin(G.t * 30) : 0;
-      ctx.globalAlpha = 0.13 + pulse; ctx.fillStyle = '#8a52d8'; ctx.fillRect(X + 1, Y + 1, 14, 14);
-      ctx.globalAlpha = 0.07 + pulse / 2; // the fringe: solid toward neighbours, checkered where the patch ends
+      ctx.globalAlpha = 0.07 + pulse; ctx.fillStyle = '#8a52d8'; ctx.fillRect(X + 1, Y + 1, 14, 14);
+      ctx.globalAlpha = 0.04 + pulse / 2; // the fringe: solid toward neighbours, checkered where the patch ends
       for (let i = 0; i < 16; i++) {
         if (has(0, -1) || i % 2) ctx.fillRect(X + i, Y, 1, 1); if (has(0, 1) || (i + 1) % 2) ctx.fillRect(X + i, Y + 15, 1, 1);
         if (has(-1, 0) || i % 2) ctx.fillRect(X, Y + i, 1, 1); if (has(1, 0) || (i + 1) % 2) ctx.fillRect(X + 15, Y + i, 1, 1);

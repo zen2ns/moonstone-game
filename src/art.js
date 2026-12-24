@@ -97,21 +97,3 @@ export function artFrame(e) {
   return e.kind + end;
 }
 
-// ---------------- dying: a painted monster crumbles away instead of just vanishing; bosses have a whole animation
-const seen = new Map(); let fades = [];
-export function noteDrawn(e, name, K) { seen.set(e, { name, x: e.x, y: e.y, z: e.z, face: e.face, K, at: G.t, L: G.level }); }
-export function drawFades(ctx) {
-  for (const [e, q] of seen) {
-    if (G.enemies.includes(e) && !e.dead) { if (G.t - q.at > 2 || q.at > G.t) seen.delete(e); continue; }
-    seen.delete(e);
-    if (q.L === G.level && (e.dead || e.gone || e.hp <= e.maxHp * 0.35) && Math.abs(G.t - q.at) < 0.3) fades.push({ ...q, kind: e.kind, t0: G.t, boss: has(e.kind, 'die'), end: /[RS]$/.test(q.name) ? q.name.slice(-1) : '' });
-  }
-  fades = fades.filter(f => f.L === G.level && G.t >= f.t0 && G.t - f.t0 < (f.boss ? 2.2 : 0.4));
-  for (const f of fades) {
-    const t = G.t - f.t0, k = f.boss ? Math.max(0, (t - 1.4) / 0.8) : t / 0.4;
-    const img = f.boss ? S[f.kind + '@die' + Math.min(7, Math.floor(t / 1.1 * 8)) + (f.end === 'R' ? 'R' : '')] : S[f.name + (t < 0.08 ? 'W' : '')]; if (!img?.px) continue;
-    ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(Math.round(f.x), Math.round(f.y - (f.z || 0) * (1 - k))); if (f.face < 0) ctx.scale(-1, 1);
-    if (!f.boss) ctx.scale(f.K * (1 + k * 0.15), f.K * (1 - k * 0.45));
-    ctx.drawImage(img, -Math.floor(img.width / 2), img.foot - img.height); ctx.restore();
-  }
-}
