@@ -1360,21 +1360,26 @@ export class Player {
     if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
     const B = tint ? null : this.busyArm;
     ctx.drawImage((!side && B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
-    { // the long end of the scarf always flies out to the side, whichever way you face
+    const tail = (from = 0) => { // the long end of the scarf always flies out to the side, whichever way you face
       const n = dashing ? 14 : walking ? 12 : 10, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
       for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-16 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.62) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
+      pts.splice(0, from);
       ctx.fillStyle = OUT; for (const [px, py, h] of pts) ctx.fillRect(px - 1, py - 1, 3, h + 2);
       pts.forEach(([px, py, h], i) => { ctx.fillStyle = col(SC.mid); ctx.fillRect(px, py, 1, h); ctx.fillStyle = col(SC.dark); ctx.fillRect(px, py + h - 1, 1, 1); if (i % 4 === 1) { ctx.fillStyle = col(SC.stripe); ctx.fillRect(px, py, 1, 1); } });
-    }
+    };
     drawCharm(ctx, { back, front, bob, walking, col });
     drawCape(ctx, 'over', cape);
+    tail(); // over the cape
     const dip = dashing ? 1 : 0;
     ctx.drawImage(P.scarf, X, Y + bob);
     if (!white && !tint) ctx.drawImage(P.brim, X, Y + bob + dip + 1); // the dark edge under the helmet, where it sits on the scarf
     ctx.drawImage(P.head, X, Y + bob + dip);
     if (V.over && !white && !tint) this.overHead = { m: ctx.getTransform(), spr: V.over, x: X + 30, y: Y + bob + dip + 12 };
     if (V.fx.length && !white && !tint) helmFx(ctx, helm, V.fx, X, Y + bob + dip);
-    if (back) drawCape(ctx, 'top', cape);
+    if (back) { // wings, quivers and banners go on after the head: the scarf goes over them again, below the helmet
+      drawCape(ctx, 'top', cape);
+      const N = CELL.C, r = 29; ctx.drawImage(P.scarf, 0, r, N, N - r, X, Y + bob + r, N, N - r); tail(5);
+    }
   }
 
   drawAfterimages(ctx) {
