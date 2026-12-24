@@ -84,7 +84,7 @@ export const NODES = [
   // -- Shield
   { id: 'sh1', b: 'combat', from: 'train', a: -30, d: 1.5, cost: 4, icon: 'shield', fam: SHIELD, name: 'Bulwark', desc: 'Shield bashes hit 25% harder', wstats: { bashDmg: 0.25 } },
   { id: 'sh2', b: 'combat', from: 'sh1', a: -30, cost: 5, icon: 'shield', fam: SHIELD, name: 'Keen Guard', desc: 'Your parry window is 60% longer', wstats: { parryWin: 0.6 } },
-  { id: 'shB1', b: 'combat', from: 'sh2', a: -50, choice: 'shield', pick: 'bastion', cost: 6, icon: 'helm', name: 'Steady Guard', desc: 'BASTION: +10 guard that soaks hits and refills when you are not hit', astats: { guard: 10 } },
+  { id: 'shB1', b: 'combat', from: 'sh2', a: -50, choice: 'shield', pick: 'bastion', cost: 6, icon: 'helm', name: 'Steady Guard', desc: 'BASTION: +6 guard that softens hits and refills when you are not hit', astats: { guard: 6 } },
   { id: 'shB2', b: 'combat', from: 'shB1', a: -50, choice: 'shield', pick: 'bastion', cost: 7, icon: 'shield', name: 'Spiked Shield', desc: 'BASTION: monsters that hit you take 20% of it back', astats: { thorns: 0.2 } },
   { id: 'sh3', b: 'combat', from: 'sh2', a: -12, choice: 'shield', pick: 'rush', cost: 6, icon: 'dash', fam: SHIELD, name: 'Shield Rush', desc: 'CHARGER: bashes carry you 30% farther and hit 10% harder', wstats: { lungeDist: 0.3, stunAll: 0.25 } },
   { id: 'shR2', b: 'combat', from: 'sh3', a: -12, choice: 'shield', pick: 'rush', cost: 7, icon: 'burst', fam: SHIELD, name: 'Battering Ram', desc: 'CHARGER: bashes hit 40% harder', wstats: { bashDmg: 0.4 } },
@@ -117,9 +117,9 @@ export const NODES = [
   // -- ... or Ironhide
   { id: 'skin', b: 'general', from: 'vigor', a: 40, choice: 'body', pick: 'bulk', cost: 3, icon: 'helm', name: 'Stone Skin', desc: 'IRONHIDE: +6 armor', stats: { def: 6 } },
   { id: 'iron', b: 'general', from: 'skin', a: 40, choice: 'body', pick: 'bulk', cost: 4, icon: 'heart2', name: 'Iron Heart', desc: 'IRONHIDE: +25 max HP', stats: { maxHp: 25 } },
-  { id: 'well', b: 'general', from: 'iron', a: 40, choice: 'body', pick: 'bulk', cost: 5, icon: 'potion', name: 'Moonwell', desc: 'IRONHIDE: regenerate 0.5 HP a second', stats: { regen: 0.5 } },
+  { id: 'well', b: 'general', from: 'iron', a: 40, choice: 'body', pick: 'bulk', cost: 5, icon: 'potion', name: 'Moonwell', desc: 'IRONHIDE: dashing through an attack heals 2 HP', stats: { dodgeHeal: 2 } },
   { id: 'bt1', b: 'general', from: 'well', a: 15, choice: 'bulk', pick: 'titan', cost: 6, icon: 'heart', name: "Giant's Blood", desc: 'TITAN: +40 max HP', stats: { maxHp: 40 } },
-  { id: 'bt2', b: 'general', from: 'bt1', a: 15, choice: 'bulk', pick: 'titan', cost: 8, icon: 'vessel', name: 'Unbreakable', desc: 'TITAN: +15 guard that soaks hits and refills when you are not hit', astats: { guard: 15 } },
+  { id: 'bt2', b: 'general', from: 'bt1', a: 15, choice: 'bulk', pick: 'titan', cost: 8, icon: 'vessel', name: 'Unbreakable', desc: 'TITAN: +10 guard that softens hits and refills when you are not hit', astats: { guard: 10 } },
   { id: 'bi1', b: 'general', from: 'well', a: 70, choice: 'bulk', pick: 'clad', cost: 6, icon: 'helm', name: 'Plated', desc: 'IRONCLAD: another +8 armor', stats: { def: 8 } },
   { id: 'bi2', b: 'general', from: 'bi1', a: 70, choice: 'bulk', pick: 'clad', cost: 8, icon: 'shield', name: 'Thornmail', desc: 'IRONCLAD: monsters that hit you take 25% of it back', astats: { thorns: 0.25 } },
 

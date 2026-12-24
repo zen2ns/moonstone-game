@@ -3,7 +3,7 @@
 //   - the Moonstone skill tree (moontree.js): permanent
 //   - Moon Surge (X) while it's going
 // stats: dmg (weapon damage, fraction), speed (fraction), def (armor points), cdr (rune cooldown points),
-//        regen (HP/s), maxHp (flat), dodge (chance), dashCd (fraction), lifesteal (fraction of damage dealt), goldMul (fraction)
+//        dodgeHeal (HP for dashing through an attack), maxHp (flat), dodge (chance), dashCd (fraction), lifesteal (fraction of damage dealt), goldMul (fraction)
 
 import { G } from './state.js';
 import { treeStats, corrMax } from './moontree.js';
@@ -16,7 +16,7 @@ export const PACTS = {
   arcana: { name: 'Dark Arcana',   desc: 'runes recharge 30% faster',        color: '#b77bff', stats: { cdr: 30 } },
   vigor:  { name: 'Night Vigor',   desc: '+40 max HP',                       color: '#9fffb0', stats: { maxHp: 40 } },
   veil:   { name: 'Shadow Veil',   desc: '15% chance to dodge a hit',        color: '#eafffa', stats: { dodge: 0.15 } },
-  well:   { name: 'Moonwell',      desc: 'regenerate 1.2 HP a second',       color: '#7dff9a', stats: { regen: 1.2 } },
+  well:   { name: 'Moonwell',      desc: 'dodging an attack heals 4 HP',     color: '#7dff9a', stats: { dodgeHeal: 4 } },
   greed:  { name: 'Gilded Moon',   desc: '+80% gold',                        color: '#ffd34a', stats: { goldMul: 0.8 } },
 };
 export const PACT_COST = 30; // corruption

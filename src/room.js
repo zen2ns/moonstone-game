@@ -1116,11 +1116,11 @@ function roomCleared(m) {
   } else if (m.onClear) { const f = m.onClear; m.onClear = null; f(); }
   else {
     banner('ROOM CLEARED', 'gold');
-    const n = randi(1, 3) + (party().length - 1) + (m.big ? m.nx * m.ny / 2 : 0); // loot drops in the middle of the room
+    const n = randi(1, 3) + (m.big ? m.nx * m.ny / 2 : 0); // loot drops in the middle of the room
     for (let i = 0; i < n; i++) spawnDrop(matKey(BASE_MATS[randi(0, BASE_MATS.length - 1)], rollQuality(-0.5)), cx, cy);
     if (Math.random() < 0.3) spawnDrop('heal', cx, cy);
     for (let i = randi(1, 3) * party().length; i > 0; i--) spawnDrop('gold', cx, cy);
-    if (Math.random() < 0.25) for (let i = party().length; i > 0; i--) spawnDrop(SHARD, cx, cy); // sometimes: a Moonstone Shard each
+    if (Math.random() < 0.25) spawnDrop(SHARD, cx, cy); // sometimes: a Moonstone Shard
   }
 }
 

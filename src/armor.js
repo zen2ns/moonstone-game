@@ -54,13 +54,13 @@ export const ARMOR = {
   frost_greaves:  { name: 'Frost Knight Greaves',  slot: 'boots',  tier: 'frost', rarity: 3, set: 'frost', element: 'frost', def: 8,  speed: -0.01, innate: { trail_frost: 2 }, lore: 'Frost spreads wherever they step.' },
   // ---- LEGENDARY · Fire King (ember)
   flame_crown:    { name: 'Fire King Crown',     slot: 'helmet', tier: 'fire', rarity: 3, set: 'fire', element: 'ember', def: 10, speed: -0.01, innate: { ward_ember: 30, attune_ember: 0.25 }, lore: 'A crown of living flame on a crimson helm.' },
-  flame_mail:     { name: 'Fire King Mail',      slot: 'chest',  tier: 'fire', rarity: 3, set: 'fire', element: 'ember', def: 15, speed: -0.02, innate: { shell_ember: 10, regen: 0.4 }, lore: 'Gold-trimmed plate, warm as a hearth.' },
+  flame_mail:     { name: 'Fire King Mail',      slot: 'chest',  tier: 'fire', rarity: 3, set: 'fire', element: 'ember', def: 15, speed: -0.02, innate: { shell_ember: 10, castHeal: 1 }, lore: 'Gold-trimmed plate, warm as a hearth.' },
   flame_sabatons: { name: 'Fire King Sabatons',  slot: 'boots',  tier: 'fire', rarity: 3, set: 'fire', element: 'ember', def: 7,  speed: 0,     innate: { trail_ember: 3 }, lore: 'They leave burning footprints.' },
   // ---- LEGENDARY · Storm Lord (storm)
   storm_helm:     { name: 'Storm Lord Helm',  slot: 'helmet', tier: 'storm', rarity: 3, set: 'storm', element: 'storm', def: 9,  speed: 0,    innate: { ward_storm: 30, attune_storm: 0.25 }, lore: 'Horns of gold that call the lightning.' },
   storm_mail:     { name: 'Storm Lord Mail',  slot: 'chest',  tier: 'storm', rarity: 3, set: 'storm', element: 'storm', def: 13, speed: 0,    innate: { shell_storm: 10, cdr: 8 }, lore: 'Slate plate humming with static.' },
   // ---- RARE · wolfpelt: a grey wolf's hide, for wearing down a fight
-  wolf_hood:      { name: 'Wolfpelt Hood',  slot: 'helmet', tier: 'wolf', rarity: 1, set: 'wolf', def: 5, speed: 0.01, innate: { regen: 0.2 }, lore: 'The head of a great grey wolf, worn as a hood. Its eyes still shine.' },
+  wolf_hood:      { name: 'Wolfpelt Hood',  slot: 'helmet', tier: 'wolf', rarity: 1, set: 'wolf', def: 5, speed: 0.01, innate: { dodgeHeal: 1 }, lore: 'The head of a great grey wolf, worn as a hood. Its eyes still shine.' },
   wolf_coat:      { name: 'Wolfpelt Coat',  slot: 'chest',  tier: 'wolf', rarity: 1, set: 'wolf', def: 8, speed: 0.01, innate: { maxHp: 8 }, lore: 'A fur mantle with a necklace of fangs.' },
   wolf_boots:     { name: 'Wolfpelt Boots', slot: 'boots',  tier: 'wolf', rarity: 1, set: 'wolf', def: 3, speed: 0.04, innate: { dashHit: 5 }, lore: 'Fur-lined, for running down prey.' },
   // ---- EPIC · stag knight (the Gloamwood): dash straight through them
@@ -68,12 +68,12 @@ export const ARMOR = {
   stag_plate:     { name: 'Stag Knight Plate',   slot: 'chest',  tier: 'stag', rarity: 2, set: 'stag', def: 12, speed: 0, innate: { dashHit: 8 }, lore: 'Green steel, a wreath of leaves, no scratches on the back.' },
   stag_greaves:   { name: 'Stag Knight Greaves', slot: 'boots',  tier: 'stag', rarity: 2, set: 'stag', def: 5, speed: 0.03, innate: { dashCd: 0.12 }, lore: 'They leave hoofprints.' },
   // ---- LEGENDARY · heart of the wood (the Gloamwood): it grows back, and it has thorns
-  grove_crown:    { name: 'Crown of the Wood', slot: 'helmet', tier: 'grove', rarity: 3, set: 'grove', element: 'venom', def: 9,  speed: 0,    innate: { regen: 0.4, attune_venom: 0.2 }, lore: 'Still in leaf. It will be spring as long as you wear it.' },
+  grove_crown:    { name: 'Crown of the Wood', slot: 'helmet', tier: 'grove', rarity: 3, set: 'grove', element: 'venom', def: 9,  speed: 0,    innate: { healUp: 0.2, attune_venom: 0.2 }, lore: 'Still in leaf. It will be spring as long as you wear it.' },
   grove_mail:     { name: 'Heartwood Mail',    slot: 'chest',  tier: 'grove', rarity: 3, set: 'grove', element: 'venom', def: 14, speed: 0,    innate: { maxHp: 18, thorns: 0.3 }, lore: 'Bark as hard as iron, and something warm glowing under it.' },
-  grove_boots:    { name: 'Rootwalkers',       slot: 'boots',  tier: 'grove', rarity: 3, set: 'grove', element: 'venom', def: 6,  speed: 0.03, innate: { trail_venom: 3, regen: 0.2 }, lore: 'Brambles spring up where you step.' },
+  grove_boots:    { name: 'Rootwalkers',       slot: 'boots',  tier: 'grove', rarity: 3, set: 'grove', element: 'venom', def: 6,  speed: 0.03, innate: { trail_venom: 3, dodgeHeal: 2 }, lore: 'Brambles spring up where you step.' },
   // ---- EPIC · plague doctor: herbs and leather, for poison and runes
   plague_mask:    { name: 'Plague Doctor Mask',  slot: 'helmet', tier: 'plague', rarity: 2, set: 'plague', def: 6, speed: 0,    innate: { ward_venom: 30, cdr: 6 }, lore: 'A beaked mask stuffed with herbs, under a wide hat. The goggles glow.' },
-  plague_coat:    { name: 'Plague Doctor Coat',  slot: 'chest',  tier: 'plague', rarity: 2, set: 'plague', def: 10, speed: 0.01, innate: { regen: 0.3, attune_venom: 0.2 }, lore: 'A long waxed coat with a vial on the belt.' },
+  plague_coat:    { name: 'Plague Doctor Coat',  slot: 'chest',  tier: 'plague', rarity: 2, set: 'plague', def: 10, speed: 0.01, innate: { castHeal: 2, attune_venom: 0.2 }, lore: 'A long waxed coat with a vial on the belt.' },
   plague_boots:   { name: 'Plague Doctor Boots', slot: 'boots',  tier: 'plague', rarity: 2, set: 'plague', def: 4, speed: 0.03, innate: { trail_venom: 2 }, lore: 'Every step leaves a little poison behind.' },
   // ---- LEGENDARY · Void Sovereign (moon)
   void_crown:     { name: 'Void Sovereign Crown',   slot: 'helmet', tier: 'void', rarity: 3, set: 'void', element: 'moon', def: 10, speed: 0,     innate: { ward_moon: 30, attune_moon: 0.25 }, lore: 'Obsidian spires under a broken halo. Something looks out through the eyes.' },
@@ -81,7 +81,7 @@ export const ARMOR = {
   void_greaves:   { name: 'Void Sovereign Greaves', slot: 'boots',  tier: 'void', rarity: 3, set: 'void', element: 'moon', def: 7,  speed: 0.02,  innate: { trail_moon: 2, dashIfr: 0.06 }, lore: 'Starlight pools where they step.' },
   // ---- RARE · Bone Warden: a beast's skull and ribs, for standing your ground
   bone_skull:     { name: 'Bone Warden Skull',   slot: 'helmet', tier: 'bone', rarity: 1, set: 'bone', def: 7,  speed: -0.01, innate: { maxHp: 6 }, lore: 'The horned skull of something huge. Ghost-fire still burns in its eyes.' },
-  bone_ribs:      { name: 'Bone Warden Ribcage', slot: 'chest',  tier: 'bone', rarity: 1, set: 'bone', def: 10, speed: -0.02, innate: { thorns: 0.12, guard: 6 }, lore: 'A ribcage strapped over black cloth.' },
+  bone_ribs:      { name: 'Bone Warden Ribcage', slot: 'chest',  tier: 'bone', rarity: 1, set: 'bone', def: 10, speed: -0.02, innate: { thorns: 0.12, guard: 4 }, lore: 'A ribcage strapped over black cloth.' },
   bone_greaves:   { name: 'Bone Warden Greaves', slot: 'boots',  tier: 'bone', rarity: 1, set: 'bone', def: 5,  speed: 0,     innate: { dashHit: 5 }, lore: 'Shin bones, lashed on with sinew.' },
   // ---- RARE · Ronin: red lacquered samurai armor, for striking fast and dashing through
   ronin_kabuto:   { name: 'Ronin Kabuto',   slot: 'helmet', tier: 'ronin', rarity: 1, set: 'ronin', def: 5, speed: 0.02, innate: { dodge: 0.04 }, lore: 'A lacquered helm with a gold crescent and an iron mask that never smiles.' },
@@ -90,7 +90,7 @@ export const ARMOR = {
   // ---- EPIC · Deep Diver: a brass diving suit from the flooded crypt
   diver_helm:     { name: 'Deep Diver Helmet', slot: 'helmet', tier: 'diver', rarity: 2, set: 'diver', def: 9,  speed: -0.03, innate: { maxHp: 6, ward_frost: 20 }, lore: 'A brass diving helmet with a glowing porthole. Bubbles still rise from it.' },
   diver_suit:     { name: 'Deep Diver Suit',   slot: 'chest',  tier: 'diver', rarity: 2, set: 'diver', def: 14, speed: -0.04, innate: { guard: 5, maxHp: 8 }, lore: 'Waxed canvas under a riveted brass collar.' },
-  diver_boots:    { name: 'Deep Diver Boots',  slot: 'boots',  tier: 'diver', rarity: 2, set: 'diver', def: 7,  speed: -0.03, innate: { guard: 3, regen: 0.15 }, lore: 'Lead-weighted, for walking the bottom of the crypt.' },
+  diver_boots:    { name: 'Deep Diver Boots',  slot: 'boots',  tier: 'diver', rarity: 2, set: 'diver', def: 7,  speed: -0.03, innate: { guard: 3, healUp: 0.1 }, lore: 'Lead-weighted, for walking the bottom of the crypt.' },
   storm_boots:    { name: 'Storm Lord Boots', slot: 'boots',  tier: 'storm', rarity: 3, set: 'storm', element: 'storm', def: 6,  speed: 0.03, innate: { dashZap: 10, dashDist: 0.1 }, lore: 'Every step is a thunderclap.' },
 };
 // Older sets: mystic cloth is Rare, moonsilver is Epic.
@@ -104,13 +104,13 @@ export const SETS = {
   gladiator: { name: 'Gladiator',    pieces: ['gladiator_helm', 'gladiator_harness', 'gladiator_greaves'], bonus: { maxHp: 20, thorns: 0.3 }, desc: '+20 max HP, attackers take 30% back' },
   shadow:    { name: 'Shadow',       pieces: ['shadow_cowl', 'shadow_garb', 'shadow_treads'], bonus: { dodge: 0.1, killReset: 0.5 }, desc: '+10% dodge, kills often reset your dash' },
   frost:     { name: 'Frost Knight', pieces: ['frost_crown', 'frost_plate', 'frost_greaves'], bonus: { shell_frost: 14, attune_frost: 0.3, guard: 15 }, desc: 'frost effects +30%, a 15 guard that refills, a bigger frost burst when hit' },
-  fire:      { name: 'Fire King',    pieces: ['flame_crown', 'flame_mail', 'flame_sabatons'], bonus: { attune_ember: 0.35, regen: 0.6, secondWind: 20 }, desc: 'fire effects +35%, more healing, once per room rise from a fatal hit' },
-  wolf:      { name: 'Wolfpelt',     pieces: ['wolf_hood', 'wolf_coat', 'wolf_boots'], bonus: { maxHp: 10, regen: 0.4, dashHit: 8 }, desc: '+10 max HP, you slowly heal, dashing through enemies bites them' },
+  fire:      { name: 'Fire King',    pieces: ['flame_crown', 'flame_mail', 'flame_sabatons'], bonus: { attune_ember: 0.35, castHeal: 2, secondWind: 20 }, desc: 'fire effects +35%, casting a rune heals you, once per room rise from a fatal hit' },
+  wolf:      { name: 'Wolfpelt',     pieces: ['wolf_hood', 'wolf_coat', 'wolf_boots'], bonus: { maxHp: 10, dodgeHeal: 2, dashHit: 8 }, desc: '+10 max HP, dodging an attack heals you, dashing through enemies bites them' },
   plague:    { name: 'Plague Doctor', pieces: ['plague_mask', 'plague_coat', 'plague_boots'], bonus: { attune_venom: 0.3, cdr: 10, ward_venom: 20 }, desc: 'venom effects +30%, rune cooldowns -10%, poison barely hurts you' },
-  stag:      { name: 'Stag Knight', pieces: ['stag_helm', 'stag_plate', 'stag_greaves'], bonus: { dashHit: 14, dashDist: 0.15, guard: 10 }, desc: 'dashing through enemies gores them, longer dashes, a 10 guard that refills' },
-  grove:     { name: 'Heart of the Wood', pieces: ['grove_crown', 'grove_mail', 'grove_boots'], bonus: { regen: 0.7, thorns: 0.4, attune_venom: 0.3 }, desc: 'you keep healing, attackers take 40% back, venom effects +30%' },
+  stag:      { name: 'Stag Knight', pieces: ['stag_helm', 'stag_plate', 'stag_greaves'], bonus: { dashHit: 14, dashDist: 0.15, guard: 8 }, desc: 'dashing through enemies gores them, longer dashes, an 8 guard that refills' },
+  grove:     { name: 'Heart of the Wood', pieces: ['grove_crown', 'grove_mail', 'grove_boots'], bonus: { healUp: 0.4, thorns: 0.4, attune_venom: 0.3 }, desc: 'all healing +40%, attackers take 40% back, venom effects +30%' },
   void:      { name: 'Void Sovereign', pieces: ['void_crown', 'void_mail', 'void_greaves'], bonus: { attune_moon: 0.3, dodge: 0.08, killReset: 0.4 }, desc: 'moon effects +30%, +8% dodge, kills often reset your dash' },
-  bone:      { name: 'Bone Warden', pieces: ['bone_skull', 'bone_ribs', 'bone_greaves'], bonus: { guard: 20, thorns: 0.2 }, desc: 'a 20 guard that refills, attackers take 20% back' },
+  bone:      { name: 'Bone Warden', pieces: ['bone_skull', 'bone_ribs', 'bone_greaves'], bonus: { guard: 10, thorns: 0.2 }, desc: 'a 10 guard that refills, attackers take 20% back' },
   ronin:     { name: 'Ronin',       pieces: ['ronin_kabuto', 'ronin_do', 'ronin_tabi'], bonus: { killReset: 0.35, dashHit: 8, speed: 0.05 }, desc: 'kills often reset your dash, dashing through enemies cuts them, +5% move speed' },
   diver:     { name: 'Deep Diver',  pieces: ['diver_helm', 'diver_suit', 'diver_boots'], bonus: { guard: 10, maxHp: 15, waders: 1 }, desc: 'a 10 guard that refills, +15 max HP, deep water doesn\'t slow you' },
   storm:     { name: 'Storm Lord',   pieces: ['storm_helm', 'storm_mail', 'storm_boots'], bonus: { attune_storm: 0.3, cdr: 10, dashZap: 12 }, desc: 'storm effects +30%, rune cooldowns -10%, bigger dash zaps' },
@@ -150,6 +150,8 @@ export function armorStats() {
   add(treeArmorStats()); // the Moonstone's element hearts
   const b = blessStats(); // run blessings (moon / blood altars)
   o.def += b.def || 0; o.speed += b.speed || 0; o.cdr += b.cdr || 0; o.maxHp += b.maxHp || 0;
-  for (const k of ['regen', 'dodge', 'dashCd']) if (b[k]) o[k] = (o[k] || 0) + b[k];
+  for (const k of ['dodgeHeal', 'dodge', 'dashCd']) if (b[k]) o[k] = (o[k] || 0) + b[k];
+  if (o.regen) o.healUp = (o.healUp || 0) + o.regen * 0.4; // (old upgrades that healed over time: they make healing stronger now)
+  if (o.guard) o.guard = Math.min(30, o.guard);
   return { ...o, def: Math.min(0.75, o.def / 100), speed: 1 + o.speed, cdr: Math.min(0.6, o.cdr / 100) };
 }

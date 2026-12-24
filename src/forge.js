@@ -168,8 +168,8 @@ const GENERAL = {
   },
   armor: {
     metal:   [['Reinforced', r => ({ def: 3 * r })], ['Riveted', r => ({ def: 2 * r, maxHp: 4 * r })], ['Barbed', r => ({ thorns: 0.15 * r })]],
-    wood:    [['Braced', r => ({ maxHp: 6 * r })], ['Light Frame', r => ({ def: 1 * r, speed: 0.02 * r })], ['Regrowth', r => ({ regen: 0.25 * r })]],
-    stone:   [['Bulwark', r => ({ maxHp: 10 * r, speed: -0.01 })], ['Fortified', r => ({ def: 2 * r, maxHp: 3 * r })], ['Stoneskin', r => ({ guard: R(6 * r) })]],
+    wood:    [['Braced', r => ({ maxHp: 6 * r })], ['Light Frame', r => ({ def: 1 * r, speed: 0.02 * r })], ['Regrowth', r => ({ healUp: 0.1 * r })]],
+    stone:   [['Bulwark', r => ({ maxHp: 10 * r, speed: -0.01 })], ['Fortified', r => ({ def: 2 * r, maxHp: 3 * r })], ['Stoneskin', r => ({ guard: R(4 * r) })]],
     leather: [['Padded', r => ({ def: 1 * r, speed: 0.02 * r })], ['Nimble', r => ({ dashCd: 0.06 * r })], ['Evasive', r => ({ dashIfr: 0.06 * r })]],
     string:  [['Stitched', r => ({ speed: 0.03 * r })], ['Tailored', r => ({ dashCd: 0.04 * r, cdr: 2 * r })], ['Lucky Charm', r => ({ dodge: 0.04 * r })]],
   },
@@ -305,7 +305,7 @@ export function describe(stats, kind) {
       cyclone: `big hits spawn a pulling whirlwind (${R(v)})`, haste: `hits give +${pct(v)} move speed`,
       plague: `poisoned enemies you kill burst into a toxic cloud`, corrode: `+${pct(v)} damage to poisoned enemies`,
       fissure: `big hits crack the ground forward (${R(v)})`, guardOnHit: `hits give ${R(v)} guard`,
-      regen: `heal ${R(v * 10) / 10} HP per second`, guard: `${R(v)} guard that refills when you're not hit`, dashIfr: `+${sec(v)} dash invulnerability`,
+      regen: `healing +${pct(v * 0.4)}`, healUp: `healing +${pct(v)}`, dodgeHeal: `dodging an attack heals ${R(v)}`, castHeal: `casting a rune heals ${R(v)}`, guard: `${R(v)} guard that refills when you're not hit`, dashIfr: `+${sec(v)} dash invulnerability`,
       dodge: `${pct(v)} chance to dodge a hit`, trail: `dashing leaves ${{ ember: 'fire', frost: 'frost', venom: 'poison' }[el] || E} behind`,
       dashZap: `dashing ends in a lightning zap (${R(v)})`, killReset: `${pct(v)} chance a kill resets your dash`,
       dashGust: `dashing blasts enemies away (${R(v)})`, dashQuake: `dashing ends in a quake (${R(v)})`,
@@ -485,7 +485,8 @@ function renderUpgrade() {
 
 const shardChip = () => `<span class="chip ${have(SHARD) >= SHARD_COST ? '' : 'short'}" title="Moonstone Shard (you have ${have(SHARD)})"><img src="${matIconURL(SHARD)}" alt="">${SHARD_COST}</span>`;
 
-// FUSE: pick a material you have, see what it fuses into. Plus: any 4 monster parts -> 1 Moonstone Shard.
+// FUSE: pick a material you have, see what it fuses into. Plus: any 20 monster parts (SHARD_PARTS) -> 1 Moonstone Shard.
+const SHARD_PARTS = 20;
 const partsFor = n => { // which parts to use up for a shard: the ones you have the most of
   const pool = PARTS.flatMap(p => Array(have(matKey(p))).fill(matKey(p))), out = {};
   const sorted = PARTS.map(p => matKey(p)).sort((a, b) => have(b) - have(a));
@@ -494,7 +495,7 @@ const partsFor = n => { // which parts to use up for a shard: the ones you have 
 };
 const canPay = cost => Object.entries(cost).every(([k, n]) => have(k) >= n);
 const timesCanPay = cost => Math.min(...Object.entries(cost).map(([k, n]) => Math.floor(have(k) / n))); // how many fuses you can afford
-const shardsCanFuse = () => Math.floor(PARTS.reduce((s, p) => s + have(matKey(p)), 0) / 4);
+const shardsCanFuse = () => Math.floor(PARTS.reduce((s, p) => s + have(matKey(p)), 0) / SHARD_PARTS);
 function renderFuse() {
   const keys = MAT_TYPES.flatMap(t => QUALITIES.slice(0, 3).map(q => matKey(t, q))).filter(k => have(k) > 0);
   const grid = keys.map(k => { const f = fuseRecipe(k), ok = f && canPay(f.cost);
@@ -509,8 +510,8 @@ function renderFuse() {
       `<div class="fbtns"><button class="fbtn" data-act="fuse" ${canPay(f.cost) ? '' : 'disabled'}>FUSE</button>` +
       `<button class="fbtn" data-act="fuseall" ${timesCanPay(f.cost) > 1 ? '' : 'disabled'}>FUSE ALL${timesCanPay(f.cost) > 1 ? ` (${timesCanPay(f.cost)})` : ''}</button></div>`;
   }
-  const pc = partsFor(4);
-  const shardRow = `<div class="fuseshard"><img src="${matIconURL(SHARD)}" alt=""><span>4 monster parts → 1 Moonstone Shard</span>` +
+  const pc = partsFor(SHARD_PARTS);
+  const shardRow = `<div class="fuseshard"><img src="${matIconURL(SHARD)}" alt=""><span>${SHARD_PARTS} monster parts → 1 Moonstone Shard</span>` +
     `<button class="fbtn" data-act="fuseshard" ${pc ? '' : 'disabled'}>FUSE</button>` +
     `<button class="fbtn" data-act="fuseshardall" ${shardsCanFuse() > 1 ? '' : 'disabled'}>ALL${shardsCanFuse() > 1 ? ` (${shardsCanFuse()})` : ''}</button></div>`;
   return `<div class="fleft"><div class="fgrid mats">${grid}</div>${shardRow}</div><div class="fcenter">${d}</div>`;
@@ -539,7 +540,7 @@ function onClick(e) {
     if (!have(F.fuse)) F.fuse = null;
   } else if (d.act === 'fuseshard' || d.act === 'fuseshardall') {
     let times = 0;
-    do { const pc = partsFor(4); if (!pc) break; for (const [k, n] of Object.entries(pc)) G.materials[k] -= n; times++; } while (d.act === 'fuseshardall');
+    do { const pc = partsFor(SHARD_PARTS); if (!pc) break; for (const [k, n] of Object.entries(pc)) G.materials[k] -= n; times++; } while (d.act === 'fuseshardall');
     if (!times) return;
     G.materials[SHARD] = (G.materials[SHARD] || 0) + times; sfx.crystal(); sfx.chargeFull(); F.msg = `+ ${times > 1 ? times + ' Moonstone Shards' : 'Moonstone Shard'}`;
   }

@@ -673,7 +673,7 @@ HOOKS.prismheart = {
     updateSpikes(e, dt);
     for (const q of e.rings) { // the shockwave: dash through it
       q.R += 170 * dt;
-      hitAll(k => !q.hit.includes(k.kid ?? 0) && Math.abs(Math.hypot((k.x - q.x), (k.y - q.y) * 1.6) - q.R) < 7 && k.state !== 'dash', k => { q.hit.push(k.kid ?? 0); k.hurt(D(20), q.x, q.y); });
+      hitAll(k => !q.hit.includes(k.kid ?? 0) && Math.abs(Math.hypot((k.x - q.x), (k.y - q.y) * 1.6) - q.R) < 7 && !k.dashing(), k => { q.hit.push(k.kid ?? 0); k.hurt(D(20), q.x, q.y); });
     }
     e.rings = e.rings.filter(q => q.R < 220);
     // the shield stays up while any prism stands
@@ -724,7 +724,7 @@ E.prismheart = function (dt) {
       const w = (this.phase === 3 ? 0.85 : 0.65) * this.spinDir;
       this.beams = this.beams.map(b => b + w * dt);
       const cx = this.x, cy = this.y;
-      for (const b of this.beams) hitAll(k => k.state !== 'dash' && (this.hits[k.kid ?? 0] || 0) < G.t && segDist(k.x, k.y, cx, cy, cx + Math.cos(b) * 260, cy + Math.sin(b) * 260) < 7 + k.r * 0.5, k => { this.hits[k.kid ?? 0] = G.t + 0.6; k.hurt(D(20), k.x - Math.cos(b) * 8, k.y - Math.sin(b) * 8); });
+      for (const b of this.beams) hitAll(k => (this.hits[k.kid ?? 0] || 0) < G.t && segDist(k.x, k.y, cx, cy, cx + Math.cos(b) * 260, cy + Math.sin(b) * 260) < 7 + k.r * 0.5 && !k.dashing(), k => { this.hits[k.kid ?? 0] = G.t + 0.6; k.hurt(D(20), k.x - Math.cos(b) * 8, k.y - Math.sin(b) * 8); });
       if (this.t >= 3.2) this.setState('rest');
       break;
     }

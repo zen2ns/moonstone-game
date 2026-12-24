@@ -335,7 +335,11 @@ function step(dt) {
     clientNetTick(dt);
     return;
   }
-  for (const k of G.knights) if (k !== p) ctxRun(k, () => k.passive(dt));
+  for (const k of G.knights) if (k !== p) { // (the host hands out safety time too, and a guest never hears about some of it: count it down here, or they stay untouchable)
+    k.iframes = Math.max(0, (k.iframes || 0) - dt);
+    k.dashAge = k.state === 'dash' ? (k.dashAge || 0) + dt : 0; if (k.dashAge > 0.6) k.state = 'idle'; // (their game froze mid-dash)
+    ctxRun(k, () => k.passive(dt));
+  }
   takeTurns();
   for (const e of G.enemies) { // each monster goes after the closest knight
     const k = nearestKnight(e.x, e.y);

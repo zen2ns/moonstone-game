@@ -118,7 +118,7 @@ for (const [el, nm] of Object.entries(ESSENCE_NAME)) {
 //  - Monster parts drop from one kind of monster each. Rare and Epic gear needs them, and so does fusing Rare -> Epic.
 //  - Boss trophies drop only from a boss. Every Legendary piece needs one.
 //  - Moonstone Shards are what an upgrade costs (plus a material): rare on purpose, so you can't upgrade everything.
-//    Fusing Epic -> Legendary also takes one.
+//    Fusing Epic -> Legendary also takes three.
 // tier: the rarity color they're shown with.
 const SINGLE = {
   bone:  { names: ['Bone'], color: '#e6dfc8', tier: 1, from: 'skeletons, archers, Shieldbearers, Bone Priests and Revenants', pal: { B: '#e6dfc8', b: '#a39d88', W: '#ffffff' }, rows: [
@@ -183,14 +183,14 @@ export const TROPHY_OF = { ess_frost: 'crown', ess_gale: 'crown', string: 'crown
 export const matTier = key => { const { type, q } = splitKey(key); return MATERIALS[type]?.tier ?? q; };
 
 // FUSING (at the forge): turn lower materials into a better one.
-//   Common -> Rare: 4 of it.   Rare -> Epic: 3 of it + its monster part.   Epic -> Legendary: 3 of it + a Moonstone Shard.
-//   Any 4 monster parts -> 1 Moonstone Shard.
+//   Common -> Rare: 10 of it.   Rare -> Epic: 12 of it + 3 of its monster part.   Epic -> Legendary: 15 of it + 3 Moonstone Shards.
+//   Steep on purpose: better materials should come from harder dungeons. Any 20 monster parts -> 1 Moonstone Shard (forge.js).
 export function fuseRecipe(key) {
   const { type, q } = splitKey(key);
   if (MATERIALS[type]?.single || q >= 3) return null;
-  const cost = { [key]: q === 0 ? 4 : 3 };
-  if (q === 1) cost[matKey(PART_OF[type])] = 1;
-  if (q === 2) cost[SHARD] = 1;
+  const cost = { [key]: [10, 12, 15][q] };
+  if (q === 1) cost[matKey(PART_OF[type])] = 3;
+  if (q === 2) cost[SHARD] = 3;
   return { cost, out: matKey(type, q + 1) };
 }
 export const BASE_MATS = Object.keys(BASE);

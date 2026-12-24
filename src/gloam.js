@@ -198,7 +198,7 @@ for (const k of ['gloomcap', 'boughshot', 'nightowl', 'bushling', 'stagknight', 
 const pick = o => pickW(Object.fromEntries(Object.entries(o).filter(([, w]) => w > 0)));
 const RIPPLE = { band: '#a8e08a', rim: ['#14301c', '#3f7a45', '#8ac068', '#f0ffd0'], spike: ['#66503c', '#8ac068', '#f0ffd0'] };
 function rings(e, dt, dmg) { // hoofbeats rolling outward: dash through them
-  for (const q of e.rings || []) { q.R += 160 * dt; hitAll(k => !q.hit.includes(k.kid ?? 0) && Math.abs(Math.hypot(k.x - q.x, (k.y - q.y) * 1.6) - q.R) < 7 && k.state !== 'dash', k => { q.hit.push(k.kid ?? 0); k.hurt(D(dmg), q.x, q.y); }); }
+  for (const q of e.rings || []) { q.R += 160 * dt; hitAll(k => !q.hit.includes(k.kid ?? 0) && Math.abs(Math.hypot(k.x - q.x, (k.y - q.y) * 1.6) - q.R) < 7 && !k.dashing(), k => { q.hit.push(k.kid ?? 0); k.hurt(D(dmg), q.x, q.y); }); }
   if (e.rings?.length) e.rings = e.rings.filter(q => q.R < 230);
 }
 const ripple = e => { e.rings.push({ x: e.x, y: e.y, R: 14, hit: [] }); shake(4); sfx.slam(); dust(e.x, e.y, 16, '#4a3a2c'); };
@@ -318,7 +318,7 @@ E.heartwood = function (dt) {
     case 'charge': if (this.t >= 1.1) { this.setState('spin'); sfx.whoosh(); } break;
     case 'spin': // its branches sweep the room: walk with them, or dash through
       if (this.flip && this.t > 1.9) { this.flip = false; this.w = -this.w; sfx.whoosh(); } this.arms = this.arms.map(a => a + this.w * dt);
-      for (const a of this.arms) hitAll(k => { const x = k.x - this.x, y = k.y - this.y, u = x * Math.cos(a) + y * Math.sin(a); return k.state !== 'dash' && (this.hits[k.kid ?? 0] || 0) < G.t && u > 8 && u < 208 && Math.abs(y * Math.cos(a) - x * Math.sin(a)) < 6 + k.r * 0.5; }, k => { this.hits[k.kid ?? 0] = G.t + 0.7; k.hurt(D(20), k.x + Math.sin(a) * 10 * Math.sign(this.w), k.y - Math.cos(a) * 10 * Math.sign(this.w)); });
+      for (const a of this.arms) hitAll(k => { const x = k.x - this.x, y = k.y - this.y, u = x * Math.cos(a) + y * Math.sin(a); return (this.hits[k.kid ?? 0] || 0) < G.t && u > 8 && u < 208 && Math.abs(y * Math.cos(a) - x * Math.sin(a)) < 6 + k.r * 0.5 && !k.dashing(); }, k => { this.hits[k.kid ?? 0] = G.t + 0.7; k.hurt(D(20), k.x + Math.sin(a) * 10 * Math.sign(this.w), k.y - Math.cos(a) * 10 * Math.sign(this.w)); });
       if (this.t > 3.8) this.setState('rest'); break;
     case 'cast': if (this.t > 0.3 + this.n * 0.2 && this.n < (this.phase === 3 ? 12 : 8)) { const ks = knights(), k = ks[this.n % ks.length], far = this.n % 2 ? 60 : 8, x = k ? k.x + rand(-far, far) : this.x, y = k ? k.y + rand(-far, far) * 0.7 : this.y; if (!solidAt(x, y)) this.fruit.push({ x: Math.round(x), y: Math.round(y), t: 0, fall: 0.95 }); this.n++; } if (this.t > (this.phase === 3 ? 3.4 : 2.6)) this.setState('rest'); break;
     case 'aim': if (this.t > 0.5 + this.n * 0.11 && this.n < (this.phase === 3 ? 26 : 18)) { for (let i = 0; i < 3; i++) shoot(this.x, this.y, 20, this.n * 0.27 + i * TAU / 3, 128, 3, D(12), this.phase === 3 ? '#ff8a3a' : '#8ac068', 'petal'); if (this.n % 3 === 0) sfx.whoosh(); this.n++; } if (this.t > (this.phase === 3 ? 3.8 : 2.9)) this.setState('rest'); break; // a storm of leaves, in a spiral

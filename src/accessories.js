@@ -159,9 +159,9 @@ export function accKill(p) {
     for (let i = 0; i < 3 && near.length; i++) wispBolt({ x: p.x + rand(-14, 14), y: p.y - 14 + rand(-8, 8) }, near[i % near.length], '#ffe066', 9);
   }
 }
-// About to be hit: Stoneskin blocks one hit after 4 quiet seconds. Returns true if the hit is stopped.
+// About to be hit: Stoneskin blocks one hit after 6 quiet seconds. Returns true if the hit is stopped.
 export function accBlock(p) {
-  if (!accHas('stoneskin') || (p.sinceHit || 0) < 4) return false;
+  if (!accHas('stoneskin') || (p.sinceHit || 0) < 6) return false;
   p.sinceHit = 0; p.iframes = 0.4;
   ring(p.x, p.y - 8, '#e6d0a6', 4, 22, 0.3); spark(p.x, p.y, 10, '#a8865c', 10, 90); addText(p.cx, p.cy - 20, 'STONESKIN', '#e6d0a6'); sfx.block();
   return true;

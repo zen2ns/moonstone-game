@@ -77,7 +77,7 @@ function elemAfter(e, el, n) {
   if (el === 'storm' && PT.shockMark) e.shockT = G.t + 3;
   if (el === 'stone') {
     if (PT.stoneCrack) e.crackT = G.t + 3;
-    if (PT.stoneGuard && G.player?.addGuard && G.t > guardT) { guardT = G.t + 0.3; G.player.addGuard(1); }
+    if (PT.stoneGuard && G.player?.addGuard && G.t > guardT) { guardT = G.t + 0.8; G.player.addGuard(1); }
   }
 }
 // A monster died: Wildfire, Plague Burst, Thunderstruck (enemies.js calls this).
@@ -1281,6 +1281,7 @@ export function castRune(p, slot) {
   active = PLAIN; T = 1;
   const cd = (override ?? r.cd) * TIER_CD[ti] * (1 - st.cdr) * (1 - Math.min(0.5, u.cdr || 0)); // mystic gear / Quickened shorten cooldowns
   p.runeCd[slot] = cd; p.runeMax[slot] = cd;
+  if (st.castHeal && !G.isClient?.() && G.depth && p.hp < p.maxHp && !(p.castAt > G.t) && G.enemies.some(e => !e.dead && !e.prop)) { p.castAt = G.t + 5; p.heal(st.castHeal); } // (once every 5 seconds, only in a fight)
   if (u.refund && Math.random() < u.refund) { p.runeCd[slot] = 0.4; addText(p.x, p.y - 34, 'ECHO', c.light); } // Echo: sometimes no cooldown
   return true;
 }

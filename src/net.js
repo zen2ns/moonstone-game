@@ -226,7 +226,7 @@ export function tagNew(origin, queue = true) {
 
 // ---------------- setup
 export function initNet() {
-  G.knights = []; G.ctxRun = ctxRun; G.knightByKid = knight;
+  G.knights = []; G.isClient = isClient; G.ctxRun = ctxRun; G.knightByKid = knight;
   G.fxEvent = (kind, args) => { // a burst of sparks or dust was just made here (fx.js): tell friends
     if (!online() || G.inScope || G.fxMute || G.noHurt) return online() ? 1 : 0;
     NET.out.push([kind, args, NET.fxOrigin ?? NET.myKid]); return 1;
@@ -506,7 +506,7 @@ export function levelInfo(fresh) {
 }
 export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
-const KNIGHT_SKIP = new Set(['p', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
+const KNIGHT_SKIP = new Set(['p', 'dashAge', 'dodgeAt', 'castAt', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
 // full: everything; otherwise only what changed (the gear list only when it changed)
 const packKnight = (k, full) => {
   let s; if (full) { s = { ...k }; for (const f of KNIGHT_SKIP) delete s[f]; } else s = delta(k, KNIGHT_SKIP);
@@ -694,6 +694,6 @@ export function clientNetTick(dt) {
 
   if (NET.out.length) { toHost(['fx', packFx(NET.out).map(o => [o[0], o[1]])]); NET.out = []; }
 }
-const ST_SKIP = new Set(['p', 'glaive', 'lastMouse', 'noRuneWarn', 'trailT', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer', ...HOST_OWNED]);
+const ST_SKIP = new Set(['p', 'sinceHit', 'healUp', 'dodgeHeal', 'glaive', 'lastMouse', 'noRuneWarn', 'trailT', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer', ...HOST_OWNED]);
 export function clientUse(t) { toHost(['use', t.tid]); }
 export { STATIC_THINGS };

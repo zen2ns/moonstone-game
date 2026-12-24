@@ -334,7 +334,7 @@ function hazard(e, h, t, was, R, r) {
   const go = h.t0 + (h.warn || 0);
   if (was < h.t0 && t >= h.t0 && h.k !== 'circ') (h.k === 'safe' ? sfx.bruteWind : sfx.telegraph)();
   if (was < go && t >= go) { ({ wall: sfx.whoosh, ring: sfx.slam, lanes: sfx.whoosh, grid: sfx.block, bars: sfx.zap, safe: sfx.boom, spin: sfx.zap, shots: sfx.shoot, circ: sfx.boom, edge: sfx.fire })[h.k]?.(); shake(h.k === 'safe' ? 9 : h.k === 'shots' ? 1 : h.k === 'circ' && !h.big ? 1.5 : 3); if (h.k === 'safe') hitstop(0.05); }
-  hitAll(k => (r.hit.get(k)?.get(h) ?? -9) < t - 0.75 && k.state !== 'dash' && hurts(h, k.x, k.y, t, R), k => {
+  hitAll(k => (r.hit.get(k)?.get(h) ?? -9) < t - 0.75 && hurts(h, k.x, k.y, t, R) && !k.dashing(), k => {
     const s = source(h, k, t, R), res = k.hurt(Math.round(h.d * G.dmgMul), s[0], s[1], { heavy: HEAVY.has(h.k), unblock: NOBLOCK.has(h.k) });
     if (res !== 'miss') { let m = r.hit.get(k); if (!m) r.hit.set(k, m = new Map()); m.set(h, h.k === 'spin' || h.k === 'edge' ? t : 1e9); }
   });

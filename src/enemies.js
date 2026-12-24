@@ -226,8 +226,8 @@ export class Enemy {
     if (this.moon) G.onMoonDeath?.(this); // moon-touched: leaves remains you can devour (corruption.js)
     if (!this.prop && G.run) G.run.kills++;
     if (this.boss) this.bossDeath();
-    const share = this.boss || this.prop ? 1 : 1 + 0.45 * (party().length - 1), rolls = () => Math.floor(share + Math.random()); // (with friends each monster drops more, since there aren't more monsters)
-    for (const [type, chance] of def.drops) for (let i = rolls(); i > 0; i--) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
+    const share = this.boss || this.prop ? 1 : 1 + 0.45 * (party().length - 1), rolls = () => Math.floor(share + Math.random()); // (with friends there's more gold and healing to go around; materials go to EVERY knight when someone picks them up, so they drop as if you were alone)
+    for (const [type, chance] of def.drops) for (let i = type === 'heal' ? rolls() : 1; i > 0; i--) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
     if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
       const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
       if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);
@@ -1501,19 +1501,18 @@ export class Enemy {
     for (let i = 0; i < 4; i++) setTimeout(() => { ring(this.x + rand(-20, 20), this.y + rand(-14, 6), i % 2 ? '#9fe0ff' : '#ffffff', 4, 50, 0.4); spark(this.x, this.y, 20, '#e6dfc8', 24, 180, 0.7); sfx.boom(); }, i * 160);
     for (let i = 0; i < 10; i++) spawnDrop(matKey(['metal', 'stone', 'leather', 'string', 'wood'][i % 5], i < 3 ? 1 : 0), this.x, this.y);
     for (const e of ['ess_moon', 'ess_frost', 'ess_venom']) spawnDrop(matKey(e, 1), this.x, this.y);
-    if (ENEMY_DEFS[this.kind].final) for (const e of ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm']) spawnDrop(matKey(e, 2), this.x, this.y);
+    const rank = G.tierBase > 4 ? 2 : G.tierBase > 1 ? 1 : 0; // Crypt 0, Hollows 1, Gloamwood 2
+    if (ENEMY_DEFS[this.kind].final) for (const e of rank ? ['ess_moon', 'ess_moon', 'ess_stone', 'ess_storm'] : ['ess_moon']) spawnDrop(matKey(e, 2), this.x, this.y);
     // Epic and Legendary materials (for the best weapons and armor), more on deeper floors
     const BM = ['metal', 'stone', 'leather', 'string', 'wood'], ES = ['ess_ember', 'ess_frost', 'ess_storm', 'ess_moon', 'ess_gale', 'ess_venom', 'ess_stone'];
-    for (let i = 0; i < 1 + Math.round(G.tier); i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
-    if (ENEMY_DEFS[this.kind].final) for (let i = 0; i < 2; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final boss
+    for (let i = 0; i < [1, 3, 5][rank]; i++) spawnDrop(matKey(BM[randi(0, 4)], 2), this.x, this.y);
+    if (ENEMY_DEFS[this.kind].final) for (let i = 0; i < [0, 1, 3][rank]; i++) spawnDrop(matKey(BM[randi(0, 4)], 3), this.x, this.y); // Legendary: only the final bosses, and none in the Crypt
     spawnDrop(matKey(ES[randi(0, 6)], 2), this.x, this.y);
-    // its trophy (for Legendary gear) and Moonstone Shards (for upgrades): one each for every knight
-    const trophy = ENEMY_DEFS[this.kind].trophy || { warden: 'crown', hound: 'fang', golem: 'core' }[this.kind], n = Math.max(1, G.knights.length);
-    for (let i = 0; i < n; i++) {
-      if (trophy) spawnDrop(matKey(trophy), this.x, this.y);
-      for (let j = ENEMY_DEFS[this.kind].final ? 3 : 2; j > 0; j--) spawnDrop(SHARD, this.x, this.y);
-      spawnDrop(matKey(PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
-    }
+    // its trophy (for Legendary gear) and Moonstone Shards (for upgrades): every knight gets them all (pickUp)
+    const trophy = ENEMY_DEFS[this.kind].trophy || { warden: 'crown', hound: 'fang', golem: 'core' }[this.kind];
+    if (trophy) spawnDrop(matKey(trophy), this.x, this.y);
+    for (let j = ENEMY_DEFS[this.kind].final ? 3 : 2; j > 0; j--) spawnDrop(SHARD, this.x, this.y);
+    spawnDrop(matKey(PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
   }
 
   drawGround(ctx) {
@@ -2048,7 +2047,7 @@ export function updateDrops(dt) {
       d.y += d.vy * dt; if (solidAt(d.x, d.y, true)) { d.y = oy; d.vy *= -0.4; }
       if (solidAt(d.x, d.y)) { const q = Math.hypot(p.x - d.x, p.y - d.y) || 1; d.vx += (p.x - d.x) / q * 200 * dt; d.vy += (p.y - d.y) / q * 200 * dt; d.z = Math.max(d.z, 4); } // resting on one: slide off toward you
     }
-    if (!p.dead && d.t > 0.5 && pd < (d.type === SHARD ? 11 : 14)) (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p));
+    if (!p.dead && d.t > 0.5 && pd < (d.type === SHARD ? 11 : 14)) { shareOut(d, p); (G.ctxRun ? G.ctxRun(p, () => pickUp(d, p), { diff: true }) : pickUp(d, p)); }
   }
   G.drops = G.drops.filter(d => !d.dead);
 }
@@ -2070,10 +2069,19 @@ function updateStillDrop(d, dt) {
     if (d.t > 0.4 && kd < 13) { (G.ctxRun ? G.ctxRun(k, () => pickUp(d, k), { diff: true }) : pickUp(d, k)); break; }
   }
 }
+// Found materials, monster parts, trophies and Moonstone Shards go to EVERY knight, fallen ones too, whoever touches them.
+// (Not what a friend dropped on purpose: that's a gift. And only the one who touches a shard is corrupted by it.)
+function shareOut(d, p) {
+  if (!G.ctxRun || ['heal', 'gold', 'item'].includes(d.type)) return;
+  for (const k of party()) if (k !== p) G.ctxRun(k, () => {
+    G.materials[d.type] = (G.materials[d.type] || 0) + (d.n || 1);
+    if (!k.dead) addText(k.x, k.y - 22, '+' + (d.n || 1) + (d.type === SHARD ? ' SHARD' : ''), d.type === SHARD ? '#7fe8ff' : matColor(d.type));
+  }, { diff: true });
+}
 function pickUp(d, p) {
   {
       d.dead = true;
-      if (d.type === 'heal') { p.heal(8); sfx.heal(); addText(p.x, p.y - 22, '+8', '#7dff9a'); return; }
+      if (d.type === 'heal') { p.heal(8); sfx.heal(); return; }
       if (d.type === 'gold') {
         G.goldFrac = (G.goldFrac || 0) + (1 + (blessStats().goldMul || 0)) * goldScale(); const n = Math.floor(G.goldFrac); G.goldFrac -= n;
         G.gold += n; if (G.run) G.run.gold = (G.run.gold || 0) + n; sfx.coin(); if (n) addText(p.x + rand(-4, 4), p.y - 22, '+' + n, '#ffd34a'); return;
@@ -2085,7 +2093,7 @@ function pickUp(d, p) {
       }
       const n = d.n || 1;
       G.materials[d.type] = (G.materials[d.type] || 0) + n;
-      if (d.type === SHARD) { G.moonFed = (G.moonFed || 0) + n; G.onShard?.(p, n); return; } // (pickups run on the host: every knight's shards feed the HOST's Moonstone; guests also count their own, net.js 'grant') // corrupts you (corruption.js)
+      if (d.type === SHARD) { G.moonFed = (G.moonFed || 0) + n; G.onShard?.(p, n); return; } // (pickups run on the host: a shard found feeds the HOST's Moonstone once, however many knights get one; guests also count their own, net.js 'grant') // corrupts you (corruption.js)
       sfx.pickup();
       addText(p.x, p.y - 22, '+' + n + (d.n ? ' ' + matName(d.type).toUpperCase() : ''), matColor(d.type));
   }

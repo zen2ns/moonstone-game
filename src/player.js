@@ -22,6 +22,7 @@ const EL_OF_STAT = { burn: 'ember', chill: 'frost', static: 'storm', lunar: 'moo
   leech: 'moon', motes: 'moon', cyclone: 'gale', haste: 'gale', plague: 'venom', corrode: 'venom', fissure: 'stone', guardOnHit: 'stone' };
 const ARMOR_EL = { dashZap: 'storm', killReset: 'moon', dashGust: 'gale', dashQuake: 'stone' };
 
+const GUARD_SOAK = 0.6, GUARD_WAIT = 6, GUARD_REFILL = 2; // share of a hit guard can take, seconds without a hit before it refills, how fast (a second)
 // ---- General feel knobs. Per-weapon numbers live in weapons.js.
 export const TUNING = {
   moveSpeed: 95,
@@ -322,7 +323,7 @@ export class Player {
     const wasAlive = !e.dead;
     const bl = blessStats();
     const d = dmg * (1 + (s.dmg || 0) + (bl.dmg || 0)) * (big ? 1 + (s.finisher || 0) + (s.bigStun || 0) * 0.4 : 1) * (1 + (s.stunAll || 0) * 0.4) * m; // (stun upgrades hit harder now: nothing stuns)
-    if (bl.lifesteal && !e.prop && !e.dead) this.hp = Math.min(this.maxHp, this.hp + d * bl.lifesteal); // Blood Moon / Vampire
+    if (bl.lifesteal && !e.prop && !e.dead) this.hp = Math.min(this.maxHp, this.hp + d * bl.lifesteal * (1 + (this.healUp || 0))); // Blood Moon / Vampire
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0)) * kbMul();
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun);
@@ -361,10 +362,11 @@ export class Player {
       reach: def.reach && def.reach * rg, aoe: def.aoe && def.aoe * rg };
   }
   // Guard: a grey shield bar that soaks damage before your HP (Stoneskin armor, Stonehide weapons).
-  addGuard(n) { this.guard = Math.min(Math.max(30, armorStats().guard || 0), (this.guard || 0) + n); }
+  addGuard(n) { const g = this.guard || 0; this.guard = Math.max(g, Math.min(Math.max(20, armorStats().guard || 0), g + n)); }
   // Max HP from armor upgrades.
   refreshStats() {
-    const m = TUNING.maxHp + Math.round(armorStats().maxHp);
+    const st = armorStats(), m = TUNING.maxHp + Math.round(st.maxHp);
+    this.healUp = st.healUp || 0; this.dodgeHeal = st.dodgeHeal || 0;
     if (m !== this.maxHp) { this.hp = Math.max(1, Math.min(m, this.hp + Math.max(0, m - this.maxHp))); this.maxHp = m; }
   }
 
@@ -734,14 +736,14 @@ export class Player {
     if (o.power) { shake(1.5); spark(this.cx + Math.cos(a) * 14, this.cy + Math.sin(a) * 10, 0, c.light, 10, 100); }
   }
 
-  // Armor upgrades that tick on their own: Regrowth (heal over time) and Stoneskin (guard that refills when you're
-  // not getting hit). In multiplayer the host runs this for every knight.
+  // Armor upgrades that tick on their own: Stoneskin (guard that refills when you haven't been hit for a while).
+  // (Nothing heals over time: gear heals you for dodging, for casting, or makes other healing stronger.)
+  // In multiplayer the host runs this for every knight.
   passive(dt) {
     this.refreshStats();
     const st = armorStats();
-    if (st.regen && this.hp < this.maxHp && !this.dead) this.hp = Math.min(this.maxHp, this.hp + st.regen * dt);
     this.sinceHit = (this.sinceHit || 0) + dt;
-    if (st.guard && this.sinceHit > 3) this.guard = Math.min(st.guard, (this.guard || 0) + 4 * dt);
+    if (st.guard && this.sinceHit > GUARD_WAIT && (this.guard || 0) < st.guard) this.guard = Math.min(st.guard, (this.guard || 0) + GUARD_REFILL * dt);
     accTick(this, dt); // accessory abilities (orbiting stars, wisp, auras...)
     G.corrTick?.(this, dt); // corruption, Moon Surge, your shadow (corruption.js)
   }
@@ -750,9 +752,17 @@ export class Player {
   cast(slot) { const ok = castRune(this, slot); if (ok) G.netHook?.('cast', this, slot); return ok; }
   hurtFoe(e, ...a) { if (G.netHook?.('ehurt', this, [e, a]) === 'sent') return; e.hurt(...a); }
 
+  // An attack reached you mid-dash: it passes through, and some gear heals you for it (once every 2 seconds, only in a fight).
+  dashing() {
+    if (this.state !== 'dash') return false;
+    if (this.dodgeHeal && !this.dead && this.hp < this.maxHp && G.depth && !(this.dodgeAt > G.t) && G.enemies.some(e => !e.dead && !e.prop)) {
+      this.dodgeAt = G.t + 2; this.heal(this.dodgeHeal); ring(this.x, this.y, '#7dff9a', 2, 18, 0.25);
+    }
+    return true;
+  }
   // Called by enemies. Returns 'miss' | 'parry' | 'block' | 'break' | 'hit'.
   hurt(dmg, sx, sy, opts = {}) {
-    if (this.dead || this.iframes > 0 || this.state === 'dash') return 'miss';
+    if (this.dead || this.dashing() || this.iframes > 0) return 'miss';
     { const dg = armorStats().dodge; if (dg && Math.random() < dg) { this.iframes = 0.3; addText(this.cx, this.cy - 20, 'DODGE', '#eafffa'); return 'miss'; } } // Lucky Charm
     if (accBlock(this)) return 'miss'; // Stoneskin
     const away = Math.atan2(this.cy - sy, this.cx - sx);
@@ -786,13 +796,12 @@ export class Player {
     }
 
     // armor soaks a share of the hit; Bulwark halves what's left
-    const st = armorStats();
+    const st = armorStats(); let soak = 0;
     dmg = Math.max(1, Math.round(dmg * (1 - st.def) * (1 - Math.min(0.8, (st.ward[opts.el] || 0) / 100))));
     this.sinceHit = 0;
-    if (this.guard >= 1) { // guard soaks it first
-      const soak = Math.min(Math.floor(this.guard), dmg); this.guard -= soak; dmg -= soak;
-      spark(this.cx, this.cy, 0, '#cfc6e0', 8, 90);
-      if (dmg <= 0) { this.iframes = TUNING.hurtIframes * 0.6; addText(this.cx, this.cy - 18, 'GUARD', '#cfc6e0'); sfx.block?.(); return 'miss'; }
+    if (this.guard >= 1) { // guard soaks up to 60% of a hit: it softens blows, but something always gets through
+      this.guard -= (soak = Math.min(Math.floor(this.guard), Math.floor(dmg * GUARD_SOAK))); dmg -= soak;
+      if (soak) { spark(this.cx, this.cy, 0, '#cfc6e0', 8, 90); sfx.block?.(); }
     }
     this.hp -= dmg;
     this.iframes = TUNING.hurtIframes + (st.iframesUp || 0);
@@ -830,7 +839,7 @@ export class Player {
   }
 
   heal(n) {
-    const before = this.hp;
+    const before = this.hp; n *= 1 + (this.healUp || 0);
     this.hp = Math.min(this.maxHp, this.hp + n);
     if (this.hp > before) addText(this.cx, this.cy - 18, '+' + Math.round(this.hp - before), '#7dff9a');
   }

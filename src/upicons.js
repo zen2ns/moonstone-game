@@ -51,7 +51,7 @@ const BY_STAT = {
   quake: ['rock', EL.stone], fissure: ['crack', EL.stone], guardOnHit: ['shield', EL.stone],
   // armor
   def: ['shield', STEEL], maxHp: ['heart', RED], dashCd: ['boot', '#86e3d2'], dashIfr: ['boot', WHITE], dashDist: ['boot', '#86e3d2'],
-  cdr: ['hourglass', '#a9a2ff'], regen: ['heart', '#7dff9a'], guard: ['shield', '#cfc6e0'], dodge: ['clover', '#7dff9a'], thorns: ['spike', STEEL],
+  cdr: ['hourglass', '#a9a2ff'], regen: ['heart', '#7dff9a'], healUp: ['heart', '#7dff9a'], dodgeHeal: ['heart', '#86e3d2'], castHeal: ['heart', '#a9a2ff'], guard: ['shield', '#cfc6e0'], dodge: ['clover', '#7dff9a'], thorns: ['spike', STEEL],
   dashZap: ['boot', EL.storm], killReset: ['moon', EL.moon], dashGust: ['swirl', EL.gale], dashQuake: ['rock', EL.stone],
   // runes
   area: ['ring', '#a9a2ff'], refund: ['hourglass', '#a9a2ff'], stagger: ['stun', '#f2d43a'], siphon: ['heart', '#c77dff'], twin: ['twin', '#a9a2ff'],
