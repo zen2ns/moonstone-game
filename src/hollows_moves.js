@@ -18,10 +18,11 @@ import { ATTACKING, hitAll, shoot, warnLane, warnEllipse } from './enemies.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
 
-const D = n => Math.round(n * G.dmgMul), R1 = n => Math.round(n * 10) / 10;
+const D = n => Math.round(n * G.dmgMul);
+export const R1 = n => Math.round(n * 10) / 10;
 const knights = () => (G.knights?.length ? G.knights : [G.player]).filter(k => k && !k.dead);
 const nearest = e => knights().sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y))[0] || G.player;
-const segDist = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1), 0, 1); return Math.hypot(px - ax - vx * t, py - ay - vy * t); };
+export const segDist = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, t = clamp(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1), 0, 1); return Math.hypot(px - ax - vx * t, py - ay - vy * t); };
 const inTri = (x, y, [a, b, c]) => { const s = (p, q) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]), i = s(a, b), j = s(b, c), k = s(c, a); return (i >= 0 && j >= 0 && k >= 0) || (i <= 0 && j <= 0 && k <= 0); };
 
 // A path that bounces off walls: [[x, y], ...]. r: how wide the thing is.
@@ -46,17 +47,17 @@ function along({ pts }, d) { // the spot d pixels down a path, and which stretch
 
 // Hurt every knight that `test` is true for, at most once per `again` seconds for the same `key`. fn(result) if it landed.
 const HITS = new WeakMap();
-function strike(e, key, test, dmg, from, again = 1e9, fn) {
+export function strike(e, key, test, dmg, from, again = 1e9, fn) {
   let m = HITS.get(e); if (!m || m.at0 !== e.mv.n) HITS.set(e, m = { at0: e.mv.n, seen: new Map() });
   hitAll(k => test(k) && G.t - (m.seen.get(key + (k.kid ?? 0)) ?? -1e9) >= again, k => {
     const [x, y] = from ? from(k) : [e.x, e.y - 4], res = k.hurt(D(dmg), x, y);
     if (res !== 'miss') { m.seen.set(key + (k.kid ?? 0), G.t); fn?.(res, k); }
   });
 }
-const past = (e, dt, t) => e.t >= t && e.t - e._dt < t; // did this frame cross time t?
+export const past = (e, dt, t) => e.t >= t && e.t - e._dt < t; // did this frame cross time t?
 let moveN = 0;
-const start = (e, s, mv) => { e.mv = { ...mv, n: ++moveN }; e.setState(s); e._dt = 0; };
-const done = (e, wait) => { e.mv = null; e.z = e.fly ? e.z : 0; e.sig = rand(wait, wait + 2); e.setState('rest'); };
+export const start = (e, s, mv) => { e.mv = { ...mv, n: ++moveN }; e.setState(s); e._dt = 0; };
+export const done = (e, wait) => { e.mv = null; e.z = e.fly ? e.z : 0; e.sig = rand(wait, wait + 2); e.setState('rest'); };
 
 export const MOVES = {
   weave: { // t: 0.3 crouch, then 4 hops of 0.36s (one to get there, three to weave), then it snaps
@@ -243,8 +244,8 @@ export const moveGround = (ctx, e) => { if (e.mv && MOVES[e.state]) { MOVES[e.st
 export const moveOver = (ctx, e) => { if (e.mv && MOVES[e.state]) { MOVES[e.state].over?.(ctx, e, e.mv); ctx.globalAlpha = 1; } };
 
 // ---------------- drawing bits
-function dashes(ctx, pts, k) { ctx.globalAlpha = 0.35 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = k > 0.75 ? 2 : 1; ctx.setLineDash([4, 3]); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-function route(ctx, pts, w, k, al) { // a wide lane along a path, filling in
+export function dashes(ctx, pts, k) { ctx.globalAlpha = 0.35 + 0.5 * k; ctx.strokeStyle = k > 0.75 ? '#ff2a1a' : '#ff6a4a'; ctx.lineWidth = k > 0.75 ? 2 : 1; ctx.setLineDash([4, 3]); ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+export function route(ctx, pts, w, k, al) { // a wide lane along a path, filling in
   ctx.lineJoin = 'round'; for (const [lw, col, a] of [[w, '#ff3a2a', 0.12 + 0.2 * Math.min(1, k)], [1, '#ff6a4a', 0.7]]) { ctx.globalAlpha = a * al; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); }
   ctx.lineJoin = 'miter'; ctx.globalAlpha = 1;
 }

@@ -27,7 +27,9 @@ import { RECIPES, baseName, rollGear, foundTier } from './forge.js';
 import { ctxRun, sendTo, broadcast, sendLevel, hostHandlers, NET, STATIC_THINGS, knight } from './net.js';
 import { DUNGEONS, dungeon } from './dungeons.js';
 import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThingsToDraw } from './hollows_rooms.js';
-import { THEME_HOLLOWS, HOLLOW_THINGS, drawSconce, paintHollows, paintCaveTile } from './hollows_look.js';
+import { THEME_HOLLOWS } from './hollows_look.js';
+import { GLOAM_TEMPLATES } from './gloam_rooms.js';
+import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
@@ -208,7 +210,7 @@ const TEMPLATES = {
   } },
   hub: { type: 'hub', size: [54, 54, 54, 54], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
 };
-Object.assign(TEMPLATES, HOLLOWS_TEMPLATES); // the Geode Hollows' own rooms (hollows_rooms.js), marked dg: 'hollows'
+Object.assign(TEMPLATES, HOLLOWS_TEMPLATES, GLOAM_TEMPLATES); // the other dungeons' own rooms, marked with dg: (hollows_rooms.js, gloam_rooms.js)
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
 // each dungeon's combat rooms: the ones marked with its key (the crypt: the unmarked ones)
 const combatTemplates = dg => Object.keys(TEMPLATES).filter(k => TEMPLATES[k].type === 'combat' && !TEMPLATES[k].span && (TEMPLATES[k].dg || 'crypt') === dg);
@@ -299,6 +301,7 @@ function layoutFloor(r, bossFloor, spans = []) {
 // a floor gets: the Geode Hollows is full of them (often a giant 2x2 one too), the Flooded Crypt has one now and then.
 const cellsOf = s => s.cells || [[s.gx, s.gy]];
 const bigSpans = (dg, r) => dg === 'hollows' ? [...(r() < 0.8 ? [[2, 2]] : []), ...shuffleR(r, [[2, 1], [1, 2]]).slice(0, r() < 0.5 ? 2 : 1)]
+  : dg === 'gloam' ? [...(r() < 0.4 ? [[2, 2]] : []), r() < 0.5 ? [2, 1] : [1, 2]]
   : r() < 0.6 ? [r() < 0.5 ? [2, 1] : [1, 2]] : [];
 
 // Builds G.level from a list of rooms ({gx, gy, type, links}).
@@ -457,7 +460,7 @@ function furnish(m, L, r) {
   };
   const before = { things: L.things.length, props: L.props.length, traps: L.traps.length, hx: L.hx.length };
   tpl.build(m, api, r);
-  if (m.type === 'combat' && !tpl.traps && r() < (m.big ? 0.7 : 0.35)) for (let i = RI(r, 1, 2) * m.nx * m.ny; i > 0; i--) api.prop(L.theme.crystal ? 'gkeg' : 'keg', RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
+  if (m.type === 'combat' && !tpl.traps && r() < (m.big ? 0.7 : 0.35)) for (let i = RI(r, 1, 2) * m.nx * m.ny; i > 0; i--) api.prop(L.theme.kit?.keg || 'keg', RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2));
   // every doorway must be reachable from every other: flood fill; if not, drop the obstacles
   if (doorsIn.length > 1) {
     const seen = flood((x, y) => tileAt(x, y) === T.FLOOR);
@@ -481,7 +484,7 @@ const THEME_CRYPT = {
   cap: '#15121e', capEdge: '#2b2540', voidC: '#0b0910',
   moss: ['#2f4a2e', '#3b5a33', '#4f7a3a'], water: ['#1a3346', '#1f3b52', '#244560'], waterHi: '#4f86a8', waterEdge: '#152838',
 };
-const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS };
+const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS, gloam: THEME_GLOAM }; // (kit: a dungeon's own way of painting itself)
 const THEME_HUB = { ...THEME_CRYPT, hub: true, voidC: '#c6b186', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
 
 function paintLevel(L, r) {
@@ -497,7 +500,7 @@ function paintLevel(L, r) {
     if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
     if (isFloor(tx, ty)) {
       const hall = isHall(tx, ty);
-      if (th.crystal) paintCaveTile(x, hall ? 'hall' : 'floor', X, Y, r); // the Hollows: uneven cave stone, not flagstones
+      if (th.kit) th.kit.tile(x, hall ? 'hall' : 'floor', X, Y, r); // (cave stone, forest ground...)
       else if (hall) { // smaller worn cobbles
         for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
           x.fillStyle = pickR(r, th.hallFloor); x.fillRect(X + i * 8, Y + j * 8, 8, 8);
@@ -513,11 +516,11 @@ function paintLevel(L, r) {
           let cx = X + 2 + Math.floor(r() * 12), cy = Y + 2 + Math.floor(r() * 12);
           for (let i = 0; i < 6; i++) { px(cx, cy, '#17171f'); cx = clamp(cx + Math.floor(r() * 3) - 1, X + 1, X + 14); cy = clamp(cy + (r() < 0.5 ? 1 : 0), Y + 1, Y + 14); }
         }
-        if (!th.crystal && r() < 0.025) { // scattered bones
+        if (!th.kit && r() < 0.025) { // scattered bones
           const bx = X + 3 + Math.floor(r() * 9), by = Y + 4 + Math.floor(r() * 9);
           x.fillStyle = '#8f8878'; x.fillRect(bx, by, 5, 1); px(bx - 1, by - 1, '#8f8878'); px(bx - 1, by + 1, '#8f8878'); px(bx + 5, by - 1, '#8f8878'); px(bx + 5, by + 1, '#8f8878');
         }
-        if (!th.crystal && r() < 0.012) { // skull
+        if (!th.kit && r() < 0.012) { // skull
           const bx = X + 4 + Math.floor(r() * 7), by = Y + 4 + Math.floor(r() * 7);
           x.fillStyle = '#a8a08c'; x.fillRect(bx, by, 4, 3); x.fillRect(bx + 1, by + 3, 2, 1); px(bx + 1, by + 1, '#1b1626'); px(bx + 2, by + 1, '#1b1626');
         }
@@ -528,8 +531,8 @@ function paintLevel(L, r) {
       if (r() < (room ? room.moss : 0.1) * (nearWall ? 1.6 : 0.35)) for (let i = 0; i < 10; i++) px(X + Math.floor(r() * 16), Y + Math.floor(r() * 16), pickR(r, th.moss));
     } else {
       const below = isFloor(tx, ty + 1), below2 = !below && isFloor(tx, ty + 2) && !isFloor(tx, ty + 1);
-      if ((below || below2) && th.crystal) { // the Hollows: a face of stacked boulders
-        paintCaveTile(x, 'face', X, Y, r);
+      if ((below || below2) && th.kit) { // a face of stacked boulders, or tree trunks
+        th.kit.tile(x, 'face', X, Y, r, below);
         if (below) { x.fillStyle = '#100d18'; x.fillRect(X, Y + 15, 16, 1); }
         if (below2) { x.fillStyle = th.capEdge; x.fillRect(X, Y, 16, 1); }
       } else if (below || below2) { // brick wall face (2 tiles tall)
@@ -554,7 +557,7 @@ function paintLevel(L, r) {
         let near = false;
         for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (isFloor(tx + dx, ty + dy)) { near = true; break; }
         if (near) {
-          if (th.crystal) paintCaveTile(x, 'cap', X, Y, r); else { x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16); }
+          if (th.kit) th.kit.tile(x, 'cap', X, Y, r); else { x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16); }
           x.fillStyle = th.capEdge;
           if (isFloor(tx - 1, ty)) x.fillRect(X, Y, 1, 16);
           if (isFloor(tx + 1, ty)) x.fillRect(X + 15, Y, 1, 16);
@@ -594,8 +597,16 @@ function paintLevel(L, r) {
     }
     for (let i = 0; i < 4; i++) { const hx = Math.round(p.x + (r() - 0.5) * p.rx), hy = Math.round(p.y + (r() - 0.5) * p.ry); x.fillStyle = th.waterHi; x.fillRect(hx, hy, 2 + Math.floor(r() * 3), 1); }
   }
-  // deep water: darker, with a rim of foam
-  for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
+  // deep water: darker, with a rim of foam (deep.round: smooth banks, for streams that wind; otherwise by the tile)
+  const joined = !th.deep?.round ? [] : L.deep.flatMap((p, i) => { const q = L.deep[i + 1]; return q && q.room === p.room && Math.hypot(q.x - p.x, q.y - p.y) < 60 ? [0, 0.25, 0.5, 0.75].map(k => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, rx: p.rx, ry: p.ry })) : [p]; });
+  if (th.deep?.round) for (const [grow, pass] of [[3, 'dark'], [1.5, 'rim'], [0, 'a']]) for (const p of joined) {
+    const rx = p.rx + 5 + grow, ry = p.ry + 4 + grow;
+    for (let Y = Math.floor(p.y - ry); Y <= p.y + ry; Y++) for (let X = Math.floor(p.x - rx); X <= p.x + rx; X++) {
+      if (((X - p.x) / rx) ** 2 + ((Y - p.y) / ry) ** 2 > 1 + Math.sin(X * 0.4 + Y * 0.2) * 0.08 || tileAt(Math.floor(X / TILE), Math.floor(Y / TILE)) === T.WALL) continue;
+      const w = Math.sin(X * 0.23 + Math.sin(Y * 0.5) * 2) + Math.sin(Y * 0.9 + X * 0.05); px(X, Y, pass !== 'a' ? th.deep[pass] : w > 1.75 ? th.deep.rim : w > 0.9 ? th.deep.b : w < -1.5 ? th.deep.dark : th.deep.a);
+    }
+  }
+  else for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (L.deepT[ty * L.cols + tx]) {
     const X = tx * TILE, Y = ty * TILE, edge = (a, b) => !L.deepT[(ty + b) * L.cols + tx + a];
     const dp = th.deep || { a: '#14283a', b: '#162d40', dark: '#0e1c2a', rim: '#4f86a8', foam: '#9fd0ea' };
     x.fillStyle = (tx + ty) % 3 ? dp.a : dp.b; x.fillRect(X, Y, 16, 16);
@@ -605,8 +616,8 @@ function paintLevel(L, r) {
     if (edge(-1, 0)) x.fillRect(X, Y, 2, 16); if (edge(1, 0)) x.fillRect(X + 14, Y, 2, 16);
     x.fillStyle = dp.foam; if (edge(0, -1)) for (let i = 0; i < 16; i += 4) x.fillRect(X + i + Math.floor(r() * 2), Y, 2, 1);
   }
-  // cobwebs in room corners (crystals in the Hollows)
-  if (th.crystal) paintHollows(x, L, r, isFloor, TILE);
+  // cobwebs in room corners (crystals in the Hollows, leaves and flowers in the Gloamwood)
+  if (th.kit) th.kit.extras(x, L, r, isFloor, TILE);
   else for (const m of L.rooms) for (const [cx, cy, sx] of [[m.px0, m.py0, 1], [m.px1 - 1, m.py0, -1]]) if (r() < 0.6) {
     x.fillStyle = 'rgba(200,195,220,0.35)';
     for (let i = 0; i < 9; i++) { x.fillRect(cx + sx * i, cy, 1, 1); x.fillRect(cx, cy + i, 1, 1); x.fillRect(cx + sx * i, cy + i, 1, 1); }
@@ -685,7 +696,8 @@ export function enterHub(opts = {}) {
 // order (floors 3 and 6), then the final boss (floor 9). The other floors have an open portal room instead.
 export const FLOORS = 9, BOSS_EVERY = 3;
 // each dungeon's two minibosses (floors 3 and 6, in random order) and its final boss (floor 9)
-const BOSSES = { crypt: { minis: ['warden', 'hound'], final: 'golem' }, hollows: { minis: ['matriarch', 'gemcutter'], final: 'prismheart' } };
+const BOSSES = { crypt: { minis: ['warden', 'hound'], final: 'golem' }, hollows: { minis: ['matriarch', 'gemcutter'], final: 'prismheart' },
+  gloam: { minis: ['elderstag', 'briarwitch'], final: 'heartwood' } };
 const bosses = () => BOSSES[dungeon().key];
 export const isBossFloor = d => d >= FLOORS || d % BOSS_EVERY === 0;
 export const floorBoss = d => d >= FLOORS ? bosses().final : G.run ? G.run.order[Math.max(0, Math.floor(d / BOSS_EVERY) - 1)] : bosses().minis[0];
@@ -734,15 +746,20 @@ const POOL = [
   ['wraith', 4, 4, 9], ['lurker', 4, 4, 9], ['priest', 5, 5, 9],             // middle floors
   ['revenant', 6, 7, 9], ['gargoyle', 5, 7, 9], ['banshee', 5, 7, 9],        // deep floors
 ];
-export const poolHere = (d = G.depth) => (dungeon().key === "hollows" ? HOLLOWS_POOL : POOL).filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
+export const poolHere = (d = G.depth) => ({ hollows: HOLLOWS_POOL, gloam: GLOAM_POOL }[dungeon().key] || POOL).filter(e => Math.max(1, d) >= e[2] && Math.max(1, d) <= e[3]);
 // The Geode Hollows (hollows.js): shardlings come in packs of 3 like rats
 const HOLLOWS_POOL = [
   ['shardling', 1.5, 1, 5], ['glimspider', 2.5, 1, 6], ['delver', 2.5, 1, 7], ['glintmoth', 2, 1, 6], ['geode', 3, 1, 8],   // easy floors
   ['wisp', 3.5, 3, 9], ['sentinel', 5, 3, 9],                                                                            // middle floors
   ['geomancer', 5, 5, 9], ['prismknight', 6, 6, 9],                                                                     // deep floors
 ];
-const PACK = { rat: 3, shardling: 3 };
-const CAP = { priest: 1, banshee: 2, revenant: 2, geomancer: 1, prismknight: 2, sentinel: 2 }; // at most this many in one room
+// The Gloamwood (gloam.js): bramlings come in packs of 3 too
+const GLOAM_POOL = [
+  ['bramling', 1.5, 1, 6], ['gloomcap', 2.5, 1, 7], ['boughshot', 2.5, 1, 8], ['nightowl', 2.5, 1, 8], ['sower', 3, 1, 9], ['bushling', 3, 1, 9], // easy floors
+  ['stagknight', 5, 2, 9], ['mosshulk', 5, 4, 9], ['dryad', 5, 5, 9],                                                          // middle and deep floors
+];
+const PACK = { rat: 3, shardling: 3, bramling: 3 };
+const CAP = { priest: 1, banshee: 2, revenant: 2, geomancer: 1, prismknight: 2, sentinel: 2, sower: 2, bushling: 2, stagknight: 3, mosshulk: 2, dryad: 1 }; // at most this many in one room
 function buildWaves(m) {
   // How many monsters: set by the floor, so the crypt ramps up as you go down. Floor 1 opens with 3-5 in a small room;
   // by floor 9 a room holds 10-13 (and they're tougher kinds). Rooms deeper into a floor get a couple more, big rooms
@@ -790,6 +807,7 @@ function spawnWave(m, list) {
     }
     if (!ok && by) ({ x, y } = spotIn(m, by));
     taken.push({ x, y });
+    if (kind === 'bushling' && !it.elite) { const b = new Enemy(kind, x, y); b.y = Math.round(b.y); G.enemies.push(b); continue; } // (it was a bush all along: nothing gives it away)
     G.glyphs.push({ kind, x, y, t: -delay, spawned: false, elite: !!it.elite });
     delay += 0.12;
   }
@@ -849,6 +867,8 @@ export function teleport(k, x, y) {
   k.x = x; k.y = y; k.ivx = k.ivy = 0;
   if (k !== G.me && k.kid != null) { k.tpN = (k.tpN || 0) + 1; sendTo(k.kid, ['tp', x, y, k.tpN]); }
 }
+
+G.hopTo = (...a) => teleport(...a); // (fairy rings, gloam_rooms.js)
 
 export function updateRoom(dt) {
   const L = G.level, p = G.player;
@@ -1268,11 +1288,12 @@ export function thingsToDraw(cam) {
   if (!L) return out;
   for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.y, draw: c => drawThing(c, t) });
   hollowsThingsToDraw(out, (x, y, pad) => onScreen(x, y, cam, pad));
+  L.theme?.kit?.air?.(out, cam);
   return out;
 }
 function drawThing(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y);
-  if (G.level?.theme?.crystal && HOLLOW_THINGS[t.kind]) { HOLLOW_THINGS[t.kind](ctx, t, x, y); return; } // (crystal versions)
+  const own = G.level?.theme?.kit?.things[t.kind]; if (own) { own(ctx, t, x, y); return; } // (this dungeon's version of it)
   switch (t.kind) {
     case 'pillar': {
       ctx.fillStyle = OUT; ctx.fillRect(x - 8, y - 36, 16, 37);
@@ -1385,11 +1406,11 @@ export function levelLights(cam, flick) {
   const L = G.level, out = [];
   if (!L) return out;
   const th = L.theme || {};
-  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 120)) out.push([t.x, t.y, 110 + (th.crystal ? 0 : flick), 0.9, th.torch || '#ff8a3d', 0.2]);
+  for (const t of L.torches) if (onScreen(t.x, t.y, cam, 120)) out.push([t.x, t.y, 110 + (th.kit ? 0 : flick), 0.9, th.torch || '#ff8a3d', 0.2]);
   for (const t of L.things) {
     if (!onScreen(t.x, t.y, cam, 100)) continue;
-    if (t.kind === 'candle') out.push([t.x, t.y - 8, 56 + (th.crystal ? 0 : flick), 0.75, th.candle || '#ffb35c', 0.18]);
-    else if (th.crystal && (t.kind === 'pillar' || t.kind === 'bigpillar')) out.push([t.x, t.y - 20, t.kind === 'pillar' ? 50 : 80, 0.6, '#7fe8ff', 0.15]);
+    if (t.kind === 'candle') out.push([t.x, t.y - 8, 56 + (th.kit ? 0 : flick), 0.75, th.candle || '#ffb35c', 0.18]);
+    else if (th.kit?.pillarGlow && (t.kind === 'pillar' || t.kind === 'bigpillar')) out.push([t.x, t.y - 20, t.kind === 'pillar' ? 50 : 80, 0.6, th.kit.pillarGlow, 0.15]);
     else if (t.kind === 'statue') out.push([t.x, t.y - 24, 26, 0.5, '#7fe8ff', 0.2]);
     else if (t.kind === 'fountain') out.push([t.x, t.y - 12, t.used ? 40 : 80, 0.8, '#7fd6f0', t.used ? 0.1 : 0.3]);
     else if (t.kind === 'portal') out.push([t.x, t.y - 14, 70, 0.9, '#b77bff', 0.35]);
@@ -1397,6 +1418,7 @@ export function levelLights(cam, flick) {
     else if (t.kind === 'chest' && !t.opened) out.push([t.x, t.y - 5, 40, 0.8, t.dev ? '#7fd6f0' : '#ffe066', 0.2]);
     else if (SPECIAL[t.kind]?.light) { const l = SPECIAL[t.kind].light(t); if (l) out.push(l); }
   }
+  th.kit?.lights?.(L, out, (x, y) => onScreen(x, y, cam, 100));
   for (const m of L.rooms) if (m.locked) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
   return out;
 }
@@ -1474,7 +1496,7 @@ export function drawChest(ctx, c) {
 }
 
 export function drawTorch(ctx, t) {
-  if (G.level?.theme?.crystal) { drawSconce(ctx, t); return; }
+  if (G.level?.theme?.kit) { G.level.theme.kit.sconce(ctx, t); return; }
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
   const f = Math.floor(G.t * 9 + t.x) % 3;
   ctx.fillStyle = '#c23a1d'; ctx.fillRect(t.x - 2, t.y - 4, 5, 4);
@@ -1489,6 +1511,7 @@ export function drawTorch(ctx, t) {
 const PREVIEW = {
   crypt: { mons: [['skeleton', 70, 92], ['slime', 128, 104], ['ghost', 160, 80]], things: [['pillar', 2, 4], ['pillar', 11, 4], ['tomb', 6, 6], ['candle', 4, 7], ['candle', 10, 7]], pools: [[150, 118, 22, 8]] },
   hollows: { mons: [['glimspider', 66, 100], ['sentinel', 120, 96], ['wisp', 168, 78]], things: [['bigpillar', 1, 4], ['pillar', 11, 5], ['statue', 7, 4], ['candle', 4, 7], ['candle', 10, 7]], pools: [[96, 122, 30, 9]] },
+  gloam: { mons: [['stagknight', 118, 100], ['gloomcap', 66, 104], ['nightowl', 170, 84]], things: [['bigpillar', 1, 4], ['pillar', 11, 5], ['statue', 7, 4], ['candle', 4, 7], ['candle', 10, 7]], pools: [[96, 124, 30, 8]] },
 };
 const previews = {};
 export function dungeonPreview(key) {
@@ -1502,14 +1525,14 @@ export function dungeonPreview(key) {
   const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
   G.level = L;
   try {
-    x.drawImage(paintLevel(L, mulberry32(key === 'hollows' ? 11 : 5)), -16, -8);
+    x.drawImage(paintLevel(L, mulberry32(key === 'crypt' ? 5 : 11)), -16, -8);
     x.translate(-16, -8);
     for (const tx of [3, 7, 11]) drawTorch(x, { x: tx * TILE + 8, y: 3 * TILE - 22 });
     const draw = [];
     for (const [kind, tx, ty] of P.things) draw.push({ y: (ty + 1) * TILE, f: () => drawThing(x, kind === 'tomb' ? { kind, x: (tx + 1) * TILE, y: (ty + 1) * TILE - 1, seed: 0.4 } : kind === 'bigpillar' ? { kind, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, seed: 0.3 } : kind === 'candle' ? { kind, x: tx * TILE + 8, y: ty * TILE + 10, seed: 0.5 } : { kind, x: tx * TILE + 8, y: (ty + 1) * TILE - 1, seed: 0.6 }) });
     for (const [name, mx, my] of P.mons) { const im = S[name]; if (im) draw.push({ y: my, f: () => {
       x.globalAlpha = 0.35; x.fillStyle = '#000'; x.beginPath(); x.ellipse(mx, my, im.width * 0.4, 3, 0, 0, TAU); x.fill(); x.globalAlpha = 1;
-      const fly = name === 'wisp' || name === 'ghost' ? 10 : 0; x.drawImage(im, Math.round(mx - im.width / 2), Math.round(my - im.height - fly));
+      const fly = ['wisp', 'ghost', 'nightowl'].includes(name) ? 10 : 0; x.drawImage(im, Math.round(mx - im.width / 2), Math.round(my - im.height - fly));
     } }); }
     draw.sort((a, b) => a.y - b.y).forEach(d => d.f());
     x.setTransform(1, 0, 0, 1, 0, 0);

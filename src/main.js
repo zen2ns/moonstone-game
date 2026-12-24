@@ -4,7 +4,9 @@ import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
+import { buildGloamSprites } from './gloam_sprites.js';
 import './hollows.js';
+import './gloam.js';
 import { drawBossGround, drawBossOver, ultOn, PHASES } from './bossphases.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
@@ -54,7 +56,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites(); setDungeonPreview(dungeonPreview);
+buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites();
 startMaterials();
 initInventory();
@@ -658,7 +660,7 @@ function drawCursor() {
 // ---------------- HUD
 function updateHUD() {
   const c = CRYSTALS[G.crystal];
-  $('roominfo').textContent = G.depth ? `${dungeon().key === 'hollows' ? 'HOLLOWS' : 'CRYPT'} ${G.depth}/${FLOORS}` : 'WORKSHOP';
+  $('roominfo').textContent = G.depth ? `${{ crypt: 'CRYPT', hollows: 'HOLLOWS', gloam: 'GLOAMWOOD' }[dungeon().key]} ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
   $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');

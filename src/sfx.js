@@ -108,10 +108,10 @@ const last = {};
 const busy = (name, ms) => { const n = performance.now(); if (n - (last[name] || 0) < ms) return true; last[name] = n; return false; };
 const ok = () => !!ac && ac.state === 'running';
 
-const BONES = ['skeleton', 'archer', 'bulwark', 'priest', 'revenant', 'warden', 'hound'];
-const GOO = ['slime', 'slimelet', 'lurker'];
+const BONES = ['skeleton', 'archer', 'bulwark', 'priest', 'revenant', 'warden', 'hound', 'stagknight'];
+const GOO = ['slime', 'slimelet', 'lurker', 'gloomcap', 'sower', 'seedling', 'sapling'];
 const SPIRIT = ['ghost', 'wraith', 'banshee', 'shadow'];
-const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem', 'thrall'];
+const HEAVY = ['brute', 'gargoyle', 'mimic', 'golem', 'thrall', 'mosshulk', 'bushling', 'heartwood', 'heartroot', 'elderstag', 'briarwitch'];
 const CRYSTAL = ['shardling', 'geode', 'wisp', 'sentinel', 'prismknight', 'glintmoth', 'prismheart', 'prism'];
 
 export const sfx = {

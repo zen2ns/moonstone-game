@@ -42,6 +42,14 @@ export function accTick(p, dt) {
     p.potT = (p.potT ?? 2) - dt;
     if (p.potT <= 0) { const t = nearest(p, 150); if (t) { p.potT = 5; potion(p, t); } else p.potT = 0.5; }
   }
+  if (accHas('bloom')) { // Heartseed Amulet
+    p.bloomT = (p.bloomT ?? 3) - dt;
+    if (p.bloomT <= 0) {
+      const n = foesNear(p.x, p.y, 54).length;
+      if (n) { p.bloomT = 7; blast(p.x, p.y, 54, 16, 'venom', { kb: 160, shake: 1.2 }); ring(p.x, p.y, '#ffd23f', 6, 56, 0.4); spark(p.x, p.y, 8, '#8ac068', 18, 110, 0.6); p.heal(Math.min(12, 2 * n)); }
+      else p.bloomT = 0.5;
+    }
+  }
   if (accHas('cyclone')) { // Ring of the Four Winds
     p.cycT = (p.cycT ?? 3) - dt;
     if (p.cycT <= 0) {
@@ -105,16 +113,16 @@ export function accHit(p, e) {
   if (accHas('staticCharge') && (p.chargeN = (p.chargeN || 0) + 1) % 5 === 0) { lightning(e); strike(e, 18, 0, 1, 60, true, 0.3); } // Bottled Lightning
   if (accHas('tremor') && Math.random() < 0.15 && (p.tremorT || 0) < G.t) { p.tremorT = G.t + 0.6; blast(e.x, e.y, 30, 14, 'stone', { stun: 0.5, shake: 1.5 }); } // Idol of the Mountain King
 }
-function wispBolt(from, target) {
+function wispBolt(from, target, col = '#7fe8ff', dmg = 10) {
   sfx.chime?.();
   spell({ layer: 'air', x: from.x, y: from.y, update(dt) {
     if (target.dead) return false;
     const tx = target.x, ty = target.y - target.h / 2, d = Math.hypot(tx - this.x, ty - this.y);
-    if (d < 6) { strike(target, 10, tx - from.x, ty - from.y, 80, false); spark(tx, target.y, target.h / 2, '#c4f5ff', 8, 90); return false; }
+    if (d < 6) { strike(target, dmg, tx - from.x, ty - from.y, 80, false); spark(tx, target.y, target.h / 2, '#c4f5ff', 8, 90); return false; }
     const sp = 260 * dt; this.x += (tx - this.x) / d * sp; this.y += (ty - this.y) / d * sp;
-    if (Math.random() < 0.6) G.particles.push({ x: this.x, y: this.y + 8, z: 8, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: '#7fe8ff', size: 1 });
+    if (Math.random() < 0.6) G.particles.push({ x: this.x, y: this.y + 8, z: 8, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.2, max: 0.2, color: col, size: 1 });
     return this.t < 2;
-  }, draw(ctx) { ctx.fillStyle = '#7fe8ff'; ctx.fillRect(Math.round(this.x) - 2, Math.round(this.y) - 2, 4, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y) - 1, 2, 2); } });
+  }, draw(ctx) { ctx.fillStyle = col; ctx.fillRect(Math.round(this.x) - 2, Math.round(this.y) - 2, 4, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y) - 1, 2, 2); } });
 }
 
 // ---------------- abilities that react to something
@@ -123,6 +131,11 @@ export function accDash(p, phase) {
   if (phase === 'start' && accHas('tailwind')) { p.tailwindT = G.t + 2; spark(p.x, p.y, 6, '#eafffa', 6, 70); } // Zephyr Amulet
   if (!inFight()) return;
   if (phase === 'start' && accHas('galeDash')) { blast(p.x, p.y, 34, 8, 'gale', { kb: 380, shake: 0.8 }); } // Wings of the Gale
+  if (phase === 'start' && accHas('leafDash')) { // Cloak of Autumn
+    const x = p.x, y = p.y; let next = 0.05;
+    spell({ layer: 'air', life: 1.3, update() { if (this.t > next) { next += 0.32; for (const e of foesNear(x, y, 26)) strike(e, 7, e.x - x, e.y - y, 30, false); } return this.t < this.life; },
+      draw(ctx) { const k = Math.min(1, this.t * 6, (this.life - this.t) * 4); for (let i = 0; i < 12; i++) { const a = this.t * 8 + i * 1.7, r = (8 + (i * 7) % 18) * k; ctx.fillStyle = ['#ffc45a', '#e07a2a', '#a83a1a'][i % 3]; ctx.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y - 6 - (i * 5) % 14 + Math.sin(a) * r * 0.5), 3, 2); } } });
+  }
   if (phase === 'start' && accHas('featherStorm')) feathers(p);                                          // Seraph Wings
   if (phase === 'end' && accHas('wyrmDash')) blast(p.x, p.y, 36, 20, 'ember', { burn: 2.5, shake: 1.5 }); // Wings of the Wyrm
   if (phase === 'end' && accHas('quakeStep')) blast(p.x, p.y, 28, 10, 'stone', { stun: 0.6, kb: 150, shake: 1 }); // Granite Band
@@ -139,7 +152,13 @@ export function accDash(p, phase) {
   } });
 }
 // A kill.
-export function accKill(p) { if (accHas('royalGuard')) p.addGuard(6); }
+export function accKill(p) {
+  if (accHas('royalGuard')) p.addGuard(6);
+  if (accHas('fireflies') && inFight()) { // Firefly Lantern
+    const near = foesNear(p.x, p.y, 190).filter(e => !e.dead);
+    for (let i = 0; i < 3 && near.length; i++) wispBolt({ x: p.x + rand(-14, 14), y: p.y - 14 + rand(-8, 8) }, near[i % near.length], '#ffe066', 9);
+  }
+}
 // About to be hit: Stoneskin blocks one hit after 4 quiet seconds. Returns true if the hit is stopped.
 export function accBlock(p) {
   if (!accHas('stoneskin') || (p.sinceHit || 0) < 4) return false;

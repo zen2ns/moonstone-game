@@ -1,7 +1,8 @@
 // The dungeons you can go down into from the Workshop portal (F at the portal opens a menu to pick one).
 // Each run remembers its dungeon in G.run.dungeon (joined players get it with the floor).
 //   tierBase: how tough floor 1 is (G.tier, state.js). The Flooded Crypt goes from tier 1 to 3 over its nine
-//   floors (Common to Rare gear); the Geode Hollows picks up where it ends and goes from 3 to 5 (Rare to Epic).
+//   floors (Common to Rare gear); the Geode Hollows picks up where it ends and goes from 3 to 5 (Rare to Epic);
+//   the Gloamwood goes from 5 to 7 (Epic, with a small chance of Legendary).
 // The monsters, bosses and look of each dungeon are in room.js (POOLS, BOSSES, THEMES).
 import { G } from './state.js';
 
@@ -15,6 +16,11 @@ export const DUNGEONS = {
     key: 'hollows', name: 'GEODE HOLLOWS', rank: 'C', tierBase: 3, gear: 'RARE - EPIC GEAR', color: '#7fe8ff', ring: ['#1d4a7a', '#7fe8ff', '#e0fbff'],
     blurb: 'Deep caves of glowing crystal. Everything down here glitters, and most of it bites.',
     cleared: 'HOLLOWS CLEARED', fallen: 'The Prism Heart has shattered.',
+  },
+  gloam: {
+    key: 'gloam', name: 'THE GLOAMWOOD', rank: 'B', tierBase: 5, gear: 'EPIC - LEGENDARY GEAR', color: '#8ff0b0', ring: ['#1d4a34', '#5fe08a', '#f0ffd0'],
+    blurb: 'An old forest that never stopped growing. The trees move when you look away.',
+    cleared: 'GLOAMWOOD CLEARED', fallen: 'The Heartwood has gone quiet.',
   },
 };
 export const DUNGEON_KEYS = Object.keys(DUNGEONS);

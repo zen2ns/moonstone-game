@@ -14,6 +14,8 @@ export const HELM_PAL = {
   flame_crown: { 1: '#4e3a3c', 2: '#73585a', 3: '#2a1e20', 4: '#a8865e', 0: '#6e5236', 5: '#9a6a1a', 6: '#e0b84a', 7: '#f07a2a', 8: '#ffd98a', 9: '#ff4a1a', k: '#120a08' },
   storm_helm:  { 1: '#4a5274', 2: '#6a76a0', 3: '#2c3148', 5: '#a3861d', 6: '#e0b84a', 8: '#fff3b0', X: '#f2d43a', 9: '#ffffff', k: '#0a0c18' },
   wolf_hood:   { 1: '#8a8f9c', 2: '#b8bdc8', 3: '#555a68', 4: '#f2ecd8', 5: '#1a1418', 6: '#c8a888', 7: '#e0b84a' },
+  stag_helm:   { 1: '#4a7a62', 2: '#8fc0a0', 3: '#2a4a3c', 4: '#f0e2c0', 5: '#b89a68', 6: '#5fa04a', X: '#8ff0b0', k: '#08120e' },
+  grove_crown: { 1: '#7a5a3c', 2: '#a8845a', 3: '#4a3222', 4: '#5fa04a', 5: '#8ac068', 6: '#3a6a30', 7: '#ffd23f', X: '#ffe98a', 9: '#fff6cc', k: '#0c0804' },
   plague_mask: { 1: '#2a2433', 2: '#3e3650', 3: '#17121f', 4: '#d9cfb4', 5: '#a8987a', 6: '#86d84a', 7: '#7a5a3a', 8: '#4a3a2a', X: '#e0ffc0' },
   bone_skull:  { 1: '#e8dfc8', 2: '#fff8e6', 3: '#a89a7c', 4: '#8a7658', 5: '#4a3e30', 6: '#3fe0c0', k: '#0d0a12' },
   ronin_kabuto: { 1: '#9a2a2a', 2: '#c84a3a', 3: '#5a1414', 4: '#2a2228', 6: '#e0b84a', 8: '#3a3540', 9: '#fff3b0', k: '#0d0a12' },
@@ -27,6 +29,8 @@ const FX_COL = {
   flame_crown: ['#ff4a1a', '#f07a2a', '#ffd98a'],
   storm_helm:  ['#fff3b0', '#f2d43a', '#ffffff'],
   wolf_hood:   ['#e0b84a', '#fff3c4', '#e0b84a'],
+  stag_helm:   ['#8ff0b0', '#eafff0', '#8ff0b0'],
+  grove_crown: ['#ffd23f', '#fff6cc', '#8ac068'],
   plague_mask: ['#86d84a', '#c4ff8a', '#4f9a2a'],
   void_crown:  ['#c48cff', '#e2c8ff', '#ffffff'],
   bone_skull:  ['#1a8a78', '#3fe0c0', '#c8fff0'],
@@ -34,7 +38,7 @@ const FX_COL = {
   diver_helm:  ['#bff4ff', '#ffffff', '#5fe8d8'],
 };
 
-const SIZE = { frost_crown: [3, 10], flame_crown: [4, 10], storm_helm: [6, 9], wolf_hood: [3, 5], plague_mask: [4, 5], void_crown: [5, 9], bone_skull: [5, 5], ronin_kabuto: [4, 7], diver_helm: [3, 4] }; // [side padding, room on top]
+const SIZE = { stag_helm: [7, 10], grove_crown: [6, 12], frost_crown: [3, 10], flame_crown: [4, 10], storm_helm: [6, 9], wolf_hood: [3, 5], plague_mask: [4, 5], void_crown: [5, 9], bone_skull: [5, 5], ronin_kabuto: [4, 7], diver_helm: [3, 4] }; // [side padding, room on top]
 export const GRAND_HELMS = Object.keys(SIZE);
 
 export function grandHelm(view, key) {
@@ -186,6 +190,25 @@ export function grandHelm(view, key) {
       P(10, 3, '7'); A(10, 3, 'glint');
     }
     if (back) { ear(1, false); ear(1, true); for (let y = 2; y <= 11; y++) P(7.5, y, '3'); }
+  }
+
+  if (key === 'stag_helm') {
+    // STAG KNIGHT: green steel with a narrow visor, a collar of leaves, and a wide pair of antlers
+    dome(metal);
+    if (front) { for (let x = 3; x <= 12; x++) P(x, 7, eyes.includes(x) ? 'X' : 'k'); for (let y = 8; y <= 12; y++) P(7.5, y, '3'); for (const x of [5, 10]) for (const y of [10, 12]) P(x, y, 'k'); }
+    if (side) { for (let x = 9; x <= 15; x++) P(x, 7, x === 13 ? 'X' : 'k'); for (const x of [11, 13]) for (const y of [10, 12]) P(x, y, 'k'); }
+    for (let x = 1; x <= 14; x += 2) if (get(x, 13) !== '.' || inDome(x, 12)) P(x, 12, '6');
+    const antler = (bx, d, big) => { line([[bx, 2], [bx + d * 2, -1], [bx + d * 5, -3], [bx + d * 6, -7]], '4', '5'); line([[bx + d * 2, -1], [bx + d * 1, -5]], '4'); line([[bx + d * 5, -3], [bx + d * 3, -7]], '4'); if (big) line([[bx + d * 5, -3], [bx + d * 8, -4]], '4'); A(bx + d * 6, -8, 'twinkle'); };
+    if (side) { antler(6, -1, true); antler(9, -0.6, false); } else { antler(3, -1, true); antler(12, 1, true); }
+  }
+
+  if (key === 'grove_crown') {
+    // CROWN OF THE WOOD: a helm of bark, glowing from inside, with a little tree growing out of it
+    dome((x, y) => ((x * 3 + (y >> 1)) % 5 === 0 ? '3' : y >= 11 || x >= 13 ? '3' : (x * 3 + (y >> 1)) % 5 === 1 ? '2' : '1'));
+    if (front) { for (const x of [5, 10]) { P(x - 1, 7, 'k'); P(x, 7, 'X'); P(x + 1, 7, 'k'); P(x, 8, '7'); P(x - 1, 8, 'k'); P(x + 1, 8, 'k'); } line([[7.5, 3], [7, 5], [8, 6]], '7'); line([[6, 11], [9, 11]], 'k'); }
+    if (side) { P(12, 7, 'k'); P(13, 7, 'X'); P(14, 7, 'k'); P(13, 8, '7'); line([[8, 3], [9, 5]], '7'); }
+    for (const [x, h, l] of side ? [[3, 7, -5], [7, 9, -4], [11, 6, -1]] : [[2, 6, -4], [5, 9, -2], [10, 9, 2], [13, 6, 4]]) { spike(x, h, l, 2.4, ['2', '1', '3'], 'glint'); const tx = x + l, y = ty(x) + 1 - h; for (const [a, b, c] of [[-2, 1, '6'], [-1, 0, '4'], [0, -1, '5'], [1, 0, '4'], [2, 1, '6'], [0, 1, '4'], [-1, 2, '6'], [1, 2, '4']]) P(tx + a, y + b, c); P(tx, y, '7'); }
+    for (let x = 1; x <= 14; x++) if (x % 2) P(x, ty(x) + 1, '4'); else P(x, ty(x) + 2, '6');
   }
 
   if (key === 'plague_mask') {

@@ -6,6 +6,7 @@
 //   workshop - the Workshop: a warm strummed guitar, bass, shaker and a flute tune (F major)
 //   dungeon  - the crypt: a low drone, a slow cello, distant taiko and eerie bells (A phrygian)
 //   hollows  - the Geode Hollows: crystal bells, a soft choir and drips over a deep drone (E dorian)
+//   gloam    - the Gloamwood: a harp, a cello and a flute among old trees, a horn far away (B minor)
 //   shadow   - a shadow is loose: a heartbeat, pulsing low strings and a dissonant choir (C# minor)
 //   boss     - boss fights: driving taiko, a bass ostinato, brass stabs and a brass lead (E minor)
 // audioTick() (called every frame from main.js) picks the track and plays your footsteps.
@@ -176,6 +177,28 @@ const SONGS = {
       I.flute(at(b, bt), m, at(0, d) * 0.9, 0.08, { rev: 0.8 });
   } },
 
+  // the Gloamwood: a slow waltzing harp under old trees, a low horn far off, a cello and a flute answering each other (B minor)
+  gloam: { bpm: 84, bars: 16, verb: 4, wet: 0.5, score(I, at) {
+    I.pad(at(0, 0), [35, 42, 47], at(16, 0), 0.22, { cut: 420, a: 2.5, r: 2.5, rev: 0.4 });
+    const ch = [[47, 54, 59, 62], [43, 50, 55, 59], [50, 57, 62, 66], [45, 52, 57, 61], [47, 54, 59, 62], [40, 52, 55, 59], [43, 50, 59, 62], [42, 49, 54, 58]];
+    ch.forEach((c, i) => {
+      const b = i * 2; I.pad(at(b, 0), c.slice(1), at(2, 0), 0.09, { cut: 800, a: 1.4, r: 1.6 });
+      I.cello(at(b, 0), c[0], at(2, 0) - 0.3, 0.13, { cut: 700 });
+      for (let k = 0; k < 16; k++) if (![5, 7, 13].includes(k)) I.pluck(at(b, k / 2), c[[0, 1, 2, 3, 2, 3, 1, 2][k % 8]] + (k % 8 > 2 ? 12 : 0), (k % 4 ? 0.09 : 0.14) * (0.8 + Math.random() * 0.4), { d: 2.2, bright: 2200, rev: 0.6 });
+      if (i % 2 === 0) I.choir(at(b + 1, 0), [c[1], c[2]], at(1, 0), 0.08, { a: 1.2 });
+    });
+    for (let b = 0; b < 16; b++) {
+      I.taiko(at(b, 0), b < 4 ? 0.14 : 0.26, { f: 52, d: 1, rev: 0.6 }); if (b >= 4) { I.taiko(at(b, 1.5), 0.1, { f: 64, d: 0.5, rev: 0.6 }); I.taiko(at(b, 2.5), 0.15, { f: 58, d: 0.7, rev: 0.6 }); }
+      if (b >= 8) for (let k = 0; k < 8; k++) I.shaker(at(b, k / 2), k % 2 ? 0.045 : 0.02);
+      if (b % 4 === 1) { I.bell(at(b, 2.5), 95, 0.03, { d: 1, ratio: 2, idx: 0.6, rev: 0.9 }); I.bell(at(b, 2.75), 90, 0.03, { d: 1.2, ratio: 2, idx: 0.6, rev: 0.9 }); } // a night bird
+    }
+    for (const b of [0, 7, 12]) I.wind(at(b, 0), at(3, 0), 0.1);
+    for (const [b, bt, m, d] of [[2, 0, 66, 2], [2, 2, 62, 1], [2, 3, 64, 1], [3, 0, 66, 4], [4, 0, 74, 2], [4, 2, 73, 1], [4, 3, 69, 1], [5, 0, 66, 3], [6, 0, 69, 2], [6, 2, 64, 2], [7, 0, 61, 3],
+      [8, 0, 71, 1.5], [8, 1.5, 73, 0.5], [8, 2, 74, 2], [9, 0, 78, 2], [9, 2, 76, 1], [9, 3, 74, 1], [10, 0, 76, 2], [10, 2, 71, 2], [11, 0, 67, 3], [12, 0, 74, 1.5], [12, 1.5, 73, 0.5], [12, 2, 71, 2], [13, 0, 67, 2], [13, 2, 71, 2], [14, 0, 70, 3], [14, 3, 73, 1], [15, 0, 66, 3]])
+      I.flute(at(b, bt), m, at(0, d) * 0.92, 0.1, { rev: 0.7 });
+    for (const [b, m, d] of [[4, 47, 3], [8, 47, 2], [12, 43, 3]]) I.brass(at(b, 0), [m, m + 7], at(0, d), 0.12, { peak: 700 }); // a hunting horn, far away
+  } },
+
   shadow: { bpm: 116, bars: 16, verb: 2.6, wet: 0.4, score(I, at) {
     const chords = [[61, 64, 67], [62, 65, 69], [61, 64, 68], [60, 64, 67]];
     for (let b = 0; b < 16; b++) {
@@ -293,7 +316,7 @@ export function musicFor() {
   if (!G.depth) return 'workshop';
   if (G.enemies.some(e => e.boss && !e.dead)) return 'boss';
   if (G.enemies.some(e => e.kind === 'shadow' && !e.dead)) return 'shadow';
-  return G.run?.dungeon === 'hollows' ? 'hollows' : 'dungeon';
+  return { hollows: 'hollows', gloam: 'gloam' }[G.run?.dungeon] || 'dungeon';
 }
 
 let stepD = 0, px = null, py = 0;

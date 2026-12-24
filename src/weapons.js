@@ -317,6 +317,12 @@ const VARIANTS = {
     innate: { crit: 0.25, knives: 3, lungeDist: 0.5, dashStrike: 0.6, execute: 0.4 },
   }),
 
+  thornfangs: variant('dagger', {
+    name: 'Thornfangs', rarity: 3, sprite: 'thornfangs', from: 'venom_kris', from2: 'shadow_fangs', element: 'venom',
+    lore: 'Two thorns from the Briar Witch. They are still growing.',
+    innate: { poison: 4, plague: 8, corrode: 0.4, bleed: 3, lungeDist: 0.4, crit: 0.15 },
+  }),
+
   // ---- shield
   tower_shield: variant('shield', {
     name: 'Tower Shield', rarity: 1, sprite: 'tower_shield', from: 'shield',
@@ -386,6 +392,11 @@ const VARIANTS = {
     lore: 'Stone and crystal, ripped from the cave wall.',
     innate: { quake: 10, fissure: 4, guardOnHit: 1 },
   }),
+  puffcap_maul: variant('hammer', {
+    name: 'Puffcap Maul', rarity: 2, sprite: 'puffcap_maul', from: 'iron_maul', element: 'venom',
+    lore: 'A giant toadstool on a stick. Hold your breath.',
+    innate: { poison: 3, plague: 5, quake: 6 },
+  }),
   thunder_hammer: variant('hammer', {
     name: 'Thunder Hammer', rarity: 3, sprite: 'thunder_hammer', from: 'geode_crusher', element: 'storm',
     lore: 'Every smash is a thunderclap.',
@@ -416,6 +427,12 @@ const VARIANTS = {
     ] },
     alt: { type: 'charge', max: 1.0, release: 'shot', make: k => ({ dmg: Math.round(18 + 36 * k), speed: 420 + 260 * k, pierce: k >= 1 ? 8 : 2, kb: 200 + 200 * k, power: k >= 1 }) },
     innate: { crit: 0.15 },
+  }),
+  briar_bow: variant('bow', {
+    name: 'Briar Bow', rarity: 3, sprite: 'briar_bow', from: 'frost_bow', from2: 'arbalest', element: 'venom',
+    lore: 'Grown, not carved. Its arrows take root.',
+    info: { primary: 'Arrows burst into brambles that hold on: they hurt and slow whatever is close by' },
+    innate: { poison: 4, corrode: 0.3, multi: 1, pierce: 1 },
   }),
   moonbow: variant('bow', {
     name: 'Moonbow', rarity: 3, sprite: 'moonbow', from: 'frost_bow', element: 'moon',
@@ -456,6 +473,11 @@ const VARIANTS = {
     info: { primary: '3-hit combo: thrust, thrust, a full spin with the axe that hooks enemies in' },
     mod: (s, i) => (i === 2 ? { ...s, arc: PI, spin: true, active: 0.18, kb: -160 } : s),
     innate: { bleed: 3, hook: 0.5, kb: 0.2 },
+  }),
+  antler_lance: variant('spear', {
+    name: 'Antler Lance', rarity: 2, sprite: 'antler_lance', from: 'war_pike',
+    lore: 'Made for charging. So charge.',
+    innate: { dashStrike: 0.7, thrustRange: 0.2, bleed: 3, kb: 0.2 },
   }),
   dragon_lance: variant('spear', {
     name: 'Dragon Lance', rarity: 3, sprite: 'dragon_lance', from: 'trident', from2: 'halberd', element: 'ember',

@@ -25,7 +25,7 @@ const pal = k => (PALS ||= {
 // Which trail each weapon leaves ('glint' = its crystal color with a bright star at the blade tip).
 export const STYLE = {
   twin_blades: 'glint', jade_scimitar: 'venom', frostbrand: 'frost', ember_saber: 'ember', moonblade: 'moon', ember_rime: 'ember',
-  fang_knives: 'blood', venom_kris: 'venom', shadow_fangs: 'void',
+  fang_knives: 'blood', venom_kris: 'venom', shadow_fangs: 'void', thornfangs: 'venom', puffcap_maul: 'venom', antler_lance: 'glint',
   claymore: 'glint', obsidian_cleaver: 'stone', dragonfang: 'ember', crimson_godslayer: 'crimson',
   iron_maul: 'glint', geode_crusher: 'stone', thunder_hammer: 'storm',
   war_pike: 'glint', trident: 'frost', halberd: 'blood', dragon_lance: 'ember',
@@ -59,6 +59,12 @@ function arrowHit0(look, x, y, dmg, power, e0) {
     for (const e of enemiesIn(x, y, 16 * big)) if (!e.dead) chill(e, 1.5);
   }
   if (look === 'arbalest') { spark(x, y, 6, '#eef1f8', 10, 150, 0.3); spark(x, y, 6, '#ffd34a', 4, 120, 0.2); ring(x, y, '#c8ccd8', 2, 10 * big, 0.15); }
+  if (look === 'briar_bow') { // brambles spring up where it lands
+    ring(x, y, '#8ac068', 2, 18 * big, 0.25); spark(x, y, 5, '#f0708c', 5, 70, 0.4); around(18 * big, dmg * 0.25, 0);
+    const n = big > 1 ? 7 : 5, R0 = 18 * big, a0 = rand(0, TAU); let tick = 0.4;
+    spell({ layer: 'ground', life: 1.6, update(dt) { tick -= dt; if (tick <= 0) { tick = 0.4; for (const e of enemiesIn(x, y, R0)) if (!e.dead && !e.prop) { P.hitEnemy(e, Math.max(1, Math.round(dmg * 0.1)), 0, 1, 0, false, 0); chill(e, 0.5); } } return this.t < this.life; },
+      draw(ctx) { const k = Math.min(1, this.t * 6, (this.life - this.t) * 5); for (let i = 0; i < n; i++) { const a = a0 + i * TAU / n, d = i ? R0 * 0.6 : 0, X = Math.round(x + Math.cos(a) * d), Y = Math.round(y + Math.sin(a) * d * 0.6), H = Math.round((8 + (i * 5) % 5) * k); ctx.fillStyle = '#14101c'; ctx.fillRect(X - 2, Y - H, 4, H + 1); ctx.fillStyle = '#6a8a48'; ctx.fillRect(X - 1, Y - H + 1, 2, H - 1); ctx.fillStyle = '#e8f0c8'; ctx.fillRect(X - 1, Y - H, 1, 2); if (i % 2) { ctx.fillStyle = '#f0708c'; ctx.fillRect(X, Y - H - 1, 2, 2); } } } });
+  }
   if (look === 'moonbow') { // a pulse of moonlight
     ring(x, y, '#b9b2ff', 2, 15 * big, 0.3); ring(x, y, '#f1efff', 1, 9 * big, 0.2); spark(x, y, 8, '#f1efff', 8, 90, 0.45);
     around(15 * big, dmg * 0.3, 50);

@@ -190,6 +190,51 @@ const PHASES = {
       const f = falling(B, 3, 12.4); return { hz: [...hz, ...f.hz], end: f.end };
     } },
   ],
+  // ---- The Elder Stag (miniboss)
+  elderstag: [
+    { at: 0.7, name: 'STAMPEDE', look: 'stag', away: true, make({ R, hard }) { // the herd comes through from two sides at once: find the square where both miss
+      const hz = [], n = 5 + hard; let t = LATE, r = 2, c = 3;
+      for (let i = 0; i < n; i++) {
+        r = clamp(r + pick([-1, 1]), 0, 5); c = clamp(c + pick([-2, -1, 1, 2]), 0, 6); const near = [r, r < 5 ? r + 1 : r - 1];
+        hz.push(lanes(R, 'x', 6, i < 2 ? near : [r], t, { warn: 1.15, live: 0.9, d: 22 })); if (i) hz.push(lanes(R, 'y', 8, [c, c + 1], t + 0.55, { warn: 1.15, live: 0.75, d: 22 })); t += i ? 2.25 - hard * 0.1 : 1.6;
+      }
+      return { hz, end: t + 4.4, tick(e, t2, was) { // then the old one himself, straight through you, again and again
+        if (every(t2, was, t + 0.4, 0.85) && t2 < t + 3.2) for (const k of alive()) { const a = +rand(0, Math.PI).toFixed(2); e.hzd.push({ k: 'bars', a, step: 900, off: Math.round(-(k.x - R.cx) * Math.sin(a) + (k.y - R.cy) * Math.cos(a)), wide: 48, warn: 0.8, live: 0.28, t0: +t2.toFixed(2), d: 24 }); }
+      } };
+    } },
+    { at: 0.35, name: 'THE HERD', look: 'stag', make({ R, hard }) {
+      return { hz: [], adds: ['stagknight', 'bramling', 'bramling', 'bramling', 'nightowl', ...(hard > 2 ? ['stagknight'] : [])],
+        tick(e, t, was) { if (every(t, was, 3, 4)) { const g = rand(0, TAU); e.hzd.push({ k: 'ring', x: R.cx, y: R.cy, sp: 105, gaps: [g, g + Math.PI], half: 0.6, warn: 0.6, t0: +t.toFixed(2), d: 15 }); } } };
+    } },
+  ],
+  // ---- The Briar Witch (miniboss)
+  briarwitch: [
+    { at: 0.7, name: 'BRIAR MAZE', look: 'briar', make({ R, hard }) { // brambles close in from the walls while hedges of thorns tear across what's left
+      const hz = [{ k: 'edge', t0: 0.6, warn: 1.4, dur: 8, min: 0.86, d: 9 }]; let t = LATE + 0.4;
+      for (let i = 0; i < 7 + hard; i++) { hz.push({ k: 'bars', a: [0.78, -0.78, 0, Math.PI / 2, 0.4, -0.4, 1.2, -1.2, 0.78, 0][i], step: 70, off: Math.round(rand(0, 70)), wide: 30, warn: 1, live: 0.3, t0: +t.toFixed(2), d: 21 }); if (i % 3 === 2) hz.push({ k: 'shots', x: R.cx, y: R.cy, n: 11, a0: rand(0, 1), sp: 84, warn: 0.6, t0: +(t + 0.35).toFixed(2), d: 13 }); t += 1.28 - hard * 0.05; }
+      const s = safeSpot(R, [R.cx, R.cy], 50, 90); hz.push({ k: 'safe', spots: [[...s, 32]], t0: +(t + 0.3).toFixed(2), warn: 2.2, d: 34 }); return { hz, end: t + 3.4 };
+    } },
+    { at: 0.35, name: 'HER GARDEN', look: 'briar', make({ hard }) { // everything she planted comes up at once
+      return { hz: [], adds: ['sapling', 'sapling', 'sapling', 'seedling', 'seedling', 'seedling', 'gloomcap', ...(hard > 2 ? ['gloomcap'] : [])], tick(e, t, was) { if (every(t, was, 2.6, 2.6)) atKnights(e, { warn: 0.95 }); } };
+    } },
+  ],
+  // ---- The Heartwood (final boss; its two rings of heart-roots come in between)
+  heartwood: [
+    { at: 0.85, name: 'THE FOREST WALKS', look: 'wood', make({ R, hard }) { // hedges march across the room from two directions: be where the gaps cross
+      const n = 6 + Math.min(2, hard), hz = [], gy = wander(n, R.y0 + 44, R.y1 - 44, 70), gx = wander(n, R.x0 + 70, R.x1 - 70, 90); let t = LATE;
+      for (let i = 0; i < n; i++) { hz.push({ k: 'wall', ax: 'x', s: i % 2 ? -1 : 1, gap: Math.round(gy[i]), half: 31, sp: 118, warn: 0.8, t0: +t.toFixed(2), d: 22 }); if (i > 1) hz.push({ k: 'wall', ax: 'y', s: i % 4 < 2 ? 1 : -1, gap: Math.round(gx[i]), half: 40, sp: 78, warn: 0.8, t0: +(t + 0.5).toFixed(2), d: 22 }); t += i > 1 ? 2.35 : 1.8; }
+      return { hz, end: t + 2.4 };
+    } },
+    { at: 0.5, name: 'THE WOOD ANSWERS', look: 'wood', make({ R }) {
+      return { hz: [], adds: ['stagknight', 'dryad', 'boughshot', 'boughshot', 'bramling', 'bramling', 'bramling'],
+        tick(e, t, was) { if (every(t, was, 3, 4.4)) e.hzd.push({ k: 'shots', x: R.cx, y: R.cy, n: 13, a0: rand(0, 1), sp: 80, warn: 0.7, t0: +t.toFixed(2), d: 14 }); if (every(t, was, 5, 4.4)) atKnights(e, { warn: 1 }); } };
+    } },
+    { at: 0.17, name: 'LAST LEAVES', look: 'leaf', make(B) { // its branches turn, its leaves fall in rings, and then the whole canopy comes down
+      const { R } = B, hz = [{ k: 'spin', x: R.cx, y: R.cy, n: 3, a0: rand(0, TAU), w: 0.52 * sgn(), warn: 1.5, live: 11.5, flip: 5.6, t0: 0.6, d: 20 }];
+      for (let i = 0; i < 4; i++) { const g = rand(0, TAU); hz.push({ k: 'ring', x: R.cx, y: R.cy, sp: 92, gaps: [g, g + TAU / 3, g + 2 * TAU / 3], half: 0.55, warn: 0.6, t0: 3 + i * 2.4, d: 15 }); }
+      const f = falling(B, 4, 13.4); return { hz: [...hz, ...f.hz], end: f.end };
+    } },
+  ],
 };
 // The whole room is hit, again and again: only the marked spots are safe, fewer of them each time.
 function falling({ R }, n, from = 1) {
@@ -230,10 +275,10 @@ G.bossUlt = (e, dt) => { // called every frame for a boss. true = it's in a phas
   start(e, p); return true;
 };
 function start(e, p) {
-  const r = rt(e), R = roomOf(e), hard = (G.depth >= 6 ? 1 : 0) + (G.tierBase > 1 ? 1 : 0);
+  const r = rt(e), R = roomOf(e), hard = (G.depth >= 6 ? 1 : 0) + (G.tierBase > 1 ? 1 : 0) + (G.tierBase > 4 ? 1 : 0);
   r.n++; r.def = p; r.was = 0; r.hit = new Map(); r.from = [e.x, e.y]; r.R = R; r.spawned = false; r.fly = !!ENEMY_DEFS[e.kind].fly;
   // whatever it was doing is over
-  for (const f of ['waves', 'fires', 'rocks', 'quakes', 'spikes', 'dyn', 'rings', 'mines']) if (Array.isArray(e[f])) e[f] = [];
+  for (const f of ['waves', 'fires', 'rocks', 'quakes', 'spikes', 'dyn', 'rings', 'mines', 'seeds', 'fruit']) if (Array.isArray(e[f])) e[f] = [];
   e.beamEnd = null; e.beam = null; if (e.kind === 'prismheart') e.beams = []; G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
   e.stun = 0; e.frozen = 0; e.ivx = e.ivy = 0; e.alpha = 1; e.fly = true;
   e.ult = p.look; e.inv = true; e.setState('ult');
@@ -251,7 +296,7 @@ function run(e) {
     e.z = t < land ? k * 190 : (1 - down) * 190; e.alpha = t < land ? 1 - k : 1;
     if (t >= land && was < land) { const n = alive()[0]; if (n) { const s = near(R, n); r.from = s; } }
     if (t >= land) { [e.x, e.y] = r.from; if (down >= 1 && !r.landed) { r.landed = true; sfx.slam(); shake(8); hitstop(0.06); dust(e.x, e.y, 24, '#6a6478'); ring(e.x, e.y, '#ffffff', 6, 60, 0.4); } }
-  } else e.z = z0 + Math.sin(k * Math.PI) * 34;
+  } else e.z = ENEMY_DEFS[e.kind].rooted ? 0 : z0 + Math.sin(k * Math.PI) * 34;
 
   for (const h of e.hz) hazard(e, h, t, was, R, r);
   for (const h of e.hzd) hazard(e, h, t, was, R, r);
@@ -306,6 +351,7 @@ function source(h, k, t, R) { // where the hit comes from (which way you're thro
 const LOOK = {
   water: { l: '#d8f6ff', m: '#4fb8e0', d: '#1d5a80' }, ghost: { l: '#e8fbff', m: '#7fe8ff', d: '#2f7f9f' }, stone: { l: '#ffe9a8', m: '#ff8a3a', d: '#8a2f18' }, moon: { l: '#fff0ff', m: '#d08aff', d: '#5a2c9a' },
   web: { l: '#ffffff', m: '#e8ccff', d: '#7a4ab0' }, mine: { l: '#fff0b0', m: '#ffb347', d: '#8a4a1a' }, prism: { l: '#ffffff', m: '#ff9ad0', d: '#93306a' },
+  stag: { l: '#f4fff0', m: '#8fe0b0', d: '#2a6a50' }, wood: { l: '#d8f0a8', m: '#5a9a4a', d: '#2a4a2a' }, briar: { l: '#ffdce4', m: '#f0708c', d: '#7a2a44' }, leaf: { l: '#fff0b0', m: '#f0a03a', d: '#8a4a1a' },
 };
 const RED = '#ff3a2a', RED2 = '#ff6a4a';
 const box = (c, x, y, w, h) => c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -411,8 +457,8 @@ const OVER = {
       const [bx, by, w, t] = rowBox(h, i, R), x = h.ax === 'x' ? p : bx + w / 2, y = (h.ax === 'x' ? by + t / 2 : p) + 6, s = h.s, bob = Math.floor(G.t * 18) % 2;
       if (cart) { c.fillStyle = OUT; box(c, x - 16, y - 19 - bob, 32, 18); c.fillStyle = '#5a5066'; box(c, x - 15, y - 17 - bob, 30, 15); c.fillStyle = '#7a7090'; box(c, x - 15, y - 17 - bob, 30, 2); c.fillStyle = '#7fe8ff'; for (const o of [-9, -2, 6]) box(c, x + o, y - 22 - bob, 4, 5); c.fillStyle = OUT; box(c, x - 12, y - 4, 7, 6); box(c, x + 5, y - 4, 7, 6); c.fillStyle = '#ffd34a'; box(c, x - s * 18, y - 2 + bob, 3, 2); }
       else if (h.ax === 'x') { // a ghost hound, running
-        for (let g = 2; g >= 0; g--) { c.globalAlpha = [0.95, 0.4, 0.2][g]; const X = x - s * g * 12; c.fillStyle = L.d; box(c, X - 14, y - 16, 26, 11); c.fillStyle = L.m; box(c, X - 13, y - 15, 24, 8); box(c, X + (s > 0 ? 9 : -17), y - 20, 10, 9); for (let q = 0; q < 4; q++) box(c, X - 12 + q * 7, y - 6 + (Math.floor(G.t * 16 + q) % 2), 3, 6); c.fillStyle = L.l; box(c, X + (s > 0 ? 14 : -15), y - 18, 2, 2); }
-      } else for (let g = 2; g >= 0; g--) { c.globalAlpha = [0.95, 0.4, 0.2][g]; const Y = y - s * g * 10; c.fillStyle = L.d; box(c, x - 8, Y - 20, 16, 20); c.fillStyle = L.m; box(c, x - 7, Y - 19, 14, 14); box(c, x - 7, Y - 24, 4, 6); box(c, x + 3, Y - 24, 4, 6); c.fillStyle = L.l; box(c, x - 4, Y - 14, 2, 2); box(c, x + 2, Y - 14, 2, 2); }
+        for (let g = 2; g >= 0; g--) { c.globalAlpha = [0.95, 0.4, 0.2][g]; const X = x - s * g * 12; c.fillStyle = L.d; box(c, X - 14, y - 16, 26, 11); c.fillStyle = L.m; box(c, X - 13, y - 15, 24, 8); box(c, X + (s > 0 ? 9 : -17), y - 20, 10, 9); for (let q = 0; q < 4; q++) box(c, X - 12 + q * 7, y - 6 + (Math.floor(G.t * 16 + q) % 2), 3, 6); c.fillStyle = L.l; box(c, X + (s > 0 ? 14 : -15), y - 18, 2, 2); if (L === LOOK.stag) { const q = X + (s > 0 ? 13 : -14); for (const o of [-4, 0, 4]) box(c, q + o, y - 27, 1, 6); box(c, q - 4, y - 22, 9, 1); } }
+      } else for (let g = 2; g >= 0; g--) { c.globalAlpha = [0.95, 0.4, 0.2][g]; const Y = y - s * g * 10; c.fillStyle = L.d; box(c, x - 8, Y - 20, 16, 20); c.fillStyle = L.m; box(c, x - 7, Y - 19, 14, 14); box(c, x - 7, Y - 24, 4, 6); box(c, x + 3, Y - 24, 4, 6); c.fillStyle = L.l; box(c, x - 4, Y - 14, 2, 2); box(c, x + 2, Y - 14, 2, 2); if (L === LOOK.stag) for (const o of [-10, -6, 5, 9]) box(c, x + o, Y - 31, 1, 8); }
     }
   },
   grid(c, h, a, R, L) { // the legs come down
@@ -434,7 +480,7 @@ const OVER = {
   circ(c, h, a, R, L) {
     const b = a - h.warn; if (h.big) { if (b >= 0) { const q = h.r * (1 + b * 1.5); c.globalAlpha = 1 - b / 0.45; c.strokeStyle = L.l; c.lineWidth = 3; c.beginPath(); c.ellipse(h.x, h.y, q, q * SQ, 0, 0, TAU); c.stroke(); } return; }
     if (b < -0.45) return; const y = b < 0 ? h.y - -b / 0.45 * 130 : h.y; if (b > 0.12) return; // a rock coming down
-    c.fillStyle = OUT; box(c, h.x - 8, y - 13, 16, 14); c.fillStyle = '#6b6290'; box(c, h.x - 7, y - 12, 14, 12); c.fillStyle = '#9a92b8'; box(c, h.x - 7, y - 12, 7, 4);
+    c.fillStyle = OUT; box(c, h.x - 8, y - 13, 16, 14); const wd = L === LOOK.wood || L === LOOK.leaf || L === LOOK.briar || L === LOOK.stag; c.fillStyle = wd ? '#5a4030' : '#6b6290'; box(c, h.x - 7, y - 12, 14, 12); c.fillStyle = wd ? '#8a6a44' : '#9a92b8'; box(c, h.x - 7, y - 12, 7, 4);
   },
 };
 function spike(c, x, y, t, L) { // a crystal leg, point down

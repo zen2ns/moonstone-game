@@ -144,6 +144,9 @@ export function variantArt() {
     pal: { H: '#fff8e6', L: '#e6dab8', S: '#b8a47c', W: '#ffffff', y: '#8a6a4a', b: '#5e3a22', D: '#8a5a34', p: '#e6dab8' } });
   A.venom_kris = bladeArt({ handle: 3, len: 11, half: 1, guard: 2, curve: i => Math.sin(i * 1.1) * 1.2,
     pal: { H: '#c9ff8a', L: '#86d84a', S: '#2f7a1f', W: '#e0ffc0', y: '#6a3f8a', b: '#2a1a3a', D: '#4a2a60', p: '#86d84a' } });
+  A.thornfangs = bladeArt({ handle: 3, len: 13, half: i => (i < 4 ? 2 : i < 10 ? 1 : 0), guard: 2, curve: i => -Math.sin(i * 0.24) * 2.4,
+    extra: (g, mid, hd) => { put(g, hd + 4, mid + 2, 'T'); put(g, hd + 7, mid + 1, 'T'); put(g, hd, mid, 'R'); },
+    pal: { H: '#e8f0c8', L: '#a8b878', S: '#5a6a34', W: '#ffffff', T: '#e8f0c8', y: '#f0708c', R: '#ffdce4', b: '#3e2a1c', D: '#5a4030', p: '#f0708c' } });
   A.shadow_fangs = bladeArt({ handle: 3, len: 12, half: 1, guard: 2, curve: i => (i > 8 ? (i - 8) * 0.6 : 0),
     pal: { H: '#c08cff', L: '#3a2a55', S: '#241a38', W: '#f0dcff', y: '#5a2a99', b: '#140f1f', D: '#2a1f3d', p: '#c08cff' } });
 
@@ -195,6 +198,22 @@ export function variantArt() {
     '..sssSSSSssC...',
     '.....ssss..CW..',
   ], pal: { S: '#8f89a3', s: '#5e5872', H: '#d6d1e2', d: '#3d3750', C: '#45c3ee', W: '#ffffff', P: '#b77bff', b: '#6b4226', D: '#4a2e1a' } });
+  A.puffcap_maul = hafted({ shaft: 20, grip: (x, t) => (x < 2 ? 'G' : x % 4 === 1 ? 'n' : t ? 'n' : 'b'), cy: 7, head: [
+    '...gCCCC....',
+    '..gCCCCCC...',
+    '..gCWWCCCC..',
+    '.ggCWWCCCC..',
+    'SSgCCCCCCCC.',
+    'SsgCCCCCWCC.',
+    'SSgCCCCCCCC.',
+    'SsgCCWCCCCC.',
+    'SSgCWWWCCCC.',
+    'SsgCCWCCCCC.',
+    '.ggCCCCCCC..',
+    '..gCCCCWCc..',
+    '..gCCCCCc...',
+    '...gcccc....',
+  ], pal: { C: '#a878e0', c: '#6a3fa8', g: '#4a2a78', W: '#f0e0ff', S: '#e6dfc8', s: '#a39d88', G: '#8ac068', b: '#6a4c34', n: '#4a3222' } });
   A.thunder_hammer = hafted({ shaft: 22, grip: (x, t) => (x < 2 ? 'G' : x % 3 === 0 ? 'G' : t ? 'N' : 'n'), cy: 6, head: [
     'GGG.......GGG',
     'GHHHHHHHHHHHG',
@@ -239,6 +258,19 @@ export function variantArt() {
     'G.SS........',
     '...SS.......',
   ], pal: { H: '#f4f6ff', L: '#b8bfd2', S: '#7d859c', G: '#c9a24a', b: '#3e2614', W: '#ffffff' } });
+  A.antler_lance = hafted({ shaft: 27, px: 9, grip: x => (x === 0 ? 'A' : x > 7 && x < 12 ? (x % 2 ? 'G' : 'g') : x % 6 === 5 ? 'n' : 'b'), cy: 5, head: [
+    'A..A.........',
+    '.A.A.........',
+    '.AA..........',
+    '..AA.HH......',
+    'gGAAHLLHHH...',
+    'GgALLLLLLLLLW',
+    'gGAASSSSSS...',
+    '..AA.SS......',
+    '.AA..........',
+    '.A.A.........',
+    'A..A.........',
+  ], pal: { A: '#f0e2c0', H: '#eafff0', L: '#a8d0b8', S: '#4a7a62', G: '#5fa04a', g: '#3a6a30', b: '#6a4c34', n: '#4a3222', W: '#ffffff' } });
   A.dragon_lance = hafted({ shaft: 28, px: 9, grip: x => (x === 0 ? 'Y' : x % 4 === 0 ? 'Y' : 'R'), cy: 3, head: [
     '.Y..........',
     'YRY...OO....',
@@ -302,6 +334,10 @@ export function variantArt() {
     f: (dy, k, i) => (k <= 0.1 ? 'D' : i ? 'S' : 'L'),
     extra: (g, h) => { for (const dy of [-11, -6, 6, 11]) { const x = Math.round(6 - 6 * (dy / h) ** 2); put(g, x + 1, h + dy, 'W'); put(g, x + 2, h + dy, 'L'); } put(g, 0, 0, 'W'); put(g, 0, 2 * h, 'W'); },
     string: '#c4f5ff', pal: { L: '#c4f5ff', S: '#45c3ee', D: '#1d6fa3', W: '#ffffff' } });
+  A.briar_bow = bowArt({ h: 15, bend: 7, thick: k => (k < 0.75 ? 2 : 1),
+    f: (dy, k, i) => (k <= 0.1 ? 'R' : i ? 'D' : (dy + 40) % 5 === 0 ? 'G' : 'B'),
+    extra: (g, h) => { for (const dy of [-12, -8, -4, 5, 9, 13]) { const x = Math.round(7 - 7 * (dy / h) ** 2); put(g, x + 1, h + dy, 'T'); if (dy % 4 === 0) put(g, x + 2, h + dy - 1, 'T'); } put(g, 8, h, 'P'); put(g, 1, 1, 'P'); put(g, 1, 2 * h - 1, 'P'); },
+    string: '#c4ff8a', pal: { B: '#7a5a3c', D: '#4a3222', G: '#8ac068', R: '#f0708c', P: '#ffdce4', T: '#e8f0c8', W: '#ffffff' } });
   A.moonbow = bowArt({ h: 14, bend: 6, thick: k => Math.max(1, Math.round(3 * (1 - k ** 1.5))),
     f: (dy, k, i, t) => (k <= 0.08 ? 'p' : i === 0 ? 'H' : i === t - 1 ? 'S' : 'C'),
     extra: (g, h) => { put(g, 7, h - 1, 'W'); put(g, 7, h + 1, 'W'); },

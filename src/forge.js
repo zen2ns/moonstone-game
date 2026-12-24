@@ -73,6 +73,7 @@ const VARIANT_MATS = {
   iron_knuckles: ['metal', 'leather'], magma_fists: ['stone', 'ess_ember'], storm_fists: ['metal', 'ess_storm'],
   chakram: ['metal', 'string'], gale_disc: ['metal', 'ess_gale'], eclipse_disc: ['metal', 'ess_moon'],
   bone_reaper: ['wood', 'metal'], shadow_scythe: ['metal', 'ess_moon'], twin_sickles: ['metal', 'ess_venom'], soul_harvester: ['wood', 'ess_gale'],
+  antler_lance: ['wood', 'leather'], puffcap_maul: ['wood', 'ess_venom'], briar_bow: ['wood', 'ess_venom'], thornfangs: ['wood', 'ess_venom'],
   morning_star: ['metal', 'stone'], venom_flail: ['metal', 'ess_venom'], comet_flail: ['stone', 'ess_ember'],
 };
 export const RECIPE_FROM = {}; // type -> the item types it can be reforged from
@@ -93,12 +94,16 @@ for (const [k, [a, b]] of Object.entries(VARIANT_MATS)) {
 RECIPES.heavenpiercer = { 'wood#3': 6, 'string#3': 4, 'ess_storm#3': 3, 'ess_moon#3': 4, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 RECIPES.crimson_godslayer = { 'metal#3': 6, 'leather#3': 4, 'ess_ember#3': 4, 'ess_moon#3': 3, 'crown#0': 1, 'fang#0': 1, 'core#0': 2, [SHARD]: 6 };
 // Armor sets: [main material, second material] at the set's rarity (chestplates cost more).
-const SET_MATS = { bone: ['stone', 'metal'], ronin: ['metal', 'string'], diver: ['metal', 'ess_frost'], wolf: ['leather', 'metal'], plague: ['leather', 'ess_venom'], void: ['metal', 'ess_moon'], ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
+const SET_MATS = { stag: ['metal', 'wood'], grove: ['wood', 'ess_venom'], bone: ['stone', 'metal'], ronin: ['metal', 'string'], diver: ['metal', 'ess_frost'], wolf: ['leather', 'metal'], plague: ['leather', 'ess_venom'], void: ['metal', 'ess_moon'], ranger: ['leather', 'string'], gladiator: ['metal', 'leather'], shadow: ['leather', 'ess_moon'], frost: ['metal', 'ess_frost'], fire: ['metal', 'ess_ember'], storm: ['metal', 'ess_storm'] };
 for (const a of Object.values(ARMOR)) if (a.set) {
   const [m1, m2] = SET_MATS[a.set], r = a.rarity, big = a.slot === 'chest';
   RECIPES[a.key] = { [matKey(m1, r)]: big ? 3 : 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };
   if (r === 3) RECIPES[a.key][matKey(TROPHY_OF[m2])] = 1; else if (r) RECIPES[a.key][matKey(PART_OF[m2])] = big ? 2 : 1;
 }
+// The Gloamwood's own gear wants what its monsters drop, in place of the usual part or trophy.
+const GLOAM_PARTS = { antler_lance: 'antler', puffcap_maul: 'sporecap', briar_bow: 'rose', thornfangs: 'rose', stag_helm: 'antler', stag_plate: 'antler', stag_greaves: 'antler', grove_crown: 'crownantler', grove_mail: 'heartseed', grove_boots: 'crownantler', firefly_lantern: 'amber', autumn_cloak: 'sporecap', heartseed_amulet: 'heartseed' };
+const gloamParts = keys => { for (const k of keys) if (RECIPES[k]) { const c = {}; for (const [m, n] of Object.entries(RECIPES[k])) c[MATERIALS[splitKey(m).type].single ? matKey(GLOAM_PARTS[k]) : m] = n; RECIPES[k] = c; } };
+gloamParts(Object.keys(GLOAM_PARTS).filter(k => WEAPONS[k] || ARMOR[k]));
 // Accessories: [main material, second material] at their rarity, like armor sets. Common ones: 3 + 2 materials.
 for (const a of Object.values(ACCESSORIES)) {
   const [m1, m2] = a.mats, r = a.rarity;
@@ -106,6 +111,7 @@ for (const a of Object.values(ACCESSORIES)) {
   RECIPES[a.key] = { [matKey(m1, r)]: 2, [matKey(m2, m2.startsWith('ess_') ? r - 1 : r)]: 2 };
   if (r === 3) RECIPES[a.key][matKey(TROPHY_OF[m2] || TROPHY_OF[m1])] = 1; else RECIPES[a.key][matKey(PART_OF[m2] || PART_OF[m1])] = r;
 }
+gloamParts(Object.keys(GLOAM_PARTS).filter(k => ACCESSORIES[k]));
 const BIG_RUNES = ['frost_nova', 'storm_call', 'starfall', 'lunar_blades', 'venom_cloud', 'blizzard', 'tornado', 'plague_burst', 'granite_shell'];
 for (const [k, r] of Object.entries(RUNES)) RECIPES['rune_' + k] = { stone: 2, ['ess_' + r.el]: BIG_RUNES.includes(k) ? 3 : 2 };
 
@@ -332,6 +338,7 @@ export function rollGear({ kinds = ['weapon', 'armor', 'accessory'], boost = 0, 
   const d = G.tier + boost;
   const weight = [10, 2 + d * 1.8, Math.max(0, d * 1.5 - 1), Math.max(0, d * 0.8 - 1.6)];
   if (G.depth && G.tierBase > 1) { weight[0] = 0; weight[1] = 4; weight[2] = 1 + boost * 0.4; weight[3] = 0; } // the Hollows: only Rare and Epic, mostly Rare
+  if (G.depth && G.tierBase > 4) { weight[1] = 1; weight[2] = 6; weight[3] = 0.35 + Math.max(0, G.tier - G.tierBase) * 0.35 + boost * 0.25; } // the Gloamwood: mostly Epic, and a Legendary now and then (more often deeper in)
   let r = Math.random() * weight.reduce((a, b) => a + b), q = 0;
   while (q < 3 && r >= weight[q]) r -= weight[q++];
   const owned = new Set(G.items.map(i => i.type));

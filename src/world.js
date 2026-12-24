@@ -71,6 +71,7 @@ function field(px, py) {
   }
   return m;
 }
+export const forgetPaths = () => fields.clear(); // (the walls changed: living roots)
 export const reachable = (x, y, px, py) => field(px, py).has(Math.floor(y / TILE) * G.level.cols + Math.floor(x / TILE));
 // Which way to walk from (x, y) to get to (px, py): a direction, or null if the way is clear (or there isn't one).
 export function wayAround(x, y, px, py, fly) {

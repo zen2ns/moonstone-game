@@ -17,6 +17,7 @@ export const ARROW = {
   longbow:        { shaft: '#b08850', head: '#e4e8f0', fletch: '#5fa83a', L: 13, trail: '#ffffff' },
   frost_bow:      { shaft: '#7fa8c8', head: 'ice', fletch: '#bff0ff', L: 11, trail: '#bff0ff', flake: '#ffffff' },
   arbalest:       { shaft: '#4a5068', head: '#eef1f8', fletch: '#8a5424', L: 10, thick: true, trail: '#c8ccd8' },
+  briar_bow:      { shaft: '#7a5a3c', head: '#c4ff8a', fletch: '#f0708c', L: 12, trail: '#8ac068', flake: '#ffdce4' },
   moonbow:        { shaft: '#b9b2ff', head: 'crescent', fletch: '#7d74c8', L: 12, trail: '#b9b2ff', flake: '#f1efff' },
   storm_repeater: { zap: true, L: 11, trail: '#f2d43a', flake: '#ffffff' },
   heavenpiercer:  { shaft: '#fff3c4', head: '#ffffff', fletch: '#e0b84a', L: 15, glow: '#ffe9a0', trail: '#fff3c4', flake: '#ffe066', streak: true },

@@ -154,12 +154,25 @@ const SINGLE = {
     '.oooooooo..', 'oWMMMMMMmo.', 'ommmogommmo', '.oo.ohHo.oo', '....ohHo...', '....ohHo...', '....ohHo...', '....oHHo...', '.....oo....'] },
   prism: { names: ['Prism Heart'], color: '#eadcff', tier: 3, boss: 'prismheart', hollows: true, from: 'the Prism Heart', pal: { A: '#c4f5ff', B: '#e8ccff', C: '#ffd6ec', W: '#ffffff', d: '#5a2c9a' }, rows: [
     '....oo....', '...oWAo...', '..oWAABo..', '.oAABBBCo.', 'oAABBWBCCo', '.oBBBCCCo.', '..oBCCdo..', '...oCdo...', '....oo....'] },
+  // ---- from the Gloamwood (its gear in forge.js wants them)
+  sporecap: { names: ['Sporecap'], color: '#c79cff', tier: 1, from: 'Gloomcaps, Sowers, Dryads and puffcaps', pal: { C: '#a878e0', c: '#6a3fa8', W: '#f0e0ff', S: '#e6dfc8', s: '#a39d88' }, rows: [
+    '...oooo...', '.ooCCCCoo.', 'oCWWCCCCco', 'oCWCCWCcco', 'occcccccco', '.ooSSSsoo.', '..oSSso...', '..oSSsso..', '..ooooo...'] },
+  antler: { names: ['Antler'], color: '#d8c49a', tier: 1, from: 'Stag Knights', pal: { A: '#f0e2c0', a: '#b89a68' }, rows: [
+    'oo..oo..oo', 'oAo.oAooAo', 'oAoooAoAao', '.oAAoAoAo.', '..oAAAAao.', '...oAAao..', '...oAao...', '..oAao....', '..ooo.....'] },
+  amber: { names: ['Tree Amber'], color: '#ffb347', tier: 1, from: 'Bramlings, Boughshots, Bushlings and Moss Hulks', pal: { A: '#ffc45a', a: '#d07a1e', W: '#fff4c8', k: '#5a2a10' }, rows: [
+    '...oooo...', '..oAAAAo..', '.oAWWAAao.', 'oAWAAAAaao', 'oAAAkAAaao', 'oAAkkkAaao', '.oAAkAaao.', '..oaaaao..', '...oooo...'] },
+  crownantler: { names: ['Crown of Antlers'], color: '#8ff0b0', tier: 3, boss: 'elderstag', from: 'the Elder Stag', pal: { A: '#f0e2c0', a: '#b89a68', G: '#8ff0b0', g: '#3f8a5a' }, rows: [
+    'o.o....o.o', 'AoAo..oAoA', 'oAAo..oAAo', '.oAo..oAo.', '.oAAooAAo.', 'oGaAAAAaGo', 'oggGggGggo', '.oooooooo.'] },
+  rose: { names: ['Witch\'s Rose'], color: '#f0708c', tier: 3, boss: 'briarwitch', from: 'the Briar Witch', pal: { R: '#f0708c', r: '#93304a', W: '#ffdce4', G: '#4f8a58' }, rows: [
+    '..oooo..', '.oRWWRo.', 'oRWrrRRo', 'oRrRRrRo', 'oRRrrRro', '.orRRro.', '..oGoo..', '.oGoGGo.', '..oGoo..', '...oG...'] },
+  heartseed: { names: ['Heartseed'], color: '#ffd23f', tier: 3, boss: 'heartwood', from: 'the Heartwood', pal: { B: '#6a4c34', b: '#3e2a1c', Y: '#ffd23f', W: '#fff6cc', G: '#8ac068' }, rows: [
+    '....oGo...', '...oGGo...', '..ooGoo...', '.oBBYBBbo.', 'oBBYWYBBbo', 'oBYWWWYBbo', 'oBBYWYBbbo', '.oBBYBbbo.', '..oBbbbo..', '...oooo...'] },
   shard: { names: ['Moonstone Shard'], color: '#7fe8ff', tier: 2, from: 'bosses, elite monsters, treasure and cleared rooms', pal: { C: '#7fe8ff', c: '#3a9fd0', W: '#ffffff', d: '#235f8a' }, rows: [
     '...oo...', '..oWCo..', '.oWCCco.', '.oCWCco.', 'oCCCCcco', 'oCWCCcdo', '.oCCcdo.', '..oCdo..', '...oo...'] },
 };
 for (const [k, m] of Object.entries(SINGLE)) MATERIALS[k] = { ...m, single: true };
-export const PARTS = ['bone', 'wing', 'gel', 'ecto', 'shell', 'gland', 'horn', 'quartz', 'glimsilk', 'ore'];
-export const TROPHIES = ['crown', 'fang', 'core', 'eye', 'pick', 'prism'];
+export const PARTS = ['bone', 'wing', 'gel', 'ecto', 'shell', 'gland', 'horn', 'quartz', 'glimsilk', 'ore', 'sporecap', 'antler', 'amber'];
+export const TROPHIES = ['crown', 'fang', 'core', 'eye', 'pick', 'prism', 'crownantler', 'rose', 'heartseed'];
 export const SHARD = 'shard#0';
 // Which monster part goes with which material (for recipes and fusing), and which boss trophy (Legendary).
 export const PART_OF = { metal: 'bone', string: 'bone', wood: 'shell', leather: 'wing', stone: 'horn',

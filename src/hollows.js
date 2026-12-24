@@ -63,23 +63,25 @@ const inArena = (x, y) => !solidAt(x, y) && free(x, y, 4);
 
 // ---------------- shared hazards (kept on the monster so friends see them too)
 // SPIKES: crystal spikes that burst out of the floor after a warning. {x, y, t (counts up; < 0 = not yet), warn, r, d}
-function addSpike(e, x, y, delay, warn = 0.6, r = 11, d = 16, kind = 'spike') { if (!inArena(x, y)) return false; (e.spikes ||= []).push({ x, y, t: -delay, warn, r, d, kind }); return true; }
-function updateSpikes(e, dt) {
+export const SPIKE_DRAW = {}; // other looks for them (gloam.js: thorns)
+export function addSpike(e, x, y, delay, warn = 0.6, r = 11, d = 16, kind = 'spike') { if (!inArena(x, y)) return false; (e.spikes ||= []).push({ x, y, t: -delay, warn, r, d, kind }); return true; }
+export function updateSpikes(e, dt) {
   if (!e.spikes?.length) return;
   for (const s of e.spikes) {
     const was = s.t; s.t += dt;
     if (was < s.warn && s.t >= s.warn) { // erupt
       hitCircle(s.x, s.y, s.r, s.d);
       if (s.kind === 'rock') { dust(s.x, s.y, 10, '#6b6290'); spark(s.x, s.y, 4, '#8a83a0', 8, 90); sfx.hit(false); }
+      else if (SPIKE_DRAW[s.kind]) { spark(s.x, s.y, 5, '#8a6a44', 4, 90, 0.3); sfx.hit(false); }
       else { spark(s.x, s.y, 8, '#c4f5ff', 8, 110, 0.35); sfx.block(); }
     }
   }
   e.spikes = e.spikes.filter(s => s.t < s.warn + 0.45);
 }
-function drawSpikesGround(ctx, e) {
+export function drawSpikesGround(ctx, e) {
   for (const s of e.spikes || []) if (s.t >= 0 && s.t < s.warn) warnEllipse(ctx, s.x, s.y, s.r + 2, (s.r + 2) * 0.6, s.t / s.warn);
 }
-function drawSpikesOver(ctx, e) {
+export function drawSpikesOver(ctx, e) {
   for (const s of e.spikes || []) {
     if (s.kind === 'rock' && s.t >= 0 && s.t < s.warn) { // a rock falling from the ceiling
       const k = s.t / s.warn, y = s.y - 140 * (1 - k), x = Math.round(s.x);
@@ -89,6 +91,7 @@ function drawSpikesOver(ctx, e) {
     if (s.t < s.warn) continue;
     const a = s.t - s.warn, up = a < 0.08 ? a / 0.08 : a > 0.3 ? Math.max(0, 1 - (a - 0.3) / 0.15) : 1;
     if (s.kind === 'rock') { ctx.globalAlpha = up; ctx.fillStyle = '#4a4262'; ctx.fillRect(Math.round(s.x) - 6, Math.round(s.y) - 4, 12, 4); ctx.globalAlpha = 1; continue; }
+    if (SPIKE_DRAW[s.kind]) { SPIKE_DRAW[s.kind](ctx, s, up); continue; }
     const P2 = s.kind === 'pink' ? GEM.rose : GEM.aqua, h = Math.round(16 * up);
     if (h < 2) continue;
     prism(ctx, s.x - 5, s.y + 1, 5, Math.round(h * 0.7), P2, -2);
@@ -756,8 +759,8 @@ E.raisePrisms = function () { if (this.dead) return; // four prisms around the r
 
 // ---------------- props in the Hollows
 // Ore crates and crystal nodes instead of the crypt's crates and urns (same props, Hollows look).
-HOOKS.crate = { sprite: e => (G.level?.theme?.crystal ? 'crateC' : 'crate') };
-HOOKS.urn = { sprite: e => (G.level?.theme?.crystal ? 'urnC' : 'urn') };
+HOOKS.crate = { sprite: () => G.level?.theme?.kit?.crate || 'crate' }; // (each dungeon has its own)
+HOOKS.urn = { sprite: () => G.level?.theme?.kit?.urn || 'urn' };
 // Volatile geode: the Hollows' powder keg. Hit it and it bursts in a shower of crystal: it hurts monsters a lot,
 // knights some, and sets off other volatile geodes nearby.
 ENEMY_DEFS.gkeg = { hp: 6, r: 6, h: 11, kbRes: 1, blood: '#f07ab8', drops: [['quartz', 0.25]], prop: true };

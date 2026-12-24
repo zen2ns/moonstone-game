@@ -29,7 +29,7 @@ const RAD = [9, 13, 16, 24, 25, 26];            // how far the night reaches at 
 export const MAX_STAGE = STAGE_AT.length - 1;
 export const stageOf = fed => DEV.on ? MAX_STAGE : STAGE_AT.filter(n => (fed || 0) >= n).length - 1;
 export const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); // (local midnight)
-const TROPHIES = [['warden', 'hound', 'golem'], ['matriarch', 'gemcutter', 'prismheart']]; // one row per dungeon
+const TROPHIES = [['warden', 'hound', 'golem'], ['matriarch', 'gemcutter', 'prismheart'], ['elderstag', 'briarwitch', 'heartwood']]; // one row per dungeon
 const SHARD_PRICE = [3, 5, 10, 20, 40]; // by rarity
 
 // What the host's Workshop looks like right now (sent to friends with the level).

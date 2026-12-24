@@ -52,6 +52,8 @@ const LEG_STYLE = {
   flame_sabatons: { pants: ['#7a2020'], boot: '#4a1414', hi: '#e0b84a', bootH: 3, knee: '#f07a2a', cuff: '#e0b84a' },
   storm_boots:   { pants: ['#4a5274', '#2c3148'], boot: '#2c3148', hi: '#f2d43a', bootH: 3, knee: '#f2d43a' },
   wolf_boots:    { pants: ['#555a68'], boot: '#6a4a32', hi: '#b8bdc8', bootH: 4, cuff: '#b8bdc8' },
+  stag_greaves:  { pants: ['#4a7a62', '#2a4a3c'], boot: '#2a4a3c', hi: '#e6d4a8', bootH: 3, knee: '#8ff0b0' },
+  grove_boots:   { pants: ['#7a5a3c', '#4a3222'], boot: '#4a3222', hi: '#5fa04a', bootH: 4, cuff: '#5fa04a', knee: '#ffd23f' },
   plague_boots:  { pants: ['#2a2433'], boot: '#17121f', hi: '#7a5a3a', bootH: 3, cuff: '#7a5a3a' },
   bone_greaves:  { pants: ['#2a2433'], boot: '#a89a7c', hi: '#fff8e6', bootH: 3, knee: '#e8dfc8' },
   ronin_tabi:    { pants: ['#2a2228'], boot: '#1a1418', hi: '#c84a3a', bootH: 3, cuff: '#c84a3a' },

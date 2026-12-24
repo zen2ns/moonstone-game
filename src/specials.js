@@ -455,7 +455,7 @@ export const SPECIAL = {
       t.woke = true; t.t = 0;
       dust(t.x, t.y, 20, '#8a83a0'); spark(t.x, t.y, 20, '#c4bfd6', 20, 140); sfx.boom(); shake3();
       banner('THE CHAMPION AWAKENS', 'red');
-      G.glyphs.push({ kind: dungeon().key === 'hollows' ? (G.tier >= 4 ? 'prismknight' : 'sentinel') : G.tier >= 1.5 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
+      G.glyphs.push({ kind: dungeon().key === 'gloam' ? (G.tier >= 6 ? 'mosshulk' : 'stagknight') : dungeon().key === 'hollows' ? (G.tier >= 4 ? 'prismknight' : 'sentinel') : G.tier >= 1.5 ? 'brute' : 'skeleton', x: t.x, y: t.y + 18, t: 0.2, spawned: false, elite: true, big: true });
       startFight(t.room, [], () => { banner('CHAMPION DEFEATED', 'gold'); reward(t, t.x, t.y + 24, { gold: 12 }); });
     },
     draw(ctx, t) {

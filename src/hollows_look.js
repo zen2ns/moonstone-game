@@ -21,6 +21,8 @@ export const THEME_HOLLOWS = {
   moss: ['#1f4050', '#2a5f70', '#3f8fa0'], water: ['#16364a', '#1b465e', '#226078'], waterHi: '#7fe8ff', waterEdge: '#0f2a3a',
   deep: { a: '#10273a', b: '#132d42', dark: '#0b1c2a', rim: '#3f9fc0', foam: '#bff4ff' },
   torch: '#7fe8ff', candle: '#b77bff',
+  // how room.js paints this dungeon: floor/wall tiles, extras, props, wall lights, and its own crates, urns and kegs
+  kit: { tile: (...a) => paintCaveTile(...a), extras: (...a) => paintHollows(...a), things: null, sconce: (...a) => drawSconce(...a), crate: 'crateC', urn: 'urnC', keg: 'gkeg', pillarGlow: '#7fe8ff' },
 };
 
 // A pointed crystal (a prism seen from the side), standing on (x, y). w = width, h = height, lean = pixels the tip
@@ -99,6 +101,8 @@ export const HOLLOW_THINGS = {
     prism(ctx, x - 3, y, 3, 6, P, -2); prism(ctx, x + 3, y, 3, 5, P, 2); prism(ctx, x, y, 3, 9, P);
   },
 };
+
+THEME_HOLLOWS.kit.things = HOLLOW_THINGS;
 
 // A wall sconce: an iron bracket holding a glowing crystal (the Hollows' torches)
 export function drawSconce(ctx, t) {

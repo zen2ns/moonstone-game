@@ -1664,6 +1664,7 @@ export class Enemy {
   draw(ctx) {
     if (HOOKS[this.kind]?.hidden?.(this) || (this.ult && this.alpha < 0.05)) return;
     if (this.kind === 'crack') return; // drawn as part of the wall (room.js)
+    if (G.grassHide?.(ctx, this)) return; // in the Gloamwood's tall grass (gloam_rooms.js)
     if (this.kind === 'shadow') { G.drawShadowEnemy?.(ctx, this); return; } // a knight's shadow (corruption.js)
     if (this.kind === 'imp') for (const b of this.bombs) { // fire bombs flying in an arc
       const k = Math.min(1, b.t / b.fall), bx = Math.round(b.x0 + (b.x - b.x0) * k), by = Math.round(b.y0 + (b.y - b.y0) * k - Math.sin(k * Math.PI) * 46 - 8);

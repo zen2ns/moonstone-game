@@ -26,7 +26,10 @@ import { GEM, prism } from './hollows_look.js';
 import { T, tileAt } from './world.js';
 
 const TILE = 16;
-const RI = (r, a, b) => a + Math.floor(r() * (b - a + 1));
+// Other dungeons' traps plug in here (gloam_rooms.js): kind -> { rest: how it waits (else 'idle'), update(h, dt, room, on, knights, prev),
+// enter(h, st, prev): the sounds and sparks for friends, ground(ctx, h), things(out, h) }
+export const KINDS = {};
+export const RI = (r, a, b) => a + Math.floor(r() * (b - a + 1));
 
 // ---------------- placing traps (used by the templates; `a` is room.js's furnish api)
 function node(a, m, x, y, ph) { if (!a.free(x, y)) return; a.block(x, y); a.hz({ k: 'node', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, ph, st: 'idle', t: 0 }); }
@@ -41,14 +44,14 @@ function rail(a, m, y, dir, ph) {
   for (let x = m.tx0; x <= m.tx1; x++) a.reserve(x, y); // nothing gets placed on the tracks
   a.hz({ k: 'rail', ty: y, x0: m.px0, x1: m.px1, y: y * TILE + 9, dir, ph, st: 'idle', t: 0, cx: dir > 0 ? m.px0 : m.px1 });
 }
-const corners = m => [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]];
+export const corners = m => [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]];
 
 // ---------------- cave shapes
 const mx = m => m.px0 + m.pw / 2, my = m => m.py0 + m.ph / 2;
 const wobble = r => { const p = r() * TAU, q = r() * TAU, s = r() * TAU; return a => 1 + 0.05 * Math.sin(a * 3 + p) + 0.04 * Math.sin(a * 5 + q) + 0.025 * Math.sin(a * 9 + s); }; // an uneven outline
-const wavy = (r, k) => { const p = r() * TAU, q = r() * TAU; return t => k * (Math.sin(t * 0.55 + p) + Math.sin(t * 1.3 + q) * 0.6); };
-const oval = (m, r, pow = 2) => { const w = wobble(r), rx = m.w / 2, ry = m.h / 2; return (x, y) => { const dx = (x + 0.5 - m.tx0 - rx) / rx, dy = (y + 0.5 - m.ty0 - ry) / ry; return (Math.abs(dx) ** pow + Math.abs(dy) ** pow) ** (1 / pow) < 0.95 * w(Math.atan2(dy, dx)); }; }; // (pow: higher = squarer)
-const onRing = (m, f, k) => [Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(f * TAU) * m.w / 2 * k), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(f * TAU) * m.h / 2 * k)]; // a spot f of the way round, k of the way out
+export const wavy = (r, k) => { const p = r() * TAU, q = r() * TAU; return t => k * (Math.sin(t * 0.55 + p) + Math.sin(t * 1.3 + q) * 0.6); };
+export const oval = (m, r, pow = 2) => { const w = wobble(r), rx = m.w / 2, ry = m.h / 2; return (x, y) => { const dx = (x + 0.5 - m.tx0 - rx) / rx, dy = (y + 0.5 - m.ty0 - ry) / ry; return (Math.abs(dx) ** pow + Math.abs(dy) ** pow) ** (1 / pow) < 0.95 * w(Math.atan2(dy, dx)); }; }; // (pow: higher = squarer)
+export const onRing = (m, f, k) => [Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(f * TAU) * m.w / 2 * k), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(f * TAU) * m.h / 2 * k)]; // a spot f of the way round, k of the way out
 
 function scatter(a, m, r, n) { // little clumps all over: crystals with a sprout or two, now and then an urn
   for (; n > 0; n--) {
@@ -274,6 +277,7 @@ export function updateHollowsHazards(dt, occupied, knights) {
     const m = inRoom(L, h), on = occupied.has(m);
     const prev = h.st;
     switch (h.k) {
+      default: KINDS[h.k]?.update?.(h, dt, m, on, live, prev); break;
       case 'node': { // hums, glows (a red circle fills), then a shockwave
         if (!on) { h.st = 'idle'; break; }
         const c = (G.t + h.ph) % CYC.node; h.t = c;
@@ -348,16 +352,17 @@ function beamLen(h) { // how far the beam goes before a wall or a pillar
 }
 
 // ================================================================= sync (host -> friends)
-const ST = ['idle', 'warn', 'pulse', 'aim', 'beam', 'ready', 'shake', 'fall', 'gone', 'solid', 'crack', 'broken', 'roll'];
-const REST = { drip: 'ready', brittle: 'solid' }; // how each trap waits (the rest: 'idle'); only the ones doing something are sent
-export const packHx = L => L?.hx?.length ? L.hx.flatMap((h, i) => h.st === (REST[h.k] || 'idle') ? [] : [[i, ST.indexOf(h.st), Math.round(h.t * 100), Math.round(h.cx || 0), h.len | 0]]) : null;
+const ST = ['idle', 'warn', 'pulse', 'aim', 'beam', 'ready', 'shake', 'fall', 'gone', 'solid', 'crack', 'broken', 'roll', 'up'];
+const REST = { drip: 'ready', brittle: 'solid' }, restOf = h => REST[h.k] || KINDS[h.k]?.rest || 'idle'; // how each trap waits (the rest: 'idle'); only the ones doing something are sent
+export const packHx = L => L?.hx?.length ? L.hx.flatMap((h, i) => h.st === restOf(h) ? [] : [[i, ST.indexOf(h.st), Math.round(h.t * 100), Math.round(h.cx || 0), h.len | 0]]) : null;
 export function unpackHx(L, arr) {
   if (!arr || !L?.hx) return;
   const now = new Map(arr.map(o => [o[0], o]));
   L.hx.forEach((h, i) => {
-    const [, s, t, cx, len] = now.get(i) || [i, ST.indexOf(REST[h.k] || 'idle'), 0, 0, 0];
+    const [, s, t, cx, len] = now.get(i) || [i, ST.indexOf(restOf(h)), 0, 0, 0];
     const st = ST[s], prev = h.st;
     h.st = st; h.t = t / 100; h.cx = cx; h.len = len;
+    if (st !== prev) KINDS[h.k]?.enter?.(h, st, prev);
     if (st !== prev) { // the sounds and sparks of the big moments, here too
       if (h.k === 'node' && st === 'pulse') { ring(h.x, h.y - 4, '#c4f5ff', 3, 48, 0.3); if (near(h.x, h.y, 200)) sfx.block(); }
       if (h.k === 'drip' && st === 'gone' && prev === 'fall') { spark(h.x, h.y - 2, 4, '#c4f5ff', 10, 140, 0.4); if (near(h.x, h.y, 200)) sfx.boom(); }
@@ -379,7 +384,8 @@ export function drawHollowsGround(ctx, onScreen) {
       if (warn) { ctx.globalAlpha = 0.15 + 0.15 * (h.t - 3.6); ctx.fillStyle = '#ff3a2a'; ctx.fillRect(h.x0, h.y - 7, h.x1 - h.x0, 15); ctx.globalAlpha = 1; }
       continue;
     }
-    if (!onScreen(h.x, h.y, 40)) continue;
+    if (!onScreen(h.x ?? h.pts[0][0], h.y ?? h.pts[0][1], h.pts || h.amp ? 400 : 40)) continue;
+    if (KINDS[h.k]) { KINDS[h.k].ground?.(ctx, h); continue; }
     if (h.k === 'brittle') {
       const X = h.tx * TILE, Y = h.ty * TILE;
       if (h.st === 'broken') { // a shallow pit of broken crystal, regrowing
@@ -449,6 +455,7 @@ export function drawHollowsGround(ctx, onScreen) {
 export function hollowsThingsToDraw(out, onScreen) {
   const L = G.level; if (!L?.hx?.length) return;
   for (const h of L.hx) {
+    if (KINDS[h.k]) { if (KINDS[h.k].things && onScreen(h.x ?? h.pts[0][0], h.y ?? h.pts[0][1], h.pts || h.amp ? 400 : 30)) KINDS[h.k].things(out, h); continue; }
     if (h.k === 'node' && onScreen(h.x, h.y, 40)) out.push({ y: h.y, draw: c => drawNode(c, h) });
     else if (h.k === 'lens') { if (onScreen(h.x, h.y, 40)) out.push({ y: h.y + 6, draw: c => drawLens(c, h) }); if (h.st === 'beam') out.push({ y: h.y + 7, draw: c => drawLensBeam(c, h) }); }
     else if (h.k === 'drip' && (h.st === 'shake' || h.st === 'fall') && onScreen(h.x, h.y, 40)) out.push({ y: h.y, draw: c => drawDrip(c, h) });
