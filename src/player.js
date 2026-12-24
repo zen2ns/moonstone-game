@@ -866,8 +866,8 @@ export class Player {
       const d = a.def;
       let off;
       if (a.t < d.wind) off = -5 * (a.t / d.wind);
-      else if (a.t < d.wind + d.active) off = -5 + 21 * (1 - Math.pow(1 - (a.t - d.wind) / d.active, 3));
-      else off = 16 - 14 * Math.min(1, (a.t - d.wind - d.active) / d.recover);
+      else if (a.t < d.wind + d.active) off = -5 + 18 * (1 - Math.pow(1 - (a.t - d.wind) / d.active, 3));
+      else off = 13 - 11 * Math.min(1, (a.t - d.wind - d.active) / d.recover);
       const ang = a.angle, sd = w.dual && d.hand === 'both' ? (slot === 'off' ? -3 : 3) : 0;
       return { ang, hx: this.cx + Math.cos(ang) * (4 + off) - Math.sin(ang) * sd, hy: this.cy + 2 + Math.sin(ang) * (4 + off) * 0.75 + Math.cos(ang) * sd, behind: Math.sin(ang) < -0.5 };
     }
@@ -878,7 +878,7 @@ export class Player {
       let ang;
       if (a.t < d.wind) ang = from - a.dir * (d.big ? 0.6 : 0.4) * Math.sin((a.t / d.wind) * Math.PI / 2);
       else ang = from + (to - from) * (1 - Math.pow(1 - Math.min(1, (a.t - d.wind) / d.active), 3));
-      return { ang, hx: this.cx + Math.cos(ang) * 6, hy: this.cy + Math.sin(ang) * 4, behind: Math.sin(ang) < -0.5 };
+      return { ang, hx: this.cx + Math.cos(ang) * 9, hy: this.cy + 3 + Math.sin(ang) * 6, behind: Math.sin(ang) < -0.5 };
     }
     if (mine && a.kind === 'lunge') { const o = slot === 'off' ? 3 : 0; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
     if (mine && a.kind === 'charge' && (w.base === 'spear' || w.base === 'gauntlets' || w.base === 'glaive')) {
@@ -894,13 +894,38 @@ export class Player {
       const jit = a.full ? rand(-0.5, 0.5) : 0, ang = this.aim + Math.PI - f * 0.6;
       return { ang, hx: this.cx - Math.cos(this.aim) * 3 + jit, hy: this.cy + 2, behind: Math.sin(ang) < -0.3 };
     }
-    if (w.base === 'bow') { const ba = mine && (a.kind === 'load' || a.kind === 'charge') ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
-    if (w.hands === 2 && !w.dual) return { ang: this.fwd(w.base === 'hammer' ? -1.25 : -1.05), hx: this.x + f * 6, hy: this.y - 10 + bob, two: true };
-    if (w.base === 'flail') return { ang: this.fwd(1.2), hx: this.x + f * 8, hy: this.y - 11 + bob };
-    if (slot === 'off' && w.dual) return { ang: this.fwd(Math.PI - 0.35), hx: this.x - f * 6, hy: this.y - 10 + bob }; // pointing back
-    if (slot === 'off') return { ang: this.fwd(0.85), hx: this.x - f * 6, hy: this.y - 9 + bob };
-    if (w.dual) return { ang: this.fwd(0.3), hx: this.x + f * 7, hy: this.y - 10 + bob };
-    return { ang: this.fwd(0.5), hx: this.x + f * 8, hy: this.y - 10 + bob };
+    const up = Math.sin(this.lookAng) < -0.45, flat = !up && Math.sin(this.lookAng) <= 0.6; // seen from behind / from the side
+    const mainX = this.x + f * (flat ? 8 : 7), offX = this.x - f * 6, handY = this.y - 8 + bob; // where the hands hang
+    const aiming = mine && (a.kind === 'load' || a.kind === 'charge');
+    if (aiming) this.bowT = G.t;
+    if (w.base === 'bow' && !aiming && !(Math.abs(G.t - (this.bowT ?? -9)) < 0.45)) return { ang: this.fwd(0.12), hx: mainX + f, hy: handY - 1, rest: true, hang: up }; // at your side, no arrow on it
+    if (w.base === 'bow') { const ba = aiming ? this.aim : this.lookAng; return { ang: ba, hx: this.cx + Math.cos(ba) * 9, hy: this.cy + Math.sin(ba) * 6 + 1, behind: Math.sin(ba) < -0.5 }; }
+    if (w.hands === 2 && !w.dual) {
+      if (w.base === 'spear' || w.base === 'scythe') return { ang: this.fwd(-1.38), hx: this.x + f * (flat ? 11 : 10), hy: handY - 1, one: true, hang: up, flip: f < 0 }; // stood upright beside you
+      if (up) return { ang: this.fwd(-1.05), hx: mainX, hy: handY, one: true, hang: true };
+      return { ang: this.fwd(-2.3), hx: this.x + f * 6, hy: handY - 1, split: true }; // resting on the shoulder: behind the head, hands in front
+    }
+    if (w.base === 'flail') return { ang: this.fwd(1.2), hx: mainX, hy: handY - 1, hang: up };
+    if (slot === 'off') return { ang: this.fwd(w.dual ? Math.PI - 0.35 : 0.85), hx: offX, hy: handY, hang: true };
+    if (w.dual) return { ang: this.fwd(0.35), hx: mainX, hy: handY, hang: up };
+    return { ang: this.fwd(-0.5), hx: mainX, hy: handY, hang: up };
+  }
+
+  // An arm from the shoulder to a hand at (hx, hy), in the colors of your chest piece. side 1 = the arm in front, -1 = the other one.
+  drawArm(ctx, hx, hy, side = 1) {
+    const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy);
+    const flat = Math.abs(Math.sin(this.lookAng)) <= 0.6 && Math.sin(this.lookAng) >= -0.45, bob = this.bob();
+    const sx = Math.round(this.x + this.face * (flat ? (side > 0 ? 3 : -3) : side * 5)), sy = Math.round(this.y - 12 + bob);
+    hx = Math.round(hx); hy = Math.round(hy);
+    const n = Math.max(1, Math.ceil(Math.hypot(hx - sx, hy - sy))), P = [];
+    for (let i = 0; i <= n; i++) P.push([Math.round(sx + (hx - sx) * i / n), Math.round(sy + (hy - sy) * i / n)]);
+    ctx.fillStyle = OUT; for (const [x, y] of P) { ctx.fillRect(x - 2, y - 1, 4, 2); ctx.fillRect(x - 1, y - 2, 2, 4); }
+    ctx.fillStyle = A.dark; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 2);
+    ctx.fillStyle = A.mid; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 1);
+    ctx.fillStyle = A.light; ctx.fillRect(P[0][0] - 1, P[0][1] - 1, 2, 1);
+    ctx.fillStyle = OUT; ctx.fillRect(hx - 2, hy - 1, 5, 3); ctx.fillRect(hx - 1, hy - 2, 3, 5);
+    ctx.fillStyle = A.hand; ctx.fillRect(hx - 1, hy - 1, 3, 3);
+    ctx.fillStyle = A.handHi; ctx.fillRect(hx - 1, hy - 1, 2, 1);
   }
 
   drawGlove(ctx, x, y) {
@@ -980,6 +1005,17 @@ export class Player {
     }
   }
 
+  // The hands holding it. (While it just hangs at your side, the painted arm is already there.)
+  drawHold(ctx, w, pose, hand) {
+    if (w.base === 'gauntlets') { if (!pose.hang) this.drawArm(ctx, pose.hx - Math.cos(pose.ang) * 4, pose.hy - Math.sin(pose.ang) * 4, hand === 'off' ? -1 : 1); return; }
+    if (pose.hang) return;
+    const c = Math.cos(pose.ang), s = Math.sin(pose.ang);
+    if (w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) this.drawArm(ctx, pose.hx + c * 5, pose.hy + s * 5, -1);
+    const a = this.action;
+    if (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge')) { const pull = 1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max)); this.drawArm(ctx, pose.hx - c * pull, pose.hy - s * pull, -1); }
+    this.drawArm(ctx, pose.hx, pose.hy, hand === 'off' ? -1 : 1);
+  }
+
   drawWeapon(ctx, w, pose, hand) {
     const spr = S.weapons[(hand === 'off' && w.spriteOff) || w.sprite]; // (Ember & Rime: a different blade in each hand)
     if (!spr) return;
@@ -997,7 +1033,7 @@ export class Player {
       const ball = S.weapons[w.sprite + 'Ball'] || S.weapons.flailBall;
       this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);
-      this.drawGlove(ctx, pose.hx, pose.hy);
+      this.drawArm(ctx, pose.hx, pose.hy);
       return;
     }
     ctx.save();
@@ -1006,7 +1042,7 @@ export class Player {
     // so their pixels stay exactly as drawn
     const turn = pose.ang + (spr.rot || 0);
     if (spr.rots) { // pre-turned at many angles (custom_art.js): pick the nearest, then turn the string to match it
-      const N = spr.rots.length, i = ((Math.round(turn / (TAU / N)) % N) + N) % N, R = (spr.rotsF && Math.cos(pose.ang) < 0 ? spr.rotsF : spr.rots)[i];
+      const N = spr.rots.length, i = ((Math.round(turn / (TAU / N)) % N) + N) % N, R = (spr.rotsF && (spr.crossbow ? Math.cos(pose.ang) < 0 : pose.flip) ? spr.rotsF : spr.rots)[i];
       this.elDraw(ctx, R.img, -R.ox, -R.oy);
       ctx.rotate(i * TAU / N);
     } else {
@@ -1014,15 +1050,12 @@ export class Player {
       if (spr.crossbow && Math.cos(pose.ang) < 0) ctx.scale(1, -1); // keep the crossbow right side up
       this.elDraw(ctx, spr.img, -spr.px, -spr.py);
     }
-    if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string);
+    if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, spr.half || 13, spr.string, pose.rest);
     ctx.restore();
     this.elementAura(ctx, pose.hx, pose.hy, pose.ang, Math.max(4, spr.img.width - spr.px - 2), w.base === 'bow' ? 6 : 2);
-    if (w.base === 'gauntlets') return; // the gauntlet IS the hand
-    this.drawGlove(ctx, pose.hx, pose.hy);
-    if (w.hands === 2 && !w.dual && w.base !== 'bow') this.drawGlove(ctx, pose.hx + Math.cos(pose.ang) * 5, pose.hy + Math.sin(pose.ang) * 5);
   }
 
-  drawBowString(ctx, half = 13, color = '#efe6d2') {
+  drawBowString(ctx, half = 13, color = '#efe6d2', rest = false) {
     const a = this.action;
     let k = 0;
     if (a && a.kind === 'load') k = Math.min(1, a.t / a.dur) * 0.7;
@@ -1031,7 +1064,7 @@ export class Player {
     const pull = drawing ? 1 + k * 8 : 0;
     ctx.strokeStyle = color; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0.5, 0.5 - half); ctx.lineTo(0.5 - pull, 0.5); ctx.lineTo(0.5, half + 0.5); ctx.stroke();
-    if (drawing || this.bowSnap <= 0) { // nocked arrow
+    if (drawing || (this.bowSnap <= 0 && !rest)) { // nocked arrow
       const x0 = Math.round(-pull);
       ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, -1, 20, 3);
       ctx.fillStyle = '#c9a26b'; ctx.fillRect(x0, 0, 15, 1);
@@ -1045,7 +1078,7 @@ export class Player {
     }
   }
 
-  drawShield(ctx, sp, slot, bob) {
+  drawShield(ctx, sp, slot, bob, back) {
     this.elementAura(ctx, this.x + this.face * 9, this.y - 9, 0, 0, 5);
     const bashing = this.action && this.action.kind === 'lunge' && this.action.w.base === 'shield';
     sp = shieldSet(weapon().key, G.crystal);
@@ -1056,6 +1089,7 @@ export class Player {
       const sy = Math.round(this.cy + Math.sin(ang) * 7 + 2);
       const pop = bashing ? 1.1 : this.blockT < 0.09 ? 1.3 - (this.blockT / 0.09) * 0.3 : 1;
       const big = sp.bigShield;
+      if (!back) this.drawArm(ctx, sx, sy);
       ctx.save();
       ctx.translate(sx, sy);
       ctx.scale(pop, pop);
@@ -1103,13 +1137,19 @@ export class Player {
     // Held items with their poses, drawn back-to-front.
     const held = [];
     const w = weapon();
+    this.armCol = paintedHero(G.crystal, armorDef('helmet')?.key, armorDef('chest')?.key, armorDef('boots')?.key)?.arm;
+    this.busyArm = { main: false, off: false }; // which painted arms are left out of the body, because they're drawn holding something
     if (w.base === 'shield') {
-      const up = this.blocking || (a && a.kind === 'lunge');
-      held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob) });
+      const up = this.blocking || (a && a.kind === 'lunge'); this.busyArm.main = !!up;
+      held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob, back) });
     } else if (w.sprite && !(w.base === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.weaponPose(w, hand);
-        held.push({ behind: !!pose.behind || (back && idleItem(hand) && w.base !== 'bow'), draw: () => this.drawWeapon(ctx, w, pose, hand) });
+        const behind = !!pose.behind || (back && idleItem(hand) && (w.base !== 'bow' || pose.rest));
+        if (pose.whirl || !pose.hang) this.busyArm[hand] = true;
+        if ((w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) || (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge'))) this.busyArm.off = true;
+        held.push({ behind: behind || !!pose.split, draw: () => this.drawWeapon(ctx, w, pose, hand) });
+        if (!pose.whirl) held.push({ behind, draw: () => this.drawHold(ctx, w, pose, hand) });
       }
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
@@ -1262,14 +1302,15 @@ export class Player {
       if (dashing) ox = sgn > 0 ? -3 : 1;
       ctx.drawImage(P[leg], X + ox, Y - lift);
     }
+    if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
+    const B = tint ? null : this.busyArm;
+    ctx.drawImage((!side && B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
     if (side) { // the long end of the scarf flies out behind
-      const n = dashing ? 14 : walking ? 11 : 8, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
-      for (let i = 0; i < n; i++) pts.push([-6 - i, Math.round(-14 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.7) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
+      const n = dashing ? 14 : walking ? 12 : 10, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
+      for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-16 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.62) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
       ctx.fillStyle = OUT; for (const [px, py, h] of pts) ctx.fillRect(px - 1, py - 1, 3, h + 2);
       pts.forEach(([px, py, h], i) => { ctx.fillStyle = col(SC.mid); ctx.fillRect(px, py, 1, h); ctx.fillStyle = col(SC.dark); ctx.fillRect(px, py + h - 1, 1, 1); if (i % 4 === 1) { ctx.fillStyle = col(SC.stripe); ctx.fillRect(px, py, 1, 1); } });
     }
-    if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
-    ctx.drawImage(P.torso, X, Y + bob);
     drawCharm(ctx, { back, front, bob, walking, col });
     drawCape(ctx, 'over', cape);
     const dip = dashing ? 1 : 0;
