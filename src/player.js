@@ -6,6 +6,7 @@ import { paintedHero, CELL } from './knight_art.js';
 import { playerSprites, heroSprites, shieldSet, S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, banner, drawSlashes } from './fx.js';
 import { slide, solidAt } from './world.js';
+import { FA, fxSlash } from './fx_art.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
@@ -627,6 +628,7 @@ export class Player {
       draw(ctx) {
         const fade = 1 - 0.6 * this.went / wv.range, R = wv.big ? 13 : 10;
         const ox = this.x - cs * 7, oy = this.y - this.z - sn * 6;
+        if (fxSlash(ctx, ox, oy, R + 2, ang - 1.35, ang + 1.35, R * 0.75, c, fade)) return;
         ctx.globalAlpha = fade;
         for (const [col, lw] of [[c.dark, 5], [c.mid, 3], [c.light, 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(ox, oy, R, R, 0, ang - 1.15, ang + 1.15); ctx.stroke(); }
         ctx.globalAlpha = 1;
@@ -984,9 +986,14 @@ export class Player {
     if (pose.whirl) { // flail: chain from your hand out to the spinning ball
       const a = this.action, al = a.w.alt, c = CRYSTALS[G.crystal]; // the action's copy has Long Chain etc. applied
       const bx = Math.round(this.x + Math.cos(a.ang) * al.radius), by = Math.round(this.y - 8 + Math.sin(a.ang) * al.radius * 0.6);
+      if (FA.on) { // a streak behind the ball, and a chain of links
+        ctx.save(); ctx.translate(this.x, this.y - 8); ctx.scale(1, 0.6); fxSlash(ctx, 0, 0, al.radius + 3, a.ang - 1.9, a.ang - 0.05, 7, c, 0.75); ctx.restore();
+        const n = Math.ceil(Math.hypot(bx - pose.hx, by - pose.hy) / 3); for (let i = 0; i <= n; i++) { const X = Math.round(pose.hx + (bx - pose.hx) * i / n), Y = Math.round(pose.hy + (by - pose.hy) * i / n + Math.sin(i / n * Math.PI) * 2); ctx.fillStyle = OUT; ctx.fillRect(X - 2, Y - 1, 4, 3); ctx.fillStyle = i % 2 ? '#c4c9da' : '#7d839c'; ctx.fillRect(X - 1, Y, 2, 1); }
+      } else {
       ctx.globalAlpha = 0.25; ctx.strokeStyle = c.light; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.ellipse(this.x, this.y - 8, al.radius, al.radius * 0.6, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
       for (const [col, lw] of [[OUT, 3], ['#9aa0b8', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(pose.hx, pose.hy); ctx.lineTo(bx, by); ctx.stroke(); }
+      }
       const ball = S.weapons[w.sprite + 'Ball'] || S.weapons.flailBall;
       this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);

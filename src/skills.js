@@ -4,6 +4,7 @@
 
 import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff, itemOf, upgradeStats } from './state.js';
 import { spark, ring, addText, dust } from './fx.js';
+import { FA, fxAt, fxLoop, fxOnce, fxBolt, fxBeam, fxSlash, fxRing, pixRing, itemAt, itemOn, shades } from './fx_art.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
 import { solidAt, free } from './world.js';
@@ -145,6 +146,7 @@ function runeHitFX(e, ux, uy, big) {
   spell({ x: hx, y: hy, a: Math.atan2(uy, ux), R: (big ? 4 : 3) + t, life: 0.12, ctx: PLAIN,
     update() { return this.t < this.life; },
     draw(ctx) {
+      if (FA.on) { fxOnce(ctx, big ? 'crit' : 'hit', c, 0.12 + this.t / this.life * 0.5, this.x, this.y, { s: this.R / 7 }); return; }
       const k = this.t / this.life, ca = Math.cos(this.a), sa = Math.sin(this.a), L = this.R * 2.6 * (0.6 + 0.4 * (1 - k)), W = this.R * 0.45 * (1 - k);
       ctx.fillStyle = c.mid; ctx.globalAlpha = 0.85 * (1 - k); // element streak along the hit
       ctx.beginPath(); ctx.moveTo(this.x + ca * L / 2, this.y + sa * L / 2); ctx.lineTo(this.x - sa * (W + 1.5), this.y + ca * (W + 1.5));
@@ -197,14 +199,14 @@ function blast(x, y, r, dmg, el, o = {}) {
     hit++;
   }
   elNow = wasEl;
-  ring(x, y, c.mid, 2, r, 0.3); ring(x, y, c.light, 2, r * 0.6, 0.22);
+  ring(x, y, c.mid, 2, r, 0.3); if (!FA.on) ring(x, y, c.light, 2, r * 0.6, 0.22);
   spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
   const t = active.rune ? active.tier : 0;
   eruption(x, y, r, el, Math.max(1, t));
   shake((o.shake ?? 1.5) * (t ? 1 + 0.35 * t : 1));
   if (hit) hitstop(o.hitstop ?? 0.05);
   if (t) { // rune blast: a fast white shockwave, a bright core, flying debris and a scorch mark left on the floor
-    ring(x, y, '#ffffff', r * 0.3, r * 1.15, 0.16);
+    if (!FA.on) ring(x, y, '#ffffff', r * 0.3, r * 1.15, 0.16);
     dust(x, y, 4 + t * 3, c.dark);
     for (let i = 0; i < 4 + t * 3; i++) { const a = rand(0, TAU), s = rand(60, 140); G.particles.push({ x, y, z: 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(60, 120), grav: 380, life: 0.5, max: 0.5, color: i % 2 ? c.dark : c.mid, size: 2 }); }
     if (t >= 2) screenFlash(c.light, 0.04 * t);
@@ -212,6 +214,7 @@ function blast(x, y, r, dmg, el, o = {}) {
       update() { return this.t < this.life; },
       draw(ctx) {
         const k = this.t / this.life;
+        if (FA.on) { fxLoop(ctx, 'scorch', { dark: '#0d0a14', mid: '#1d1624', light: this.t < 0.5 ? c.mid : c.dark }, this.x, this.y, { s: this.r / 24, sy: 0.55, a: 0.75 * (1 - k) }); return; }
         if (this.t < 0.09) { ctx.globalAlpha = 1 - this.t / 0.09; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.55, this.r * 0.28, 0, 0, TAU); ctx.fill(); }
         ctx.globalAlpha = 0.35 * (1 - k); ctx.fillStyle = '#0b0910';
         ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.6, this.r * 0.3, 0, 0, TAU); ctx.fill();
@@ -229,6 +232,7 @@ function spell(o) { const s = Object.assign({ t: 0, layer: 'air', ctx: active, k
 // gale: swirling wind crescents · venom: bubbles that swell and pop · stone: rock spikes punching out of the ground
 const OUTL = '#1b1626';
 function flame(ctx, fx, fy, hgt, lean) { // a teardrop flame, row by row (red rim, orange body, yellow core)
+  if (fxLoop(ctx, 'flame', ELEMENTS.ember, fx, fy, { s: (hgt + 3) / 44, ph: fx * 0.7 + fy, flip: lean < 0 })) return;
   for (let i = 0; i < hgt; i++) {
     const k = i / hgt, w = k < 0.35 ? 2 : k < 0.7 ? 1 : 0, ox = Math.round(fx + lean * k * k);
     ctx.fillStyle = '#c23a1d'; ctx.fillRect(ox - w - 1, fy - i, w * 2 + 3, 1);
@@ -247,7 +251,35 @@ function star4(ctx, x, y, s, c1, c2) { // a 4-point twinkle star
   ctx.fillStyle = c1; ctx.fillRect(x - s, y, s * 2 + 1, 1); ctx.fillRect(x, y - s, 1, s * 2 + 1);
   ctx.fillStyle = c2; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, 1, 1);
 }
+// The painted blast: a big burst in the middle, and smaller pieces of the element thrown up around its edge.
+//   el: [middle, its radius on the sheet, how flat] · [around the edge, size]
+const BURST = {
+  ember: ['blast', 42, 0.85, 'flame', 0.42], frost: ['shatter', 33, 0.8, 'icespike', 0.36], storm: ['zap', 40, 0.8, 'crackle', 0.4], moon: ['stars', 30, 0.8, 'collect', 0.6],
+  gale: ['spin', 42, 0.65, 'puff', 0.8], venom: ['splash', 32, 0.8, 'smoke', 0.5], stone: ['slam', 30, 0.8, 'earthspike', 0.42],
+};
+function paintedEruption(x, y, r, el, tier) {
+  const c = ELEMENTS[el], [mid, R0, sq, edge, es] = BURST[el], n = Math.max(4, Math.min(11, Math.round(r / 8) + tier)), life = 0.5 + 0.06 * tier, spin = rand(0, TAU);
+  const bits = Array.from({ length: n }, (_, i) => ({ a: spin + i / n * TAU + rand(-0.2, 0.2), d: rand(0.62, 0.98), s: rand(0.75, 1.2) * (0.75 + Math.min(0.5, r / 120)), dl: rand(0, 0.12), ph: rand(0, 12) }));
+  if (el === 'stone' || el === 'frost') spell({ layer: 'ground', ctx: PLAIN, update() { return this.t < 0.9; }, draw(ctx) { const k = this.t / 0.9; fxAt(ctx, 'cracks', el === 'stone' ? { dark: '#120d14', mid: '#2a2018', light: '#5a4632' } : c, Math.min(7, k * 26), x, y, { s: r / 50, sy: 0.55, a: 1.3 * (1 - k) }); } });
+  spell({ layer: 'air', x, y, r, ctx: PLAIN, update() { return this.t < life; },
+    draw(ctx) {
+      const k = this.t / life, s = r / R0;
+      fxOnce(ctx, mid, c, k, x, y - r * 0.12, { s, sy: sq, a: el === 'ember' || el === 'stone' ? 1.5 - k * 1.5 : 1 });
+      if (el === 'gale') { fxOnce(ctx, mid, c, Math.max(0, k * 1.15 - 0.15), x, y - r * 0.12 - 4, { s: s * 0.7, sy: sq, flip: true }); fxOnce(ctx, 'poof', c, k, x, y, { s: s * 0.8, sy: 0.6, a: 0.45 }); }
+      if (el === 'moon') fxOnce(ctx, 'flash', c, k, x, y - r * 0.12, { s: r / 34, sy: sq });
+      if (el === 'storm') fxOnce(ctx, 'crackle', c, k, x, y, { s: r / 28, sy: 0.7 });
+      if (el === 'venom') fxOnce(ctx, 'poof', c, k, x, y - 3, { s: r / 40, sy: 0.8, a: 0.6 });
+      if (el === 'stone') fxOnce(ctx, 'debris', c, k, x, y - r * 0.2, { s: r / 24 });
+      for (const b of bits) {
+        const q = Math.min(1, Math.max(0, (this.t - b.dl) / (life - 0.12))), out = edge === 'flame' || edge === 'smoke' || edge === 'puff' || edge === 'collect' ? 0.45 + 0.55 * (1 - (1 - q) * (1 - q)) : 1;
+        if (q <= 0) continue;
+        const bx = x + Math.cos(b.a) * r * b.d * out, by = y + Math.sin(b.a) * r * b.d * out * 0.55, o = { s: es * b.s, flip: Math.cos(b.a) < 0 };
+        if (edge === 'flame') { o.s *= Math.min(1, q * 6) * (1 - q * 0.75); fxLoop(ctx, 'flame', c, bx, by, { ...o, ph: b.ph, fps: 16 }); } else fxOnce(ctx, edge, c, q, bx, by, o);
+      }
+    } });
+}
 function eruption(x, y, r, el, tier = 1) {
+  if (FA.on) { paintedEruption(x, y, r, el, tier); return; }
   const n = Math.max(8, Math.min(22, Math.round(r / 4.5) + tier * 2)), life = 0.4 + 0.08 * tier;
   const bits = Array.from({ length: n }, (_, i) => ({ a: i / n * TAU + rand(-0.15, 0.15), d: rand(0.55, 1.05), s: rand(0.75, 1.25), ph: rand(0, 10) }));
   spell({ layer: 'air', x, y, r, ctx: PLAIN, update() { return this.t < life; },
@@ -335,6 +367,7 @@ function drawBolt(ctx, pts, el, w = 1) {
     for (let k = 1; k < n; k++) path.push([ax + (bx - ax) * k / n + rand(-4, 4), ay + (by - ay) * k / n + rand(-4, 4)]);
     path.push(pts[i]);
   }
+  if (fxBolt(ctx, path, c, w > 0 ? 1 : 0.5)) return;
   for (const [col, lw] of [[c.dark, 3 + w], [c.mid, 1 + w], ['#ffffff', 1]]) {
     ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
     path.forEach(([x, y], i) => i ? ctx.lineTo(Math.round(x) + 0.5, Math.round(y) + 0.5) : ctx.moveTo(Math.round(x) + 0.5, Math.round(y) + 0.5));
@@ -342,6 +375,7 @@ function drawBolt(ctx, pts, el, w = 1) {
   }
 }
 function drawIce(ctx, e) {
+  if (fxAt(ctx, 'icespike', ELEMENTS.frost, 4, e.x, e.y - e.z + 3 - 19 * Math.max(0.5, (e.r * 2 + 8) / 46, (e.h + 4) / 58), { s: Math.max(0.5, (e.r * 2 + 8) / 46, (e.h + 4) / 58), a: 0.8 })) { fxLoop(ctx, 'twinkle', ELEMENTS.frost, e.x, e.y - e.z - e.h / 2, { s: 0.6, ph: e.x }); return; }
   const w = e.r * 2 + 6, h = e.h + 7, x = Math.round(e.x - w / 2), y = Math.round(e.y - e.z - h + 2);
   ctx.globalAlpha = 0.45; ctx.fillStyle = '#9fe6ff'; ctx.fillRect(x, y, w, h);
   ctx.globalAlpha = 0.9; ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -350,6 +384,7 @@ function drawIce(ctx, e) {
 }
 function drawCrescent(ctx, x, y, ang, R, el, alpha = 1) {
   const c = ELEMENTS[el];
+  if (fxSlash(ctx, x, y, R + 2, ang - 1.25, ang + 1.25, R * 0.75, c, alpha)) return;
   ctx.globalAlpha = alpha;
   for (const [col, lw] of [[c.dark, 4], [c.mid, 2], [c.light, 1]]) {
     ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath();
@@ -415,6 +450,7 @@ export const RUNES = {
         onEnd() { sfx.boom(); blast(this.x, this.y, 30, 12, 'ember', { burn: 2.5, kb: 200 }); },
         draw(ctx) {
           const x = Math.round(this.x), y = Math.round(this.y - this.z);
+          if (fxLoop(ctx, 'firebolt', ELEMENTS.ember, x, y, { rot: this.ang, s: 0.75, fps: 18 })) return;
           ctx.fillStyle = '#a3301d'; ctx.fillRect(x - 3, y - 2, 6, 5); ctx.fillRect(x - 2, y - 3, 4, 7);
           ctx.fillStyle = '#f07a2a'; ctx.fillRect(x - 2, y - 2, 4, 4);
           ctx.fillStyle = '#ffd98a'; ctx.fillRect(x - 1, y - 1, 2, 2);
@@ -434,6 +470,7 @@ export const RUNES = {
         onHit(e) { strike(e, 12, this.vx, this.vy, 150, true, 0.1); chill(e, 3); if (tier >= 2 && !this.froze) { this.froze = true; freeze(e, 0.9); } hitstop(0.03); spark(e.x, e.y, e.h / 2, '#c4f5ff', 6, 80); },
         onEnd() { spark(this.x, this.y, this.z, '#c4f5ff', 8, 80); },
         draw(ctx) {
+          if (fxLoop(ctx, 'icelance', ELEMENTS.frost, this.x, this.y - this.z, { rot: this.ang, s: 0.85, fps: 18 })) return;
           ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.ang);
           ctx.fillStyle = '#1d6fa3'; ctx.fillRect(-10, -2, 18, 4);
           ctx.fillStyle = '#45c3ee'; ctx.fillRect(-9, -1, 15, 2);
@@ -508,9 +545,9 @@ export const RUNES = {
             blast(x, y, 20, 14, 'storm', { stun: 0.4, kb: 90, shake: 2 });
           }
           for (const s of this.strikes) s.t += dt;
-          return this.n < this.max || this.strikes.some(s => s.t < 0.18);
+          return this.n < this.max || this.strikes.some(s => s.t < 0.45);
         },
-        draw(ctx) { for (const s of this.strikes) if (s.t < 0.18) drawBolt(ctx, [[s.x + rand(-8, 8), 0], [s.x, s.y]], 'storm', 1); },
+        draw(ctx) { for (const s of this.strikes) if (FA.on) { if (s.t < 0.45) fxOnce(ctx, 'bolt', ELEMENTS.storm, s.t / 0.45, s.x, s.y, { s: 0.95, flip: s.x % 2 > 1 }); } else if (s.t < 0.18) drawBolt(ctx, [[s.x + rand(-8, 8), 0], [s.x, s.y]], 'storm', 1); },
         light() { const s = this.strikes[this.strikes.length - 1]; return s && s.t < 0.18 ? [s.x, s.y, 120, 0.9, '#ffe45c', 0.4] : [0, 0, 0, 0]; } });
     },
   },
@@ -537,6 +574,7 @@ export const RUNES = {
       spell({ sx, sy: sy - 12, ex: t.x, ey: t.y - 12, update() { return this.t < 0.25; },
         draw(ctx) {
           const k = this.t / 0.25;
+          if (fxBeam(ctx, this.sx, this.sy, this.ex, this.ey, 3 * (1 - k * 0.7), ELEMENTS.moon, 1 - k)) { fxOnce(ctx, 'collect', ELEMENTS.moon, k, this.sx, this.sy, { s: 0.9 }); fxOnce(ctx, 'stars', ELEMENTS.moon, k * 0.6, this.ex, this.ey, { s: 0.7 }); return; }
           ctx.globalAlpha = 1 - k;
           for (const [col, lw] of [['#4b3f8f', 5], ['#a9a2ff', 3], ['#ffffff', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = lw * (1 - k * 0.6); ctx.beginPath(); ctx.moveTo(this.sx, this.sy); ctx.lineTo(this.ex, this.ey); ctx.stroke(); }
           ctx.globalAlpha = 1;
@@ -564,6 +602,10 @@ export const RUNES = {
           if (this.t < 0) return;
           const k = Math.min(1, this.t / 0.55);
           if (!this.fell) { // telegraph circle on the ground
+            if (FA.on) {
+              fxLoop(ctx, 'rune', ELEMENTS.moon, this.x, this.y, { s: 40 / 61, sy: 0.5, a: 0.35 + 0.6 * k });
+              fxLoop(ctx, 'orb', ELEMENTS.moon, this.x - 40 * (1 - k), this.y - 170 * (1 - k * k), { s: 1.3, rot: 1.35, fps: 20 }); return;
+            }
             ctx.strokeStyle = '#a9a2ff'; ctx.lineWidth = 1; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 30);
             ctx.beginPath(); ctx.ellipse(this.x, this.y, 40, 18, 0, 0, TAU); ctx.stroke();
             ctx.globalAlpha = 0.18; ctx.fillStyle = '#a9a2ff';
@@ -636,6 +678,11 @@ export const RUNES = {
         spell({ ctx: PLAIN, update() { return this.t < 0.4; },
           draw(ctx) {
             const k = this.t / 0.4, fade = 1 - k;
+            if (FA.on) {
+              fxLoop(ctx, 'breath', ELEMENTS.gale, p.x + Math.cos(a) * 8, p.y - 9 + Math.sin(a) * 6, { rot: a, s: reach / 98 * (0.5 + 0.6 * k), a: fade * 0.8, fps: 22 });
+              for (const w of sw) { const dd = reach * (w.d + k * w.v); fxOnce(ctx, 'puff', ELEMENTS.gale, k, p.x + Math.cos(w.a) * dd, p.y - 6 + Math.sin(w.a) * dd * 0.7, { s: w.s / 6, a: fade }); fxLoop(ctx, 'wind', ELEMENTS.gale, p.x + Math.cos(w.a) * dd * 0.8, p.y - 9 + Math.sin(w.a) * dd * 0.6, { rot: w.a, s: 0.35, ph: w.ph * 2, a: fade }); }
+              return;
+            }
             for (const w of sw) {
               const dd = reach * (w.d + k * w.v), bx = p.x + Math.cos(w.a) * dd, by = p.y - 8 + Math.sin(w.a) * dd * 0.7, sp = this.t * 18 + w.ph;
               ctx.globalAlpha = fade;
@@ -650,6 +697,7 @@ export const RUNES = {
       spell({ x: p.x, y: p.y - 10, a, update() { return this.t < 0.28; },
         draw(ctx) {
           const k = this.t / 0.28;
+          if (FA.on) { for (let i = 0; i < 2; i++) fxSlash(ctx, this.x, this.y, 22 + k * 60 + i * 16, this.a - 0.7, this.a + 0.7, 5, ELEMENTS.gale, 1 - k); return; }
           ctx.globalAlpha = 1 - k;
           for (let i = 0; i < 3; i++) {
             const r = 18 + k * 80 + i * 12;
@@ -681,6 +729,10 @@ export const RUNES = {
           const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4), R = this.r / 36;
           // sludge on the floor under the cloud
           drawHazard(ctx, this.pool || (this.pool = { x: this.x, y: this.y + 4, r: this.r * 0.8, el: 'venom', dur: 1e9, t: 1, spots: Array.from({ length: 8 }, () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 0.75; return { x: Math.cos(a) * this.r * 0.8 * d, y: Math.sin(a) * this.r * 0.4 * d, ph: rand(0, 10), s: rand(0.7, 1.2) }; }) }));
+          if (FA.on) { // rolling clouds of it
+            for (let i = 0; i < 6; i++) { const a = i * 2.4 + this.t * 0.25, rr = this.r * (i ? 0.5 : 0), bx = this.x + Math.cos(a) * rr; fxLoop(ctx, 'gas', ELEMENTS.venom, bx, this.y - 1 + Math.sin(a) * rr * 0.5, { s: R * (0.85 + (i % 3) * 0.15), ph: i * 5, a: 0.62 * f, flip: i % 2 > 0, fps: 8 }); }
+            fxLoop(ctx, 'bubbles', ELEMENTS.venom, this.x, this.y + 4, { s: R, a: f }); return;
+          }
           // wisps of gas: each puff is born low, swells as it rises, and thins out (like smoke)
           for (let i = 0; i < 14; i++) {
             const k = (this.t * 0.45 + i / 14) % 1, a = i * 2.4 + this.t * 0.3, rr = this.r * (0.15 + (i % 5) * 0.15);
@@ -718,6 +770,7 @@ export const RUNES = {
         },
         draw(ctx) {
           for (const s of this.spikes) {
+            if (fxOnce(ctx, 'icespike', ELEMENTS.stone, Math.min(1, s.t / 0.56), s.x, s.y, { s: s.big ? 0.95 : 0.6, flip: s.x % 2 > 1 })) continue;
             const k = s.t < 0.08 ? s.t / 0.08 : s.t > 0.4 ? Math.max(0, 1 - (s.t - 0.4) / 0.15) : 1;
             const h = Math.round(16 * k), w = 5, x = Math.round(s.x), y = Math.round(s.y);
             if (h <= 0) continue;
@@ -770,9 +823,15 @@ export const RUNES = {
         },
         draw(ctx) {
           const fade = Math.min(1, this.t / 0.3, (this.life - this.t) / 0.4);
+          if (FA.on) {
+            fxLoop(ctx, 'rune', ELEMENTS.frost, this.x, this.y, { s: this.r / 61, sy: 0.5, a: 0.35 * fade });
+            for (let i = 0; i < 4; i++) { const a = this.t * 1.6 + i * 1.57; fxLoop(ctx, 'mist', ELEMENTS.frost, this.x + Math.cos(a) * this.r * 0.4, this.y - 4 + Math.sin(a) * this.r * 0.2, { s: this.r / 75, a: 0.5 * fade, ph: i * 4, flip: i % 2 > 0 }); }
+            for (let i = 0; i < 2; i++) fxLoop(ctx, 'wind', ELEMENTS.frost, this.x, this.y - 10 - i * 14, { s: this.r / 60, sy: 0.7, a: 0.8 * fade, ph: i * 6, flip: i > 0, fps: 16 });
+          } else {
           ctx.globalAlpha = 0.2 * fade; ctx.fillStyle = '#c4f5ff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r, this.r * 0.5, 0, 0, TAU); ctx.fill();
           ctx.globalAlpha = 0.5 * fade; ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1;
           for (let i = 0; i < 3; i++) { const s = this.t * 3 + i * 2.1; ctx.beginPath(); ctx.ellipse(this.x, this.y - 8 - i * 7, this.r * (0.45 + i * 0.15), this.r * 0.18, 0, s, s + 2.2); ctx.stroke(); }
+          }
           ctx.globalAlpha = fade;
           for (const f of this.flakes) {
             const x = Math.round(this.x + f.x * this.r * 0.9 + Math.sin(this.t * 4 + f.s) * 3), y = Math.round(this.y + f.y * this.r * 0.45 - f.z), big = f.s > 52;
@@ -855,6 +914,7 @@ export const RUNES = {
           onHit(e) { strike(e, 5, this.vx, this.vy, 60, false); poison(e, 4); return 'stop'; },
           onEnd() { if (tier >= 3) hazard(this.x, this.y, 14, 'venom', 2.5, 2); spark(this.x, this.y, this.z, '#86d84a', 4, 50); },
           draw(ctx) {
+            if (fxLoop(ctx, 'bolt2', ELEMENTS.venom, this.x, this.y - this.z, { rot: this.ang, s: 0.6, fps: 18 })) return;
             ctx.save(); ctx.translate(Math.round(this.x), Math.round(this.y - this.z)); ctx.rotate(this.ang);
             ctx.fillStyle = '#1b1626'; ctx.fillRect(-5, -2, 11, 3);
             ctx.fillStyle = '#2f7a1f'; ctx.fillRect(-3, -1, 5, 1); ctx.fillStyle = '#86d84a'; ctx.fillRect(2, -1, 2, 1); ctx.fillStyle = '#e0ffc0'; ctx.fillRect(4, -1, 1, 1);
@@ -1015,6 +1075,23 @@ const HZ = {
 };
 function drawHazard(ctx, h) {
   const left = h.dur - h.t, fade = Math.min(1, left / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r;
+  if (FA.on) {
+    const E = ELEMENTS[h.el], few = h.spots.length > 5 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
+    if (h.el === 'ember') {
+      fxLoop(ctx, 'lava', { dark: '#1c0c0c', mid: E.dark, light: E.mid }, x, y, { s: r / 28, sy: 0.55, a: 0.85 * fade, ph: h.x });
+      for (const s of few) fxLoop(ctx, 'flame', E, x + s.x, y + s.y + 1, { s: 0.3 * s.s * fade + 0.02 * Math.min(6, r / 6), ph: s.ph * 3, fps: 14, a: fade, flip: s.ph > 5 });
+    } else if (h.el === 'frost') {
+      fxLoop(ctx, 'lava', { dark: '#174a72', mid: '#5fb8de', light: '#d8f6ff' }, x, y, { s: r / 28, sy: 0.5, a: 0.55 * fade, fps: 3 });
+      for (const s of few) fxAt(ctx, 'icespike', E, Math.min(4, h.t * 24), x + s.x, y + s.y + 1, { s: 0.24 * s.s + 0.05, a: fade, flip: s.ph > 5 });
+      fxLoop(ctx, 'mist', E, x, y, { s: r / 48, a: 0.35 * fade, ph: h.x, fps: 7 });
+    } else if (h.el === 'venom') {
+      fxLoop(ctx, 'lava', { dark: '#17380f', mid: '#4f9a2a', light: '#b6f06a' }, x, y, { s: r / 28, sy: 0.55, a: 0.9 * fade, ph: h.x, fps: 9 });
+      fxLoop(ctx, 'bubbles', E, x, y + 2, { s: r / 26, sy: 0.6, a: fade, ph: h.y });
+    } else {
+      fxLoop(ctx, 'sigil', E, x, y, { s: r / 30, sy: 0.5, a: 0.6 * fade }); fxLoop(ctx, h.el === 'storm' ? 'arcs' : h.el === 'gale' ? 'wind' : 'twinkle', E, x, y - 3, { s: r / 28, sy: 0.7, a: fade, ph: h.x });
+    }
+    return;
+  }
   if (h.el === 'ember') {
     // scorched ground with a glowing rim of embers
     ctx.globalAlpha = 0.55 * fade; ctx.fillStyle = HZ.ember.scorch; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.fill();
@@ -1089,7 +1166,7 @@ function motes(x, y, n, dmg) {
         if (Math.random() < 0.6) particle(this.x, this.y, this.z, '#a9a2ff', { vz: 0, grav: 0, life: 0.25 });
         if (T && bd < T.r + 4) { const w = elNow; elNow = 'moon'; strike(T, dmg, this.vx, this.vy, 60, false); elNow = w; spark(this.x, this.y, this.z, '#f1efff', 6, 80); return false; }
       },
-      draw(ctx) { ctx.fillStyle = '#f1efff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y - this.z) - 1, 3, 3); ctx.fillStyle = '#a9a2ff'; ctx.fillRect(Math.round(this.x), Math.round(this.y - this.z), 1, 1); },
+      draw(ctx) { if (fxLoop(ctx, 'orb', ELEMENTS.moon, this.x, this.y - this.z, { s: 0.45, rot: Math.atan2(this.vy, this.vx), fps: 18 })) return; ctx.fillStyle = '#f1efff'; ctx.fillRect(Math.round(this.x) - 1, Math.round(this.y - this.z) - 1, 3, 3); ctx.fillStyle = '#a9a2ff'; ctx.fillRect(Math.round(this.x), Math.round(this.y - this.z), 1, 1); },
       light() { return [this.x, this.y - this.z, 18, 0.7, '#a9a2ff', 0.35]; } });
   }
 }
@@ -1105,6 +1182,7 @@ function cyclone(x, y, dmg) {
     },
     draw(ctx) {
       const a = Math.min(1, (1.6 - this.t) / 0.3, this.t / 0.15);
+      if (FA.on) { drawTwister(ctx, x, y, this.t, a, 0.9); return; }
       // dust swirl on the ground
       ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#5a6a6a'; ctx.beginPath(); ctx.ellipse(x, y, 16, 6, 0, 0, TAU); ctx.fill();
       // funnel: rings widen as they go up, each spinning; drawn back half then front half
@@ -1127,6 +1205,16 @@ function cyclone(x, y, dmg) {
 // A bigger whirlwind for the Tornado rune (same look as cyclone(), scaled).
 function drawTwister(ctx, x, y, t, a, sc) {
   const c = ELEMENTS.gale;
+  if (FA.on) { // a painted funnel: coils of wind, wider toward the top, with dust boiling at its foot
+    const q = shades(c);
+    fxLoop(ctx, 'mist', { dark: '#3a4a4a', mid: '#6f8583', light: '#a8bdb8' }, x, y + 2, { s: 0.45 * sc, sy: 0.6, a: 0.8 * a });
+    for (let i = 0; i < 11; i++) {
+      const R = (3 + i * 1.9) * sc, cy = y - 1 - i * 3.2 * sc, X = x + Math.sin(t * 6 + i * 0.5) * i * 0.5, s = t * (13 - i * 0.6) + i;
+      pixRing(ctx, X, cy + 1, R, R * 0.34, q[0], 0.55 * a, 3, 2, s); pixRing(ctx, X, cy, R, R * 0.34, q[1], 0.8 * a, 2, 1, s + 0.5); pixRing(ctx, X, cy - 1, R * 0.94, R * 0.32, i % 3 ? q[2] : '#ffffff', a, 1, 1, s + 1.1);
+    }
+    for (let i = 0; i < 6; i++) { const an = t * 9 + i * 1.05, h = (4 + (i * 7) % 30) * sc, R = 6 + h * 0.6; itemAt(ctx, i % 2 ? 'petal' : 'rock', x + Math.cos(an) * R, y - h + Math.sin(an) * R * 0.3, { s: 0.3, rot: an * 2, a }); }
+    return;
+  }
   ctx.globalAlpha = 0.35 * a; ctx.fillStyle = '#5a6a6a'; ctx.beginPath(); ctx.ellipse(x, y, 16 * sc, 6 * sc, 0, 0, TAU); ctx.fill();
   for (let i = 0; i < 8; i++) {
     const R = (4 + i * 2.6) * sc, cy = y - 2 - i * 4.2 * sc, sway = Math.sin(t * 6 + i * 0.6) * i * 0.6, s = t * (14 - i);
@@ -1146,6 +1234,7 @@ function drawTwister(ctx, x, y, t, a, sc) {
 function drawBoulder(ctx, x, y, R, rot) {
   const cx = Math.round(x), cy = Math.round(y - R);
   ctx.globalAlpha = 0.35; ctx.fillStyle = '#0b0910'; ctx.beginPath(); ctx.ellipse(cx, Math.round(y), R, R * 0.4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  if (itemAt(ctx, 'boulder2', cx, cy, { s: (R * 2 + 2) / 16, rot: Math.round(rot * 2.5) / 2.5, dye: '#a8865c', dyeA: 0.45 })) return;
   ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, TAU); ctx.fill();
   ctx.fillStyle = '#7a6448'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
   ctx.fillStyle = '#a8865c'; ctx.beginPath(); ctx.arc(cx - 1, cy - 1, R - 2, 0, TAU); ctx.fill();
@@ -1155,6 +1244,7 @@ function drawBoulder(ctx, x, y, R, rot) {
 }
 function drawRock(ctx, x, y) {
   x = Math.round(x); y = Math.round(y);
+  if (itemAt(ctx, 'boulder2', x, y, { s: 0.65, rot: G.t * 4, dye: '#a8865c', dyeA: 0.45 })) return;
   ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 3, 7, 6);
   ctx.fillStyle = '#7a6448'; ctx.fillRect(x - 2, y - 2, 5, 4);
   ctx.fillStyle = '#a8865c'; ctx.fillRect(x - 2, y - 2, 4, 2);
@@ -1179,14 +1269,14 @@ function iceShards(p, n, dmg) {
     const a = p.aim + (i - (n - 1) / 2) * 0.22;
     const m = missile(p, { el: 'frost', speed: 320, r: 4, life: 0.55,
       onHit(e) { strike(e, dmg, this.vx, this.vy, 100, false); chill(e, 2); return 'stop'; },
-      draw(ctx) { const l = 6, cs = Math.cos(this.ang), sn = Math.sin(this.ang), x = this.x, y = this.y - this.z;
+      draw(ctx) { if (itemAt(ctx, 'shard', this.x, this.y - this.z, { rot: this.ang, s: 0.85 })) return; const l = 6, cs = Math.cos(this.ang), sn = Math.sin(this.ang), x = this.x, y = this.y - this.z;
         for (const [col, w] of [['#1d6fa3', 3], ['#c4f5ff', 1]]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x - cs * l, y - sn * l); ctx.lineTo(x + cs * l, y + sn * l); ctx.stroke(); } } });
     m.ang = a; m.vx = Math.cos(a) * 320; m.vy = Math.sin(a) * 320;
   }
 }
 function skyBolt(x, y, dmg) {
   sfx.zap(true);
-  spell({ update() { return this.t < 0.18; }, draw(ctx) { drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
+  spell({ update() { return this.t < (FA.on ? 0.45 : 0.18); }, draw(ctx) { if (fxOnce(ctx, 'bolt', ELEMENTS.storm, this.t / 0.45, x, y, { s: 0.85, flip: x % 2 > 1 })) return; drawBolt(ctx, [[x + rand(-6, 6), y - 90], [x, y - 8]], 'storm', 1); } });
   const up = 1 + (PT.boltUp || 0); // Thunderhead
   boltNow = true; blast(x, y, 30 * up, Math.round(dmg * up), 'storm', { kb: 120, stun: 0.4, shake: 1.5, hitstop: 0.04 }); boltNow = false; // (a bolt's kills don't call more bolts)
 }
@@ -1255,12 +1345,13 @@ export function castRune(p, slot) {
   p.lookAng = p.aim;
   if (Math.abs(Math.cos(p.aim)) > 0.1) p.face = Math.cos(p.aim) > 0 ? 1 : -1;
   p.castT = 0.2; p.castColor = c.mid;
+  if (FA.on) spell({ layer: 'ground', ctx: PLAIN, update() { return this.t < 0.4; }, draw(ctx) { fxLoop(ctx, 'sigil', c, p.x, p.y, { s: 0.45 + 0.13 * r.tier, sy: 0.55, a: 1.4 - this.t / 0.3, fps: 24 }); } }); // a rune lights up under your feet
   ring(p.cx + Math.cos(p.aim) * 8, p.cy + Math.sin(p.aim) * 6, c.light, 1, 10, 0.18);
   { // cast punch: recoil kick away from the aim, a burst at your hand, (all bigger at higher tiers)
     const t = r.tier, hx = p.cx + Math.cos(p.aim) * 9, hy = p.cy + Math.sin(p.aim) * 6;
     G.kickX -= Math.cos(p.aim) * (1.5 + t); G.kickY -= Math.sin(p.aim) * (1 + t * 0.7);
     shake(0.6 + 0.5 * t); sfx.runeCast(t);
-    ring(hx, hy, '#ffffff', 2, 8 + t * 5, 0.14); if (t >= 2) ring(p.x, p.y, c.mid, 4, 18 + t * 6, 0.25);
+    if (!FA.on) ring(hx, hy, '#ffffff', 2, 8 + t * 5, 0.14); if (t >= 2 && !FA.on) ring(p.x, p.y, c.mid, 4, 18 + t * 6, 0.25);
     for (let i = 0; i < 5 + t * 3; i++) { const a = p.aim + rand(-0.9, 0.9), s = rand(60, 140); G.particles.push({ x: hx, y: hy + 12, z: 12, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.6, vz: rand(-20, 30), grav: 120, life: 0.2, max: 0.2, color: i % 2 ? c.light : '#ffffff', size: 1 }); }
     screenFlash(c.light, 0.03 + 0.03 * t);
   }

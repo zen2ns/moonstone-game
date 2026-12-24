@@ -12,6 +12,7 @@ import { G, rand, TAU, dist, shake, hitstop, ROOM } from './state.js';
 import { spark, ring, dust } from './fx.js';
 import { spell, blast, enemiesIn, burn, chill, ELEMENTS } from './skills.js';
 import { solidAt } from './world.js';
+import { FA, fxAt, fxLoop, fxOnce, fxSlash, pixLine, pixRing, itemAt } from './fx_art.js';
 import { sfx } from './sfx.js';
 
 let PALS = null;
@@ -86,6 +87,7 @@ function lightBurst(x, y, r) {
   spell({ layer: 'air', life: 0.32, update() { return this.t < this.life; },
     draw(ctx) {
       const k = this.t / this.life, a = 1 - k, cy = y - 8;
+      if (FA.on) { const P = { dark: '#c98a1a', mid: '#ffe066', light: '#fff3c4' }; fxOnce(ctx, 'flash', P, k, x, cy, { s: r / 22 }); fxOnce(ctx, 'crit', P, k, x, cy, { s: r / 16, rot: spin }); fxOnce(ctx, 'stars', P, k, x, cy, { s: r / 34 }); return; }
       ctx.globalAlpha = 0.55 * a; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, cy, r * (0.35 + 0.5 * k), 0, TAU); ctx.fill();
       ctx.globalAlpha = 0.9 * a; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, cy, r * (0.5 + 0.7 * k), 0, TAU); ctx.stroke();
       ctx.lineWidth = 1;
@@ -104,14 +106,20 @@ let EMIT = true; // (a slash is drawn in two halves; only one of them spawns par
 const part = (x, y, z, vx, vy, vz, grav, life, color, size = 1) => EMIT && G.particles.push({ x, y, z, vx, vy, vz, grav, life, max: life, color, size });
 function later(t, fn) { spell({ life: t, update() { if (this.t >= this.life) { fn(); return false; } } }); }
 function star(ctx, x, y, s, c1, c2) {
+  if (s > 1 && fxAt(ctx, 'hit', { dark: c2, mid: c2, light: c1 }, 2, x, y, { s: s / 9 })) return;
   ctx.fillStyle = c1;
   ctx.fillRect(Math.round(x - s), Math.round(y), s * 2 + 1, 1); ctx.fillRect(Math.round(x), Math.round(y - s), 1, s * 2 + 1);
   if (s > 1) { ctx.fillStyle = c2; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); }
 }
-function zig(ctx, pts, col, w) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
+function zig(ctx, pts, col, w) { if (FA.on) { for (let i = 1; i < pts.length; i++) pixLine(ctx, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], col, w); return; } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); }
 // A tear in space: a jagged black slit with a purple glow, `open` 0..1.
 function tear(ctx, x, y, ang, len, open, seed, P) {
   if (open <= 0.02) return;
+  if (FA.on) { // a slit in the air with the swirling dark behind it
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.rotate(ang + Math.PI / 2); const s = len / 82; ctx.scale(Math.max(0.12, open * 0.42), 1); ctx.globalAlpha = 1;
+    fxLoop(ctx, 'portal', { dark: '#06030c', mid: '#3a1478', light: P.light }, 0, 0, { s, ph: seed, fps: 16 }); ctx.restore();
+    if (open > 0.6) fxLoop(ctx, 'arcs', P, x, y, { s: len / 60, ph: seed, a: 0.7 }); return;
+  }
   const ca = Math.cos(ang), sa = Math.sin(ang), N = 7, top = [], bot = [];
   for (let i = 0; i <= N; i++) {
     const u = i / N, along = (u - 0.5) * len, j1 = ((seed * (i + 3) * 7919) % 100) / 100, j2 = ((seed * (i + 5) * 104729) % 100) / 100;
@@ -155,6 +163,7 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
         const u = (i + 0.5) / (4 + lvl * 2), a = tail + (head - tail) * u, fl = (2 + lvl) * (0.6 + 0.4 * Math.sin(G.t * 40 + i * 2.1)) * fade * Math.sin(Math.PI * u);
         if (fl < 0.8) continue;
         const [bx, by] = at(a, R - 1), ox = Math.cos(a), oy = Math.sin(a);
+        if (fxLoop(ctx, 'flame', P, bx, by, { s: 0.1 + fl * 0.035, rot: (a + Math.PI / 2) * 0.6, ph: i * 5, fps: 18, a: fade })) continue;
         ctx.globalAlpha = 0.9 * fade; ctx.fillStyle = P.mid;
         ctx.beginPath(); ctx.moveTo(bx - oy * 2, by + ox * 2); ctx.lineTo(bx + ox * fl * 1.6, by + oy * fl * 1.6 - fl * 0.5); ctx.lineTo(bx + oy * 2, by - ox * 2); ctx.fill();
         ctx.fillStyle = P.light; ctx.fillRect(Math.round(bx + ox * fl * 0.6), Math.round(by + oy * fl * 0.6 - 1), 1, 1);
@@ -168,6 +177,7 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
         const a = s.from + (s.to - s.from) * sh.u;
         if ((s.to > s.from ? a > head : a < head) && swinging) continue;
         const [x, y] = at(a, R + sh.r), h = sh.h * fade, ox = Math.cos(a), oy = Math.sin(a);
+        if (itemAt(ctx, 'shard', x, y, { rot: a, s: h / 8, a: fade })) continue;
         ctx.globalAlpha = fade; ctx.fillStyle = P.mid;
         ctx.beginPath(); ctx.moveTo(x + ox * h, y + oy * h); ctx.lineTo(x - oy * 1.5, y + ox * 1.5); ctx.lineTo(x - ox * h * 0.4, y - oy * h * 0.4); ctx.lineTo(x + oy * 1.5, y - ox * 1.5); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
@@ -187,6 +197,7 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
       if (swinging) for (let i = 0; i < lvl; i++) { const [x, y] = at(rand(tail, head), R - rand(0, s.w)); part(x, y + dz, dz, rand(-8, 8), rand(-4, 4), rand(0, 15), 260, rand(0.5, 0.8), i % 2 ? P.mid : P.dark, 2); }
       if (lvl >= 2) for (let i = 0; i < 2 + lvl; i++) { // little bubbles riding the arc
         const u = ((i * 0.37 + s.t * 1.5) % 1), a = tail + (head - tail) * u, [x, y] = at(a, R - s.w * 0.5), r = 1 + (i % 2) + lvl * 0.3;
+        if (itemAt(ctx, 'gasorb', x, y, { s: r / 5.5, a: fade })) continue;
         ctx.globalAlpha = fade * 0.9; ctx.strokeStyle = P.light; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
       }
       break;
@@ -205,6 +216,7 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
     case 'gale': {
       for (let l = 0; l < 2 + (lvl >= 3 ? 1 : 0); l++) { // wind lines streaming past the outside of the arc
         const r = R + 3 + l * 4, sh = 0.25 * l;
+        if (fxSlash(ctx, cx, cy, r + 1, tail - sh * 0.2, head - sh * (head - tail) * 0.2, 2, P, fade * (0.8 - l * 0.2))) continue;
         ctx.globalAlpha = fade * (0.8 - l * 0.2); ctx.strokeStyle = l ? P.mid : P.light; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.arc(cx, cy, r, Math.min(tail, head) + sh * Math.abs(head - tail) * 0.3, Math.max(tail, head) - sh * 0.2); ctx.stroke();
       }
@@ -220,10 +232,11 @@ function slashFx(ctx, s, cx, cy, tail, head, R, fade) {
       const n = st.kind === 'crimson' ? 3 : lvl;
       if (swinging) for (let i = 0; i < n; i++) { const [x, y] = at(rand(tail, head), R - rand(0, s.w * 0.6)); part(x, y + dz, dz, Math.cos(dirA) * rand(40, 110), Math.sin(dirA) * rand(20, 60), rand(20, 60), 380, rand(0.4, 0.7), i % 2 ? P.mid : P.dark, i % 3 ? 1 : 2); }
       if (st.kind === 'crimson') { // a dark red echo of the swing, plus glowing embers of blood
+        if (FA.on) fxSlash(ctx, cx, cy, R + 7, tail, head, 4, P, 0.8 * fade); else {
         ctx.globalAlpha = 0.5 * fade; ctx.strokeStyle = P.dark; ctx.lineWidth = 3;
         ctx.beginPath(); ctx.arc(cx, cy, R + 5, Math.min(tail, head), Math.max(tail, head)); ctx.stroke();
         ctx.globalAlpha = 0.8 * fade; ctx.strokeStyle = P.light; ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.arc(cx, cy, R + 5, Math.min(tail, head), Math.max(tail, head)); ctx.stroke();
+        ctx.beginPath(); ctx.arc(cx, cy, R + 5, Math.min(tail, head), Math.max(tail, head)); ctx.stroke(); }
         if (swinging) part(hx, hy + dz, dz, rand(-20, 20), rand(-10, 10), rand(20, 50), -10, 0.6, '#ffe0e4', 1);
       }
       break;
@@ -366,6 +379,7 @@ function chargeSig0(P, ab, k) {
           runes.forEach(([x, y, at], i) => {
             const age = this.t - at, boom = t0 + 0.3 + i * 0.06; if (age < 0 || this.t > boom) return;
             const p = Math.min(1, age / 0.1), f = 0.5 + 0.5 * Math.min(1, age / (boom - at)), r = 9 * p;
+            if (fxLoop(ctx, 'sigil', { dark: '#c98a1a', mid: '#ffe066', light: '#ffffff' }, x, y, { s: (r + 4) / 30, sy: 0.55, a: f, ph: i * 3 })) return;
             ctx.globalAlpha = 0.35 * f; ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.ellipse(x, y, r + 3, (r + 3) * 0.5, 0, 0, TAU); ctx.fill();
             ctx.globalAlpha = f; ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, TAU); ctx.stroke();
             ctx.fillStyle = '#ffffff'; const s = Math.round(r * 0.6); ctx.fillRect(Math.round(x) - s, Math.round(y), s * 2 + 1, 1); ctx.fillRect(Math.round(x), Math.round(y - s * 0.5), 1, Math.round(s) + 1);
@@ -408,6 +422,11 @@ function chargeSig0(P, ab, k) {
         },
         draw(ctx) {
           const g = Math.min(1, this.t / 0.15), R = (10 + 3 * k) * g, y = this.y - 8;
+          if (FA.on) {
+            fxLoop(ctx, 'rune', C, this.x, this.y, { s: 70 / 61 * g, sy: 0.6, a: 0.45 });
+            fxLoop(ctx, 'pool', { dark: '#06030c', mid: '#1c1040', light: C.mid }, this.x, y, { s: (R + 5) / 28, fps: 16 }); pixRing(ctx, this.x, y, R + 5, R + 5, C.light, 1, 1); pixRing(ctx, this.x, y, R + 11, (R + 11) * 0.4, C.mid, 0.9, 1, 3, G.t * 6);
+            fxLoop(ctx, 'motes', C, this.x, y, { s: 1, fps: 20 }); return;
+          }
           ctx.globalAlpha = 0.25 * g; ctx.fillStyle = C.mid; ctx.beginPath(); ctx.ellipse(this.x, this.y, 70, 42, 0, 0, TAU); ctx.fill();
           ctx.globalAlpha = 1; ctx.strokeStyle = C.light; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(this.x, y, R + 2, 0, TAU); ctx.stroke();
           ctx.fillStyle = '#06030c'; ctx.beginPath(); ctx.arc(this.x, y, R, 0, TAU); ctx.fill();
@@ -439,8 +458,8 @@ function chargeSig0(P, ab, k) {
 // A lightning bolt from the sky.
 function bolt(x, y) {
   const pts = []; for (let i = 0; i <= 8; i++) pts.push([x + (i && i < 8 ? rand(-5, 5) : 0), y - 120 + i * 15]);
-  spell({ layer: 'air', life: 0.16, update() { return this.t < this.life; },
-    draw(ctx) { const a = 1 - this.t / this.life; ctx.globalAlpha = 0.6 * a; zig(ctx, pts, '#f2d43a', 4); ctx.globalAlpha = a; zig(ctx, pts, '#ffffff', 2); ctx.globalAlpha = 1; },
+  spell({ layer: 'air', life: FA.on ? 0.42 : 0.16, update() { return this.t < this.life; },
+    draw(ctx) { if (fxOnce(ctx, 'bolt', ELEMENTS.storm, this.t / this.life, x, y, { s: 0.95, flip: x % 2 > 1 })) return; const a = 1 - this.t / this.life; ctx.globalAlpha = 0.6 * a; zig(ctx, pts, '#f2d43a', 4); ctx.globalAlpha = a; zig(ctx, pts, '#ffffff', 2); ctx.globalAlpha = 1; },
     light() { return [x, y, 60, 0.9, '#fffbc2', 0.5]; } });
   sfx.hit(true);
 }
@@ -461,6 +480,7 @@ function fallingStar(x, y, land) {
   spell({ layer: 'air', life: 0.22, update() { if (this.t >= this.life) { land(); return false; } return true; },
     draw(ctx) {
       const k = this.t / this.life, sy = y - 110 * (1 - k), sx = x - 30 * (1 - k);
+      if (fxLoop(ctx, 'orb', ELEMENTS.moon, sx, sy, { s: 1.1, rot: 1.3, fps: 20 })) { fxLoop(ctx, 'sigil', ELEMENTS.moon, x, y, { s: 0.4, sy: 0.5, a: k }); return; }
       ctx.globalAlpha = 0.6; ctx.strokeStyle = '#a9a2ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx - 18, sy - 60 * 0.6); ctx.lineTo(sx, sy); ctx.stroke();
       ctx.globalAlpha = 1; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx - 9, sy - 18); ctx.lineTo(sx, sy); ctx.stroke();
       star(ctx, sx, sy, 3, '#ffffff', '#f1efff');
@@ -484,6 +504,7 @@ function whirlSig0(P, w, held) {
     spell({ layer: 'air', life: 0.2, update() { if (this.t >= this.life) { blast(x, y, 30, dmg, 'ember', { burn: 3, shake: 2.2, kb: 260 }); return false; } return true; },
       draw(ctx) {
         const k = this.t / this.life, bx = P.x + (x - P.x) * k, by = P.y - 12 + (y - P.y) * k - Math.sin(Math.PI * k) * 24;
+        if (fxLoop(ctx, 'firebolt', ELEMENTS.ember, bx, by, { rot: P.aim, s: 1.2, fps: 20 })) return;
         ctx.fillStyle = '#f07a2a'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.arc(bx - ca * 6, by - sa * 4, 5, 0, TAU); ctx.fill();
         ctx.globalAlpha = 1; ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.arc(bx, by, 4, 0, TAU); ctx.fill();
         if (Math.random() < 0.8) part(bx, by + 12, 12, rand(-20, 20), rand(-10, 10), rand(10, 40), -20, 0.4, Math.random() < 0.5 ? '#f07a2a' : '#ffef9a', 1);
@@ -501,7 +522,8 @@ function drawStab(ctx, s) {
   const ca = Math.cos(s.ang), sa = Math.sin(s.ang), x0 = p.cx + ca * 8, y0 = p.cy + sa * 6, L = s.len * (0.5 + 0.5 * k);
   const x1 = x0 + ca * L, y1 = y0 + sa * L * 0.85, dz = Math.max(4, p.y - p.cy);
   const lane = (w, col, a) => { ctx.globalAlpha = a * fade; ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x0 - sa * w * 0.3, y0 + ca * w * 0.3); ctx.lineTo(x1, y1); ctx.lineTo(x0 + sa * w * 0.3, y0 - ca * w * 0.3); ctx.fill(); };
-  lane(6 + st.lvl, P.mid, 0.5); lane(3, P.light, 0.9);
+  if (FA.on) { const f = 1 + Math.min(1, s.t / s.life0) * 7; fxAt(ctx, 'thrust', P, f, x0, y0, { s: L / 34, rot: Math.atan2(y1 - y0, x1 - x0) }); fxAt(ctx, 'hit', P, 2, x1, y1, { s: 0.25 + 0.08 * st.lvl, a: fade }); }
+  else { lane(6 + st.lvl, P.mid, 0.5); lane(3, P.light, 0.9); }
   if (st.kind === 'storm') { const pts = []; for (let i = 0; i <= 6; i++) pts.push([x0 + (x1 - x0) * i / 6 + (i && i < 6 ? rand(-3, 3) : 0), y0 + (y1 - y0) * i / 6 + (i && i < 6 ? rand(-3, 3) : 0)]); ctx.globalAlpha = fade; zig(ctx, pts, '#ffffff', 1); }
   if (st.kind === 'void') tear(ctx, x1, y1, s.ang + Math.PI / 2, 10 + st.lvl * 2, fade, 37, P);
   if (s.t < s.active && Math.random() < 0.7) part(x1, y1 + dz, dz, ca * 60 + rand(-20, 20), sa * 40 + rand(-15, 15), rand(10, 40), st.kind === 'ember' ? -30 : 300, 0.35, Math.random() < 0.5 ? P.mid : P.light, 1);

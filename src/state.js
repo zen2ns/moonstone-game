@@ -17,7 +17,7 @@ export const G = {
   paused: false,
   player: null,
   enemies: [], projectiles: [], particles: [], drops: [], texts: [], glyphs: [], afterimages: [], rings: [],
-  slashes: [], impacts: [], spells: [],
+  slashes: [], impacts: [], fxs: [], spells: [],
   shake: 0, hitstop: 0, vignette: 0, kickX: 0, kickY: 0,
   depth: 0,                 // 0 = the Workshop, 1+ = crypt floor number
   // how tough this floor is: 1 on floor 1, 2 on floor 5, 3 on floor 9 (monster HP/damage, loot quality, prices).

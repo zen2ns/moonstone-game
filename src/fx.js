@@ -2,6 +2,7 @@
 
 import { G, rand, TAU } from './state.js';
 import { OUT, CRYSTALS } from './sprites.js';
+import { FA, fxRing, fxSlash, fxOnce, fxAt } from './fx_art.js';
 
 // (co-op: G.fxEvent sends friends the call itself, not every spark it makes; it answers 1 when that's taken care of)
 export function spark(x, y, z, color, n, speed = 80, life = 0.4, grav = 220, size = 1) {
@@ -61,6 +62,7 @@ export function drawParticles(ctx) {
 export function drawRings(ctx) {
   for (const r of G.rings) {
     const k = r.t / r.life, rad = r.r0 + (r.r1 - r.r0) * (1 - (1 - k) * (1 - k));
+    if (fxRing(ctx, r.color, r.x, r.y, rad, k)) continue; // (painted: fx_art.js)
     ctx.globalAlpha = 1 - k;
     ctx.strokeStyle = r.color;
     ctx.lineWidth = 2;
@@ -129,7 +131,8 @@ function drawSlash(ctx, s, cr, emit) {
     const tail = from + (to - from) * Math.min(tailK, easeOut(k) - 0.02);
     const R = s.R + after * 1.5;
     const fade = 1 - after;
-    if (s.t < life0) {
+    if (s.t < life0 && fxSlash(ctx, cx, cy, R + 1 + (P && st.lvl >= 3 ? 1.5 : 0), tail, head, s.w + 2.5, P || crystal, fade, P ? st.lvl : 0)) { /* painted (fx_art.js) */ }
+    else if (s.t < life0) {
       if (st?.kind === 'void') { // a black blade of nothing, edged in purple
         crescent(ctx, cx, cy, R + 2, from, to, tail, head, s.w + 4, P.mid, 0.6 * fade);
         crescent(ctx, cx, cy, R + 1, from, to, tail, head, s.w + 1, P.light, 0.9 * fade);
@@ -169,6 +172,10 @@ export function drawParticle(ctx, p) {
 export function drawImpacts(ctx, crystal) {
   for (const i of G.impacts) {
     const k = i.t / i.life;
+    if (FA.on) { // a painted flash, and a cut across it
+      fxAt(ctx, 'cross', crystal, 1 + k * 3, i.x, i.y, { s: i.big ? 0.85 : 0.55, rot: i.ang - 0.75, a: 1.2 - k });
+      fxOnce(ctx, i.big ? 'crit' : 'hit', crystal, 0.1 + k * 0.45, i.x, i.y, { s: i.big ? 0.8 : 0.7 }); continue;
+    }
     const L = (i.big ? 30 : 20) * (0.6 + 0.4 * (1 - k)), wd = (i.big ? 5 : 3.5) * (1 - k);
     const ca = Math.cos(i.ang), sa = Math.sin(i.ang);
     const diamond = (len, wid, col, a) => {

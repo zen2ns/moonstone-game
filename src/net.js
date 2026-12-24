@@ -39,7 +39,7 @@ export const isHost = () => NET.role !== 'client';
 export const online = () => NET.role === 'client' || NET.conns.size > 0;
 const PEER_PREFIX = 'moonstone-knights-';
 const PROF = ['items', 'equip', 'materials', 'gold', 'bless', 'sacrificed', 'goldFrac', 'crystal', 'tree'];
-const FX = ['particles', 'rings', 'texts', 'slashes', 'impacts'];
+const FX = ['particles', 'rings', 'texts', 'slashes', 'impacts', 'fxs'];
 const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle', 'shrine', 'moonstone']);
 const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom', 'corr', 'surgeT', 'surgeCd', 'corrFlash', 'lastLit'];
 

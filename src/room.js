@@ -652,7 +652,7 @@ function setDifficulty() {
 }
 export { setDifficulty };
 function resetWorld() {
-  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.particles = []; G.texts = []; G.rings = []; G.spells = [];
+  G.enemies = []; G.projectiles = []; G.drops = []; G.glyphs = []; G.slashes = []; G.impacts = []; G.fxs = []; G.particles = []; G.texts = []; G.rings = []; G.spells = [];
   G.forge = null; G.zone = null; G.readyPortal = null;
 }
 function placeProps(L) {

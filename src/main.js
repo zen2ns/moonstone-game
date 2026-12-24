@@ -3,6 +3,7 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
+import { loadFxArt, updateFxs, drawFxs } from './fx_art.js';
 import { KA, loadKnightArt, paintedPortrait } from './knight_art.js';
 import { buildArt, drawFades } from './art.js';
 import { buildDecor } from './decor.js';
@@ -59,7 +60,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); loadKnightArt(); setDungeonPreview(dungeonPreview);
+buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); loadKnightArt(); loadFxArt(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites(); buildDecor();
 startMaterials();
 initInventory();
@@ -330,7 +331,7 @@ function step(dt) {
     const others = G.projectiles.filter(b => !b.mine);
     G.projectiles = G.projectiles.filter(b => b.mine); updateProjectiles(dt); G.projectiles.push(...others);
     updateFx(dt);
-    updateSlashes(dt);
+    updateSlashes(dt); updateFxs(dt);
     const z = zoneAt(p.x, p.y); if (z) G.zone = z;
     updateArena(); splashes(dt);
     G.interact = computeInteract(p);
@@ -355,7 +356,7 @@ function step(dt) {
   updateProjectiles(dt);
   updateDrops(dt);
   updateFx(dt);
-  updateSlashes(dt);
+  updateSlashes(dt); updateFxs(dt);
   updateRoom(dt); updateRing();
   hostNetTick(dt);
 }
@@ -449,7 +450,7 @@ function render() {
   drawBossGround(ctx); // a boss's room-filling attacks
   for (const e of G.enemies) if (vis(e.x, e.y, e.far ? 320 : 40)) e.drawGround(ctx);
   drawSpells(ctx, 'ground');
-  drawRings(ctx); // shockwave rings lie on the floor, under everyone
+  drawFxs(ctx, true); drawRings(ctx); // shockwave rings lie on the floor, under everyone
 
   const p = G.player;
   // shadows
@@ -481,6 +482,7 @@ function render() {
   drawFades(ctx);
   for (const o of list) o.draw(ctx);
   for (const s of topSpells) s.draw(ctx);
+  drawFxs(ctx, false);
   drawBossOver(ctx);
   ctx.globalAlpha = 1;
 
