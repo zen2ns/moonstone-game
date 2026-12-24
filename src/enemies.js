@@ -1759,7 +1759,7 @@ export class Enemy {
       ctx.translate(0, Math.round((1 - wd.rise) * (img.tall || img.height) + (img.px ? 0 : wd.bob)));
       if (wd.lean && !img.px) ctx.rotate(wd.lean * this.face);
     }
-    if (this.face < 0) ctx.scale(-1, 1);
+    if (this.prop && this.kind !== 'dummy' ? (Math.round(this.x) * 7 + Math.round(this.y) * 13) & 4 : this.face < 0) ctx.scale(-1, 1); // (crates and urns: half of them the other way round)
     { const rot = HOOKS[this.kind]?.rot?.(this); if (rot) { const c = (img.tall || img.height) * K / 2; ctx.translate(0, -c); ctx.rotate(rot); ctx.translate(0, c); } } // (rolling)
     ctx.scale(sx, sy);
     ctx.drawImage(img, -Math.floor(img.width / 2), foot - img.height);

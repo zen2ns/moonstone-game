@@ -3,6 +3,7 @@
 // painting (room.js, hollows_look.js, gloam_look.js, workshop.js) stands in for them.
 import { S, OUT } from './sprites.js';
 import { G, TAU } from './state.js';
+import { item, dyed } from './fx_art.js';
 import { PICS } from './decor_data.js';
 import { put, tint } from './art.js';
 import { resetMatIcons } from './materials.js';
@@ -30,25 +31,37 @@ const PIC = {}; // name -> canvas
 export const pic = n => PIC[n];
 const lit = {}; // (a spent fountain, for example)
 const dulled = (n, c, a) => (lit[n + c + a] ||= tint(PIC[n], c, a));
-const put1 = (ctx, im, x, y) => ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height));
+const put1 = (ctx, im, x, y, flip) => {
+  if (!flip) { ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height)); return; }
+  ctx.save(); ctx.translate(Math.round(x + im.width / 2), Math.round(y - im.height)); ctx.scale(-1, 1); ctx.drawImage(im, 0, 0); ctx.restore();
+};
+// the same spot always gives the same number (0..1): what makes two pillars, or two piles of bones, different from each other
+export const hash = (a, b, c = 0) => { let h = (Math.round(a) * 374761393 + Math.round(b) * 668265263 + c * 2147483647) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const odd = t => hash(t.x, t.y, 3) < 0.5;
 // tall things fade while your knight stands behind them
-function tall(ctx, im, x, y) {
+function tall(ctx, im, x, y, flip) {
   const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - im.height + 6 && Math.abs(p.x - x) < im.width / 2;
-  if (hid) ctx.globalAlpha = 0.5; put1(ctx, im, x, y); ctx.globalAlpha = 1;
+  if (hid) ctx.globalAlpha = 0.5; put1(ctx, im, x, y, flip); ctx.globalAlpha = 1;
 }
 const glow = (ctx, x, y, r, col, a) => { ctx.fillStyle = col; for (const k of [1, 0.75, 0.5]) { ctx.globalAlpha = a * 0.45 * (0.8 + 0.2 * Math.sin(G.t * 2.3 + x)); ctx.beginPath(); ctx.arc(x, y, r * k, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }; // (soft: three rings)
 const SUF = { hollows: 'H', gloam: 'G' };
 const flame = (ctx, x, y, i) => { const f = Math.floor(G.t * 9 + i * 7) % 3; ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x, y - (f === 1 ? 1 : 0), 1, 2); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(x, y + 1, 1, 1); };
 
+// no two stones have weathered quite the same: some darker, some greener
+const AGES = [null, ['#0d0b18', 0.16], ['#23402a', 0.14], ['#0d0b18', 0.07], ['#40506a', 0.1]];
+const aged = (n, t) => { const a = AGES[Math.floor(hash(t.x, t.y, 9) * AGES.length)]; return a ? dulled(n, a[0], a[1]) : PIC[n]; };
+
 const DRAW = {
-  pillar(ctx, t, x, y, s) { tall(ctx, PIC['pillar' + s], x, y + 2); },
-  bigpillar(ctx, t, x, y, s) { tall(ctx, PIC['bigpillar' + s], x, y + 2); },
-  tomb(ctx, t, x, y, s) { put1(ctx, PIC['tomb' + s], x, y + 1); },
-  statue(ctx, t, x, y, s) { tall(ctx, PIC['statue' + s], x, y + 1); if (s) glow(ctx, x, y - (s === 'H' ? 24 : 22), 8, '#7fe8ff', 0.14); },
+  pillar(ctx, t, x, y, s) { x += Math.round(hash(x, y, 5) * 4 - 2); tall(ctx, aged('pillar' + s, t), x, y + 2 - Math.round(hash(x, y, 6) * 2), odd(t)); },
+  bigpillar(ctx, t, x, y, s) { tall(ctx, aged('bigpillar' + s, t), x, y + 2, odd(t)); },
+  tomb(ctx, t, x, y, s) { put1(ctx, aged('tomb' + s, t), x + Math.round(hash(x, y, 5) * 2 - 1), y + 1 - Math.round(hash(x, y, 6) * 2), odd(t)); },
+  statue(ctx, t, x, y, s) { tall(ctx, aged('statue' + s, t), x, y + 1, odd(t)); if (s) glow(ctx, x, y - (s === 'H' ? 24 : 22), 8, '#7fe8ff', 0.14); },
   candle(ctx, t, x, y, s) {
     const n = !s ? 'candles' : s === 'H' ? (t.seed < 0.5 ? 'gemsV' : 'gemsA') : t.seed < 0.35 ? 'bloomT' : t.seed < 0.6 ? 'bloomV' : t.seed < 0.85 ? 'bloomG' : 'toadring', im = PIC[n];
     const c = { candles: '#ffb35c', gemsV: '#b77bff', bloomV: '#c79cff', bloomG: '#ffdf7a' }[n] || '#7fffdc';
-    glow(ctx, x, y - 6, 11, c, 0.2); put1(ctx, im, x, y + 1);
+    x += Math.round(hash(x, y, 5) * 6 - 3); y += Math.round(hash(x, y, 6) * 4 - 2);
+    if (!s && hash(x, y, 7) < 0.4 && item('candle2')) { const o = item('candle2'); glow(ctx, x, y - 6, 11, c, 0.2); put1(ctx, o, x, y + 1, odd(t)); return; }
+    glow(ctx, x, y - 6, 11, c, 0.2); put1(ctx, im, x, y + 1, odd(t));
     if (!s) for (const [dx, dy] of [[-4, -9], [0, -13], [4, -9]]) flame(ctx, x + dx, y + dy, dx + t.seed);
   },
   forge(ctx, t, x, y) {
@@ -108,7 +121,28 @@ export function paintSconce(ctx, t, gold) {
   return true;
 }
 // little things lying on the floor, painted into the level (darkened, so nobody takes them for something to pick up)
-export function decal(x, n, X, Y, dim = 0.42) { const im = PIC[n]; if (im) x.drawImage(dulled(n, '#0c0a16', dim), Math.round(X - im.width / 2), Math.round(Y - im.height / 2)); }
+export function decal(x, n, X, Y, dim = 0.42, rot = 0, flip = false) {
+  const im = PIC[n] ? dulled(n, '#0c0a16', dim) : dyed(n, '#0c0a16', dim); if (!im) return;
+  if (!rot && !flip) { x.drawImage(im, Math.round(X - im.width / 2), Math.round(Y - im.height / 2)); return; }
+  x.save(); x.imageSmoothingEnabled = false; x.translate(Math.round(X), Math.round(Y)); x.rotate(rot); if (flip) x.scale(-1, 1); x.drawImage(im, -Math.round(im.width / 2), -Math.round(im.height / 2)); x.restore();
+}
+// What lies about in each dungeon: [picture, how often, 1 = it can lie at any angle / 0 = it only gets mirrored / 0.3 = tilted a little]
+const LITTER = {
+  crypt: [['bones', 3, 1], ['bone1', 3, 1], ['crossbones', 1, 1], ['ribs', 2, 1], ['skull', 2, 1], ['skull2', 2, 1], ['jaw', 1.5, 1], ['skullpile', 0.7, 0], ['rubble', 2.5, 1], ['rubble2', 2, 0.3], ['brokenpot', 1.6, 1], ['oldsword', 0.8, 1], ['oldshield', 0.7, 1]],
+  hollows: [['rock', 3, 1], ['gemrock', 2, 0.3], ['rubble2', 2, 0.3], ['shard', 2.5, 1], ['bone1', 1, 1], ['skull2', 0.6, 1], ['oldshield', 0.3, 1]],
+  gloam: [['toadring', 1.5, 0], ['acorn', 2.5, 1], ['petal', 2, 1], ['bone1', 1, 1], ['skull2', 0.8, 1], ['ribs', 0.7, 1], ['mossrock', 2, 0], ['rock', 1, 1], ['oldsword', 0.4, 1]],
+};
+const COMPANY = { bones: ['bone1', 'skull2', 'jaw'], ribs: ['bone1', 'skull2', 'bone1'], skull: ['bone1', 'jaw'], skull2: ['bone1', 'ribs'], skullpile: ['bone1', 'jaw', 'bone1'], oldsword: ['oldshield', 'ribs'], oldshield: ['bone1'], rubble: ['rock'], rubble2: ['rock', 'rubble'], brokenpot: ['rubble2'], gemrock: ['shard', 'rock'], rock: ['shard'], acorn: ['acorn', 'petal'], mossrock: ['acorn', 'petal'] };
+// Scatter it over one floor tile (or not): gathers along walls and in corners, sometimes a few things together, all turned their own way.
+export function litter(x, theme, tx, ty, walls) {
+  const L = LITTER[theme], h = n => hash(tx, ty, 20 + n); if (!L || h(0) > (theme === 'crypt' ? 0.013 : 0.007) + walls * 0.02) return;
+  let q = h(1) * L.reduce((a, l) => a + l[1], 0), k = 0; while (k < L.length - 1 && (q -= L[k][1]) > 0) k++;
+  const X = tx * 16 + 8 + (h(2) - 0.5) * 9, Y = ty * 16 + 8 + (h(3) - 0.5) * 9, dim = theme === 'crypt' ? 0.36 + h(4) * 0.2 : 0.34 + h(4) * 0.2;
+  const turn = (n, a) => n === 1 ? Math.round(a * 16) / 16 * TAU : n ? (a - 0.5) * n * 2 : 0, angle = n => (L.find(l => l[0] === n) || [0, 0, 1])[2];
+  const [n, , any] = L[k], pals = COMPANY[n];
+  if (pals && h(5) < 0.45) for (let i = 0; i < 1 + (h(6) < 0.4 ? 1 : 0); i++) { const m = pals[Math.floor(h(7 + i) * pals.length)], a = h(9 + i) * TAU, d = 9 + h(11 + i) * 5; decal(x, m, X + Math.cos(a) * d, Y + Math.sin(a) * d * 0.7, dim + 0.06, turn(angle(m), h(13 + i)), h(15 + i) < 0.5); }
+  decal(x, n, X, Y, dim, turn(any, h(17)), h(18) < 0.5);
+}
 
 // ---------------- loading
 const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG', 'puffcap', 'eggsac', 'prism', 'dewbell', 'hushbell', 'slimelet', 'seedling', 'pylon', 'mimic', 'mimicOpen', 'chest', 'chestOpen', 'dummy'];

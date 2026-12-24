@@ -31,7 +31,7 @@ import { THEME_HOLLOWS } from './hollows_look.js';
 import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
-import { pic, textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
+import { pic, textured, stamp, stampFace, litter, hash, paintThing, paintSconce } from './decor.js';
 import { FA, fxAt, fxLoop, fxOnce, item, itemRise, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
@@ -400,6 +400,7 @@ function wallLights(m, L) {
   }
 }
 
+const nudge = (x, y, n) => Math.round(hash(x, y, n) * 5 - 2.5); // (crates and urns stand a little crooked in their squares)
 // Place a room's template, keeping the doorway lanes clear and every doorway reachable.
 function furnish(m, L, r) {
   const tpl = tplOf(m.tpl);
@@ -441,11 +442,11 @@ function furnish(m, L, r) {
     tomb(x, y) { if (!okTile(x, y) || !okTile(x + 1, y)) return; solid(x, y); solid(x + 1, y); L.things.push({ kind: 'tomb', x: (x + 1) * TILE, y: (y + 1) * TILE - 1, seed: r() }); },
     statue(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'statue', x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
     candle(x, y) { if (!inside(x, y) || tileAt(x, y) === T.WALL) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
-    crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8, y * TILE + 12]); },
-    urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8, y * TILE + 12]); },
+    crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
+    urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     trap(x, y, ph = 0, kind = 'spike') { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph, hit: false, kind }); },
     vent(x, y, ph = 0) { api.trap(x, y, ph, 'vent'); },
-    keg(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['keg', x * TILE + 8, y * TILE + 12]); },
+    keg(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['keg', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     // a dart statue against the west or east wall, shooting across the room
     shooter(y, side, ph = 0) {
       const x = side < 0 ? m.tx0 : m.tx1;
@@ -455,7 +456,7 @@ function furnish(m, L, r) {
     deep(px, py, rx, ry) { L.deep.push({ x: px, y: py, rx, ry, room: m }); },
     hz(o) { o.room = m.id; L.hx.push(o); return o; },               // a Hollows trap (hollows_rooms.js)
     reserve(x, y) { if (okTile(x, y)) trapAt.add(x + ',' + y); },  // keep a tile clear of props and pillars
-    prop(kind, x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push([kind, x * TILE + 8, y * TILE + 12]); },
+    prop(kind, x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push([kind, x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     caveIn() { m.caveIn = true; },
     puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
     thing(t) { t.room = m; L.things.push(t); return t; },
@@ -510,7 +511,6 @@ function paintLevel(L, r) {
     if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
     if (tx_ && isFloor(tx, ty)) { // painted ground (decor.js), with the odd thing lying on it
       stamp(x, tx_, X, Y, isHall(tx, ty) ? 0.3 : 0);
-      if (!th.kit) { const q = r(); if (q < 0.018) decal(x, q < 0.007 ? 'bones' : q < 0.011 ? 'skull' : 'rubble', X + 4 + r() * 8, Y + 6 + r() * 6); }
       continue;
     }
     if (isFloor(tx, ty)) {
@@ -584,6 +584,8 @@ function paintLevel(L, r) {
     }
   }
   if (th.hub) paintWorkshopExtras(x, L, r);
+  else if (tx_) for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (tileAt(tx, ty) === T.FLOOR && !L.wet[ty * L.cols + tx] && !L.deepT[ty * L.cols + tx]) // what lies about on the floor
+    litter(x, tx_, tx, ty, (tileAt(tx - 1, ty) === T.WALL) + (tileAt(tx + 1, ty) === T.WALL) + (tileAt(tx, ty - 1) === T.WALL) + (tileAt(tx, ty + 1) === T.WALL));
   // wall shadows along the north/west/east edges of floors
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
     if (th.hub || !isFloor(tx, ty)) continue;

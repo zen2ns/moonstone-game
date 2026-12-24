@@ -16,7 +16,6 @@ import { T, tileAt, free, solidAt, clearLine } from './world.js';
 import { teleport, reviveAll } from './room.js';
 import { ctxRun, NET, sendTo } from './net.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
-import { FA, fxLoop, itemAt, itemOn } from './fx_art.js';
 import { RECIPES, rarityOf } from './forge.js';
 import { SHARD, DEV } from './materials.js';
 import { NODE } from './moontree.js';
@@ -360,7 +359,6 @@ const WS_THINGS = {
   stall: { // a market stall with a midnight-blue awning and a moon on it; a hooded Moon Knight minds it
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
-      if (itemOn(ctx, 'stall', x, y + 1)) return;
       // the trader behind the counter (a Moon Knight: no light in its face)
       R_(ctx, x - 6, y - 26, 12, 14, OUT); R_(ctx, x - 5, y - 25, 10, 13, '#2e2a4a'); R_(ctx, x - 4, y - 23, 8, 6, '#0b0910');
       R_(ctx, x - 3, y - 21, 1, 1, '#7fe8ff'); R_(ctx, x + 2, y - 21, 1, 1, '#7fe8ff');
@@ -441,11 +439,6 @@ const WS_THINGS = {
   moonpool: { // a round pool of still water with the moon in it
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
-      if (FA.on && itemAt(ctx, 'moonpool', x, y - 2)) {
-        for (let i = 0; i < 4; i++) { const a = G.t * 0.7 + i * 1.6, f = Math.sin(G.t * 3 + i * 2); if (f > 0.3) R_(ctx, Math.round(x + Math.cos(a) * 15), Math.round(y - 3 + Math.sin(a) * 6), 2, 1, '#9fd8ff'); }
-        fxLoop(ctx, 'motes', '#c9c2f0', x, y - 12, { s: 0.7, fps: 7, a: 0.6 }); if (G.poolArm > G.t) fxLoop(ctx, 'ripple', '#e0c8ff', x, y - 3, { s: 0.6, sy: 0.55 });
-        return;
-      }
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.ellipse(x, y, 26, 15, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#7a7393'; ctx.beginPath(); ctx.ellipse(x, y, 25, 14, 0, 0, TAU); ctx.fill();
       ctx.fillStyle = '#0e1430'; ctx.beginPath(); ctx.ellipse(x, y + 1, 21, 11, 0, 0, TAU); ctx.fill();

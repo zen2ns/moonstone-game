@@ -14,7 +14,7 @@ export function loadFxArt() {
   const a = new Image(); a.onload = () => { sheet = a; FA.on = true; FA.v++; }; a.src = 'assets/art/fx.png';
   const b = new Image(); b.onload = () => {
     for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); ITEM[n] = c; }
-    FA.items = true; FA.v++;
+    FA.items = true; FA.v++; G.repaint?.(); // (the floors have some of these lying on them)
   }; b.src = 'assets/art/items.png';
 }
 
