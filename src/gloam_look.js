@@ -207,6 +207,7 @@ function air(out, cam) {
 const lights = (L, out, on) => { for (const q of L.shafts || []) if (on(q.x, q.y)) out.push([q.x, q.y - 6, 34 + q.w * 1.6, 0.75, '#ffd980', 0.16]); };
 
 export const THEME_GLOAM = {
+  tex: 'gloam',
   floor: ['#1b2e27'], grout: '#101a16', hi: '#263f2f', speck: ['#25412f'], hallFloor: ['#201d19'],
   brick: ['#372a21'], brickHi: '#66503c', brickDk: '#231b16', mortar: '#120e0c',
   cap: '#0b1413', capEdge: '#101d19', voidC: '#050908',

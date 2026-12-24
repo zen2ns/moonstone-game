@@ -22,6 +22,7 @@ import { NODE } from './moontree.js';
 import { ENEMY_DEFS, HOOKS, Enemy } from './enemies.js';
 import { spark, ring, addText, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
+import { textured, stamp, texel, decal, pic } from './decor.js';
 
 const TILE = 16;
 export const STAGE_AT = [0, 8, 20, 40, 65, 95]; // shards ever brought back, for each stage
@@ -101,6 +102,11 @@ export function paintWorkshopTile(x, L, tx, ty, floor, r) {
   const X = tx * TILE, Y = ty * TILE, w = L.ws, px = (a, b, c) => { x.fillStyle = c; x.fillRect(a, b, 1, 1); };
   const pick = arr => arr[Math.floor(r() * arr.length)];
   const d = Math.hypot(X + 8 - w.cx, Y + 8 - w.cy) / TILE;
+  if (textured('grass')) { // (painted: decor.js)
+    stamp(x, !floor ? 'earth' : d < 3.6 ? 'flag' : 'grass', X, Y);
+    if (floor && d >= 3.6 && r() < 0.035) decal(x, r() < 0.5 ? 'bloomT' : 'bloomV', X + 8, Y + 8);
+    return;
+  }
   if (floor) {
     if (d < 3.6) { // flagstones around the Moonstone
       x.fillStyle = pick(STONE); x.fillRect(X, Y, 16, 16);
@@ -125,15 +131,15 @@ export function paintWorkshopTile(x, L, tx, ty, floor, r) {
 // grass inside the circle and bleached earth outside it (with a ragged, scorched rim).
 export const edgeR = w => w.R + 6;
 function roundEdge(x, L, r) {
-  const w = L.ws, Rv = edgeR(w), x0 = Math.floor((w.cx - Rv - 24) / TILE), x1 = Math.ceil((w.cx + Rv + 24) / TILE);
+  const tx_ = textured('grass'), w = L.ws, Rv = edgeR(w), x0 = Math.floor((w.cx - Rv - 24) / TILE), x1 = Math.ceil((w.cx + Rv + 24) / TILE);
   const y0 = Math.floor((w.cy - Rv - 24) / TILE), y1 = Math.ceil((w.cy + Rv + 24) / TILE);
   for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
     const dc = Math.hypot(tx * TILE + 8 - w.cx, ty * TILE + 8 - w.cy);
     if (Math.abs(dc - Rv) > 20) continue;
     for (let py = 0; py < 16; py++) for (let pxx = 0; pxx < 16; pxx++) {
       const X = tx * TILE + pxx, Y = ty * TILE + py, d = Math.hypot(X + 0.5 - w.cx, Y + 0.5 - w.cy) - Rv + Math.sin(Math.atan2(Y - w.cy, X - w.cx) * 23) * 1.5;
-      if (d < 0) { if (d > -16 && tileAt(tx, ty) === T.WALL) { x.fillStyle = r() < 0.15 ? BLADE[0] : GRASS[(X * 7 + Y * 3) % 4]; x.fillRect(X, Y, 1, 1); } continue; }
-      if (tileAt(tx, ty) !== T.WALL || d < 10) { x.fillStyle = d < 3 ? '#3a3024' : d < 7 ? (r() < 0.5 ? '#6a5a42' : '#7a6a4e') : EARTH[(X * 5 + Y * 11) % 4]; x.fillRect(X, Y, 1, 1); }
+      if (d < 0) { if (d > -16 && tileAt(tx, ty) === T.WALL) { x.fillStyle = tx_ ? texel('grass', X, Y) : r() < 0.15 ? BLADE[0] : GRASS[(X * 7 + Y * 3) % 4]; x.fillRect(X, Y, 1, 1); } continue; }
+      if (tileAt(tx, ty) !== T.WALL || d < 10) { x.fillStyle = d < 3 ? '#3a3024' : d < 7 ? (r() < 0.5 ? '#6a5a42' : '#7a6a4e') : tx_ ? texel('earth', X, Y) : EARTH[(X * 5 + Y * 11) % 4]; x.fillRect(X, Y, 1, 1); }
     }
   }
 }
@@ -310,11 +316,13 @@ export function workshopArrive() {
 const R_ = (ctx, x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
 const statues = {};
 function statueOf(boss) { // a boss's sprite carved in pale stone
-  if (statues[boss] !== undefined) return statues[boss];
-  const src = S[boss]; if (!src) return (statues[boss] = null);
-  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
-  const x = c.getContext('2d'); x.drawImage(src, 0, 0);
+  const src = S[boss]; if (!src) return null;
+  if (statues[boss]?.src === src) return statues[boss]; // (made again once the painted boss has loaded)
+  const h0 = src.tall ? Math.min(src.height, src.tall + 2) : src.height, y0 = src.px ? src.height - (src.foot || 0) - h0 : 0, k = src.px ? Math.min(1, 40 / h0) : 1;
+  const c = document.createElement('canvas'); c.width = Math.round(src.width * k); c.height = Math.round(h0 * k); c.src = src;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = k < 1; x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, y0, src.width, h0, 0, 0, c.width, c.height);
   const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 3; i < d.length; i += 4) d[i] = d[i] > 110 ? 255 : 0;
   for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const v = (d[i] * 0.3 + d[i + 1] * 0.55 + d[i + 2] * 0.15) / 255, s = v < 0.12 ? 0.2 : 0.45 + v * 0.5; d[i] = 150 * s + 40; d[i + 1] = 146 * s + 38; d[i + 2] = 170 * s + 48; }
   x.putImageData(im, 0, 0);
   return (statues[boss] = c);
@@ -373,6 +381,11 @@ const WS_THINGS = {
       const x = Math.round(t.x), y = Math.round(t.y);
       if (t.rung !== rungN) { if (t.rung > (rungN ?? 0)) rungAt = G.t; rungN = t.rung; }
       const age = G.t - rungAt, sw = age < 2.5 ? Math.round(Math.sin(age * 22) * 2.5 * (1 - age / 2.5)) : 0;
+      const im = pic('gong'); if (im) { // painted: the frame stays still, the disc swings
+        const X = x - (im.width >> 1), Y = y + 2 - im.height; ctx.drawImage(im, X, Y);
+        if (sw) { ctx.fillStyle = 'rgba(255,224,102,0.35)'; ctx.beginPath(); ctx.arc(x + sw, y - 20, 13, 0, TAU); ctx.fill(); ctx.drawImage(im, 11, 9, 26, 30, X + 11 + sw, Y + 9, 26, 30); }
+        return;
+      }
       R_(ctx, x - 15, y - 34, 4, 36, OUT); R_(ctx, x + 12, y - 34, 4, 36, OUT); R_(ctx, x - 14, y - 33, 2, 34, '#6b4a2e'); R_(ctx, x + 13, y - 33, 2, 34, '#6b4a2e');
       R_(ctx, x - 18, y - 37, 37, 5, OUT); R_(ctx, x - 17, y - 36, 35, 3, '#7a5636'); R_(ctx, x - 17, y - 36, 35, 1, '#9a7048');
       R_(ctx, x - 5 + sw, y - 32, 1, 5, '#c9c2f0'); R_(ctx, x + 6 + sw, y - 32, 1, 5, '#c9c2f0');
@@ -409,6 +422,7 @@ const WS_THINGS = {
   trophy: { // a plinth; a stone statue of the boss once you've beaten it
     draw(ctx, t) {
       const x = Math.round(t.x), y = Math.round(t.y);
+      const ped = pic('pedestal'); if (ped) { ctx.drawImage(ped, x - 12, y + 2 - ped.height); if (t.got) { const st = statueOf(t.boss); if (st) ctx.drawImage(st, x - (st.width >> 1), y - 21 - st.height); } return; }
       R_(ctx, x - 9, y - 9, 18, 10, OUT); R_(ctx, x - 8, y - 8, 16, 3, '#7a7393'); R_(ctx, x - 8, y - 8, 16, 1, '#a39db8'); R_(ctx, x - 7, y - 5, 14, 5, '#4a4560');
       if (!t.got) { ctx.globalAlpha = 0.3; R_(ctx, x - 1, y - 8, 2, 1, '#e0c8ff'); ctx.globalAlpha = 1; return; }
       const im = statueOf(t.boss); if (!im) return;

@@ -13,7 +13,7 @@ export const GEM = {
 const ROCK = { top: '#4a4262', side: '#352f4a', dark: '#241f34', hi: '#5e5680' };
 
 export const THEME_HOLLOWS = {
-  crystal: true,
+  crystal: true, tex: 'hollows',
   floor: ['#221e32', '#252036', '#201c2f', '#272239'], grout: '#16121f', hi: '#2f2944', speck: ['#1b1727', '#3a3354', '#2c2f4a'],
   hallFloor: ['#1f1b2c', '#221d30', '#1d192a'],
   brick: ['#3a3152', '#352d4c', '#3f3659', '#30294a'], brickHi: '#4f4572', brickDk: '#241e36', mortar: '#1b1527',

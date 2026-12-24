@@ -257,6 +257,7 @@ export function buildMaterialSprites() {
 
 // Bigger icon for menus (3x).
 const icons = {};
+export const resetMatIcons = () => { for (const k in icons) delete icons[k]; }; // (new pictures have loaded: decor.js)
 export function matIconURL(type) {
   type = splitKey(type).type;
   if (icons[type]) return icons[type];

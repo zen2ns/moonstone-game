@@ -31,6 +31,7 @@ import { THEME_HOLLOWS } from './hollows_look.js';
 import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
 import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
+import { textured, stamp, stampFace, decal, paintThing, paintSconce } from './decor.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -483,12 +484,20 @@ const THEME_CRYPT = {
   brick: ['#373350', '#35304a', '#3a3554', '#322d46'], brickHi: '#47416a', brickDk: '#28243a', mortar: '#221d2e',
   cap: '#15121e', capEdge: '#2b2540', voidC: '#0b0910',
   moss: ['#2f4a2e', '#3b5a33', '#4f7a3a'], water: ['#1a3346', '#1f3b52', '#244560'], waterHi: '#4f86a8', waterEdge: '#152838',
+  tex: 'crypt', // (which painted textures it uses: decor.js)
 };
 const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS, gloam: THEME_GLOAM }; // (kit: a dungeon's own way of painting itself)
-const THEME_HUB = { ...THEME_CRYPT, hub: true, voidC: '#c6b186', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
+const THEME_HUB = { ...THEME_CRYPT, hub: true, tex: 'hub', voidC: '#c6b186', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
 
+// the painted pictures finished loading after this floor was made: paint it again with them
+G.repaint = () => {
+  for (const k in previews) delete previews[k];
+  const L = G.level, sw = L?.secretWall; if (!L?.canvas) return;
+  const put = v => { if (sw && !sw.broken) for (const x of sw.tiles) L.tiles[sw.ty * L.cols + x] = v; };
+  put(T.FLOOR); L.canvas = paintLevel(L, mulberry32(G.seed || 7)); put(T.WALL);
+};
 function paintLevel(L, r) {
-  const th = L.theme, c = document.createElement('canvas');
+  const th = L.theme, tx_ = textured(th.tex) ? th.tex : null, c = document.createElement('canvas');
   c.width = L.cols * TILE; c.height = L.rows * TILE;
   const x = c.getContext('2d');
   const px = (X, Y, col) => { x.fillStyle = col; x.fillRect(X, Y, 1, 1); };
@@ -498,6 +507,11 @@ function paintLevel(L, r) {
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
     const X = tx * TILE, Y = ty * TILE;
     if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
+    if (tx_ && isFloor(tx, ty)) { // painted ground (decor.js), with the odd thing lying on it
+      stamp(x, tx_, X, Y, isHall(tx, ty) ? 0.3 : 0);
+      if (!th.kit) { const q = r(); if (q < 0.03) decal(x, q < 0.012 ? 'bones' : q < 0.018 ? 'skull' : 'rubble', X + 4 + r() * 8, Y + 6 + r() * 6); }
+      continue;
+    }
     if (isFloor(tx, ty)) {
       const hall = isHall(tx, ty);
       if (th.kit) th.kit.tile(x, hall ? 'hall' : 'floor', X, Y, r); // (cave stone, forest ground...)
@@ -531,7 +545,8 @@ function paintLevel(L, r) {
       if (r() < (room ? room.moss : 0.1) * (nearWall ? 1.6 : 0.35)) for (let i = 0; i < 10; i++) px(X + Math.floor(r() * 16), Y + Math.floor(r() * 16), pickR(r, th.moss));
     } else {
       const below = isFloor(tx, ty + 1), below2 = !below && isFloor(tx, ty + 2) && !isFloor(tx, ty + 1);
-      if ((below || below2) && th.kit) { // a face of stacked boulders, or tree trunks
+      if ((below || below2) && tx_) stampFace(x, tx_, X, Y, below);
+      else if ((below || below2) && th.kit) { // a face of stacked boulders, or tree trunks
         th.kit.tile(x, 'face', X, Y, r, below);
         if (below) { x.fillStyle = '#100d18'; x.fillRect(X, Y + 15, 16, 1); }
         if (below2) { x.fillStyle = th.capEdge; x.fillRect(X, Y, 16, 1); }
@@ -557,7 +572,7 @@ function paintLevel(L, r) {
         let near = false;
         for (let dy = -2; dy <= 2 && !near; dy++) for (let dx = -2; dx <= 2; dx++) if (isFloor(tx + dx, ty + dy)) { near = true; break; }
         if (near) {
-          if (th.kit) th.kit.tile(x, 'cap', X, Y, r); else { x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16); }
+          if (tx_ && tx_ !== 'gloam') stamp(x, tx_ + 'W', X, Y, 0.8); else if (th.kit) th.kit.tile(x, 'cap', X, Y, r); else { x.fillStyle = th.cap; x.fillRect(X, Y, 16, 16); }
           x.fillStyle = th.capEdge;
           if (isFloor(tx - 1, ty)) x.fillRect(X, Y, 1, 16);
           if (isFloor(tx + 1, ty)) x.fillRect(X + 15, Y, 1, 16);
@@ -1180,9 +1195,12 @@ export function drawWalls(ctx, cam) {
 // cracked brick face (2 tiles tall like every wall face), with rubble at its foot.
 function drawSecretWall(ctx, sw, th) {
   const X = sw.tx * TILE, w = 3 * TILE, yTop = sw.hall ? sw.hall.y0 * TILE : (sw.ty - 4) * TILE, yFace = (sw.ty - 1) * TILE;
+  const tex = textured(th.tex);
   ctx.fillStyle = th.cap; ctx.fillRect(X, yTop, w, yFace - yTop);
+  if (tex && th.tex !== 'gloam') for (let Y = yTop; Y < yFace; Y += TILE) for (let i = 0; i < 3; i++) stamp(ctx, th.tex + 'W', X + i * TILE, Y, 0.8);
   ctx.fillStyle = th.mortar; ctx.fillRect(X, yFace, w, 2 * TILE);
-  for (let row = 0; row < 4; row++) {
+  if (tex) for (let i = 0; i < 6; i++) stampFace(ctx, th.tex, X + (i % 3) * TILE, yFace + (i > 2 ? TILE : 0), i > 2);
+  else for (let row = 0; row < 4; row++) {
     const by = yFace + row * 8, off = ((sw.ty * 2 + row) % 2) * 8;
     for (let bx = X - off; bx < X + w; bx += 16) {
       const a = Math.max(X, bx), b = Math.min(X + w, bx + 15);
@@ -1296,6 +1314,7 @@ export function thingsToDraw(cam) {
 }
 function drawThing(ctx, t) {
   const x = Math.round(t.x), y = Math.round(t.y);
+  if (paintThing(ctx, t)) return; // (painted: decor.js)
   const own = G.level?.theme?.kit?.things[t.kind]; if (own) { own(ctx, t, x, y); return; } // (this dungeon's version of it)
   switch (t.kind) {
     case 'pillar': {
@@ -1499,7 +1518,7 @@ export function drawChest(ctx, c) {
 }
 
 export function drawTorch(ctx, t) {
-  if (G.level?.theme?.kit) { G.level.theme.kit.sconce(ctx, t); return; }
+  if (G.level?.theme?.kit) { if (!paintSconce(ctx, t, G.level.theme.torch === '#ffd980')) G.level.theme.kit.sconce(ctx, t); return; }
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
   const f = Math.floor(G.t * 9 + t.x) % 3;
   ctx.fillStyle = '#c23a1d'; ctx.fillRect(t.x - 2, t.y - 4, 5, 4);
@@ -1535,7 +1554,7 @@ export function dungeonPreview(key) {
     for (const [kind, tx, ty] of P.things) draw.push({ y: (ty + 1) * TILE, f: () => drawThing(x, kind === 'tomb' ? { kind, x: (tx + 1) * TILE, y: (ty + 1) * TILE - 1, seed: 0.4 } : kind === 'bigpillar' ? { kind, x: (tx + 1) * TILE, y: (ty + 2) * TILE - 1, seed: 0.3 } : kind === 'candle' ? { kind, x: tx * TILE + 8, y: ty * TILE + 10, seed: 0.5 } : { kind, x: tx * TILE + 8, y: (ty + 1) * TILE - 1, seed: 0.6 }) });
     for (const [name, mx, my] of P.mons) { const im = S[name]; if (im) draw.push({ y: my, f: () => {
       x.globalAlpha = 0.35; x.fillStyle = '#000'; x.beginPath(); x.ellipse(mx, my, im.width * 0.4, 3, 0, 0, TAU); x.fill(); x.globalAlpha = 1;
-      const fly = ['wisp', 'ghost', 'nightowl'].includes(name) ? 10 : 0; x.drawImage(im, Math.round(mx - im.width / 2), Math.round(my - im.height - fly));
+      const fly = ['wisp', 'ghost', 'nightowl'].includes(name) ? 10 : 0; x.drawImage(im, Math.round(mx - im.width / 2), Math.round(my - im.height + (im.foot || 0) - fly));
     } }); }
     draw.sort((a, b) => a.y - b.y).forEach(d => d.f());
     x.setTransform(1, 0, 0, 1, 0, 0);
@@ -1548,6 +1567,7 @@ export function dungeonPreview(key) {
     for (const lx of [40, 104, 168]) { const g = x.createRadialGradient(lx, 30, 0, lx, 30, 50); g.addColorStop(0, glow); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 192, 120); }
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
   } finally { G.level = saved; }
+  if (!textured('crypt') || P.mons.some(([n]) => !S[n]?.px)) return c; // (still loading: make it again next time)
   return (previews[key] = c);
 }
 

@@ -4,6 +4,7 @@ import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { buildArt, drawFades } from './art.js';
+import { buildDecor } from './decor.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
 import { buildGloamSprites } from './gloam_sprites.js';
 import './hollows.js';
@@ -58,7 +59,7 @@ const lctx = light.getContext('2d');
 
 buildSprites();
 buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildArt(); setDungeonPreview(dungeonPreview);
-buildMaterialSprites();
+buildMaterialSprites(); buildDecor();
 startMaterials();
 initInventory();
 initUI();

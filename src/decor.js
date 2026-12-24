@@ -1,0 +1,128 @@
+// The painted dungeons and Workshop: ground and wall textures (assets/art/ground.png: 64x64 squares that repeat without
+// a seam) and props (assets/art/things.png, listed in decor_data.js). Until they have loaded, the old hand-coded
+// painting (room.js, hollows_look.js, gloam_look.js, workshop.js) stands in for them.
+import { S, OUT } from './sprites.js';
+import { G, TAU } from './state.js';
+import { PICS } from './decor_data.js';
+import { put, tint } from './art.js';
+import { resetMatIcons } from './materials.js';
+
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: false }); x.imageSmoothingEnabled = false; return [c, x]; };
+
+// ---------------- textures
+const NAMES = ['crypt', 'cryptW', 'hollows', 'hollowsW', 'gloam', 'gloamW', 'grass', 'flag', 'earth'], TEX = {}, DATA = {};
+export const textured = k => !!TEX[k];
+// one 16x16 tile of a texture. `row`: use this row of it (wall faces); `dark`: 0..1 shade over it
+export function stamp(x, k, X, Y, dark = 0, row = null) {
+  x.drawImage(TEX[k], ((X % 64) + 64) % 64, row ?? ((Y % 64) + 64) % 64, 16, 16, X, Y, 16, 16);
+  if (dark) { x.fillStyle = `rgba(6,4,14,${dark})`; x.fillRect(X, Y, 16, 16); }
+}
+export const texel = (k, X, Y) => { const i = ((Y & 63) * 64 + (X & 63)) * 4, d = DATA[k]; return `rgb(${d[i]},${d[i + 1]},${d[i + 2]})`; };
+// a wall face, two tiles tall: lit at the top, dark at the foot
+export function stampFace(x, k, X, Y, low) {
+  stamp(x, k + 'W', X, Y, 0, low ? 16 : 0);
+  if (low) for (let i = 0; i < 8; i++) { x.fillStyle = `rgba(6,4,14,${0.07 * (i + 1)})`; x.fillRect(X, Y + 8 + i, 16, 1); }
+  else { x.fillStyle = 'rgba(210,205,255,0.10)'; x.fillRect(X, Y, 16, 5); x.fillStyle = 'rgba(210,205,255,0.16)'; x.fillRect(X, Y, 16, 1); }
+}
+
+// ---------------- props
+const PIC = {}; // name -> canvas
+export const pic = n => PIC[n];
+const lit = {}; // (a spent fountain, for example)
+const dulled = (n, c, a) => (lit[n + c] ||= tint(PIC[n], c, a));
+const put1 = (ctx, im, x, y) => ctx.drawImage(im, Math.round(x - im.width / 2), Math.round(y - im.height));
+// tall things fade while your knight stands behind them
+function tall(ctx, im, x, y) {
+  const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - im.height + 6 && Math.abs(p.x - x) < im.width / 2;
+  if (hid) ctx.globalAlpha = 0.5; put1(ctx, im, x, y); ctx.globalAlpha = 1;
+}
+const glow = (ctx, x, y, r, col, a) => { ctx.fillStyle = col; for (const k of [1, 0.75, 0.5]) { ctx.globalAlpha = a * 0.45 * (0.8 + 0.2 * Math.sin(G.t * 2.3 + x)); ctx.beginPath(); ctx.arc(x, y, r * k, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }; // (soft: three rings)
+const SUF = { hollows: 'H', gloam: 'G' };
+const flame = (ctx, x, y, i) => { const f = Math.floor(G.t * 9 + i * 7) % 3; ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x, y - (f === 1 ? 1 : 0), 1, 2); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(x, y + 1, 1, 1); };
+
+const DRAW = {
+  pillar(ctx, t, x, y, s) { tall(ctx, PIC['pillar' + s], x, y + 2); },
+  bigpillar(ctx, t, x, y, s) { tall(ctx, PIC['bigpillar' + s], x, y + 2); },
+  tomb(ctx, t, x, y, s) { put1(ctx, PIC['tomb' + s], x, y + 1); },
+  statue(ctx, t, x, y, s) { tall(ctx, PIC['statue' + s], x, y + 1); if (s) glow(ctx, x, y - (s === 'H' ? 24 : 22), 8, '#7fe8ff', 0.14); },
+  candle(ctx, t, x, y, s) {
+    const n = !s ? 'candles' : s === 'H' ? (t.seed < 0.5 ? 'gemsV' : 'gemsA') : t.seed < 0.35 ? 'bloomT' : t.seed < 0.6 ? 'bloomV' : t.seed < 0.85 ? 'bloomG' : 'toadring', im = PIC[n];
+    const c = { candles: '#ffb35c', gemsV: '#b77bff', bloomV: '#c79cff', bloomG: '#ffdf7a' }[n] || '#7fffdc';
+    glow(ctx, x, y - 6, 11, c, 0.2); put1(ctx, im, x, y + 1);
+    if (!s) for (const [dx, dy] of [[-4, -9], [0, -13], [4, -9]]) flame(ctx, x + dx, y + dy, dx + t.seed);
+  },
+  forge(ctx, t, x, y) {
+    put1(ctx, PIC.forge, x + 2, y + 1); glow(ctx, x - 7, y - 11, 7 + Math.sin(G.t * 9), '#ff9a3a', 0.28);
+    if (Math.random() < 0.08) G.particles.push({ x: x - 14, y: y - 2, z: 44, vx: 0, vy: 0, vz: 16, grav: -5, life: 0.8, max: 0.8, color: '#6b6480', size: 2 });
+    if (Math.random() < 0.06) G.particles.push({ x: x - 7, y, z: 10, vx: (Math.random() - 0.5) * 16, vy: 0, vz: 26, grav: 40, life: 0.6, max: 0.6, color: '#ffb347', size: 1 });
+  },
+  fountain(ctx, t, x, y) {
+    tall(ctx, t.used ? dulled('fountain', '#14202c', 0.45) : PIC.fountain, x, y + 4);
+    if (t.used) return;
+    glow(ctx, x, y - 16, 22, '#7fd6f0', 0.1);
+    if (Math.random() < 0.3) G.particles.push({ x: x + (Math.random() - 0.5) * 28, y: y - 8, z: 6, vx: 0, vy: 0, vz: 10 + Math.random() * 15, grav: -5, life: 0.7, max: 0.7, color: '#bff4ff', size: 1 });
+  },
+  lamp(ctx, t, x, y) { put1(ctx, PIC.lamp, x, y + 1); glow(ctx, x, y - 31, 10, '#9fd8ff', 0.22); },
+  stall(ctx, t, x, y) { tall(ctx, PIC.stall, x, y + 1); glow(ctx, x - 35, y - 36, 6, '#ffb35c', 0.25); glow(ctx, x + 35, y - 36, 6, '#ffb35c', 0.25); },
+  ringpost(ctx, t, x, y) { put1(ctx, PIC.ringpost, x, y + 1); glow(ctx, x, y - 9, 6, '#b77bff', 0.14); },
+  moonpool(ctx, t, x, y) {
+    const im = PIC.moonpool, armed = G.poolArm > G.t; ctx.drawImage(im, x - (im.width >> 1), y - (im.height >> 1));
+    for (let i = 0; i < 5; i++) { const a = G.t * 0.6 + i * 1.3, f = Math.sin(G.t * 3 + i * 2); if (f > 0.3) { ctx.fillStyle = '#cfe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 14), Math.round(y - 1 + Math.sin(a) * 6), 2, 1); } }
+    glow(ctx, x + 4, y - 3, 9, armed ? '#e0c8ff' : '#c9c2f0', armed ? 0.5 : 0.16);
+  },
+  moonstone(ctx, t, x, y) { // it grows as you bring it shards (workshop.js): a slender crystal, then a grand one
+    const st = t.stage || 0, bob = Math.round(Math.sin(G.t * 1.6) * 2), pulse = 0.5 + 0.5 * Math.sin(G.t * 2.4), im = PIC[st >= 3 ? 'moonstone2' : 'moonstone'];
+    put1(ctx, PIC.plinth, x, y + 2); const cy = y - 28 - im.height / 2 + bob;
+    ctx.fillStyle = '#b77bff'; for (const [r, a] of [[im.height * 0.62, 0.07], [im.height * 0.42, 0.1]]) { ctx.globalAlpha = a + 0.05 * pulse; ctx.beginPath(); ctx.arc(x, cy, r + st * 2, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
+    tall(ctx, im, x, y - 28 + bob);
+    const n = 3 + st * 2, R = 16 + st * 3; // little shards circling it: more at every stage
+    for (let i = 0; i < n; i++) { const a = G.t * (0.8 + (i % 2) * 0.3) + i * TAU / n; ctx.fillStyle = i % 3 ? '#e0b8ff' : '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R * 0.35 + (i % 3) * 5 - 5), 1 + (i % 2), 2); }
+    if (Math.random() < 0.1 + st * 0.04) G.particles.push({ x: x + (Math.random() - 0.5) * 26, y, z: 16 + Math.random() * 40, vx: 0, vy: 0, vz: 8, grav: 0, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? '#b77bff' : '#c9c2f0', size: 1, _s: 1 });
+  },
+  cover(ctx, t) { // a block of old stone to hide behind, exactly as big as what stops you
+    const x = Math.round(t.x - t.w / 2), y = Math.round(t.y) + 1, im = (lit['cover' + t.w + '_' + t.d + '_' + t.h] ||= block(t.w, t.d, t.h));
+    ctx.drawImage(im, x, y - im.height);
+    ctx.globalAlpha = 0.65 + 0.3 * Math.sin(G.t * 2 + t.x); const m = Math.round(t.x), n = y - Math.round(t.h / 2) - 2;
+    ctx.fillStyle = '#b77bff'; ctx.fillRect(m - 1, n - 3, 3, 1); ctx.fillRect(m - 2, n - 2, 2, 4); ctx.fillRect(m - 1, n + 2, 3, 1); ctx.globalAlpha = 1;
+  },
+};
+function block(w, d, h) {
+  const [c, x] = canvas(w, d + h);
+  x.fillStyle = OUT; x.fillRect(1, 0, w - 2, d + h); x.fillRect(0, 2, w, d + h - 3);
+  for (let X = 0; X < w; X += 64) { x.drawImage(TEX.flag, 0, 0, w - 2, d - 1, 1, 1, w - 2, d - 1); x.drawImage(TEX.cryptW, 0, 0, w - 2, h - 2, 1, d, w - 2, h - 2); }
+  x.fillStyle = 'rgba(205,200,240,0.22)'; x.fillRect(1, 1, w - 2, d - 1); x.fillStyle = 'rgba(225,220,255,0.45)'; x.fillRect(2, 1, w - 4, 1); x.fillRect(1, 2, 1, d - 3); x.fillRect(1, d, w - 2, 1);
+  for (let i = 0; i < 5; i++) { x.fillStyle = `rgba(6,4,14,${0.1 * (i + 1)})`; x.fillRect(1, d + h - 7 + i, w - 2, 1); }
+  return c;
+}
+// draws this prop if there's a painting of it. false: use the old drawing
+export function paintThing(ctx, t) {
+  const f = DRAW[t.kind]; if (!f || !PIC.forge || (t.kind === 'cover' && !TEX.flag)) return false;
+  f(ctx, t, Math.round(t.x), Math.round(t.y), SUF[G.level?.theme?.tex] || ''); return true;
+}
+// wall lights in the Hollows and the Gloamwood (the crypt's torches have a real flame: room.js)
+export function paintSconce(ctx, t, gold) {
+  const k = G.level?.theme?.tex; if (!PIC.forge || !SUF[k]) return false;
+  const odd = Math.round(t.x / 16) % 3;
+  if (k === 'hollows') { put1(ctx, PIC[odd ? 'sconceA' : 'sconceV'], t.x, t.y + 9); glow(ctx, t.x, t.y - 2, 8, odd ? '#7fe8ff' : '#b77bff', 0.25); }
+  else { const sw = Math.round(Math.sin(G.t * 1.1 + t.x) * 1.2); put1(ctx, PIC[gold ? 'lanternG' : odd ? 'lanternT' : 'lanternV'], t.x + sw, t.y + 9); glow(ctx, t.x + sw, t.y + 3, 10, gold ? '#ffdf7a' : odd ? '#7fffdc' : '#c79cff', 0.24); }
+  return true;
+}
+// little things lying on the floor, painted into the level (darkened, so nobody takes them for something to pick up)
+export function decal(x, n, X, Y) { const im = PIC[n]; if (im) x.drawImage(dulled(n, '#0c0a16', 0.42), Math.round(X - im.width / 2), Math.round(Y - im.height / 2)); }
+
+// ---------------- loading
+const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG', 'puffcap', 'eggsac', 'prism', 'dewbell', 'hushbell', 'slimelet', 'seedling', 'pylon', 'mimic', 'mimicOpen', 'chest', 'chestOpen', 'dummy'];
+export function buildDecor() {
+  const g = new Image(), p = new Image();
+  g.onload = () => {
+    NAMES.forEach((n, i) => { const [c, x] = canvas(64, 64); x.drawImage(g, -i * 64, 0); TEX[n] = c; if (i > 5) DATA[n] = x.getImageData(0, 0, 64, 64).data; });
+    G.repaint?.();
+  };
+  p.onload = () => {
+    for (const [n, [X, Y, w, h]] of Object.entries(PICS)) { const [c, x] = canvas(w, h); x.drawImage(p, -X, -Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; }
+    for (const n of PROPS) put(n, () => PIC[n]);
+    for (const n in PIC) if (n.startsWith('mat_')) { const t = n.slice(4); S[n] = PIC[n]; for (const q of [0, 1, 2, 3]) S['drop_' + t + '#' + q] = PIC[n]; }
+    resetMatIcons(); G.repaint?.();
+  };
+  g.src = 'assets/art/ground.png'; p.src = 'assets/art/things.png';
+}
