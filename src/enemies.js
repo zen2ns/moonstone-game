@@ -1656,7 +1656,7 @@ export class Enemy {
     if (this.kind === 'hound') return (this.moving && Math.floor(G.t * 12) % 2 ? 'houndB' : 'hound') + (this.phase === 2 ? 'R' : '');
     if (this.kind === 'golem') return this.phase === 3 ? 'golemR' : 'golem';
     if (this.kind === 'gargoyle') return this.state === 'perch' || this.state === 'dazed' ? 'gargoyleS' : 'gargoyle';
-    if (this.kind === 'warden') return 'warden' + (this.state === 'chase' ? (Math.floor(this.walkT * 4) % 2 ? 'A' : 'B') : '') + (this.phase === 2 ? 'R' : '');
+    if (this.kind === 'warden') return 'warden' + (this.state === 'chase' ? Math.floor(G.t * 7) % 6 : '') + (this.phase === 2 ? 'R' : '');
     return this.kind;
   }
 
@@ -1724,11 +1724,15 @@ export class Enemy {
       this.ghosts = this.ghosts.filter(g => g.life > 0);
     }
     const wd = this.kind === 'warden' ? this.wardenPose(img) : null;
+    if (wd) { // he is big enough to hide a knight: see through him while yours is behind him
+      const me = G.me || G.player, hid = !me.dead && Math.abs(me.x - this.x) < 30 && me.y < this.y && me.y > this.y - this.z - 60;
+      this.see = (this.see ?? 1) + ((hid ? 0.5 : 1) - (this.see ?? 1)) * 0.15;
+    }
     ctx.save();
-    ctx.globalAlpha = this.alpha;
+    ctx.globalAlpha = this.alpha * (wd ? this.see : 1);
     ctx.translate(Math.round(this.x + jit), Math.round(this.y - this.z));
     if (wd) {
-      if (wd.rise < 1) { ctx.beginPath(); ctx.rect(-40, -90, 80, 90); ctx.clip(); }
+      if (wd.rise < 1) { ctx.beginPath(); ctx.rect(-40, -100, 80, 100); ctx.clip(); }
       ctx.translate(0, Math.round((1 - wd.rise) * img.height + wd.bob));
       if (wd.lean) ctx.rotate(wd.lean * this.face);
     }
@@ -1811,7 +1815,7 @@ export class Enemy {
   wardenPose(img) {
     const s = this.state, t = this.t, rise = s === 'intro' ? Math.min(1, t / 1.3) : 1;
     let lean = 0, bob = 0;
-    if (s === 'chase') bob = Math.abs(Math.sin(this.walkT * Math.PI * 4)) * -1.5;
+    if (s === 'chase') bob = Math.abs(Math.sin(G.t * Math.PI * 7 / 3)) * -1.5; // (in step with his walk: two steps every 6 frames)
     else if (s === 'wind' || s === 'thrustwind') lean = -0.12 * Math.min(1, t / 0.3);
     else if (s === 'cleave' || s === 'thrust') lean = 0.14;
     else if (s === 'tidewind') lean = -0.06;
@@ -1821,7 +1825,7 @@ export class Enemy {
     return { rise, lean, bob, img };
   }
   drawWardenFx(ctx, wd) {
-    const s = this.state, t = this.t, f = this.face, eyeY = this.y - this.z - 27;
+    const s = this.state, t = this.t, f = this.face, eyeX = this.x + f * 3, eyeY = this.y - this.z - 49;
     if (s === 'intro' && wd.rise < 1) { // water pouring off it as it rises
       for (let i = 0; i < 2; i++) G.particles.push({ x: this.x + rand(-14, 14), y: this.y + rand(-2, 2), z: 2, vx: rand(-40, 40), vy: rand(-10, 10), vz: rand(30, 80), grav: 260, life: 0.4, max: 0.4, color: Math.random() < 0.5 ? '#7fe8ff' : '#3f6f8a', size: 1 });
       ctx.globalAlpha = 0.5; ctx.strokeStyle = '#9fe0ff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, 18 + Math.sin(t * 9) * 3, 7, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
@@ -1851,13 +1855,13 @@ export class Enemy {
     if (this.phase === 2 || s === 'tidewind' || s === 'spinwind' || s === 'thrustwind' || s === 'wind') { // eye glow
       const col = this.phase === 2 ? '#ff4d5e' : '#7fe8ff';
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(G.t * 10); ctx.fillStyle = col;
-      ctx.beginPath(); ctx.ellipse(this.x, eyeY, 7, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.ellipse(eyeX, eyeY, 7, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   // The Warden's greatsword. Held point-down at rest, raised behind in the wind-up, swept through in the cleave.
   drawSword(ctx, front) {
     const f = this.face, pull = this.state === 'thrustwind' ? -8 * Math.min(1, this.t / 0.3) : this.state === 'thrust' ? 8 : 0;
-    const hx = this.x + f * 13 + (pull ? this.dir.x * pull : 0), hy = this.y - this.z - 13 + (pull ? this.dir.y * pull * 0.6 : 0) + (this.state === 'tidewind' || this.state === 'summon' ? -10 : 0);
+    const hx = this.x + f * 19 + (pull ? this.dir.x * pull : 0), hy = this.y - this.z - 21 + (pull ? this.dir.y * pull * 0.6 : 0) + (this.state === 'tidewind' || this.state === 'summon' ? -3 : 0);
     let a = Math.PI / 2 - f * 0.35;                                   // resting: point down and forward
     if (this.state === 'wind') { const k = Math.min(1, this.t / 0.3); a = this.swingA - f * (1.2 + 1.4 * k); }
     else if (this.state === 'cleave') { const k = Math.min(1, this.t / 0.1); a = this.swingA - f * 2.6 + f * 4 * k; }
@@ -1871,6 +1875,11 @@ export class Enemy {
     const behind = Math.sin(a) < -0.2;
     if (behind === front) return;
     ctx.save(); ctx.translate(Math.round(hx), Math.round(hy)); ctx.rotate(a);
+    if (S.wardenSword) {
+      ctx.imageSmoothingEnabled = false; ctx.drawImage(S.wardenSword, -5, -7);
+      if (this.phase === 2) { ctx.fillStyle = '#ff6a5e'; ctx.globalAlpha = 0.45 + 0.3 * Math.sin(G.t * 10); ctx.fillRect(12, 0, 32, 1); }
+      ctx.restore(); return;
+    }
     ctx.fillStyle = OUT; ctx.fillRect(-3, -3, 46, 7); ctx.fillRect(6, -6, 5, 13);
     ctx.fillStyle = '#5a3a22'; ctx.fillRect(-2, -1, 9, 3);            // grip
     ctx.fillStyle = '#6b7288'; ctx.fillRect(7, -5, 3, 11);            // crossguard

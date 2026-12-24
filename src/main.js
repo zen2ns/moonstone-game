@@ -3,6 +3,7 @@
 import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
+import { buildBossArt } from './boss_art.js';
 import { buildHollowsSprites } from './hollows_sprites.js';
 import { buildGloamSprites } from './gloam_sprites.js';
 import './hollows.js';
@@ -56,7 +57,7 @@ light.width = W / 2; light.height = H / 2;
 const lctx = light.getContext('2d');
 
 buildSprites();
-buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); setDungeonPreview(dungeonPreview);
+buildCryptSprites(); buildHollowsSprites(); buildGloamSprites(); buildBossArt(); setDungeonPreview(dungeonPreview);
 buildMaterialSprites();
 startMaterials();
 initInventory();
@@ -610,7 +611,7 @@ function drawLighting(sx, sy, cam) {
     if (e.kind === 'hound') lights.push([e.x, e.y - e.z - 12, 50, 0.6, e.phase === 2 ? '#ff6a4a' : '#7fe8ff', 0.3]);
     if (e.kind === 'golem') { lights.push([e.x, e.y - 22, 70, 0.7, e.phase === 3 ? '#ff9ae0' : '#9fe8ff', 0.3]); if (e.beamEnd) lights.push([e.beamEnd.x, e.beamEnd.y, 50, 0.9, '#ffffff', 0.35]); for (const r of e.rocks) if (!r.done && r.t > 0) lights.push([r.x, r.y, 22, 0.4, '#ff6a4a', 0.1]); }
     if (e.kind === 'pylon') lights.push([e.x, e.y - 8, 40, 0.7, '#9fe8ff', 0.3]);
-    if (e.kind === 'warden') lights.push([e.x, e.y - 30, 46, 0.6, '#7fe8ff', e.phase === 2 ? 0.35 : 0.2]);
+    if (e.kind === 'warden') lights.push([e.x, e.y - 38, 58, 0.6, '#7fe8ff', e.phase === 2 ? 0.35 : 0.2]);
     if (e.kind === 'brute') lights.push([e.x, e.y - 10, 34, 0.7, '#ff6a1f', 0.25]);
     if (e.kind === 'spitter') lights.push([e.x, e.y - e.z - 6, e.state === 'charge' ? 34 : 22, 0.6, '#b77bff', 0.25]);
   }
