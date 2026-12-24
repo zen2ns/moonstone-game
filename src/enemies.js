@@ -19,7 +19,7 @@ const HEAVY = new Set(['brute', 'thrall', 'gargoyle', 'revenant']);
 // Monsters that live in their own file (the Geode Hollows: hollows.js) plug in here, by kind:
 //   init(e)  hurt(e, dmg, dx, dy, kb, big) -> false = no damage, a number = the damage to take instead
 //   fx(e, dt) (runs even while stunned)  die(e)  sprite(e) -> sprite name  scale(e) -> [sx, sy]
-//   hidden(e) -> true = don't draw it  ground(ctx, e) (under everything)  over(ctx, e) (over its body)
+//   rot(e) -> angle it's turned  hidden(e) -> true = don't draw it  ground(ctx, e) (under everything)  over(ctx, e) (over its body)
 export const HOOKS = {};
 export const PROJ_DRAW = {}; // how other files' monster projectiles look, by kind
 const ATTACKING = new Set(['wind', 'charge', 'lunge', 'aim', 'aimcharge', 'dive', 'swoop', 'cast', 'slash', 'swing', 'spin', 'leap', 'land', 'crouch',
@@ -1733,6 +1733,7 @@ export class Enemy {
       if (wd.lean) ctx.rotate(wd.lean * this.face);
     }
     if (this.face < 0) ctx.scale(-1, 1);
+    { const rot = HOOKS[this.kind]?.rot?.(this); if (rot) { const c = img.height * K / 2; ctx.translate(0, -c); ctx.rotate(rot); ctx.translate(0, c); } } // (rolling)
     ctx.scale(sx, sy);
     ctx.drawImage(img, -Math.floor(img.width / 2), -img.height);
     ctx.restore();

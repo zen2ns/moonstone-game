@@ -179,7 +179,7 @@ function flew(o) { // a shot: still on the straight line friends are drawing?
   c.xy = { x: o.x, y: o.y, vx: o.vx, vy: o.vy, at: G.t }; return true;
 }
 const SKIP = {
-  e: new Set(['t', 'ivx', 'ivy', 'cd', 'cd2', 'dug', 'dugT', 'thawT', 'brokeT', 'strafe', 'waiting', 'homeRoom', 'seed']),
+  e: new Set(['t', 'ivx', 'ivy', 'cd', 'cd2', 'dug', 'dugT', 'thawT', 'brokeT', 'strafe', 'waiting', 'homeRoom', 'seed', 'sig', '_dt', 'hop']),
   p: new Set(['x', 'y', 'life', '_s', 'mine', 'bursts', 'kb', 'stun']),
   d: new Set(['t', 'vx', 'vy', 'vz', 'home']), g: new Set(['t']), th: new Set(['t', 'left']),
 };

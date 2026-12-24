@@ -4,16 +4,18 @@
 // drawing and rules go through HOOKS. Sprites are in hollows_sprites.js, the cave's look in hollows_look.js.
 //
 //   shardling    tiny crystal crabs in packs of three: skitter around you, then dart in
-//   glimspider   circles you, leaps onto you (watch for the circle) or spits a fan of web
+//   glimspider   circles you and leaps onto you or spits a fan of web; weaves a triangle of silk around you
 //   delver       undead miner: a pickaxe swing up close, lit dynamite from range
-//   glintmoth    harmless itself, but flings glittering dust at you that bursts a moment later
-//   geode        a living rock: shut, it barely takes damage. It opens to shoot crystal shards; hit it then
+//   glintmoth    harmless itself, but leaves trails of glitter that go off like a fuse
+//   geode        a living rock: shut, it barely takes damage. It rolls around the room, then lies open: hit it then
 //                (a big hit cracks it open)
-//   wisp         keeps its distance and fires a beam of light down a line (the dashed line shows where)
-//   sentinel     a heavy crystal golem: slams a line of crystal spikes at you, stomps if you're close
-//   geomancer    a kobold caster: covers other monsters in crystal armor, or raises spikes under you
+//   wisp         keeps its distance and fires a beam that bounces off walls; two of them string a beam between them
+//   sentinel     a heavy crystal golem: slams out a cross of spikes, then an X; stomps if you're close
+//   geomancer    a kobold caster: covers other monsters in crystal armor, sends a ring of crystals out and back,
+//                or raises spikes under you
 //   prismknight  a mirror shield (blocks hits and arrows from the front; big hits break its guard), a two-hit
-//                sword combo and a shield rush
+//                sword combo, and it throws the shield (while it's gone, it can't block)
+// The big attacks are in hollows_moves.js.
 //
 // Bosses: the Crystal Matriarch (spider queen: leaps, web sprays, egg sacs that hatch, crystal leg spikes),
 // the Gemcutter (a giant undead miner: pickaxe slams that split the floor, dynamite, cave-ins, a charge) and the
@@ -25,6 +27,7 @@ import { sfx } from './sfx.js';
 import { Enemy, ENEMY_DEFS, HOOKS, HEAVY, ATTACKING, hitAll, shoot, warnLane, warnEllipse, warnCone, drawShockwave, PROJ_DRAW, pickW } from './enemies.js';
 import { solidAt, free } from './world.js';
 import { GEM, prism } from './hollows_look.js';
+import { tryMove, runMove, tickMove, moveGround, moveOver } from './hollows_moves.js';
 
 // hq: their materials drop at Rare quality or better (sometimes Epic), not the crypt's Common
 Object.assign(ENEMY_DEFS, {
@@ -133,19 +136,6 @@ function beamHit(x, y, a, len, dmg, set, wide = 6) {
   const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
   hitAll(k => !set.has(k.kid ?? 0) && segDist(k.x, k.y, x, y, ex, ey) < wide + k.r * 0.6, k => { set.add(k.kid ?? 0); k.hurt(D(dmg), k.x - Math.cos(a) * 10, k.y - Math.sin(a) * 10); });
 }
-// glittering dust (Glintmoths): bursts after `arm` seconds
-function updateMines(e, dt) {
-  if (!e.mines?.length) return;
-  for (const m of e.mines) { m.t += dt; if (m.t >= m.arm && !m.pop) { m.pop = true; hitCircle(m.x, m.y, 20, 12); spark(m.x, m.y, 6, '#ffd6ec', 14, 120, 0.4); spark(m.x, m.y, 6, '#ffffff', 8, 90, 0.3); ring(m.x, m.y, '#ff9ad0', 2, 22, 0.2); sfx.block(); } }
-  e.mines = e.mines.filter(m => !m.pop);
-}
-function drawMines(ctx, e) {
-  for (const m of e.mines || []) {
-    const k = m.t / m.arm; warnEllipse(ctx, m.x, m.y, 20, 12, k);
-    for (let i = 0; i < 6; i++) { const a = i * TAU / 6 + G.t * 2, r = 6 + 4 * Math.sin(G.t * 5 + i); ctx.fillStyle = i % 2 ? '#ffd6ec' : '#ffffff'; ctx.fillRect(Math.round(m.x + Math.cos(a) * r), Math.round(m.y - 3 + Math.sin(a) * r * 0.5), 1, 1); }
-  }
-}
-
 // projectiles of the Hollows: crystal shards and web globs
 PROJ_DRAW.crystal = (ctx, b, x, y) => {
   ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(b.vy, b.vx));
@@ -206,12 +196,14 @@ HOOKS.glimspider = {
 };
 E.glimspider = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
+  if (runMove(this, dt)) return;
   this.cd -= dt; this.face = dx >= 0 ? 1 : -1;
   switch (this.state) {
     case 'chase': { // circle around at mid range
       const want = 70, radial = d > want + 15 ? 1 : d < want - 15 ? -0.8 : 0;
       this.walk(nx * radial - ny * this.strafe, ny * radial + nx * this.strafe, SP(62), dt);
       if (Math.random() < dt * 0.4) this.strafe *= -1;
+      if (d < 150 && tryMove(this, 'weave')) break;
       if (this.cd <= 0 && d < 150) {
         if (d < 120 && Math.random() < 0.6) { this.setState('wind'); this.from = { x: this.x, y: this.y }; this.leapTo = { x: p.x, y: p.y }; }
         else { this.setState('charge'); this.aimA = Math.atan2(ny, nx); }
@@ -278,85 +270,73 @@ E.delver = function (dt) {
 
 // ---- Glintmoth
 HOOKS.glintmoth = {
-  init(e) { e.z = 12; e.state = 'flutter'; e.mines = []; e.cd = rand(1, 2); },
-  fx(e, dt) { updateMines(e, dt); },
-  ground(ctx, e) { drawMines(ctx, e); if (e.z > 2) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(e.x, e.y, 6, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
+  init(e) { e.z = 12; e.state = 'flutter'; e.sig = rand(0.8, 2); },
+  ground(ctx, e) { if (e.z > 2) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(e.x, e.y, 6, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
   sprite(e) { return Math.floor(G.t * 9 + e.seed) % 2 ? 'glintmothB' : 'glintmoth'; },
 };
 E.glintmoth = function (dt) {
   const { dx, d, nx, ny } = this.toPlayer();
   this.cd -= dt; this.face = dx >= 0 ? 1 : -1;
   this.z = 12 + Math.sin(G.t * 4 + this.seed) * 3;
-  const want = 70, radial = d > want + 20 ? 1 : d < want - 20 ? -1 : 0, wob = Math.sin(G.t * 2.3 + this.seed * 5);
-  this.walk(nx * radial - ny * this.strafe * (0.8 + 0.4 * wob), ny * radial + nx * this.strafe * (0.8 + 0.4 * wob), SP(58), dt);
+  const flit = () => { const want = 70, radial = d > want + 20 ? 1 : d < want - 20 ? -1 : 0, wob = Math.sin(G.t * 2.3 + this.seed * 5); this.walk(nx * radial - ny * this.strafe * (0.8 + 0.4 * wob), ny * radial + nx * this.strafe * (0.8 + 0.4 * wob), SP(58), dt); };
+  if (this.state === 'rest') this.setState('flutter');
+  if (runMove(this, dt, flit)) return;
+  flit(); if (d < 150 && tryMove(this, 'dust')) return;
   if (Math.random() < dt * 0.5) this.strafe *= -1;
   if (Math.random() < dt * 3) G.particles.push({ x: this.x + rand(-4, 4), y: this.y, z: this.z + rand(0, 6), vx: 0, vy: 0, vz: -10, grav: 0, life: 0.5, max: 0.5, color: Math.random() < 0.5 ? '#ffd6ec' : '#ffffff', size: 1 });
-  if (this.cd <= 0 && d < 140 && this.mines.length < 2) { { const p = P(), mx = p.x + rand(-10, 10), my = p.y + rand(-7, 7); this.mines.push({ x: mx, y: my, t: 0, arm: 1.35 }); for (let i = 0; i < 8; i++) { const k = i / 8; G.particles.push({ x: this.x + (mx - this.x) * k, y: this.y + (my - this.y) * k, z: this.z * (1 - k) + 4, vx: 0, vy: 0, vz: 0, grav: 0, life: 0.35 + k * 0.2, max: 0.55, color: i % 2 ? "#ffd6ec" : "#ffffff", size: 1 }); } } this.cd = rand(2.2, 3.4); sfx.chime?.(); }
 };
 
 // ---- Living Geode
 HOOKS.geode = {
   init(e) { e.state = 'shut'; e.cd = rand(1, 2); },
-  sprite(e) { return e.state === 'shut' ? 'geode' : 'geodeOpen'; },
+  sprite(e) { return e.state === 'shut' || e.state === 'roll' ? 'geode' : 'geodeOpen'; },
   hurt(e, dmg, dx, dy, kb, big) {
-    if (e.state !== 'shut') return null;
+    if (e.state !== 'shut' && e.state !== 'roll') return null;
     if (big && e.brokeT > G.t) return null;
     if (big) { e.brokeT = G.t + 4; e.setState('rest'); addText(e.x, e.y - e.h - 14, 'CRACKED OPEN', '#ffe066'); return null; }
     spark(e.x, e.y, 6, '#8a83a0', 3, 60);
     if ((e.shutTxt || 0) < G.t) { e.shutTxt = G.t + 0.6; addText(e.x, e.y - e.h - 12, 'SHUT', '#8a83a0'); }
     return Math.max(1, Math.round(dmg * 0.25));
   },
-  over(ctx, e) { if (e.state !== 'shut') { ctx.globalAlpha = 0.2 + 0.1 * Math.sin(G.t * 8); ctx.fillStyle = '#b77bff'; ctx.beginPath(); ctx.arc(e.x, e.y - 8, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
+  scale(e) { if (e.state !== 'roll') return null; const k = e.t < 0.8 ? 0.06 * Math.sin(e.t * 40) : 0.14 * Math.sin(e.t * 22); return [1 + k, 1 - k]; },
+  rot(e) { return e.state === 'roll' && e.t > 0.8 ? (e.t - 0.8) * 14 : 0; },
+  over(ctx, e) { if (e.state !== 'shut' && e.state !== 'roll') { ctx.globalAlpha = 0.2 + 0.1 * Math.sin(G.t * 8); ctx.fillStyle = '#b77bff'; ctx.beginPath(); ctx.arc(e.x, e.y - 8, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; } },
 };
 E.geode = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
+  if (runMove(this, dt)) return;
   this.cd -= dt;
   switch (this.state) {
     case 'shut':
       if (d > 70) this.walk(nx, ny, SP(22), dt);
       this.face = dx >= 0 ? 1 : -1;
-      if (d < 160 && this.cd <= 0) { this.setState('wind'); this.aimA = Math.atan2(ny, nx); sfx.door?.(); }
+      if (d < 190) tryMove(this, 'roll');
       break;
-    case 'wind': // cracks open and takes aim
-      if (this.t < 0.5) this.aimA = Math.atan2(ny, nx);
-      this.warn = { shots: 5, a: this.aimA, spread: 0.3, len: 140, k: this.t / 0.75 };
-      if (this.t >= 0.75) { for (let i = -2; i <= 2; i++) shoot(this.x, this.y, 7, this.aimA + i * 0.3, 190, 3, D(11), '#e8ccff', 'crystal'); sfx.block(); this.setState('rest'); }
-      break;
-    case 'rest': if (this.t > 1.6) { this.setState('shut'); this.cd = rand(1.6, 2.6); } break; // open: hit it now
+    case 'rest': if (this.t > 1.9) this.setState('shut'); break; // open: hit it now
   }
 };
 
 // ---- Prism Wisp
 HOOKS.wisp = {
-  init(e) { e.z = 8; e.state = 'drift'; e.cd = rand(1, 2); e.beamSet = []; },
-  ground(ctx, e) { if (e.state === 'aim') drawAimLine(ctx, e.x, e.y, e.aimA, e.beamLen || 200, Math.min(1, e.t / 0.85)); },
-  over(ctx, e) { if (e.state === 'beam') drawBeam(ctx, e.x, e.y - 8, e.aimA, e.beamLen, 1 - e.t / 0.3, '#7fe8ff', 4); },
+  init(e) { e.z = 8; e.state = 'drift'; e.sig = rand(1, 2.4); },
 };
 E.wisp = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
   this.cd -= dt; this.face = dx >= 0 ? 1 : -1;
   this.z = 8 + Math.sin(G.t * 3 + this.seed) * 2;
+  if (runMove(this, dt)) return;
   switch (this.state) {
     case 'drift': {
       const radial = d > 170 ? 1 : d < 100 ? -1 : 0;
       this.walk(nx * radial - ny * this.strafe * 0.7, ny * radial + nx * this.strafe * 0.7, SP(50), dt);
       if (Math.random() < dt * 0.4) this.strafe *= -1;
-      if (this.cd <= 0 && d < 230) { this.setState('aim'); this.aimA = Math.atan2(ny, nx); }
+      if (d < 220 && this.sig <= 0 && !(Math.random() < 0.6 && tryMove(this, 'tether'))) tryMove(this, 'mirror');
       break;
     }
-    case 'aim': // tracks you, then locks for the last moment
-      if (this.t < 0.6) this.aimA += clamp(angDiff(this.aimA, Math.atan2(ny, nx)), -3 * dt, 3 * dt);
-      this.beamLen = rayLen(this.x, this.y, this.aimA, 240);
-      if (this.t >= 0.85) { this.setState('beam'); this.beamSet = new Set(); sfx.zap?.() || sfx.block(); }
-      break;
-    case 'beam':
-      beamHit(this.x, this.y, this.aimA, this.beamLen, 17, this.beamSet);
-      if (this.t >= 0.3) { this.setState('rest'); }
-      break;
     case 'rest':
       if (this.t > 0.5) { // blinks somewhere else nearby
         for (let i = 0; i < 10; i++) { const a = rand(0, TAU), r = rand(40, 80), x = this.x + Math.cos(a) * r, y = this.y + Math.sin(a) * r; if (inArena(x, y)) { spark(this.x, this.y, 8, '#c4f5ff', 8, 80); this.x = x; this.y = y; spark(x, y, 8, '#ffffff', 8, 80); break; } }
-        this.setState('drift'); this.cd = rand(1.8, 2.8);
+        this.setState('drift');
       }
       break;
   }
@@ -364,30 +344,19 @@ E.wisp = function (dt) {
 
 // ---- Crystal Sentinel
 HOOKS.sentinel = {
-  init(e) { e.spikes = []; e.cd = rand(1.2, 2); e.cd2 = 0; },
-  fx(e, dt) { updateSpikes(e, dt); },
-  ground(ctx, e) { drawSpikesGround(ctx, e); },
-  over(ctx, e) { drawSpikesOver(ctx, e); },
-  scale(e) { return e.state === 'wind' ? [1 - 0.05 * Math.min(1, e.t / 0.95), 1 + 0.1 * Math.min(1, e.t / 0.95)] : e.state === 'swing' ? [1.08, 0.92] : null; },
+  init(e) { e.sig = rand(1, 2); e.cd2 = 0; },
+  scale(e) { return e.state === 'star' ? (k => [1 - 0.06 * k, 1 + 0.12 * k])(e.t < 0.85 ? e.t / 0.85 : e.t < 1.6 ? (e.t - 0.85) / 0.75 : e.t < 2.3 ? (e.t - 1.6) / 0.7 : 0) : e.state === 'swing' ? [1.08, 0.92] : null; },
 };
 E.sentinel = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
+  if (runMove(this, dt)) return;
   this.cd -= dt; this.cd2 -= dt;
   switch (this.state) {
     case 'chase':
       this.face = dx >= 0 ? 1 : -1;
       if (d > 30) this.walk(nx, ny, SP(28), dt);
       if (d < 40 && this.cd2 <= 0) { this.setState('swing'); }
-      else if (this.cd <= 0 && d < 200) { this.setState('wind'); this.dir = { x: nx, y: ny }; }
-      break;
-    case 'wind': // raises both fists; the lane shows where the spikes will run
-      if (this.t < 0.6) this.dir = { x: nx, y: ny };
-      this.warn = { lane: 170, w: 18, k: this.t / 0.95 };
-      if (this.t >= 0.95) {
-        shake(2); sfx.boom(); dust(this.x, this.y, 12, '#5e5680');
-        for (let i = 0; i < 9; i++) { const x = this.x + this.dir.x * (22 + i * 18), y = this.y + this.dir.y * (22 + i * 18); if (!addSpike(this, x, y, i * 0.05, 0.1, 11, 18)) break; }
-        this.setState('rest');
-      }
+      else if (d < 150) tryMove(this, 'star');
       break;
     case 'swing': // stomp: a ring around it
       this.warn = { land: [this.x, this.y], r: 36, k: this.t / 0.6 };
@@ -410,6 +379,7 @@ HOOKS.geomancer = {
 };
 E.geomancer = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
+  if (runMove(this, dt)) return;
   this.cd -= dt; this.blinkCd -= dt; if (this.link) this.link.t -= dt;
   this.face = dx >= 0 ? 1 : -1;
   switch (this.state) {
@@ -420,6 +390,7 @@ E.geomancer = function (dt) {
         for (let i = 0; i < 12; i++) { const a = rand(0, TAU), x = p.x + Math.cos(a) * 120, y = p.y + Math.sin(a) * 120; if (inArena(x, y)) { spark(this.x, this.y, 8, '#e8ccff', 10, 90); this.x = x; this.y = y; spark(x, y, 8, '#ffffff', 10, 90); break; } }
         this.blinkCd = 4;
       }
+      if (d < 170 && tryMove(this, 'orbit')) break;
       if (this.cd <= 0) this.setState('cast');
       break;
     }
@@ -460,13 +431,13 @@ HOOKS.prismknight = {
     if ((e.blockTxt || 0) < G.t) { e.blockTxt = G.t + 0.5; addText(e.x, e.y - e.h - 8, 'DEFLECTED', '#e8ccff'); }
     return true;
   },
-  ground(ctx, e) { if (e.state === 'rushwind') warnLane(ctx, e.x, e.y, Math.atan2(e.dir.y, e.dir.x), 280 * 0.35 + e.r, e.r * 2 + 6, e.t / 0.6); },
   over(ctx, e) {
     if (e.state === 'slash') { const a = Math.atan2(e.dir.y, e.dir.x); ctx.strokeStyle = '#e8ccff'; ctx.globalAlpha = Math.max(0, 1 - e.t / 0.12); ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, e.y - 9, 32, 20, 0, a - 1.2, a + 1.2); ctx.stroke(); ctx.globalAlpha = 1; }
   },
 };
 E.prismknight = function (dt) {
   const p = P(), { dx, d, nx, ny } = this.toPlayer();
+  if (runMove(this, dt)) return;
   this.cd -= dt; this.cd2 -= dt;
   switch (this.state) {
     case 'chase':
@@ -474,7 +445,7 @@ E.prismknight = function (dt) {
       this.guardA += clamp(angDiff(this.guardA, Math.atan2(ny, nx)), -4 * dt, 4 * dt);
       if (d > 28) this.walk(nx, ny, SP(36), dt);
       if (d < 40 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; this.combo = 0; }
-      else if (d > 70 && d < 150 && this.cd2 <= 0) { this.setState('rushwind'); this.dir = { x: nx, y: ny }; }
+      else if (d > 55 && d < 190) tryMove(this, 'throw');
       break;
     case 'wind': {
       const wt = this.combo ? 0.32 : 0.55;
@@ -488,15 +459,18 @@ E.prismknight = function (dt) {
       break;
     }
     case 'slash': if (this.t > 0.14) { if (this.combo === 0) { this.combo = 1; this.setState('wind'); } else this.setState('rest'); } break;
-    case 'rushwind': if (this.t < 0.35) this.dir = { x: nx, y: ny }; if (this.t >= 0.6) { this.setState('rush'); this.hitDone = false; sfx.skid(); } break;
-    case 'rush':
-      this.x += this.dir.x * 280 * dt; this.y += this.dir.y * 280 * dt;
-      if (!this.hitDone && dist(this.x, this.y, p.x, p.y) < this.r + p.r + 4) { this.hitDone = true; this.reactToGuard(p.hurt(D(18), this.x, this.y - 4), 1.2); }
-      if (this.t >= 0.35) { this.cd2 = rand(3, 5); this.setState('rest'); }
-      break;
     case 'rest': if (this.t > 0.8) { this.setState('chase'); this.cd = rand(1, 1.8); } break;
   }
 };
+
+// The signature attacks (hollows_moves.js): their drawing, and calling them off when something stops them
+for (const k of ['glimspider', 'glintmoth', 'geode', 'wisp', 'sentinel', 'geomancer', 'prismknight']) {
+  const h = HOOKS[k], { init, fx, ground, over } = h;
+  h.init = e => { init?.(e); e.far = true; }; // (far: drawn even when it's a way off screen)
+  h.fx = (e, dt) => { tickMove(e, dt); fx?.(e, dt); };
+  h.ground = (ctx, e) => { ground?.(ctx, e); moveGround(ctx, e); };
+  h.over = (ctx, e) => { over?.(ctx, e); moveOver(ctx, e); };
+}
 
 // ---- Egg sac: hatches into two shardlings after a while
 HOOKS.eggsac = {

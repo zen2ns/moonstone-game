@@ -438,7 +438,7 @@ function render() {
 
   for (const g of G.glyphs) drawGlyph(ctx, g);
   drawBossGround(ctx); // a boss's room-filling attacks
-  for (const e of G.enemies) if (vis(e.x, e.y)) e.drawGround(ctx);
+  for (const e of G.enemies) if (vis(e.x, e.y, e.far ? 320 : 40)) e.drawGround(ctx);
   drawSpells(ctx, 'ground');
   drawRings(ctx); // shockwave rings lie on the floor, under everyone
 
@@ -452,7 +452,7 @@ function render() {
   p.drawAfterimages(ctx);
 
   // depth-sorted draw
-  const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y)), ...thingsToDraw(cam)];
+  const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y, e.far ? 320 : 40)), ...thingsToDraw(cam)];
   for (const d of G.drops) if (vis(d.x, d.y)) list.push({ y: d.y, draw: c => drawDrop(c, d) });
   for (const b of G.projectiles) if (vis(b.x, b.y)) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
   for (const pt of G.particles) if (vis(pt.x, pt.y)) list.push({ y: pt.y, draw: c => drawParticle(c, pt) }); // sparks, embers, dust: in front of or behind things by where they are
