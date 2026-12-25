@@ -1248,6 +1248,7 @@ export class Player {
         }
         if (pose.near) parts.push({ behind: false, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the near hip: blade and hand lie over your body)
         if (pose.hang && !glove && back && accIn('cape')) parts.push({ behind: true, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the cape covers the painted hand)
+        if (back && accIn('cape') && !pose.whirl) for (const q of parts) q.behind = true; // from behind, your cape or pack is nearer than anything in your hands
         if (back && a && (a.kind === 'charge' || a.kind === 'load' || !idleItem(hand)) && !pose.whirl) for (const q of parts) q.behind = q.deep = true; // attacking away from the camera: your head and body (and cape) are nearer than your arms
         if (back && pose.whirl) parts.push({ behind: true, deep: true, draw: () => this.drawArm(ctx, ...this.toArt(pose.hx, pose.hy)) });
         held.push(...(glove ? parts.reverse() : parts)); // (a gauntlet goes over the arm)
@@ -1263,7 +1264,7 @@ export class Player {
     drawAccWorld(ctx, this, true);
     drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
     begin();
-    // these are drawn from inside the body, right after the cape, so a cape never covers a weapon
+    // these are drawn from inside the body, so the body, head and (seen from behind) the cape cover them the right way
     const base = ctx.getTransform();
     this.farHeld = deep => { ctx.save(); ctx.setTransform(base); for (const h of held) if (h.behind && !h.done && (!deep || h.deep)) { h.done = true; h.draw(); } ctx.restore(); if (!deep) this.farHeld = null; }; // (deep: only what goes under everything)
 
@@ -1444,6 +1445,7 @@ export class Player {
     if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
     const B = tint ? null : this.busyArm;
     ctx.drawImage((B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
+    ctx.drawImage(P.plug, X, Y + bob);
     const tail = (from = 0) => { if (!V.scarf) return; // the long end of the scarf always flies out to the side, whichever way you face
       const n = dashing ? 14 : walking ? 12 : 10, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
       for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-16 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.62) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
@@ -1452,8 +1454,8 @@ export class Player {
       pts.forEach(([px, py, h], i) => { ctx.fillStyle = col(SC.mid); ctx.fillRect(px, py, 1, h); ctx.fillStyle = col(SC.dark); ctx.fillRect(px, py + h - 1, 1, 1); if (i % 4 === 1) { ctx.fillStyle = col(SC.stripe); ctx.fillRect(px, py, 1, 1); } });
     };
     drawCharm(ctx, { back, front, bob, walking, col });
+    if (!tint && onBack) this.farHeld?.(); // (your hands and weapon: over your body, under the cape)
     drawCape(ctx, 'over', cape);
-    if (!tint && onBack) this.farHeld?.();
     tail(); // over the cape
     const dip = dashing ? 1 : 0;
     ctx.drawImage(P.scarf, X, Y + bob);

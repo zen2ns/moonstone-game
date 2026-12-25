@@ -35,12 +35,6 @@ const C = 48, FOOT = 43, NECK = 28, HIP = 38; // one picture; where the feet, ne
 const SETS = ['bare', 'light', 'medium', 'heavy', 'arcane', 'lunar', 'ranger', 'gladiator', 'shadow', 'frost', 'fire', 'storm', 'wolf', 'stag', 'grove', 'plague', 'void', 'bone', 'ronin', 'diver'];
 const VIEWS = ['side', 'front', 'back'];
 const DYED = new Set(['bare', 'light', 'medium', 'gladiator']);
-// Places where the straight cut at the neck is wrong: [x, y, w, h] that belongs to the head ('h') or the body ('t').
-const SPECIAL = {
-  plague: { front: [['h', 21, 27, 6, 7]], side: [['h', 28, 27, 12, 4]] },
-  frost: { side: [['t', 12, 23, 6, 5], ['t', 31, 24, 6, 4]], front: [['t', 11, 24, 5, 4], ['t', 32, 24, 5, 4]], back: [['t', 11, 24, 5, 4], ['t', 32, 24, 5, 4]] },
-  ranger: { side: [['t', 8, 21, 7, 7]] },
-};
 // little live touches on the grand helmets (see helmFx): [kind, x, y] in the side picture, then the front and back ones
 const FX = {
   flame_crown: { side: [['flame', 21, 8], ['flame', 25, 6], ['flame', 29, 8]], front: [['flame', 19, 8], ['flame', 24, 5], ['flame', 29, 8]] },
@@ -54,6 +48,103 @@ const FX = {
 };
 // single leftover pixels beside the painting
 const STRAY = { frost: { front: [[17, 41]] }, ranger: { front: [[16, 31]] }, grove: { front: [[15, 31]] }, wolf: { front: [[16, 41]] } };
+// Heads were painted a little big for the body: every hood and helmet is drawn 10% smaller by leaving out two columns and two
+// rows of the head itself. No blurring: every other dot stays exactly as painted. Horns, crests and beaks keep their size.
+// Which ones, per set and view: [left column, right column, upper row, lower row]. Picked by trying them all: the eyes keep every
+// dot, the outline stays closed and the curves smooth. (From the front and back: the same on both sides.)
+const SLIM = {
+  bare: { side: [17, 20, 16, 18], front: [18, 29, 13, 17], back: [19, 28, 17, 23] },
+  light: { side: [18, 21, 11, 15], front: [17, 30, 9, 12], back: [19, 28, 12, 20] },
+  medium: { side: [22, 31, 15, 17], front: [16, 31, 13, 17], back: [19, 28, 17, 25] },
+  heavy: { side: [21, 24, 12, 18], front: [18, 29, 9, 12], back: [18, 29, 11, 13] },
+  arcane: { side: [18, 27, 13, 15], front: [16, 31, 12, 17], back: [20, 27, 16, 22] },
+  lunar: { side: [18, 28, 9, 25], front: [18, 29, 15, 18], back: [17, 30, 9, 11] },
+  ranger: { side: [16, 20, 15, 17], front: [18, 29, 12, 17], back: [20, 27, 16, 22] },
+  gladiator: { side: [18, 28, 9, 18], front: [16, 31, 9, 12], back: [19, 28, 17, 21] },
+  shadow: { side: [18, 21, 12, 17], front: [17, 30, 13, 15], back: [19, 28, 17, 21] },
+  frost: { side: [16, 19, 12, 17], front: [18, 29, 15, 17], back: [17, 30, 16, 22] },
+  fire: { side: [18, 32, 9, 16], front: [16, 31, 9, 15], back: [20, 27, 9, 20] },
+  storm: { side: [15, 19, 12, 14], front: [16, 31, 18, 25], back: [20, 27, 18, 22] },
+  wolf: { side: [13, 32, 9, 18], front: [18, 29, 9, 12], back: [18, 29, 9, 22] },
+  stag: { side: [17, 22, 9, 17], front: [18, 29, 14, 17], back: [18, 29, 16, 19] },
+  grove: { side: [20, 24, 15, 24], front: [15, 32, 18, 24], back: [19, 28, 18, 22] },
+  plague: { side: [14, 18, 13, 25], front: [14, 33, 9, 11], back: [19, 28, 9, 25] },
+  void: { side: [13, 28, 12, 16], front: [17, 30, 9, 12], back: [19, 28, 13, 16] },
+  bone: { side: [14, 23, 12, 17], front: [14, 33, 10, 12], back: [20, 27, 17, 19] },
+  ronin: { side: [15, 18, 13, 16], front: [14, 33, 10, 12], back: [20, 27, 11, 13] },
+  diver: { side: [20, 32, 18, 25], front: [14, 33, 12, 17], back: [18, 29, 18, 22] },
+};
+function slimmer(src, set, v) {
+  const [l, r, a, b] = SLIM[set][v], o = canvas(C, C), x = o.getContext('2d'), n = canvas(C, C), y = n.getContext('2d');
+  y.drawImage(src, 0, 0, l, C, 1, 0, l, C); y.drawImage(src, l + 1, 0, r - l - 1, C, l + 1, 0, r - l - 1, C); y.drawImage(src, r + 1, 0, C - r - 1, C, r, 0, C - r - 1, C);
+  x.drawImage(n, 0, 0, C, a, 0, 2, C, a); x.drawImage(n, 0, a + 1, C, b - a - 1, 0, a + 2, C, b - a - 1); x.drawImage(n, 0, b + 1, C, C - b - 1, 0, b + 1, C, C - b - 1);
+  o.move = ([k, X, Y]) => [k, X < l ? X + 1 : X > r ? X - 1 : X, Y < a ? Y + 2 : Y < b ? Y + 1 : Y]; // where a spot of the big head is now
+  o.big = src; return o;
+}
+// ---- taking a painted set apart: helmet, chest piece and boots are cut along the dark outline between them (never straight
+// through a shoulder guard or a robe). The cut is the cheapest walk from the left edge to the right edge over dark dots.
+// Where the painting has no clear outline the line is drawn by hand: [column, row] corners.
+const NECKLINE = {
+  frost: { side: [[0, 25], [21, 25], [23, 27], [27, 27], [28, 26], [30, 24], [47, 24]] },
+  wolf: { side: [[0, 26], [23, 26], [24, 27], [47, 27]] },
+  ranger: { side: [[0, 23], [13, 23], [15, 24], [17, 26], [19, 27], [47, 27]], back: [[0, 26], [27, 26], [29, 25], [31, 23], [32, 21], [34, 21], [35, 22], [47, 22]] },
+  void: { side: [[0, 25], [17, 25], [19, 26], [23, 27], [28, 26], [47, 26]], front: [[0, 25], [16, 25], [18, 27], [28, 27], [31, 26], [47, 26]], back: [[0, 26], [17, 26], [19, 27], [28, 27], [30, 26], [47, 26]] },
+  ronin: { front: [[0, 25], [17, 25], [19, 27], [27, 27], [29, 26], [47, 26]] },
+};
+const HIPLINE = {
+  arcane: { side: [[0, 40], [26, 40], [27, 41], [47, 41]], front: [[0, 40], [47, 40]], back: [[0, 40], [47, 40]] },
+  plague: { side: [[0, 39], [47, 39]] }, wolf: { front: [[0, 40], [16, 40], [17, 38], [30, 38], [31, 40], [47, 40]] },
+};
+function byHand(corners) {
+  const out = [];
+  for (let k = 1; k < corners.length; k++) {
+    const [a, b] = corners[k - 1], [c, e] = corners[k]; let py = b;
+    for (let x = a; x <= c; x++) { const y = Math.round(b + (e - b) * (x - a) / (c - a || 1)), s = Math.sign(y - py); for (let q = py; q !== y; q += s) out.push([x, q]); out.push([x, y]); py = y; }
+  }
+  return out;
+}
+function walk(d, home, lo, hi, pull) { // lo/hi: the rows it may use in each column, pull: how much it likes to stay near its home row
+  const cost = (x, y) => { const p = (y * C + x) * 4, s = d[p] + d[p + 1] + d[p + 2]; return (d[p + 3] ? (s < 100 ? 0.6 : 1 + s / 45) : 0.35) + Math.abs(y - home) * pull; };
+  const far = new Float32Array(C * C).fill(1e9), from = new Int32Array(C * C).fill(-1), open = new Set(), done = new Uint8Array(C * C);
+  for (let y = lo(0); y <= hi(0); y++) { far[y * C] = cost(0, y); open.add(y * C); }
+  while (open.size) {
+    let b = -1; for (const i of open) if (b < 0 || far[i] < far[b] || (far[i] === far[b] && i < b)) b = i;
+    open.delete(b); done[b] = 1; const x = b % C, y = (b / C) | 0;
+    if (x === C - 1) { const path = []; for (let q = b; q >= 0; q = from[q]) path.push([q % C, (q / C) | 0]); return path; }
+    for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
+      const X = x + i, Y = y + j, id = Y * C + X; if ((!i && !j) || X < 0 || X >= C || Y < lo(X) || Y > hi(X) || done[id]) continue;
+      const n = far[b] + cost(X, Y) * (i && j ? 1.35 : 1); if (n < far[id]) { far[id] = n; from[id] = b; open.add(id); }
+    }
+  }
+  return byHand([[0, home], [C - 1, home]]);
+}
+function above(path) { // 1: over the line, 2: the line itself, 0: under it
+  const m = new Uint8Array(C * C), todo = []; for (const [x, y] of path) m[y * C + x] = 2; for (let x = 0; x < C; x++) todo.push([x, 0]);
+  while (todo.length) { const [x, y] = todo.pop(); if (x < 0 || y < 0 || x >= C || y >= C || m[y * C + x]) continue; m[y * C + x] = 1; todo.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+  return m;
+}
+const cutCache = new Map();
+function cuts(set, v, ox, oy) { // for every column: the row where the helmet ends, the chest piece starts and ends, and the boots start
+  if (cutCache.has(set + v)) return cutCache.get(set + v);
+  const d = (KA.dots ||= readable(KA.knight)).getImageData(ox, oy, C, C).data, [a, b] = v === 'side' ? [18, 30] : [17, 30], mid = x => x >= a && x <= b;
+  const neck = above(NECKLINE[set]?.[v] ? byHand(NECKLINE[set][v]) : walk(d, NECK, x => mid(x) ? 26 : 21, x => mid(x) ? 32 : 31, 0.12));
+  const hip = above(HIPLINE[set]?.[v] ? byHand(HIPLINE[set][v]) : walk(d, HIP, () => 35, () => 40, 0.25));
+  const on = (x, y) => y < C && d[(y * C + x) * 4 + 3] > 0, dark = (x, y) => { const i = (y * C + x) * 4; return d[i] + d[i + 1] + d[i + 2] < 130; }, out = [];
+  for (let x = 0; x < C; x++) {
+    let up = -1, last = -1, first = C, down = C;
+    for (let y = 0; y < C; y++) { if (!on(x, y)) continue; const m = neck[y * C + x]; if (m === 1) up = y; else if (m === 2) { last = Math.max(last, y); first = Math.min(first, y); } else if (down === C) down = y; }
+    const head = up < 0 ? 0 : last === up + 1 ? last + 1 : up + 1, top = down < C ? (first === down - 1 ? first : down) : Math.min(first, C - 1); // (the outline itself belongs to both)
+    let boots = HIP; for (let y = HIP; y < C; y++) if (hip[y * C + x] === 1 && on(x, y)) boots = y + 1;
+    out.push([head, top, on(x, boots) && dark(x, boots) ? boots + 1 : boots, boots]);
+  }
+  cutCache.set(set + v, out); return out;
+}
+// Pieces that were painted off the middle line, and how far they move to sit on it: [helmet, chest piece, boots].
+const LEAN = {
+  light: { back: [0, -1, -1] }, medium: { back: [0, -1, 0] }, heavy: { back: [-1, -1, -1] }, gladiator: { back: [0, -1, 0] }, shadow: { back: [0, -1, 0] }, grove: { back: [0, -1, 0] },
+  storm: { back: [-1, -1, -1], side: [0, 1, 1] }, stag: { side: [0, 1, 1] }, void: { front: [1, 1, 1], back: [0, 0, 1], side: [0, 1, 1] },
+  bone: { front: [0, 1, 0], back: [0, -1, 0], side: [0, 1, 1] }, ronin: { front: [0, 0, 1], side: [0, 1, 1] }, plague: { side: [0, 0, 1] },
+};
 const setOf = key => { const t = key && ARMOR[key]?.tier; return SETS.includes(t) ? t : 'bare'; };
 const layerCache = new Map(), heroCache = new Map();
 function layers(set, v, crystal) { // one set, one view -> head, body, left and right boot
@@ -64,21 +155,17 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
   for (const [x, y] of STRAY[set]?.[v] || []) pic.getContext('2d').clearRect(x, y, 1, 1);
   if (DYED.has(set)) pic = dye(pic, ramp(crystal), blue);
   const part = f => { const o = canvas(C, C); f(o.getContext('2d')); return o; };
-  const rect = (x, r) => x.drawImage(pic, ...r, ...r), sp = SPECIAL[set]?.[v] || [];
-  const mine = (x, me) => { for (const [who, ...r] of sp) if (who === me) rect(x, r); else x.clearRect(...r); };
+  const rect = (x, r) => x.drawImage(pic, ...r, ...r), at = cuts(set, v, ox, oy), piece = f => part(x => { at.forEach((c, X) => { const [a, b] = f(c); if (b > a) x.drawImage(pic, X, a, 1, b - a, X, a, 1, b - a); }); });
+  const boots = piece(([, , , r]) => [r, C]);
+  if (at.some(c => c[3] > HIP)) { // under a long robe the boots start low: their legs go on up to the hip, where another chest piece may be shorter
+    const x = boots.getContext('2d'); for (let X = 18; X < 30; X++) for (let y = HIP; y < at[X][3]; y++) { x.fillStyle = X === 18 || X === 29 || X === 23 || X === 24 ? '#0b0910' : '#231d26'; x.fillRect(X, y, 1, 1); }
+  }
   const L = {
-    head: part(x => { rect(x, [0, 0, C, NECK]); mine(x, 'h'); }),
-    torso: part(x => { rect(x, [0, NECK, C, HIP - NECK]); mine(x, 't'); }),
-    legA: part(x => rect(x, [0, HIP, 24, C - HIP])), legB: part(x => rect(x, [24, HIP, 24, C - HIP])),
+    head: piece(([r]) => [0, r]), torso: piece(([, r, s]) => [r, s]),
+    legA: part(x => x.drawImage(boots, 0, HIP, 24, C - HIP, 0, HIP, 24, C - HIP)), legB: part(x => x.drawImage(boots, 24, HIP, 24, C - HIP, 24, HIP, 24, C - HIP)),
   };
   if (set === 'plague' && v === 'front') { const t = L.torso.getContext('2d'); for (const [from, to] of [[18, 21], [27, 24]]) t.drawImage(pic, from, 27, 3, 7, to, 27, 3, 7); } // the mask's beak hung there: close the coat
-  { // the helmet ends where it narrows to the neck: bits of its own collar or shoulders that stick out below that are cut off
-    const hx = L.head.getContext('2d'), d = hx.getImageData(0, 0, C, NECK).data; let a = 0, b = C - 1;
-    for (let y = NECK - 5; y < NECK; y++) {
-      let l = a, r = b; while (l < r && !d[(y * C + l) * 4 + 3]) l++; while (r > l && !d[(y * C + r) * 4 + 3]) r--;
-      if (y > NECK - 5) { hx.clearRect(0, y, a, 1); hx.clearRect(b + 1, y, C, 1); } a = l; b = r;
-    }
-  }
+  L.big = L.head; L.head = slimmer(L.head, set, v); // (the icon shows it in full)
   if (v === 'side') for (let y = HIP + 3; y < C; y++) { // the tip of the near boot crosses the middle: keep it on its own leg
     const n = (l, x, w) => { const d = l.getContext('2d').getImageData(x, y, w, 1).data; let k = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) k++; return k; };
     if (n(L.legB, 24, 24) && n(L.legB, 26, 22) === 0 && n(L.legA, 0, 24)) { rect(L.legA.getContext('2d'), [24, y, 2, 1]); L.legB.getContext('2d').clearRect(24, y, 2, 1); }
@@ -88,12 +175,17 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
     L.torsoM = bare(29, 28); L.torsoO = bare(0, 19);
     L.torsoB = part(o => { o.drawImage(L.torsoM, 0, 0, 24, C, 0, 0, 24, C); o.clearRect(0, 31, 24, 6); o.drawImage(L.torsoO, 0, 31, 24, 6, 0, 31, 24, 6); o.drawImage(L.torsoM, 24, 0, 24, C, 24, 0, 24, C); });
   }
-  if (set === 'ranger' && v === 'side') L.torso.getContext('2d').clearRect(8, 21, 3, 1); // (a stray dot)
   if (v === 'side') { // the same from the side: M without the far arm (a sliver in front of the chest), O without the near one (it hangs over the body)
     const far = o => { const y = set === 'frost' ? 32 : 31, d = o.getImageData(28, y, 1, 37 - y).data; o.clearRect(28, y, C - 28, 37 - y); o.fillStyle = '#0b0910'; for (let r = 0; r < 37 - y; r++) if (d[r * 4 + 3]) o.fillRect(28, y + r, 1, 1); o.clearRect(29, 37, C, 1); };
     const near = o => { o.clearRect(0, 31, 22, 6); o.clearRect(0, 37, 17, 1); if (set !== 'ranger' && set !== 'frost') { o.clearRect(0, 28, 15, 1); o.clearRect(0, 29, 16, 2); o.fillStyle = '#0b0910'; o.fillRect(16, 29, 1, 2); } o.drawImage(L.torso, 23, 31, 4, 6, 18, 31, 4, 6); o.fillStyle = 'rgba(11,9,16,0.35)'; o.fillRect(18, 31, 4, 6); o.fillStyle = '#0b0910'; o.fillRect(17, 31, 1, 6); }; // (the side of the chest it covered, in shade)
     const less = (...cuts) => part(o => { o.drawImage(L.torso, 0, 0); for (const cut of cuts) cut(o); });
     L.torsoM = less(far); L.torsoO = less(near); L.torsoB = less(near, far);
+  }
+  const lean = LEAN[set]?.[v];
+  if (lean) for (const k in L) {
+    const by = lean[k === 'head' ? 0 : k.startsWith('torso') ? 1 : k.startsWith('leg') ? 2 : 3]; if (!by) continue;
+    const from = L[k]; L[k] = part(x => x.drawImage(from, by, 0));
+    if (from.move) L[k].move = spot => { const [q, x, y] = from.move(spot); return [q, x + by, y]; };
   }
   layerCache.set(key, L); return L;
 }
@@ -137,6 +229,14 @@ function wrap(v, crystal) {
   for (const [a, b] of [[-1, 0], [1, 0], [0, 1]]) y.drawImage(edge, a, b);
   y.drawImage(cloth, 0, 0); return o;
 }
+function plugs(under, head, brim) { // the odd see-through dot between a helmet and a chest piece from different sets: closed with outline (and pinholes at the waist)
+  const o = canvas(C, C), x = o.getContext('2d', { willReadFrequently: true }); x.fillStyle = '#0b0910';
+  for (const p of under) x.drawImage(p, 0, 0); x.fillRect(20, 25, 8, 7); x.drawImage(brim, 0, 1); x.drawImage(head, 0, 0);
+  const d = x.getImageData(0, 0, C, C).data, out = new Uint8Array(C * C), todo = [0]; x.clearRect(0, 0, C, C);
+  while (todo.length) { const i = todo.pop(), X = i % C; if (out[i] || d[i * 4 + 3]) continue; out[i] = 1; if (X) todo.push(i - 1); if (X < C - 1) todo.push(i + 1); if (i >= C) todo.push(i - C); if (i < C * C - C) todo.push(i + C); }
+  for (let i = 22 * C; i < 39 * C; i++) if (!d[i * 4 + 3] && !out[i] && (i < 31 * C || (i % C > 17 && i % C < 30))) x.fillRect(i % C, (i / C) | 0, 1, 1);
+  return o;
+}
 const brimOf = head => { const c = fill(head, '#0b0910'); c.getContext('2d').clearRect(0, 0, C, NECK - 4); return c; }; // only the very bottom of the helmet
 // Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
 export function paintedHero(crystal, helm, chest, boots) {
@@ -147,9 +247,9 @@ export function paintedHero(crystal, helm, chest, boots) {
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
     const scarf = chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
-    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, scarf, brim: brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
+    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], h.head, brimOf(h.head)), scarf, brim: brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
-    out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
+    out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(h.head.move).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
   }
   out.arm = armColors(setOf(chest));
@@ -181,7 +281,7 @@ function fitIcon(src, max = 3, min = 1) { // the picture's own pixels, as big as
 export function paintedArmorIcon(key, slot, crystal) {
   if (!KA.knight || setOf(key) === 'bare') return null;
   const L = layers(setOf(key), 'front', crystal);
-  if (slot === 'helmet') return fitIcon(L.head, 1);
+  if (slot === 'helmet') return fitIcon(L.big, 1);
   if (slot === 'chest') return fitIcon(L.torso, 2, 2);
   const o = canvas(C, C), x = o.getContext('2d'); x.drawImage(L.torso, 13, 34, 22, 4, 13, 34, 22, 4); x.drawImage(L.legA, 0, 0); x.drawImage(L.legB, 0, 0); return fitIcon(o, 2, 2);
 }
@@ -305,10 +405,11 @@ function buildWeapons() {
   KA.baseShield = {}; for (const c of Object.keys(CRYSTALS)) KA.baseShield[c] = set(big.shield.map(p => dye(p, ramp(c), (r, g, b) => b > 150 && b > r + 60))); // the plain shield's gem is your color
 }
 
+const warm = i => { if (i >= SETS.length * 3) return; layers(SETS[(i / 3) | 0], VIEWS[i % 3], G.crystal); setTimeout(warm, 60, i + 1); }; // every set is taken apart ahead of time, bit by bit, so changing gear never makes the game wait
 export function loadKnightArt() {
   for (const n of ['knight', 'capes', 'weapons', 'trinkets']) {
     const img = new Image();
-    img.onload = () => { KA[n] = img; if (n === 'weapons') buildWeapons(); KA.v++; };
+    img.onload = () => { KA[n] = img; if (n === 'weapons') buildWeapons(); KA.v++; if (n === 'knight') warm(0); };
     img.src = `assets/art/${n}.png`;
   }
 }
