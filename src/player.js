@@ -1243,6 +1243,9 @@ export class Player {
         const parts = [{ behind: behind || !!pose.split || pose.carried || drawn, draw: () => this.drawWeapon(ctx, w, pose, hand) }];
         if (!pose.whirl && this.armsOf(w, pose, hand).some(q => q.under)) parts.unshift({ behind: true, draw: () => this.drawHold(ctx, w, pose, hand, true) });
         if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
+        if (w.base === 'bow' && front) { // facing the camera: the bow is nearer than your body and arms, with your hands closed around it
+          const bow = parts[parts.length - 2], hold = parts[parts.length - 1]; bow.behind = hold.behind = false; parts.splice(parts.indexOf(bow), 1); parts.push(bow, { behind: false, draw: () => { for (const q of this.armsOf(w, pose, hand)) this.drawHand(ctx, q.hx, q.hy); } });
+        }
         if (pose.near) parts.push({ behind: false, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the near hip: blade and hand lie over your body)
         if (pose.hang && !glove && back && accIn('cape')) parts.push({ behind: true, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the cape covers the painted hand)
         if (back && a && (a.kind === 'charge' || a.kind === 'load' || !idleItem(hand)) && !pose.whirl) for (const q of parts) q.behind = q.deep = true; // attacking away from the camera: your head and body (and cape) are nearer than your arms
