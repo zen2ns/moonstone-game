@@ -214,7 +214,17 @@ function cape(a, v) {
   let p = cut(KA.capes, (i % 2) * 192 + VIEWS.indexOf(v) * CW, Math.floor(i / 2) * CH, CW, CH);
   if (i < 2) p = dye(p, [[0, [8, 6, 12]], [0.12, rgb(a.look.c2).map(x => x * 0.55)], [0.26, rgb(a.look.c2)], [0.4, rgb(a.look.c1)], [0.62, rgb(a.look.c3)]], () => true);
   if (v === 'back' && i < 6 && kind !== 'quiver') patch(p, kind === 'jag');
+  if (v === 'front' && i < 2) p = hemmed(p, 33);
   const o = { kind, plain: p, white: fill(p, '#ffffff') }; capeCache.set(key, o); return o;
+}
+// Facing you, a cape ends above your ankles: its lower half is gathered up (rows left out evenly), so the hem keeps its shape.
+const HEM = 46;
+function hemmed(p, top) {
+  const d = p.getContext('2d').getImageData(0, 0, CW, CH).data; let low = CH - 1; while (low > 0 && !d.subarray(low * CW * 4, (low + 1) * CW * 4).some((q, i) => i % 4 === 3 && q)) low--;
+  if (low <= HEM) return p;
+  const c = canvas(CW, CH), x = c.getContext('2d'), solid = 4; x.drawImage(p, 0, 0, CW, top, 0, 0, CW, top); // (the last rows, the hem itself, stay whole)
+  for (let r = top; r <= HEM; r++) { const from = r > HEM - solid ? low - (HEM - r) : top + Math.round((r - top) * (low - solid - top) / (HEM - solid - top)); x.drawImage(p, 0, from, CW, 1, 0, r, CW, 1); }
+  return c;
 }
 const dimmed = p => { const c = canvas(p.width, p.height), x = c.getContext('2d'); x.drawImage(p, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(11,9,16,0.45)'; x.fillRect(0, 0, c.width, c.height); return c; };
 // The part of a cape that lies over your shoulders and holds it on: [first column, last column, first row, last row], on the 48x48 knight.
@@ -240,7 +250,7 @@ export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, 
   const img = white ? c.white : tint ? fillTint(c, tint) : c.plain, t = G.t, X = -32, Y = -51 + bob;
   if (cloth) { // it hangs from the shoulders: every row lower down swings a bit more, and streams back when you run
     const top = 33, amp = walking ? 1.6 : 0.8, sp = walking ? 10 : 2.6, pull = !back && !front ? (dashing ? 0.95 : walking ? 0.4 : 0.05) : 0;
-    if (front) { const c2 = cape(a, 'back'), im = white ? c2.white : tint ? fillTint(c2, tint) : (c2.dim ||= dimmed(c2.plain)); for (let r = 0; r < CH - 2; r++) ctx.drawImage(im, 0, r, CW, 1, X + (r > top ? Math.round(Math.sin(t * sp - r * 0.35) * amp * (r - top) / 18) : 0), Y + r, CW, 1); } // its inside, behind you
+    if (front) { const c2 = cape(a, 'back'), short = (c2.short ||= { plain: hemmed(c2.plain, top) }), im = white ? (short.white ||= fill(short.plain, '#ffffff')) : tint ? fillTint(short, tint) : (short.dim ||= dimmed(short.plain)); for (let r = 0; r < CH - 2; r++) ctx.drawImage(im, 0, r, CW, 1, X + (r > top ? Math.round(Math.sin(t * sp - r * 0.35) * amp * (r - top) / 18) : 0), Y + r, CW, 1); } // its inside, behind you
     ctx.drawImage(img, 0, 0, CW, top, X, Y, CW, top);
     for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull - (back || front ? 0 : 3 * Math.max(0, 1 - k))), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }
     if (!back && !front) ctx.drawImage(collar(a.look, v, white ? '#ffffff' : tint), -24, -FOOT + bob);
