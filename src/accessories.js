@@ -142,7 +142,7 @@ export function accDash(p, phase) {
   if (phase === 'end' && accHas('quakeStep')) blast(p.x, p.y, 28, 10, 'stone', { stun: 0.6, kb: 150, shake: 1 }); // Granite Band
   if (phase !== 'start' || !accHas('shadowStep')) return;
   const x = p.x, y = p.y; // Cloak of Shadows: a shadow stays behind and bursts
-  spell({ layer: 'ground', update() {
+  spell({ layer: 'air', depth: true, x, y, update() {
     if (this.t >= 0.45) { blast(x, y, 30, 18, 'moon', { kb: 200, shake: 1 }); sfx.runeHit?.(1); return false; }
     return true;
   }, draw(ctx) {

@@ -494,12 +494,16 @@ function render() {
   // Air spells: area effects (a spot and a radius) are split in two, so the half behind a knight or monster standing in
   // them is drawn behind it and the near half in front. Flying things (waves) are sorted by where they are.
   // Anything else (hit flashes, bolts from the sky) stays on top.
-  const topSpells = [];
+  // Whatever stands up from a floor spell (flames, spikes, whirlwinds) is sorted by where it stands. Wide airy things (w: half
+  // their width) also go in front of any pillar or rock they touch, so a tornado is never hidden behind one.
+  const topSpells = [], rocks = [...(G.level?.things || []).map(t => [t.x, t.y, 48]), ...(G.level?.hx || []).filter(h => typeof h.y === 'number').map(h => [h.x, h.y + 7, 40]), ...G.enemies.filter(e => e.prop).map(e => [e.x, e.y, 22])];
+  const inFront = (x, y, w, deep = 99) => { let to = y; for (const [X, Y, tall] of rocks) if (Y > to && Y - y < Math.min(tall, deep) && Math.abs(X - x) < w + 14) to = Y + 0.01; return to; };
+  for (const s of G.spells) if (s.stand) for (const q of s.stand()) list.push({ y: q.w ? inFront(q.x, q.y, q.w) : q.y, draw: c => { q.draw(c); c.globalAlpha = 1; } });
   for (const s of G.spells) {
     if (s.layer !== 'air' || !s.draw) continue;
     if (typeof s.x === 'number' && typeof s.y === 'number' && s.r) {
       const half = side => c => { c.save(); c.beginPath(); if (side < 0) c.rect(cam.x - 60, cam.y - 60, W + 120, s.y - cam.y + 60); else c.rect(cam.x - 60, s.y, W + 120, cam.y + H + 60 - s.y); c.clip(); s.draw(c); c.restore(); c.globalAlpha = 1; };
-      list.push({ y: s.y - 0.01, draw: half(-1) }, { y: s.y + 0.01, draw: half(1) });
+      list.push({ y: s.y - 0.01, draw: half(-1) }, { y: inFront(s.x, s.y + 0.01, s.r, s.r * 0.7), draw: half(1) });
     } else if (s.depth && typeof s.y === 'number') list.push({ y: s.y, draw: c => { s.draw(c); c.globalAlpha = 1; } });
     else topSpells.push(s);
   }

@@ -1103,7 +1103,7 @@ export function computeInteract(k) {
     else if (t.kind === 'moonstone') offer(t, d, 30, 'THE MOONSTONE');
     else if (t.kind === 'shrine') offer(t, d, 28, 'CUSTOMIZE');
     else if (t.kind === 'moonpool') offer(t, d, 38, poolLabel());
-    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0 && !L.rooms.some(m => m.locked)) offer(t, d, 26, portalLabel(t, k));
+    else if (t.kind === 'portal' && (t.t || 0) > 0.6 && G.fadeDir === 0 && !L.rooms.some(m => m.locked)) offer(t, d, 36, portalLabel(t, k));
     else if (sp && sp.use && t.room === km) offer(t, d, sp.range || 24, sp.label(t));
   }
   return out;
@@ -1122,7 +1122,7 @@ export function useThing(t, k) {
       if (t.to === 'dungeon' && !t.dest) return; // (the host hasn't picked yet)
       if (t.to === 'dungeon' && isHostKnight(k) && k.ready) { t.dest = null; for (const o of party()) o.ready = false; G.readyPortal = null; sfx.chime(); return; } // changing dungeon: everyone readies again
       k.ready = !k.ready; k.action = null; k.blocking = false; G.readyPortal = t; sfx.chime();
-      if (k.ready) { ring(k.x, k.y, '#b77bff', 3, 24, 0.4); k.x += (t.x - k.x) * 0.3; }
+      if (k.ready) { ring(k.x, k.y, '#b77bff', 3, 24, 0.4); const x = k.x + (t.x - k.x) * 0.3; if (free(x, k.y, k.r)) k.x = x; }
     } else if (SPECIAL[t.kind]) SPECIAL[t.kind].use(t);
   }, { diff: true });
 }

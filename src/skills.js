@@ -433,9 +433,10 @@ export const RUNES = {
       blast(p.x, p.y, 54, 14, 'ember', { kb: 280, burn: T > 1 ? 4.5 : 3, shake: 2.2, hitstop: 0.07 });
       if (T >= 3) for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; hazard(p.x + Math.cos(a) * 42, p.y + Math.sin(a) * 26, 13, 'ember', 3, 3); }
       spell({ layer: 'ground', x: p.x, y: p.y, update() { return this.t < 0.35; },
-        draw(ctx) { // a second, inner burst of flame chasing the first
-          const k = this.t / 0.35, n = 10;
-          for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.3, rr = 54 * 0.55 * Math.sqrt(k), h = Math.round(13 * (1 - k) + Math.sin(G.t * 25 + i) * 1.5); if (h > 1) flame(ctx, Math.round(this.x + Math.cos(a) * rr), Math.round(this.y + Math.sin(a) * rr * 0.5), h, Math.cos(a) * 2); }
+        stand() { // a second, inner burst of flame chasing the first
+          const k = this.t / 0.35, n = 10, out = [];
+          for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.3, rr = 54 * 0.55 * Math.sqrt(k), h = Math.round(13 * (1 - k) + Math.sin(G.t * 25 + i) * 1.5); const X = Math.round(this.x + Math.cos(a) * rr), Y = Math.round(this.y + Math.sin(a) * rr * 0.5); if (h > 1) out.push({ x: X, y: Y, draw: c => flame(c, X, Y, h, Math.cos(a) * 2) }); }
+          return out;
         },
         light() { return [this.x, this.y, 140 * (1 - this.t / 0.35), 0.9, '#ff8a3d', 0.45]; } });
     },
@@ -533,7 +534,7 @@ export const RUNES = {
     desc: 'Call down 6 lightning strikes on nearby enemies over 2 seconds.',
     cast(p) {
       sfx.zap();
-      spell({ layer: 'ground', n: 0, next: 0, strikes: [], max: [6, 9, 12][T - 1],
+      spell({ layer: 'air', n: 0, next: 0, strikes: [], max: [6, 9, 12][T - 1],
         update(dt) {
           this.next -= dt;
           if (this.n < this.max && this.next <= 0) {
@@ -604,8 +605,7 @@ export const RUNES = {
           const k = Math.min(1, this.t / 0.55);
           if (!this.fell) { // telegraph circle on the ground
             if (FA.on) {
-              fxLoop(ctx, 'rune', ELEMENTS.moon, this.x, this.y, { s: 40 / 61, sy: 0.5, a: 0.35 + 0.6 * k });
-              fxLoop(ctx, 'orb', ELEMENTS.moon, this.x - 40 * (1 - k), this.y - 170 * (1 - k * k), { s: 1.3, rot: 1.35, fps: 20 }); return;
+              fxLoop(ctx, 'rune', ELEMENTS.moon, this.x, this.y, { s: 40 / 61, sy: 0.5, a: 0.35 + 0.6 * k }); return;
             }
             ctx.strokeStyle = '#a9a2ff'; ctx.lineWidth = 1; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(this.t * 30);
             ctx.beginPath(); ctx.ellipse(this.x, this.y, 40, 18, 0, 0, TAU); ctx.stroke();
@@ -619,6 +619,7 @@ export const RUNES = {
             particle(sx + 40 * (1 - k) * 0, sy, 0, Math.random() < 0.5 ? '#a9a2ff' : '#f1efff', { vz: 0, grav: 0, life: 0.3 });
           }
         },
+        stand() { if (!FA.on || this.fell || this.t < 0) return []; const k = Math.min(1, this.t / 0.55); return [{ x: this.x, y: 1e7, draw: c => fxLoop(c, 'orb', ELEMENTS.moon, this.x - 40 * (1 - k), this.y - 170 * (1 - k * k), { s: 1.3, rot: 1.35, fps: 20 }) }]; },
         light() { return this.fell ? [this.x, this.y, 150 * (1 - (this.t - 0.55) / 0.2), 0.9, '#b9b4ff', 0.45] : [this.x, this.y, 40 * Math.max(0, this.t) / 0.55, 0.6, '#a9a2ff', 0.3]; } });
       }
     },
@@ -726,12 +727,15 @@ export const RUNES = {
           if (Math.random() < 0.5) particle(this.x + rand(-this.r, this.r), this.y + rand(-this.r, this.r) * 0.5, rand(0, 6), Math.random() < 0.5 ? '#86d84a' : '#e0ffc0', { vx: 0, vy: 0, vz: rand(8, 22), grav: 0, life: 0.6 });
           return this.t < this.life;
         },
+        stand() {
+          if (!FA.on) return []; const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4), R = this.r / 36;
+          return Array.from({ length: 6 }, (_, i) => { const a = i * 2.4 + this.t * 0.25, rr = this.r * (i ? 0.5 : 0), bx = this.x + Math.cos(a) * rr; const by = this.y - 1 + Math.sin(a) * rr * 0.5; return { x: bx, y: by, w: 18 * R, draw: c => fxLoop(c, 'gas', ELEMENTS.venom, bx, by, { s: R * (0.85 + (i % 3) * 0.15), ph: i * 5, a: 0.62 * f, flip: i % 2 > 0, fps: 8 }) }; });
+        },
         draw(ctx) {
           const f = Math.min(1, this.t / 0.25, (this.life - this.t) / 0.4), R = this.r / 36;
           // sludge on the floor under the cloud
           drawHazard(ctx, this.pool || (this.pool = { x: this.x, y: this.y + 4, r: this.r * 0.8, el: 'venom', dur: 1e9, t: 1, spots: Array.from({ length: 8 }, () => { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * 0.75; return { x: Math.cos(a) * this.r * 0.8 * d, y: Math.sin(a) * this.r * 0.4 * d, ph: rand(0, 10), s: rand(0.7, 1.2) }; }) }));
-          if (FA.on) { // rolling clouds of it
-            for (let i = 0; i < 6; i++) { const a = i * 2.4 + this.t * 0.25, rr = this.r * (i ? 0.5 : 0), bx = this.x + Math.cos(a) * rr; fxLoop(ctx, 'gas', ELEMENTS.venom, bx, this.y - 1 + Math.sin(a) * rr * 0.5, { s: R * (0.85 + (i % 3) * 0.15), ph: i * 5, a: 0.62 * f, flip: i % 2 > 0, fps: 8 }); }
+          if (FA.on) { // (the rolling clouds of it: stand)
             fxLoop(ctx, 'bubbles', ELEMENTS.venom, this.x, this.y + 4, { s: R, a: f }); return;
           }
           // wisps of gas: each puff is born low, swells as it rises, and thins out (like smoke)
@@ -769,17 +773,17 @@ export const RUNES = {
           for (const s of this.spikes) s.t += dt;
           return this.n < N || this.spikes.some(s => s.t < 0.55);
         },
-        draw(ctx) {
-          for (const s of this.spikes) {
-            if (fxOnce(ctx, 'icespike', ELEMENTS.stone, Math.min(1, s.t / 0.56), s.x, s.y, { s: s.big ? 0.95 : 0.6, flip: s.x % 2 > 1 })) continue;
+        stand() {
+          return this.spikes.map(s => ({ x: s.x, y: s.y, draw: ctx => {
+            if (fxOnce(ctx, 'icespike', ELEMENTS.stone, Math.min(1, s.t / 0.56), s.x, s.y, { s: s.big ? 0.95 : 0.6, flip: s.x % 2 > 1 })) return;
             const k = s.t < 0.08 ? s.t / 0.08 : s.t > 0.4 ? Math.max(0, 1 - (s.t - 0.4) / 0.15) : 1;
             const h = Math.round(16 * k), w = 5, x = Math.round(s.x), y = Math.round(s.y);
-            if (h <= 0) continue;
+            if (h <= 0) return;
             ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.moveTo(x - w - 1, y + 1); ctx.lineTo(x, y - h - 1); ctx.lineTo(x + w + 1, y + 1); ctx.fill();
             ctx.fillStyle = '#a8865c'; ctx.beginPath(); ctx.moveTo(x - w, y); ctx.lineTo(x, y - h); ctx.lineTo(x + w, y); ctx.fill();
             ctx.fillStyle = '#e6d0a6'; ctx.beginPath(); ctx.moveTo(x - 1, y); ctx.lineTo(x, y - h); ctx.lineTo(x - w + 1, y); ctx.fill();
             ctx.fillStyle = '#5a4632'; ctx.fillRect(x - w, y - 1, w * 2, 1);
-          }
+          } }));
         } });
     },
   },
@@ -884,7 +888,7 @@ export const RUNES = {
             if (Math.random() < 0.6) particle(this.x + rand(-10, 10), this.y + rand(-4, 4), rand(0, 30), Math.random() < 0.5 ? '#86e3d2' : '#eafffa', { vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 40), grav: 0, life: 0.3 });
             return this.t < this.life;
           },
-          draw(ctx) { drawTwister(ctx, this.x, this.y, this.t, Math.min(1, (this.life - this.t) / 0.3, this.t / 0.15), sc); } });
+          stand() { return [{ x: this.x, y: this.y, w: 24 * sc, draw: c => drawTwister(c, this.x, this.y, this.t, Math.min(1, (this.life - this.t) / 0.3, this.t / 0.15), sc) }]; } });
       }
     },
   },
@@ -1065,7 +1069,7 @@ function hazard(x, y, r, el, dur, dmg) {
       }
       if (Math.random() < 0.12) particle(x + rand(-r, r) * 0.6, y + rand(-r, r) * 0.3, 2, Math.random() < 0.5 ? c.mid : c.light, { vz: rand(8, 24), grav: el === 'ember' ? -20 : 10, life: 0.4 });
     },
-    draw(ctx) { drawHazard(ctx, this); },
+    draw(ctx) { drawHazard(ctx, this); }, stand() { return hazardStands(this); },
     light() { return el === 'ember' ? [x, y, r * 2, 0.8, c.mid, 0.25] : null; } });
 }
 // ---- Lingering ground effects, drawn as little animated pixel sprites instead of flat circles.
@@ -1074,16 +1078,19 @@ const HZ = {
   frost: { sheet: '#7fc8e8', sheetHi: '#c4f5ff', deep: '#1d6fa3' },
   venom: { sludge: '#2f6e1c', mid: '#4f9a2a', hi: '#9fe05a', deep: '#1c4212' },
 };
+function hazardStands(h) {
+  if (!FA.on || (h.el !== 'ember' && h.el !== 'frost')) return [];
+  const fade = Math.min(1, (h.dur - h.t) / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r, E = ELEMENTS[h.el], few = h.spots.length > 5 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
+  return few.map(s => ({ x: x + s.x, y: y + s.y + 1, draw: h.el === 'ember' ? c => fxLoop(c, 'flame', E, x + s.x, y + s.y + 1, { s: 0.3 * s.s * fade + 0.02 * Math.min(6, r / 6), ph: s.ph * 3, fps: 14, a: fade, flip: s.ph > 5 }) : c => fxAt(c, 'icespike', E, Math.min(4, h.t * 24), x + s.x, y + s.y + 1, { s: 0.24 * s.s + 0.05, a: fade, flip: s.ph > 5 }) }));
+}
 function drawHazard(ctx, h) {
   const left = h.dur - h.t, fade = Math.min(1, left / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r;
   if (FA.on) {
-    const E = ELEMENTS[h.el], few = h.spots.length > 5 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
+    const E = ELEMENTS[h.el];
     if (h.el === 'ember') {
       fxLoop(ctx, 'lava', { dark: '#1c0c0c', mid: E.dark, light: E.mid }, x, y, { s: r / 28, sy: 0.55, a: 0.85 * fade, ph: h.x });
-      for (const s of few) fxLoop(ctx, 'flame', E, x + s.x, y + s.y + 1, { s: 0.3 * s.s * fade + 0.02 * Math.min(6, r / 6), ph: s.ph * 3, fps: 14, a: fade, flip: s.ph > 5 });
     } else if (h.el === 'frost') {
       fxLoop(ctx, 'lava', { dark: '#174a72', mid: '#5fb8de', light: '#d8f6ff' }, x, y, { s: r / 28, sy: 0.5, a: 0.55 * fade, fps: 3 });
-      for (const s of few) fxAt(ctx, 'icespike', E, Math.min(4, h.t * 24), x + s.x, y + s.y + 1, { s: 0.24 * s.s + 0.05, a: fade, flip: s.ph > 5 });
       fxLoop(ctx, 'mist', E, x, y, { s: r / 48, a: 0.35 * fade, ph: h.x, fps: 7 });
     } else if (h.el === 'venom') {
       fxLoop(ctx, 'lava', { dark: '#17380f', mid: '#4f9a2a', light: '#b6f06a' }, x, y, { s: r / 28, sy: 0.55, a: 0.9 * fade, ph: h.x, fps: 9 });
@@ -1181,7 +1188,8 @@ function cyclone(x, y, dmg) {
       if ((this.every -= dt) <= 0) { this.every = 0.35; for (const e of enemiesIn(x, y, 22)) strike(e, dmg, e.x - x, e.y - y, 0, false, 0.15); }
       particle(x + rand(-14, 14), y + rand(-6, 6), rand(0, 20), Math.random() < 0.5 ? c.light : c.mid, { vx: rand(-60, 60), vy: rand(-20, 20), vz: rand(10, 40), grav: 0, life: 0.3 });
     },
-    draw(ctx) {
+    stand() { return [{ x, y, w: 22, draw: c => this.show(c) }]; },
+    show(ctx) {
       const a = Math.min(1, (1.6 - this.t) / 0.3, this.t / 0.15);
       if (FA.on) { drawTwister(ctx, x, y, this.t, a, 0.9); return; }
       // dust swirl on the ground

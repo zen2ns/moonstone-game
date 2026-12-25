@@ -12,13 +12,22 @@ export function tileAt(tx, ty) {
   if (!L || tx < 0 || ty < 0 || tx >= L.cols || ty >= L.rows) return T.WALL;
   return L.tiles[ty * L.cols + tx];
 }
+// The stone rings of the portals: solid at the foot, like a pillar (once they have risen).
+let gates = [], gatesOf = null, gatesN = 0, through = false;
+function gateAt(x, y) {
+  const A = G.level?.things; if (!A || through) return false;
+  if (A !== gatesOf || A.length !== gatesN) { gatesOf = A; gatesN = A.length; gates = A.filter(t => t.kind === 'portal'); }
+  for (const t of gates) if ((t.t || 0) > 0.6 && Math.abs(x - t.x) < 21 && y > t.y - 9 && y < t.y + 3) return true;
+  return false;
+}
+const inGate = (x, y, r) => { const h = Math.max(2, r * 0.5); return [-r, 0, r].some(a => gateAt(x + a, y - h) || gateAt(x + a, y + h)); };
 // Is the world pixel (x, y) blocked? ghost = only real walls and locked doors count.
 export function solidAt(x, y, ghost = false) {
   const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
   const L = G.level;
   if (L && L.locked.has(ty * L.cols + tx)) return true;
   const t = tileAt(tx, ty);
-  return t === T.WALL || (t === T.OBST && !ghost);
+  return t === T.WALL || (t === T.OBST && !ghost) || (!ghost && gateAt(x, y));
 }
 // Can a body (feet box: r wide each side, r/2 tall each side) stand at (x, y)?
 export function free(x, y, r, ghost = false) {
@@ -30,6 +39,7 @@ export function free(x, y, r, ghost = false) {
 // Returns true if something blocked the move.
 export function slide(e, ox, oy, r, ghost = false) {
   if (!G.level) return false;
+  if (!through && !ghost && inGate(ox, oy, r)) { through = true; try { return slide(e, ox, oy, r, ghost); } finally { through = false; } } // (a portal rose right where you stand: walk out of it)
   const nx = e.x, ny = e.y;
   let blocked = false;
   // x first
@@ -49,6 +59,7 @@ function edge(a, b, ok) {
 }
 // Walk toward (nx, ny) at speed sp; if a pillar is in the way, try angled directions to get around it.
 export function steer(e, nx, ny, sp, dt, ghost = false) {
+  if (!through && !ghost && inGate(e.x, e.y, e.r)) { through = true; try { return steer(e, nx, ny, sp, dt, ghost); } finally { through = false; } }
   const step = sp * dt, a0 = Math.atan2(ny, nx);
   const tries = [0, e.strafe * 0.8, -e.strafe * 0.8, e.strafe * 1.5, -e.strafe * 1.5];
   for (const da of tries) {

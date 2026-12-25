@@ -84,6 +84,13 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
     L.torsoM = bare(29, 28); L.torsoO = bare(0, 19);
     L.torsoB = part(o => { o.drawImage(L.torsoM, 0, 0, 24, C, 0, 0, 24, C); o.clearRect(0, 31, 24, 6); o.drawImage(L.torsoO, 0, 31, 24, 6, 0, 31, 24, 6); o.drawImage(L.torsoM, 24, 0, 24, C, 24, 0, 24, C); });
   }
+  if (set === 'ranger' && v === 'side') L.torso.getContext('2d').clearRect(8, 21, 3, 1); // (a stray dot)
+  if (v === 'side') { // the same from the side: M without the far arm (a sliver in front of the chest), O without the near one (it hangs over the body)
+    const far = o => { const y = set === 'frost' ? 32 : 31, d = o.getImageData(28, y, 1, 37 - y).data; o.clearRect(28, y, C - 28, 37 - y); o.fillStyle = '#0b0910'; for (let r = 0; r < 37 - y; r++) if (d[r * 4 + 3]) o.fillRect(28, y + r, 1, 1); o.clearRect(29, 37, C, 1); };
+    const near = o => { o.clearRect(0, 31, 22, 6); o.clearRect(0, 37, 17, 1); if (set !== 'ranger' && set !== 'frost') { o.clearRect(0, 28, 15, 1); o.clearRect(0, 29, 16, 2); o.fillStyle = '#0b0910'; o.fillRect(16, 29, 1, 2); } o.drawImage(L.torso, 23, 31, 4, 6, 18, 31, 4, 6); o.fillStyle = 'rgba(11,9,16,0.35)'; o.fillRect(18, 31, 4, 6); o.fillStyle = '#0b0910'; o.fillRect(17, 31, 1, 6); }; // (the side of the chest it covered, in shade)
+    const less = (...cuts) => part(o => { o.drawImage(L.torso, 0, 0); for (const cut of cuts) cut(o); });
+    L.torsoM = less(far); L.torsoO = less(near); L.torsoB = less(near, far);
+  }
   layerCache.set(key, L); return L;
 }
 // The colors of a set's sleeve and hand, picked from its own painted arm.

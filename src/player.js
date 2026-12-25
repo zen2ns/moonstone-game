@@ -944,6 +944,7 @@ export class Player {
 
   // An arm from the shoulder to a hand at (hx, hy), in the colors of your chest piece. side 1 = the arm in front, -1 = the other one.
   drawArm(ctx, hx, hy, side = 1) {
+    if (this.armLog) { this.armLog[side > 0 ? 'main' : 'off'] = true; return; } // (only asking which arms will be drawn)
     const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy);
     const flat = Math.abs(Math.sin(this.lookAng)) <= 0.6 && Math.sin(this.lookAng) >= -0.45, bob = this.bob();
     const sx = Math.round(this.x + this.face * (flat ? (side > 0 ? 3 : -3) : side * 5)), sy = Math.round(this.y - 12 + bob);
@@ -957,6 +958,7 @@ export class Player {
     this.drawHand(ctx, hx, hy);
   }
   drawHand(ctx, hx, hy) {
+    if (this.armLog) return;
     const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy); hx = Math.round(hx); hy = Math.round(hy);
     ctx.fillStyle = OUT; ctx.fillRect(hx - 2, hy - 1, 5, 3); ctx.fillRect(hx - 1, hy - 2, 3, 5);
     ctx.fillStyle = A.hand; ctx.fillRect(hx - 1, hy - 1, 3, 3);
@@ -1088,7 +1090,7 @@ export class Player {
       this.elDraw(ctx, ball.img, bx - ball.px, by - ball.py);
       this.elementAura(ctx, bx, by, 0, 0, 4);
       });
-      this.drawArm(ctx, ...this.toArt(pose.hx, pose.hy));
+      if (Math.sin(this.lookAng) >= -0.45) this.drawArm(ctx, ...this.toArt(pose.hx, pose.hy)); // (seen from behind: drawn before your body, see draw)
       return;
     }
     ctx.save();
@@ -1205,7 +1207,7 @@ export class Player {
     this.busyArm = { main: false, off: false }; // which painted arms are left out of the body, because they're drawn holding something
     if (w.base === 'shield') {
       const up = this.blocking || (a && a.kind === 'lunge'); this.busyArm.main = !!up;
-      held.push({ behind: (up && Math.sin(this.aim) < -0.35) || (back && !up), draw: () => this.drawShield(ctx, sp, 'main', bob, back) });
+      held.push({ behind: (up && (back || Math.sin(this.aim) < -0.35)) || (back && !up), deep: !!up, draw: () => this.drawShield(ctx, sp, 'main', bob, back) });
     } else if (w.sprite && !(w.base === 'glaive' && this.glaive && G.spells.includes(this.glaive))) {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.heldPose(w, hand);
@@ -1218,15 +1220,23 @@ export class Player {
         const parts = [{ behind: behind || !!pose.split || pose.carried || drawn, draw: () => this.drawWeapon(ctx, w, pose, hand) }];
         if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
         if (pose.hang && !glove && back && accIn('cape')) parts.push({ behind: true, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the cape covers the painted hand)
+        if (back && a && (a.kind === 'charge' || a.kind === 'load' || !idleItem(hand)) && !pose.whirl) for (const q of parts) q.behind = q.deep = true; // attacking away from the camera: your head and body (and cape) are nearer than your arms
+        if (back && pose.whirl) parts.push({ behind: true, deep: true, draw: () => this.drawArm(ctx, ...this.toArt(pose.hx, pose.hy)) });
         held.push(...(glove ? parts.reverse() : parts)); // (a gauntlet goes over the arm)
       }
+    }
+    if (!back && !front && painted) { // seen from the side, which painted arms to leave out: exactly the ones about to be drawn
+      const log = this.armLog = { main: false, off: false };
+      if (w.base === 'shield') log.main = this.busyArm.main;
+      else if (held.length) for (const hand of w.dual ? ['off', 'main'] : ['main']) { const pose = this.heldPose(w, hand); if (pose.whirl) log.main = true; else this.drawHold(ctx, w, pose, hand); }
+      this.armLog = null; this.busyArm = log;
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
     drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
     begin();
     // these are drawn from inside the body, right after the cape, so a cape never covers a weapon
     const base = ctx.getTransform();
-    this.farHeld = () => { this.farHeld = null; ctx.save(); ctx.setTransform(base); for (const h of held) if (h.behind) h.draw(); ctx.restore(); };
+    this.farHeld = deep => { ctx.save(); ctx.setTransform(base); for (const h of held) if (h.behind && !h.done && (!deep || h.deep)) { h.done = true; h.draw(); } ctx.restore(); if (!deep) this.farHeld = null; }; // (deep: only what goes under everything)
 
     // body (squash & stretch), drawn facing right then mirrored
     const a2 = a;
@@ -1374,7 +1384,7 @@ export class Player {
     const cape = { back, front, bob, walking, dashing, col, white, tint: tint ? CRYSTALS[G.crystal].mid : null };
     drawCape(ctx, 'behind', cape);
     const onBack = back && accIn('cape'); // (seen from behind, the cape is nearer than your body)
-    if (!tint && !onBack) this.farHeld?.();
+    if (!tint) this.farHeld?.(!!onBack);
     const ph = Math.sin(this.walkT * 11);
     for (const [leg, sgn] of [['legA', 1], ['legB', -1]]) {
       let ox = 0, lift = 0;
@@ -1387,7 +1397,7 @@ export class Player {
     }
     if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
     const B = tint ? null : this.busyArm;
-    ctx.drawImage((!side && B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
+    ctx.drawImage((B && (B.main && B.off ? P.torsoB : B.main ? P.torsoM : B.off ? P.torsoO : null)) || P.torso, X, Y + bob);
     const tail = (from = 0) => { if (!V.scarf) return; // the long end of the scarf always flies out to the side, whichever way you face
       const n = dashing ? 14 : walking ? 12 : 10, amp = dashing ? 0.7 : walking ? 1.3 : 0.7, pts = [];
       for (let i = 0; i < n; i++) pts.push([-4 - i, Math.round(-16 + bob + i * (dashing ? 0.05 : walking ? 0.3 : 0.62) + Math.sin(t * 11 - i * 0.7) * amp * (i / n)), i > n - 3 ? 2 : 3]);
