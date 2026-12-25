@@ -934,7 +934,7 @@ export class Player {
     const aiming = mine && (a.kind === 'load' || a.kind === 'charge');
     this.atRest = true;
     if (aiming) this.bowT = G.t;
-    if (w.base === 'bow' && !aiming && !(Math.abs(G.t - (this.bowT ?? -9)) < 0.45)) return { ang: this.fwd(0.12), hx: mainX + f, hy: handY - 1, rest: true, carried: !up, hang: up }; // at your side, no arrow on it
+    if (w.base === 'bow' && !aiming && !(Math.abs(G.t - (this.bowT ?? -9)) < 0.45)) { const g = this.gripOf(w); return { ang: this.fwd(0.12), hx: g ? this.x + f * Math.min(16, 8 + g) : mainX + f, hy: handY - (g ? 2 : 1), rest: true, carried: !up, hang: up && !g }; } // held out beside you, clear of your body, no arrow on it
     if (w.base === 'bow') { const ba = aiming ? this.aim : this.lookAng, out = Math.min(17, 9 + this.gripOf(w)) || 13; return { ang: ba, hx: this.x + Math.cos(ba) * out, hy: this.y - 10 + Math.sin(ba) * out * 0.62, behind: Math.sin(ba) < -0.5 }; }
     if (w.hands === 2 && !w.dual) {
       if (w.base === 'spear' || w.base === 'scythe') return { ang: this.fwd(-1.38), hx: this.x + f * (flat ? 11 : 10), hy: handY - 1, one: true, hang: up, flip: f < 0 }; // stood upright beside you
