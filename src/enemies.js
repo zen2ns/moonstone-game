@@ -278,6 +278,7 @@ export class Enemy {
     const p = G.player, dx = p.x - this.x, dy = p.y - this.y, d = Math.hypot(dx, dy) || 1;
     return { dx, dy, d, nx: dx / d, ny: dy / d };
   }
+  around(nx, ny) { return wayAround(this.x, this.y, G.player.x, G.player.y, this.fly) || { x: nx, y: ny }; } // (which way to jump: past whatever is in between)
   walk(nx, ny, sp, dt) {
     let l = Math.hypot(nx, ny); if (l <= 0.01) return;
     nx /= l; ny /= l;
@@ -568,7 +569,7 @@ export class Enemy {
     if (this.state === 'idle' || this.state === 'chase' || this.state === 'rest') {
       if (this.state !== 'idle') this.setState('idle');
       this.z = 0;
-      if (this.t > rest) { this.setState('hop'); this.dir = { x: nx, y: ny }; }
+      if (this.t > rest) { this.setState('hop'); this.dir = this.around(nx, ny); }
     } else if (this.state === 'hop') {
       const k = this.t / air, left = Math.max(0, air - this.t) * sp * G.spdMul;
       this.warn = { land: [this.x + this.dir.x * left, this.y + this.dir.y * left], r: this.r + 6, k };
@@ -1431,7 +1432,7 @@ export class Enemy {
       case 'idle': case 'chase': case 'rest':
         this.z = 0;
         if (d < 46 && this.cd <= 0) { this.setState('wind'); this.dir = { x: nx, y: ny }; sfx.telegraph(); }
-        else if (this.t > 0.4) { this.setState('hop'); this.dir = { x: nx, y: ny }; }
+        else if (this.t > 0.4) { this.setState('hop'); this.dir = this.around(nx, ny); }
         break;
       case 'hop': {
         const k = this.t / 0.38;

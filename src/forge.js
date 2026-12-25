@@ -378,7 +378,7 @@ const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, optio
 // Your items, rarest first (the sort keeps the order you got them in for items of the same rarity).
 export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - itemRarity(a));
 
-export function nearForge() { const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 30; }
+export function nearForge() { const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 40; }
 export function openForge() {
   G.forgeOpen = true; F.options = null; F.mat = null; F.msg = '';
   $('forge').classList.add('show'); render(); uiSfx('open'); uiSfx('block');

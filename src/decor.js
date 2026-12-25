@@ -73,7 +73,7 @@ const DRAW = {
     if (!s) for (const [dx, dy] of [[-4, -9], [0, -13], [4, -9]]) flame(ctx, x + dx, y + dy, dx + t.seed);
   },
   forge(ctx, t, x, y) {
-    put1(ctx, PIC.forge, x + 2, y + 1); glow(ctx, x - 7, y - 11, 7 + Math.sin(G.t * 9), '#ff9a3a', 0.28);
+    tall(ctx, PIC.forge, x + 2, y + 1); glow(ctx, x - 7, y - 11, 7 + Math.sin(G.t * 9), '#ff9a3a', 0.28);
     if (Math.random() < 0.08) G.particles.push({ x: x - 14, y: y - 2, z: 44, vx: 0, vy: 0, vz: 16, grav: -5, life: 0.8, max: 0.8, color: '#6b6480', size: 2 });
     if (Math.random() < 0.06) G.particles.push({ x: x - 7, y, z: 10, vx: (Math.random() - 0.5) * 16, vy: 0, vz: 26, grav: 40, life: 0.6, max: 0.6, color: '#ffb347', size: 1 });
   },
