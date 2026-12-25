@@ -11,7 +11,7 @@ import { FA, fxSlash } from './fx_art.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
-import { accWeaponStats } from './acc_data.js';
+import { accWeaponStats, accIn } from './acc_data.js';
 import { accHit, accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
 import { treeWeaponStats } from './moontree.js';
@@ -1213,13 +1213,16 @@ export class Player {
         const glove = w.base === 'gauntlets', drawn = !glove && w.base !== 'spear' && w.base !== 'bow' && a && a.kind === 'charge'; // (drawn back, ready to swing: the same)
         const parts = [{ behind: behind || !!pose.split || pose.carried || drawn, draw: () => this.drawWeapon(ctx, w, pose, hand) }];
         if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
+        if (pose.hang && !glove && back && accIn('cape')) parts.push({ behind: true, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the cape covers the painted hand)
         held.push(...(glove ? parts.reverse() : parts)); // (a gauntlet goes over the arm)
       }
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
     drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
     begin();
-    for (const h of held) if (h.behind) h.draw();
+    // these are drawn from inside the body, right after the cape, so a cape never covers a weapon
+    const base = ctx.getTransform();
+    this.farHeld = () => { this.farHeld = null; ctx.save(); ctx.setTransform(base); for (const h of held) if (h.behind) h.draw(); ctx.restore(); };
 
     // body (squash & stretch), drawn facing right then mirrored
     const a2 = a;
@@ -1283,6 +1286,7 @@ export class Player {
     if (hero) return this.drawPainted(ctx, hero[back ? 'back' : front ? 'front' : 'side'], { white, tint, bob, dashing, walking, back, front, col, helm });
 
     drawCape(ctx, 'behind', { back, front, bob, walking, dashing, col });
+    if (!tint) this.farHeld?.();
     // legs: two little legs that step when walking and kick back when dashing
     const ph = Math.sin(this.walkT * 11);
     for (const [lx, sgn] of [[-4, 1], [0, -1]]) {
@@ -1365,6 +1369,8 @@ export class Player {
     const P = white ? V.white : tint ? V.tint : V.plain, t = G.t, X = -CELL.X, Y = -CELL.FOOT, SC = scarfColors(), side = !back && !front;
     const cape = { back, front, bob, walking, dashing, col, white, tint: tint ? CRYSTALS[G.crystal].mid : null };
     drawCape(ctx, 'behind', cape);
+    const onBack = back && accIn('cape'); // (seen from behind, the cape is nearer than your body)
+    if (!tint && !onBack) this.farHeld?.();
     const ph = Math.sin(this.walkT * 11);
     for (const [leg, sgn] of [['legA', 1], ['legB', -1]]) {
       let ox = 0, lift = 0;
@@ -1387,6 +1393,7 @@ export class Player {
     };
     drawCharm(ctx, { back, front, bob, walking, col });
     drawCape(ctx, 'over', cape);
+    if (!tint && onBack) this.farHeld?.();
     tail(); // over the cape
     const dip = dashing ? 1 : 0;
     ctx.drawImage(P.scarf, X, Y + bob);

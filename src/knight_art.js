@@ -204,7 +204,7 @@ function collar(look, v, flat) {
 export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, white, tint }) {
   if (!KA.capes) return false;
   const v = back ? 'back' : front ? 'front' : 'side', c = cape(a, v), cloth = c.kind === 'cape' || c.kind === 'jag', wing = ['gale', 'wyrm', 'seraph'].includes(c.kind);
-  if (cloth && !back && part === 'over') { ctx.drawImage(collar(a.look, v, white ? '#ffffff' : tint), -24, -FOOT + bob); return true; }
+  if (cloth && !back && part === 'over') { const from = v === 'side' ? 16 : 0; ctx.drawImage(collar(a.look, v, white ? '#ffffff' : tint), from, 0, C - from, C, from - 24, -FOOT + bob, C - from, C); return true; } // (from the side, the part behind your back is drawn with the cape, under your weapon)
   if (part !== (!back ? 'behind' : cloth || c.kind === 'pack' || c.kind === 'potion' || c.kind === 'shell' ? 'over' : 'top')) return true;
   const img = white ? c.white : tint ? fillTint(c, tint) : c.plain, t = G.t, X = -32, Y = -51 + bob;
   if (cloth) { // it hangs from the shoulders: every row lower down swings a bit more, and streams back when you run
@@ -212,6 +212,7 @@ export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, 
     if (front) { const c2 = cape(a, 'back'), im = white ? c2.white : tint ? fillTint(c2, tint) : (c2.dim ||= dimmed(c2.plain)); for (let r = 0; r < CH - 2; r++) ctx.drawImage(im, 0, r, CW, 1, X + (r > top ? Math.round(Math.sin(t * sp - r * 0.35) * amp * (r - top) / 18) : 0), Y + r, CW, 1); } // its inside, behind you
     ctx.drawImage(img, 0, 0, CW, top, X, Y, CW, top);
     for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull - (back || front ? 0 : 3 * Math.max(0, 1 - k))), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }
+    if (!back && !front) ctx.drawImage(collar(a.look, v, white ? '#ffffff' : tint), -24, -FOOT + bob);
   } else if (wing) { // the tips beat, the roots stay put
     const beat = Math.sin(t * (walking ? 9 : 2.6)) * (walking ? 3 : 1.6) + (dashing ? 4 : 0);
     for (let x = 0; x < CW; x += 2) { const d = Math.max(0, Math.abs(x - 31) - 8) / 22; ctx.drawImage(img, x, 0, 2, CH, X + x, Y - Math.round(beat * d), 2, CH); }
