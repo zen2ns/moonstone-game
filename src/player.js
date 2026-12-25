@@ -11,6 +11,7 @@ import { FA, fxSlash } from './fx_art.js';
 import { sfx } from './sfx.js';
 import { weapon, HOLD_TIME, WEAPONS } from './weapons.js';
 import { armorDef, armorStats } from './armor.js';
+import { VIEW, knightDots } from './view.js';
 import { accWeaponStats, accIn } from './acc_data.js';
 import { accHit, accTick, accDash, accKill, accBlock, accHurt, accRevive, drawCape, drawCharm, drawAccWorld } from './accessories.js';
 import { blessStats } from './blessings.js';
@@ -95,14 +96,16 @@ function tinted(img, el, n) {
 }
 const strongest = lv => { let best = null, bn = 0; for (const [el, n] of Object.entries(lv)) if (n > bn) { bn = n; best = el; } return best ? [best, bn] : null; };
 
-// The painted knight is drawn at KS of its painted size (26 pixels tall in the world), and its weapons a touch larger (WS on top of that).
-// It's painted first on this layer, three dots to a pixel, then every second dot goes on screen: whole colors, never mixed (mixing them
-// made the knight blurry). The left half takes the other dot of each pair, so both sides of the face come out the same.
+// The painted knight is drawn at about 0.75 of its painted size, its weapons a touch larger: whole screen dots per pixel, see view.js.
+// It's painted first on this layer, dot for dot as it goes on screen. Only in small windows (2 dots per game pixel) that can't be done:
+// there it's painted three dots to a pixel and every second dot goes on screen (the left half takes the other dot of each pair, so both
+// sides of the face come out the same).
 const KS = 0.75, WS = 1.15, DOTS = 3;
 const layers = {};
-function layerFor(half) { // half = how far it must reach from the feet, in world pixels
-  const n = half > 72 ? 1024 : 576; if (layers[n]) return layers[n];
-  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n; g.cell = 2; return (layers[n] = { c, g, n }); // (cell: two of its dots are one screen pixel, see turn.js)
+function layerFor(half, even) { // half = how far it must reach from the feet, in world pixels
+  const n = even ? (half > 72 ? 256 : 144) * VIEW.D : half > 72 ? 1024 : 576; if (layers[n]) return layers[n];
+  if (Object.keys(layers).length > 3) for (const k in layers) delete layers[k]; // (the window was resized)
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = n; return (layers[n] = { c, g, n }); // (cell: two of its dots are one screen pixel, see turn.js)
 }
 
 export class Player {
@@ -859,7 +862,7 @@ export class Player {
 
   // ---------------- drawing
   bob() {
-    if (this.moving && this.state !== 'dash' && !this.action) return -Math.round(Math.abs(Math.sin(this.walkT * 11)) * 1.2) * (this.kScale < 1 ? 4 / 3 : 1); // (two whole screen pixels, so the shrunk picture doesn't shimmer)
+    if (this.moving && this.state !== 'dash' && !this.action) return -Math.round(Math.abs(Math.sin(this.walkT * 11)) * 1.2) * (this.kScale === KS && !this.even ? 4 / 3 : 1); // (two whole screen pixels, so the shrunk picture doesn't shimmer)
     return 0;
   }
 
@@ -1146,7 +1149,7 @@ export class Player {
       if (!back) this.drawArm(ctx, sx, sy);
       ctx.save();
       ctx.translate(sx, sy);
-      ctx.scale(pop * (this.wScale || 1), pop * (this.wScale || 1));
+      const kd = this.even ? knightDots()[0] : 0, ps = pop * (this.wScale || 1), PS = kd ? Math.round(ps * kd) / kd : ps; ctx.scale(PS, PS);
       if (!bashing && this.blockT < TUNING.parryWindow * (1 + (this.wm().parryWin || 0))) {
         for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(sp.bigShieldWhite, -Math.floor(big.width / 2) + ox, -Math.floor(big.height / 2) + oy);
       }
@@ -1184,10 +1187,11 @@ export class Player {
     ctx.save();
     if (blink) ctx.globalAlpha = 0.45;
     const painted = !!paintedHero(G.crystal, null, null, null), shrink = painted && !this.fullSize, out = ctx;
-    this.kScale = shrink ? KS : 1; this.wScale = shrink ? WS : 1;
-    const layer = shrink ? layerFor(a && a.kind === 'whirl' ? a.w.alt.radius + 26 : 72) : null;
-    const begin = () => { if (!layer) return; const { g, n } = layer; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.setTransform(DOTS, 0, 0, DOTS, n / 2 - x * DOTS, n / 2 - y * DOTS); ctx = g; };
-    const end = () => { if (!layer) return; ctx = out; const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
+    const D = VIEW.D, [KD, WD] = knightDots(), even = this.even = shrink && KD > 0, dots = even ? KD : DOTS;
+    this.kScale = !shrink ? 1 : even ? KD / D : KS; this.wScale = !shrink ? 1 : even ? WD / KD : WS;
+    const layer = shrink ? layerFor(a && a.kind === 'whirl' ? a.w.alt.radius + 26 : 72, even) : null;
+    const begin = () => { if (!layer) return; const { g, n } = layer; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.cell = even ? 1 : 2; g.setTransform(dots, 0, 0, dots, n / 2 - x * dots, n / 2 - y * dots); ctx = g; };
+    const end = () => { if (!layer) return; ctx = out; if (even) { const s = layer.n / D; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); return; } const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = this.lookAng;
@@ -1242,7 +1246,7 @@ export class Player {
       else if (a2.t < d.wind + d.active + 0.06) { sx = 0.96; sy = 1.05; }
     } else if (a2 && a2.kind === 'charge') { const k = Math.min(1, a2.t / a2.ab.max); sx = 1 + 0.05 * k; sy = 1 - 0.05 * k; }
     else if (this.blocking) { sx = 1.05; sy = 0.95; }
-    ctx.scale(sx, sy);
+    if (!painted) ctx.scale(sx, sy); // (the painted knight acts it out; squashing him would bend his pixels)
     this.overHead = null;
     this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     if (full && !white) { const over = this.overHead; ctx.globalAlpha = 0.1 + 0.1 * Math.sin((G.t - this.fullT) * 14);     this.drawBody(ctx, sp, { white: true, bob, back, front }); ctx.globalAlpha = 1; this.overHead = over; }
@@ -1414,7 +1418,7 @@ export class Player {
       ctx.globalAlpha = (a.life / 0.22) * 0.55;
       ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.face < 0) ctx.scale(-1, 1);
-      const k = paintedHero(G.crystal, null, null, null) ? KS : 1; ctx.scale(1.2 * k, 0.85 * k);
+      if (paintedHero(G.crystal, null, null, null)) { const k = (knightDots()[0] || KS * VIEW.D) / VIEW.D; ctx.scale(k, k); } else ctx.scale(1.2, 0.85);
       this.drawBody(ctx, sp, { tint: true, dashing: true, back: !!a.back, front: !!a.front });
       ctx.restore();
     }

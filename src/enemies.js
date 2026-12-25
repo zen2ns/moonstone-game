@@ -1,6 +1,7 @@
 // Enemies, breakable props, the miniboss, their projectiles, and the materials they drop.
 
 import { G, clamp, dist, rand, randi, shake, hitstop, TAU, angDiff } from './state.js';
+import { crisp } from './view.js';
 import { S, OUT, CRYSTALS } from './sprites.js';
 import { spark, addText, ring, dust, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
@@ -1704,7 +1705,7 @@ export class Enemy {
     let img = S[base];
     if (this.flash > 0) img = S[base + 'W'];
     else if (telegraph && Math.floor(this.t * 14) % 2 === 0) img = S[base + 'T'];
-    const jit = telegraph && !this.boss ? Math.round(rand(-1, 1)) : 0;
+    const jit = telegraph && !this.boss ? Math.round(rand(-1, 1)) : this.prop && this.wobble > 0 ? Math.round(Math.sin(this.wobble * 60)) : 0;
     let sy = 1, sx = 1;
     if (this.kind === 'brute' && this.state === 'wind') { sy = 1 + Math.min(1, this.t / 0.85) * 0.15; sx = 1 / sy; }
     if (this.kind === 'brute' && this.state === 'recover' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
@@ -1721,11 +1722,11 @@ export class Enemy {
     if (this.kind === 'golem' && this.state === 'recover' && this.t < 0.12) { sy = 0.9; sx = 1.08; }
     if (this.kind === 'pylon') sy = 1 + Math.sin(G.t * 4 + this.seed) * 0.04;
     if (this.kind === 'warden' && this.state === 'land' && this.t < 0.15) { sy = 0.8; sx = 1.2; }
-    if (img.px) { sx = 1 + (sx - 1) * 0.4; sy = 1 + (sy - 1) * 0.4; } // (painted ones act it out themselves)
-    { const hsc = HOOKS[this.kind]?.scale?.(this); if (hsc) { sx *= hsc[0]; sy *= hsc[1]; } }
-    if (this.flash > 0 && !this.boss && !this.prop) { sx *= img.px ? 1.1 : 1.25; sy *= img.px ? 0.9 : 0.78; } // squash when struck
-    if (this.prop && this.wobble > 0) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
-    const K = (img.px ? 1 : this.k || 1) + (this.elite ? 0.5 : 0), foot = img.foot || 0; sx *= K; sy *= K; // its size (painted ones are drawn at full size already)
+    if (img.px) sx = sy = 1; // (painted ones act it out themselves; squashing them would bend their pixels)
+    { const hsc = HOOKS[this.kind]?.scale?.(this); if (hsc) { const even = q => !img.px || q < 0.5 ? q : Math.abs(q - 1) <= 0.25 ? 1 : crisp(q); sx *= even(hsc[0]); sy *= even(hsc[1]); } }
+    if (this.flash > 0 && !this.boss && !this.prop && !img.px) { sx *= 1.25; sy *= 0.78; } // squash when struck
+    if (this.prop && this.wobble > 0 && !img.px) sx = 1 + Math.sin(this.wobble * 60) * 0.12;
+    const K = crisp((img.px ? 1 : this.k || 1) + (this.elite ? 0.5 : 0)), foot = img.foot || 0; sx *= K; sy *= K; // its size (painted ones are drawn at full size already)
     if (img.px) noteDrawn(this, base, K);
 
     if (this.kind === 'warden' && !img.px && this.wardenPose(img).rise >= 1) this.drawSword(ctx, false);
@@ -2173,9 +2174,9 @@ export function drawDrop(ctx, d) {
   if (d.type === 'item') { // a piece of gear someone dropped: its icon, glowing a little
     const img = G.itemIcon && G.itemIcon(d.item);
     if (!img) return;
-    const s = 14, x = Math.round(d.x - s / 2), y = Math.round(d.y - d.z - s + bob - 1);
+    const s = crisp(14 / img.width) * img.width, x = Math.round(d.x - s / 2), y = Math.round(d.y - d.z - s + bob - 1);
     if (!fxLoop(ctx, 'sigil', '#ffd34a', d.x, d.y, { s: 0.36, sy: 0.45, a: 0.9 })) {     ctx.globalAlpha = 0.35 + 0.15 * Math.sin(G.t * 4); ctx.fillStyle = '#ffe066'; ctx.beginPath(); ctx.ellipse(d.x, d.y, 8, 3, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, x, y, s, s); ctx.imageSmoothingEnabled = false; // (shrunk evenly: no missing pixels)
+    ctx.drawImage(img, x, y, s, s);
     return;
   }
   const img = S['drop_' + d.type];

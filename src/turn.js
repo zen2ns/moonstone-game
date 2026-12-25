@@ -4,7 +4,7 @@
 const TURNS = 64, STEP = Math.PI * 2 / TURNS, SUB = 4;
 export const snapTurn = a => Math.round(a / STEP) * STEP; // the nearest angle a picture can be drawn at
 
-const sources = new WeakMap(), done = new Map(); let ids = 0;
+const sources = new WeakMap(), done = new Map(); let ids = 0, area = 0; // (area: how many dots are being kept, so memory stays small)
 function source(img) {
   let s = sources.get(img); const w = img.width, h = img.height;
   if (s && s.w === w && s.h === h) return s; // (a picture still loading changes size once)
@@ -21,6 +21,10 @@ function turned(img, px, py, k, K, flip) {
   x0 = Math.floor(x0); y0 = Math.floor(y0); const W = Math.max(1, Math.ceil(x1) - x0), H = Math.max(1, Math.ceil(y1) - y0);
   const o = document.createElement('canvas'); o.width = W; o.height = H; const g = o.getContext('2d'), im = g.createImageData(W, H), q = im.data;
   for (let Y = 0, i = 0; Y < H; Y++) for (let X = 0; X < W; X++, i += 4) {
+    if (K >= 2) { // big enough: each dot takes the one color it lands on, nothing is mixed
+      const u = (X + x0 + 0.5) / K, v = (Y + y0 + 0.5) / K, sx = Math.floor(px + u * c + v * s + 1e-6), sy = Math.floor(py + (v * c - u * s) * up + 1e-6); if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+      const p = (sy * w + sx) * 4; if (d[p + 3] >= 24) { q[i] = d[p]; q[i + 1] = d[p + 1]; q[i + 2] = d[p + 2]; q[i + 3] = d[p + 3]; } continue;
+    }
     let R = 0, G = 0, B = 0, A = 0, n = 0;
     for (let j = 0; j < SUB * SUB; j++) {
       const u = (X + x0 + (j % SUB + 0.5) / SUB) / K, v = (Y + y0 + ((j / SUB | 0) + 0.5) / SUB) / K;
@@ -31,8 +35,8 @@ function turned(img, px, py, k, K, flip) {
     if (n * 2 >= SUB * SUB) { q[i] = R / A; q[i + 1] = G / A; q[i + 2] = B / A; q[i + 3] = A / n; }
   }
   g.putImageData(im, 0, 0);
-  const out = { img: o, ox: -x0, oy: -y0 }; done.set(key, out);
-  if (done.size > 1600) done.delete(done.keys().next().value);
+  const out = { img: o, ox: -x0, oy: -y0 }; done.set(key, out); area += W * H;
+  while (done.size > 1600 || (area > 24e6 && done.size > 1)) { const [k0, t] = done.entries().next().value; area -= t.img.width * t.img.height; done.delete(k0); }
   return out;
 }
 // Draw img with its spot (px, py) at 0,0 of wherever ctx is now, turned by `ang` on top of any turn ctx already has.

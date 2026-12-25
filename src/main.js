@@ -1,6 +1,6 @@
 // Entry point: setup, input, main loop, rendering, lighting and HUD.
 
-import { G, W, H, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
+import { G, W, H, setView, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites, S } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
 import { loadFxArt, updateFxs, drawFxs } from './fx_art.js';
@@ -42,10 +42,11 @@ import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 import { nearX } from './hit.js';
+import { VIEW } from './view.js';
 
-// The game is laid out in 480 x 270 game pixels but drawn at 2x (960 x 540), so monsters drawn 1.5x or 2.5x their
-// sprite size still land every art pixel on whole screen pixels (crisp, not smeared). Everything else draws exactly as before.
-const SS = 2;
+// You see at least 480 x 270 game pixels, drawn at the real size they have on screen (SS dots per game pixel). Both are set
+// in resize: the game fills the window by showing a little more of the room, never by stretching the picture.
+let SS = 2;
 // A circle or ellipse whose radius shrinks below zero (the last frame of an effect) throws an error in the browser; draw it at size 0 instead.
 { const P = CanvasRenderingContext2D.prototype, arc = P.arc, ell = P.ellipse;
   P.arc = function (x, y, r, ...a) { return arc.call(this, x, y, r > 0 ? r : 0, ...a); };
@@ -118,10 +119,20 @@ NET.onLevel = info => {
 
 // ---------------- sizing
 function resize() {
-  const s = Math.max(1, Math.floor(Math.min(innerWidth / W, (innerHeight - 8) / H)));
+  const dpr = devicePixelRatio || 1; // (real screen dots per CSS pixel)
+  const sw = innerWidth * dpr + 0.01, sh = innerHeight * dpr + 0.01, n = Math.max(1, Math.floor(Math.min(sw / 480, sh / 270))), s = n / dpr;
+  const fit = (room, min, max) => clamp(Math.floor(room / n / 2) * 2, min, max), w0 = W, h0 = H; // (never so much more that a big window is an advantage)
+  setView(fit(sw, 480, 720), fit(sh, 270, 404));
   wrap.style.width = W * s + 'px';
   wrap.style.height = H * s + 'px';
+  wrap.style.position = 'absolute'; // on a whole screen dot, or the browser smears it
+  wrap.style.left = Math.max(0, Math.round((innerWidth * dpr - W * n) / 2)) / dpr + 'px';
+  wrap.style.top = Math.max(0, Math.round((innerHeight * dpr - H * n) / 2)) / dpr + 'px';
   wrap.style.setProperty('--s', s);
+  SS = VIEW.D = n >= 6 && n % 2 === 0 ? n / 2 : Math.max(2, n); // (huge screens: half as many dots, each shown exactly twice as big)
+  if (canvas.width !== W * SS || canvas.height !== H * SS) { canvas.width = W * SS; canvas.height = H * SS; ctx.imageSmoothingEnabled = false; }
+  if (light.width !== W / 2 || light.height !== H / 2) { light.width = W / 2; light.height = H / 2; }
+  if (W !== w0 || H !== h0) { G.cam.x += (w0 - W) / 2; G.cam.y += (h0 - H) / 2; G.camCut = true; }
 }
 addEventListener('resize', resize);
 resize();

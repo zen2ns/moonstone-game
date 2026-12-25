@@ -1235,7 +1235,7 @@ function drawTwister(ctx, x, y, t, a, sc) {
 function drawBoulder(ctx, x, y, R, rot) {
   const cx = Math.round(x), cy = Math.round(y - R);
   ctx.globalAlpha = 0.35; ctx.fillStyle = '#0b0910'; ctx.beginPath(); ctx.ellipse(cx, Math.round(y), R, R * 0.4, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-  if (itemAt(ctx, 'boulder2', cx, cy, { s: (R * 2 + 2) / 16, rot: Math.round(rot * 2.5) / 2.5, dye: '#a8865c', dyeA: 0.45 })) return;
+  if (itemAt(ctx, 'boulder2', cx, cy, { fit: 1, s: (R * 2 + 2) / 16, rot: Math.round(rot * 2.5) / 2.5, dye: '#a8865c', dyeA: 0.45 })) return;
   ctx.fillStyle = '#1b1626'; ctx.beginPath(); ctx.arc(cx, cy, R + 1, 0, TAU); ctx.fill();
   ctx.fillStyle = '#7a6448'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
   ctx.fillStyle = '#a8865c'; ctx.beginPath(); ctx.arc(cx - 1, cy - 1, R - 2, 0, TAU); ctx.fill();

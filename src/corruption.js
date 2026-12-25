@@ -11,7 +11,8 @@
 //
 // Only the host changes corruption (it runs the world); everyone's bar is sent to the other players with their knight.
 
-import { G, input, dist, rand, randi, clamp, TAU, angDiff, shake, hitstop } from './state.js';
+import { G, H, input, dist, rand, randi, clamp, TAU, angDiff, shake, hitstop } from './state.js';
+import { VIEW, crisp } from './view.js';
 import { stance } from './hit.js';
 import { Enemy, ENEMY_DEFS } from './enemies.js';
 import { Player } from './player.js';
@@ -564,7 +565,7 @@ function shadowHurt(ohurt) {
 }
 
 // ---------------- drawing the shadow: your knight, drawn into a little canvas, then dyed dark violet
-const OFF = document.createElement('canvas'); OFF.width = 320; OFF.height = 240; // (two dots to a pixel, like the screen)
+const OFF = document.createElement('canvas'); OFF.width = 320; OFF.height = 240; // (as many dots to a pixel as the screen has)
 const SIL = document.createElement('canvas'); SIL.width = 320; SIL.height = 240;
 const OX = 80, OY = 92; // where the knight's feet go in the little canvas
 const shows = new WeakMap(); // (other browsers: a copy posed from what the host sends)
@@ -576,9 +577,10 @@ function displayBody(e) {
   return pp;
 }
 function renderBody(e, owner, pp) {
-  const x = OFF.getContext('2d');
+  const x = OFF.getContext('2d'), D = VIEW.D;
+  if (OFF.width !== 160 * D) for (const c of [OFF, SIL]) { c.width = 160 * D; c.height = 120 * D; }
   x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, OFF.width, OFF.height); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
-  x.setTransform(2, 0, 0, 2, 2 * (OX - Math.round(pp.x)), 2 * (OY - Math.round(pp.y)));
+  x.setTransform(D, 0, 0, D, D * (OX - Math.round(pp.x)), D * (OY - Math.round(pp.y)));
   const parts = G.particles.length, fl = pp.flash, ifr = pp.iframes;
   pp.flash = 0; pp.iframes = 0; const fm = G.fxMute; G.fxMute = true;
   try { if (owner) ctxRun(owner, () => pp.draw(x)); else pp.draw(x); } catch (err) { /* nothing to draw */ } finally { G.fxMute = fm; }
@@ -639,7 +641,7 @@ export function drawCorruptionHUD(ctx) {
   const k = G.me;
   if (!k || G.state === 'title') return;
   const max = corrMax(), f = Math.min(1, (k.corr || 0) / max), full = f >= 1;
-  const x0 = 6, y0 = 225, w = 66, blink = Math.floor(G.t * 6) % 2;
+  const x0 = 6, y0 = H - 45, w = 66, blink = Math.floor(G.t * 6) % 2;
   // a little moon icon, then the bar
   ctx.fillStyle = OUT; ctx.fillRect(x0, y0 - 1, 9, 9);
   ctx.fillStyle = full ? (blink ? '#ff5ad0' : VIOLET) : VIOLET; ctx.fillRect(x0 + 1, y0, 7, 7);
@@ -698,7 +700,7 @@ function onShard(k, n) {
 const MOONSTONE = {
   draw(ctx, t) {
     const x = Math.round(t.x), y = Math.round(t.y), bob = Math.round(Math.sin(G.t * 1.6) * 2), pulse = 0.5 + 0.5 * Math.sin(G.t * 2.4);
-    const sc = 1 + (t.stage || 0) * 0.14; ctx.save(); if (sc !== 1) { ctx.translate(x, y); ctx.scale(sc, sc); ctx.translate(-x, -y); } // (it grows as you bring it shards: workshop.js)
+    const sc = crisp(1 + (t.stage || 0) * 0.14); ctx.save(); if (sc !== 1) { ctx.translate(x, y); ctx.scale(sc, sc); ctx.translate(-x, -y); } // (it grows as you bring it shards: workshop.js)
     // a dark stone plinth with violet runes
     ctx.fillStyle = OUT; ctx.fillRect(x - 13, y - 14, 26, 15);
     ctx.fillStyle = '#3a3450'; ctx.fillRect(x - 12, y - 13, 24, 13); ctx.fillStyle = '#5e5872'; ctx.fillRect(x - 12, y - 13, 24, 2);

@@ -11,6 +11,7 @@
 // In co-op everything here follows the HOST's progress: the host sends it with the level (G.ws, net.js levelInfo).
 
 import { G, dist, rand, TAU } from './state.js';
+import { crisp } from './view.js';
 import { S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
 import { T, tileAt, free, solidAt, clearLine } from './world.js';
 import { teleport, reviveAll } from './room.js';
@@ -430,9 +431,9 @@ const WS_THINGS = {
       R_(ctx, x - 9, y - 9, 18, 10, OUT); R_(ctx, x - 8, y - 8, 16, 3, '#7a7393'); R_(ctx, x - 8, y - 8, 16, 1, '#a39db8'); R_(ctx, x - 7, y - 5, 14, 5, '#4a4560');
       if (!t.got) { ctx.globalAlpha = 0.3; R_(ctx, x - 1, y - 8, 2, 1, '#e0c8ff'); ctx.globalAlpha = 1; return; }
       const im = statueOf(t.boss); if (!im) return;
-      const s = Math.min(1, 46 / im.height, 40 / im.width);
+      const s = crisp(Math.min(1, 46 / im.height, 40 / im.width));
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(im, Math.round(x - im.width * s / 2), Math.round(y - 8 - im.height * s), Math.round(im.width * s), Math.round(im.height * s));
+      ctx.drawImage(im, Math.round(x - im.width * s / 2), Math.round(y - 8 - im.height * s), im.width * s, im.height * s);
     },
     light: t => t.got ? [t.x, t.y - 24, 46, 0.6, '#e0c8ff', 0.12] : null,
   },
