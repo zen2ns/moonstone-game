@@ -51,12 +51,9 @@ function sing(b, t, d, v, freq, env, h2 = 0) {
     ph += st; e += de; const s = Math.sin(ph); b[i0 + i] += (h2 ? s + h2 * Math.sin(2 * ph) : s) * e;
   }
 }
-// A plucked string (Karplus-Strong): bowstrings.
-function string(b, t, f, d, v, soft = 0.5) {
-  const i0 = Math.floor(t * SR), n = Math.min(b.length - i0, Math.floor(d * SR)), L = Math.max(2, Math.round(SR / f)), s = new Float32Array(L); let lp = 0;
-  for (let i = 0; i < L; i++) { lp += (Math.random() * 2 - 1 - lp) * soft; s[i] = lp; }
-  const dec = Math.exp(-6.9 / (d * f)); // (loses this much each time around the string)
-  for (let i = 0; i < n; i++) { const j = i % L, y = s[j]; s[j] = (y + s[(j + 1) % L]) * 0.5 * dec; b[i0 + i] += y * v * (1 - i / n); }
+// A bowstring let go: a few pure tones that swell in over 4 ms, settle a little in pitch and fade, the high ones first.
+function pluck(b, t, f, d, v) {
+  [[1, 1, 1], [2, 0.32, 0.55], [3, 0.1, 0.35]].forEach(([r, a, l]) => sing(b, t, d * l, v * a, k => f * r * (1 + 0.05 * Math.exp(-k * 14)), k => Math.min(1, k * d * l / 0.004) * Math.exp(-4.5 * k) * (1 - k)));
 }
 const scatter = (n, span, fn) => { for (let i = 0; i < n; i++) fn(Math.random() ** 1.5 * span, i); };
 
@@ -190,7 +187,7 @@ const BUILD = {
   catch: [0.35, (b, o) => { modes(b, 0.004, o.f * 1.15, MAT[o.mat].list, 0.2, 0.22); thud(b, 0, 260, 130, 0.07, 0.5); air(b, 0, 0.03, 0.6, () => 700, die(4), 0.8, 'lp'); }],
   draw: [0.9, (b, o, st) => { // putting it in your hand
     const m = MAT[o.mat], metal = m.len > 0.25; if (metal && o.kind !== 'bow') air(b, 0, 0.2, 0.35, glide(900, 2300), bell(0.7), 4);
-    if (o.kind === 'chain') chain(b, 0, 0.3, 12, 0.2); if (o.kind === 'bow') string(b, 0.05, o.f, 0.4, 0.8); modes(b, metal ? 0.13 : 0.03, o.kind === 'bow' ? 340 : o.f, m.list, metal ? 0.7 : m.len, m.v); thud(b, 0.02, 190, 90, 0.09, 0.4); if (o.el) EL[o.el](b, 0.45, 'hit', 1); }],
+    if (o.kind === 'chain') chain(b, 0, 0.3, 12, 0.2); if (o.kind === 'bow') pluck(b, 0.05, o.f, 0.35, 0.5); modes(b, metal ? 0.13 : 0.03, o.kind === 'bow' ? 340 : o.f, m.list, metal ? 0.7 : m.len, m.v); thud(b, 0.02, 190, 90, 0.09, 0.4); if (o.el) EL[o.el](b, 0.45, 'hit', 1); }],
 };
 function swing(b, o, st, big) {
   const s = o.s, d = (0.13 + 0.17 * s) * (big ? 1.25 : 1), f = (1050 - 700 * s) * (big ? 0.85 : 1), blade = o.kind === 'cut' || o.kind === 'stab' || o.kind === 'disc';
@@ -211,12 +208,13 @@ function hit(b, o, st, big) {
   if (m.v > 0.4 && m.len > 0.15 && o.kind !== 'bow') air(b, 0, 0.007, 1.6, () => 3600 - 1400 * o.s, die(3), 0.8); // the 'tk' of a hard edge landing
   if (o.el) EL[o.el](b, big ? 0.7 : 0.5, big ? 'big' : 'hit', st); if (o.el2) EL[o.el2](b, big ? 0.6 : 0.45, big ? 'big' : 'hit', st);
 }
-function shot(b, o, st, big) {
-  if (o.crank) { modes(b, 0, 540, MAT.iron.list, 0.07, 0.6); thud(b, 0, 210, 80, 0.1, 1); scatter(3, 0.09, t => modes(b, 0.06 + t, rnd(900, 1500), MAT.iron.list, 0.03, 0.16)); } // a crossbow's clack
-  string(b, 0, o.f * (big ? 0.9 : 1), big ? 0.42 : 0.24, o.crank ? 1.6 : 3.4, 0.4); thud(b, 0, o.f * 1.4, o.f * 0.6, big ? 0.2 : 0.11, big ? 1.1 : 0.6);                         // twang and thump
-  modes(b, 0.002, 460 - 260 * o.s, MAT.wood.list, 0.06, 0.4);                                                                                                                     // the limbs knock
-  air(b, 0.015, big ? 0.32 : 0.17, big ? 0.7 : 0.4, k => (big ? 1000 : 1250) * (1 - 0.55 * k), bell(0.2), 2);                                                                      // the arrow leaving
-  if (o.el) EL[o.el](b, big ? 0.6 : 0.7, big ? 'big' : 'swing', st);
+function shot(b, o, st, big) { // clean and round: a soft pluck, a small wooden tap, and the arrow slipping away. Nothing starts with a click or buzzes.
+  const soft = (b, f, f2, d, v) => sing(b, 0, d, v, k => f2 + (f - f2) * Math.exp(-k * 7), k => Math.min(1, k * d / 0.006) * Math.exp(-4 * k) * (1 - k)); // the weight behind it, eased in
+  if (o.crank) { modes(b, 0, 420, MAT.wood.list, 0.07, 0.5, { at: 0.002 }); soft(b, 170, 85, 0.12, 0.7); } // a crossbow's clunk
+  pluck(b, 0, o.f * (big ? 0.9 : 1), big ? 0.34 : 0.2, o.crank ? 0.35 : 0.6); soft(b, 190 - 50 * o.s, 90, big ? 0.2 : 0.12, big ? 0.8 : 0.5);
+  modes(b, 0.003, 400 - 160 * o.s, MAT.wood.list.slice(0, 2), 0.05, 0.16, { at: 0.002 });
+  air(b, 0.004, big ? 0.36 : 0.22, big ? 0.75 : 0.5, k => (big ? 820 : 980) * (1 - 0.5 * k), bell(0.24), 1.1);
+  if (o.el) EL[o.el](b, (big ? 0.5 : 0.45) * (o.el === 'storm' ? 0.4 : 1), big ? 'big' : 'swing', st);
 }
 
 // ---------------- making and playing them

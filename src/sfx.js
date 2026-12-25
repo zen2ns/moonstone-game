@@ -157,8 +157,8 @@ export const sfx = {
   shoot: () => { if (!ok() || busy('shoot', 45)) return; const o = out(1, 0.15);
     noise(o, 0.14, 0.28, { f: vary(1600), f2: 600, q: 2 }); tone(o, 'sine', vary(520), 240, 0.12, 0.1); },
   bow: power => { if (!ok() || busy('bow', 40)) return; const o = out(1, 0.1);
-    tone(o, 'triangle', vary(power ? 170 : 230), power ? 150 : 210, power ? 0.25 : 0.15, power ? 0.25 : 0.16, { filter: 1500 }); // the string
-    noise(o, power ? 0.22 : 0.13, power ? 0.4 : 0.25, { f: 2600, f2: 1100, q: 1.5, a: 0.02 }); if (power) thump(o, 140, 0.1, 0.3); },
+    tone(o, 'sine', vary(power ? 170 : 230), power ? 150 : 210, power ? 0.25 : 0.15, power ? 0.28 : 0.18, { a: 0.005 }); // the string
+    noise(o, power ? 0.22 : 0.13, power ? 0.4 : 0.25, { f: 1300, f2: 600, q: 1, a: 0.03 }); if (power) thump(o, 140, 0.1, 0.3); },
   bruteWind: () => { if (!ok() || busy('growl', 120)) return; const o = out(1, 0.3); // a big monster growls / gathers itself
     [70, 73.5, 105].forEach(f => tone(o, 'sawtooth', vary(f), f * 1.5, 0.8, 0.12, { a: 0.3, filter: 480 })); noise(o, 0.8, 0.25, { type: 'lowpass', f: 320, a: 0.3 }); },
   slam: () => { if (!ok() || busy('slam', 50)) return; const o = out(1, 0.3);
