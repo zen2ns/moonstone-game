@@ -863,6 +863,22 @@ function buildWaves(m) {
   }
   return waves;
 }
+// A room never throws everything at you at once: it opens with a handful, and whoever is left comes in as you beat them.
+// How many at a time: 4 on the first floors, up to 6 on the last; a few more in the huge rooms, and one more per friend.
+// (Three rats, shardlings or bramlings count as two, and always come together.)
+const crowd = m => 4 + Math.floor((Math.max(1, Math.min(9, G.depth)) - 1) / 4) + (m.big ? Math.min(2, Math.floor(m.nx * m.ny / 2)) : 0) + Math.min(3, party().length - 1);
+const kindOf = it => it.kind || it, heft = k => (PACK[k] ? 2 / PACK[k] : 1);
+const present = () => { let n = 0; for (const e of G.enemies) if (!e.dead && !e.prop) n += heft(e.kind); for (const g of G.glyphs) if (!g.spawned) n += heft(g.kind); return n; };
+function sendIn(m, first) { // the next ones from the line, as many as there's room for
+  const out = [], Q = m.queue; let n = present();
+  if (first) for (let i = Q.length - 1; i >= 0; i--) if (Q[i] === 'bushling') { out.push(...Q.splice(i, 1)); n++; } // (a bush can't suddenly appear: those are there from the start)
+  while (Q.length) {
+    const k = kindOf(Q[0]); let c = 1; while (c < (PACK[k] || 1) && Q[c] === k) c++;
+    if (n > 0 && n + c * heft(k) > crowd(m) + 0.01) break;
+    out.push(...Q.splice(0, c)); n += c * heft(k);
+  }
+  if (out.length) spawnWave(m, out);
+}
 function spawnWave(m, list) {
   const near = (x, y, d) => party().some(k => !k.dead && dist(x, y, k.x, k.y) < d); // (not on top of anyone)
   let delay = 0;
@@ -1004,11 +1020,12 @@ export function updateRoom(dt) {
   // waves
   const am = L.rooms.find(r => r.active && !r.cleared);
   if (am && knights.some(k => !k.dead)) {
-    const busy = G.enemies.some(e => !e.prop) || G.glyphs.some(g => !g.spawned);
+    if (am.queue?.length && present() < crowd(am) - 0.5) { am.feedT = (am.feedT ?? 0.6) - dt; if (am.feedT <= 0) { am.feedT = 0.6; sendIn(am); } }
+    const busy = am.queue?.length || G.enemies.some(e => !e.prop) || G.glyphs.some(g => !g.spawned);
     if (!busy) {
       if (am.wave < am.waves.length) {
         am.delay -= dt;
-        if (am.delay <= 0) { spawnWave(am, am.waves[am.wave]); am.wave++; am.delay = 0.9; if (am.wave > 1) banner('WAVE ' + am.wave); sfx.wave(); }
+        if (am.delay <= 0) { am.queue = [...am.waves[am.wave]]; am.feedT = 0.6; sendIn(am, true); am.wave++; am.delay = 0.9; if (am.wave > 1) banner('WAVE ' + am.wave); sfx.wave(); }
       } else roomCleared(am);
     }
   }

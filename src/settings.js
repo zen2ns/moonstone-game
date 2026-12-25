@@ -33,7 +33,8 @@ export function toggleSettings(force) {
 export function initSettings(resize) {
   onZoom = resize; const el = $('settings');
   el.addEventListener('mousedown', e => { e.stopPropagation(); if (e.target === el || e.target.id === 's-close') toggleSettings(false); });
-  $('s-zoom').addEventListener('input', e => { SET.zoom = e.target.value / steps.base; save(); onZoom(); });
+  $('s-zoom').addEventListener('input', e => { $('s-zoom-n').textContent = Math.round(e.target.value / steps.base * 100) + '%'; }); // (while you drag, only the number changes: zooming moves the slider away under your mouse)
+  $('s-zoom').addEventListener('change', e => { SET.zoom = e.target.value / steps.base; save(); onZoom(); });
   for (const k of ['master', 'music', 'sound']) $('s-' + k).addEventListener('input', e => {
     SET[k] = +e.target.value; if (k === 'master' && isMuted()) { toggleMute(); $('mute').textContent = ''; } save(); volumes(); show();
   });

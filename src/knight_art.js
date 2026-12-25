@@ -52,6 +52,8 @@ const FX = {
   diver_helm: { side: [['bubble', 16, 12]], front: [['bubble', 33, 12]] },
   void_crown: { side: [['orbit', 23, 6]], front: [['orbit', 24, 6]] },
 };
+// single leftover pixels beside the painting
+const STRAY = { frost: { front: [[17, 41]] }, ranger: { front: [[16, 31]] }, grove: { front: [[15, 31]] }, wolf: { front: [[16, 41]] } };
 const setOf = key => { const t = key && ARMOR[key]?.tier; return SETS.includes(t) ? t : 'bare'; };
 const layerCache = new Map(), heroCache = new Map();
 function layers(set, v, crystal) { // one set, one view -> head, body, left and right boot
@@ -59,6 +61,7 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
   if (layerCache.has(key)) return layerCache.get(key);
   const i = SETS.indexOf(set), ox = (i % 4) * 144 + VIEWS.indexOf(v) * C, oy = Math.floor(i / 4) * C;
   let pic = cut(KA.knight, ox, oy, C, C);
+  for (const [x, y] of STRAY[set]?.[v] || []) pic.getContext('2d').clearRect(x, y, 1, 1);
   if (DYED.has(set)) pic = dye(pic, ramp(crystal), blue);
   const part = f => { const o = canvas(C, C); f(o.getContext('2d')); return o; };
   const rect = (x, r) => x.drawImage(pic, ...r, ...r), sp = SPECIAL[set]?.[v] || [];
@@ -94,12 +97,33 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
   }
   layerCache.set(key, L); return L;
 }
-// The colors of a set's sleeve and hand, picked from its own painted arm.
-function armColors(L) {
-  const get = (x, y, w, h, dim) => { const d = L.torso.getContext('2d').getImageData(x, y, w, h).data, P = []; for (let i = 0; i < d.length; i += 4) { const l = d[i] + d[i + 1] + d[i + 2]; if (d[i + 3] && l > dim) P.push([l, d[i], d[i + 1], d[i + 2]]); } P.sort((a, b) => a[0] - b[0]); return P; };
-  const css = p => `rgb(${p.slice(1).map(Math.round).join(',')})`, A = get(16, 29, 4, 5, 70), H = get(16, 33, 4, 4, 90), at = (P, k) => P[Math.floor((P.length - 1) * k)];
-  if (!A.length) return { mid: '#4a4458', light: '#6b6480', dark: '#2e2a3c', hand: '#5e4636', handHi: '#8a6a50' };
-  return { mid: css(at(A, 0.5)), light: css(at(A, 0.9)), dark: css(at(A, 0.1)), hand: H.length ? css(at(H, 0.45)) : '#5e4636', handHi: H.length ? css(at(H, 0.95)) : '#8a6a50' };
+// The sleeve of every chest piece, in the colors of its own painting, each from light to dark: shoulder pad, sleeve, cuff, hand.
+const SLEEVES = {
+  bare: '6b625f 595251 3d3537 / 6b625f 4f4849 332b2d / 5c4a44 473c3c 282226 / b07a52 7a4c34',
+  light: '8a6248 573d32 3d2c28 / 817873 584f4f 3d2c28 / 8a6248 573d32 342421 / 9a6e50 5e4030',
+  medium: 'c0c7cc 94989c 5c5b5c / a8abad 74777a 474443 / c0c7cc 626468 353536 / 8a5540 643d2e',
+  heavy: 'fefdfc bfced9 6f7f94 / b0c1cf 8799ad 4c5364 / e2e9ed 92a7b9 515a6e / 8799ad 515a6e',
+  arcane: '5a3a80 40275c 2f1d43 / 54357a 40275c 261737 / d99a5c ba7a47 8a5833 / a0663a 633c2b',
+  lunar: 'fbfbfb d7e7ee 8ca6c0 / a6c3d7 7794b0 45526f / e2f1f5 a6c3d7 5b6786 / a6c3d7 586275',
+  ranger: '5f664f 4d5341 2a2c28 / 5f664f 454a3a 2a2c28 / 8a5a3c 623c28 3d241b / 764a30 4f2f21',
+  gladiator: 'b1875a 775335 4a3322 / b1875a 87603c 4a3322 / 9d734b 60432c 2a1c15 / 9d734b 60432c',
+  shadow: '4f3a6e 3f2c57 2b2733 / 4a4358 332f3c 211e28 / 6a3a9c 4a2f70 2b2733 / d4af9a 8f7264',
+  frost: 'fbfcfb 78caf1 128ee8 / 79abd1 4c769f 2b4062 / c1f6fb 78caf1 375f8d / 9fe6f7 4792ca',
+  fire: 'edbd6f a12f35 671b20 / a12f35 7d2329 4f151a / edbd6f bc803d 8e572a / 9f4c2f 54241d',
+  storm: 'faeea2 e6ad2f b37219 / 8292aa 576274 303441 / f3c747 e6ad2f 6f4f25 / 8292aa 4c5567',
+  wolf: 'bebebd 939392 4b4a4a / 8a8988 5c5b5a 333131 / d0cdc9 acacac 676666 / be9379 6e5245',
+  stag: '799a51 536241 343b2a / 647b43 49553a 2b3123 / 799a51 536241 3e4832 / 939585 5c624c',
+  grove: '6d7440 5c6233 38361f / 8d663d 604027 3f2a1b / 5c6233 494128 352b1a / 8d663d 553823',
+  plague: '717271 4f4e4d 282827 / 6a6968 454443 2a2928 / 8c8a89 5a5856 343232 / 5c566a 3a3442',
+  void: '706ba5 4e4d7d 2e2e4c / 5a5890 3a3665 25243e / 9a4fd0 5a1c89 2e2e4c / 706ba5 3b3d5d',
+  bone: 'f9f5ee d7c7b4 7b6759 / b09c8a 7b6759 3f302c / f9f5ee d7c7b4 7b6759 / 937e6e 5e4c43',
+  ronin: 'deac5e b73833 891f25 / 565c7a 373b4e 262738 / cb6743 b73833 63151d / 565c7a 373b4e',
+  diver: 'e2ca99 a28a5f 635239 / a28a5f 786342 3d2f20 / c4a878 8e7753 564229 / 93918b 5f5c59',
+};
+const sleeves = new Map();
+function armColors(set) {
+  if (!sleeves.has(set)) { const [pad, up, cuff, hand] = SLEEVES[set].split(' / ').map(s => s.split(' ').map(h => '#' + h)); sleeves.set(set, { pad, up, cuff, hand: hand[1], handHi: hand[0] }); }
+  return sleeves.get(set);
 }
 // The scarf's wrap round the neck: a clean, outlined band that every helmet sits down into, whatever is worn below it.
 const WRAP = { front: [18, 29], side: [17, 28], back: [18, 29] };
@@ -128,8 +152,7 @@ export function paintedHero(crystal, helm, chest, boots) {
     out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
   }
-  out.arm = armColors(layers(setOf(chest), 'front', crystal)); if (setOf(chest) === 'bare') Object.assign(out.arm, { hand: '#7a4c34', handHi: '#b07a52' }); // plain leather gloves
-  if (setOf(chest) === 'plague') Object.assign(out.arm, { hand: '#3a3442', handHi: '#5c566a' }); // (not the green of its vials)
+  out.arm = armColors(setOf(chest));
   if (heroCache.size > 60) heroCache.clear();
   heroCache.set(key, out); return out;
 }

@@ -948,21 +948,32 @@ export class Player {
     return { ang: this.fwd(-0.5), hx: mainX, hy: handY, hang: up };
   }
 
-  // An arm from the shoulder to a hand at (hx, hy), in the colors of your chest piece. side 1 = the arm in front, -1 = the other one.
+  // An arm from the shoulder to a hand at (hx, hy): sleeve, elbow, cuff and hand, in the colors of your chest piece.
+  // side 1 = the shoulder you face with (from the side: the far one), -1 = the other one (from the side: the near one).
+  // Both arms are equally long. A hand that's further away than that brings the shoulder with it, as if you lean in.
   drawArm(ctx, hx, hy, side = 1) {
     if (this.armLog) { this.armLog[side > 0 ? 'main' : 'off'] = true; return; } // (only asking which arms will be drawn)
     const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy);
-    const flat = Math.abs(Math.sin(this.lookAng)) <= 0.6 && Math.sin(this.lookAng) >= -0.45, bob = this.bob();
-    const sx = Math.round(this.x + this.face * (flat ? (side > 0 ? 3 : -3) : side * 5)), sy = Math.round(this.y - 12 + bob);
+    const f = this.face, flat = this.flatView(), X = this.x, Y = this.y + this.bob(), BONE = 6;
+    let sx = X + f * (flat ? (side > 0 ? 3 : -3) : side * 6), sy = Y - 12;
     hx = Math.round(hx); hy = Math.round(hy);
-    const n = Math.max(1, Math.ceil(Math.hypot(hx - sx, hy - sy))), P = [];
-    for (let i = 0; i <= n; i++) P.push([Math.round(sx + (hx - sx) * i / n), Math.round(sy + (hy - sy) * i / n)]);
-    ctx.fillStyle = OUT; for (const [x, y] of P) { ctx.fillRect(x - 2, y - 1, 4, 2); ctx.fillRect(x - 1, y - 2, 2, 4); }
-    ctx.fillStyle = A.dark; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 2);
-    ctx.fillStyle = A.mid; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 1);
-    ctx.fillStyle = A.light; ctx.fillRect(P[0][0] - 1, P[0][1] - 1, 2, 1);
+    let d = Math.hypot(hx - sx, hy - sy);
+    if (d > BONE * 2) { const k = Math.min(3, d - BONE * 2) / d; sx += (hx - sx) * k; sy += (hy - sy) * k * 0.5; d = Math.hypot(hx - sx, hy - sy); }
+    sx = Math.round(sx); sy = Math.round(sy);
+    // the elbow hangs down, or out to the side it's on when the hand is right below the shoulder
+    const bend = Math.min(3.5, Math.sqrt(Math.max(0, BONE * BONE - d * d / 4))), ux = (hx - sx) / (d || 1), uy = (hy - sy) / (d || 1), out = f * (side > 0 && !flat ? 1 : -1);
+    const s = ux + 0.6 * out * -uy >= 0 ? 1 : -1, ex = Math.round((sx + hx) / 2 - uy * bend * s), ey = Math.round((sy + hy) / 2 + ux * bend * s);
+    const P = [], line = (x0, y0, x1, y1, C) => { const n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0)), tall = Math.abs(y1 - y0) > Math.abs(x1 - x0); for (let i = 0; i <= n; i++) P.push([Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), i > n * 0.45 && C[1] ? C[1] : C[0], tall]); };
+    line(sx, sy, ex, ey, [A.up]); line(ex, ey, hx, hy, [A.up, A.cuff]);
+    ctx.fillStyle = OUT; for (const [x, y] of P) { ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5); }
+    for (const [x, y, c, tall] of P) for (const k of [2, 0, 1]) { ctx.fillStyle = c[k]; if (tall) ctx.fillRect(x - 1 + k, y, 1, 1); else ctx.fillRect(x, y - 1 + k, 1, 1); }
+    if (flat && side < 0) { // (from the side the painted shoulder went with the painted arm)
+      ctx.fillStyle = OUT; ctx.fillRect(sx - 3, sy - 2, 7, 4); ctx.fillRect(sx - 2, sy - 3, 5, 6);
+      ctx.fillStyle = A.pad[1]; ctx.fillRect(sx - 2, sy - 2, 5, 4); ctx.fillStyle = A.pad[2]; ctx.fillRect(sx - 2, sy + 1, 5, 1); ctx.fillRect(sx + (f > 0 ? -2 : 2), sy - 1, 1, 3); ctx.fillStyle = A.pad[0]; ctx.fillRect(sx - 1, sy - 2, 3, 1);
+    }
     this.drawHand(ctx, hx, hy);
   }
+  flatView() { const s = Math.sin(this.lookAng); return s <= 0.6 && s >= -0.45; } // seen from the side
   drawHand(ctx, hx, hy) {
     if (this.armLog) return;
     const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy); hx = Math.round(hx); hy = Math.round(hy);
@@ -970,12 +981,28 @@ export class Player {
     ctx.fillStyle = A.hand; ctx.fillRect(hx - 1, hy - 1, 3, 3);
     ctx.fillStyle = A.handHi; ctx.fillRect(hx - 1, hy - 1, 2, 1);
   }
-  // The arm that reaches (hx, hy) without crossing your chest: the one on that side. Seen from the side, your near arm is part of
+  // Which shoulder a hand at (hx, hy) belongs to, so no arm crosses your chest. Seen from the side, your near arm is part of
   // the painting, so a hand close to where it hangs only needs the hand.
-  reach(ctx, hx, hy, side) {
-    const s = Math.sin(this.lookAng), flat = s <= 0.6 && s >= -0.45, dx = (hx - this.x) * this.face, a = this.action, held = a && a.kind === 'charge';
-    if (flat && dx < -1) { if (Math.hypot(dx + 5, hy - this.y + 7) < 4.5) this.drawHand(ctx, hx, hy); else this.drawArm(ctx, hx, hy, -1); return; }
-    this.drawArm(ctx, hx, hy, held && dx < -1 ? -1 : held && dx > 1 ? 1 : side);
+  armTo(hx, hy, side) {
+    const dx = (hx - this.x) * this.face, a = this.action, held = a && a.kind === 'charge';
+    if (this.flatView() && dx < -1) return { hx, hy, side: -1, only: Math.hypot(dx + 5, hy - this.y + 7) < 4.5 };
+    return { hx, hy, side: held && dx < -1 ? -1 : held && dx > 1 ? 1 : side };
+  }
+  // The arms holding a weapon: [{ hx, hy, side, only (just the hand), under (reaches round behind your body) }].
+  armsOf(w, pose, hand) {
+    const side = hand === 'off' ? -1 : 1, c = Math.cos(pose.ang), s = Math.sin(pose.ang), a = this.action, flat = this.flatView();
+    if (pose.hang) return [];
+    if (w.base === 'gauntlets') return [this.armTo(pose.hx - c * 4, pose.hy - s * 4, side)];
+    const drawing = w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge');
+    let far = null; // the other hand: on the string, or somewhere else on the handle
+    if (drawing) { const pull = (this.wScale || 1) * (1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max))); far = [pose.hx - c * pull, pose.hy - s * pull]; }
+    else if (w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) { const g = w.base === 'spear' ? -8 : 5; far = [pose.hx + c * g, pose.hy + s * g]; } // (a spear: further back, so a jab is still in reach)
+    if (!far) return [this.armTo(pose.hx, pose.hy, side)];
+    const near = [pose.hx, pose.hy], X = p => (p[0] - this.x) * this.face;
+    // each hand gets the shoulder on its own side; one that still has to cross goes behind your chest
+    const [r, l] = X(near) >= X(far) ? [near, far] : [far, near];
+    if (flat) return [{ hx: r[0], hy: r[1], side: 1, under: true }, { hx: l[0], hy: l[1], side: -1 }]; // from the side your near arm lies over the far one
+    return [{ hx: l[0], hy: l[1], side: -1, under: X(l) > 2 }, { hx: r[0], hy: r[1], side: 1, under: X(r) < -2 }];
   }
 
   drawGlove(ctx, x, y) {
@@ -1066,15 +1093,10 @@ export class Player {
     }
   }
 
-  // The hands holding it. (While it just hangs at your side, the painted arm is already there.)
-  drawHold(ctx, w, pose, hand) {
-    if (w.base === 'gauntlets') { if (!pose.hang) this.reach(ctx, pose.hx - Math.cos(pose.ang) * 4, pose.hy - Math.sin(pose.ang) * 4, hand === 'off' ? -1 : 1); return; }
-    if (pose.hang) return;
-    const c = Math.cos(pose.ang), s = Math.sin(pose.ang);
-    if (w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) this.drawArm(ctx, pose.hx + c * 5, pose.hy + s * 5, -1);
-    const a = this.action;
-    if (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge')) { const pull = (this.wScale || 1) * (1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max))); this.drawArm(ctx, pose.hx - c * pull, pose.hy - s * pull, -1); }
-    this.reach(ctx, pose.hx, pose.hy, hand === 'off' ? -1 : 1);
+  // The arms holding it. (While it just hangs at your side, the painted arm is already there.) An arm that goes behind your body
+  // is drawn with `under`, before the body; after that only its hand still shows, on the weapon.
+  drawHold(ctx, w, pose, hand, under = false) {
+    for (const q of this.armsOf(w, pose, hand)) { if (under && !q.under) continue; if (!under && (q.only || q.under) && !this.armLog) this.drawHand(ctx, q.hx, q.hy); else if (!q.only) this.drawArm(ctx, q.hx, q.hy, q.side); }
   }
 
   drawWeapon(ctx, w, pose, hand) {
@@ -1137,7 +1159,7 @@ export class Player {
       });
       drawTurned(ctx, pic, 2 + Math.round(pull), 1, ang);
     }
-    if (drawing) { // pulling hand on the string
+    if (drawing && !this.armCol) { // pulling hand on the string
       const [hx, hy] = at(-pull, 0.5).map(Math.round);
       ctx.fillStyle = OUT; ctx.fillRect(hx - 2, hy - 2, 4, 4);
       ctx.fillStyle = GLOVE; ctx.fillRect(hx - 1, hy - 1, 2, 2);
@@ -1218,12 +1240,10 @@ export class Player {
       for (const hand of w.dual ? ['off', 'main'] : ['main']) {
         const pose = this.heldPose(w, hand);
         const behind = !!pose.behind || (back && idleItem(hand) && (w.base !== 'bow' || pose.rest));
-        if (pose.whirl || !pose.hang) this.busyArm[hand] = true;
-        if ((w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) || (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge'))) this.busyArm.off = true;
         // carried: the weapon goes behind your body, so no handle lies across your chest. Seen from the side, the arm holding it is your far one.
-        if (!w.dual && a && a.kind === 'charge' && (back || front) && (pose.hx - this.x) * this.face < -1) { this.busyArm.main = false; this.busyArm.off = true; } // held back on the other side: that arm holds it
         const glove = w.base === 'gauntlets', drawn = !glove && w.base !== 'spear' && w.base !== 'bow' && a && a.kind === 'charge'; // (drawn back, ready to swing: the same)
         const parts = [{ behind: behind || !!pose.split || pose.carried || drawn, draw: () => this.drawWeapon(ctx, w, pose, hand) }];
+        if (!pose.whirl && this.armsOf(w, pose, hand).some(q => q.under)) parts.unshift({ behind: true, draw: () => this.drawHold(ctx, w, pose, hand, true) });
         if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
         if (pose.hang && !glove && back && accIn('cape')) parts.push({ behind: true, draw: () => this.drawHand(ctx, pose.hx, pose.hy) }); // (the cape covers the painted hand)
         if (back && a && (a.kind === 'charge' || a.kind === 'load' || !idleItem(hand)) && !pose.whirl) for (const q of parts) q.behind = q.deep = true; // attacking away from the camera: your head and body (and cape) are nearer than your arms
@@ -1231,7 +1251,7 @@ export class Player {
         held.push(...(glove ? parts.reverse() : parts)); // (a gauntlet goes over the arm)
       }
     }
-    if (!back && !front && painted) { // seen from the side, which painted arms to leave out: exactly the ones about to be drawn
+    if (painted) { // which painted arms to leave out: exactly the ones about to be drawn
       const log = this.armLog = { main: false, off: false };
       if (w.base === 'shield') log.main = this.busyArm.main;
       else if (held.length) for (const hand of w.dual ? ['off', 'main'] : ['main']) { const pose = this.heldPose(w, hand); if (pose.whirl) log.main = true; else this.drawHold(ctx, w, pose, hand); }

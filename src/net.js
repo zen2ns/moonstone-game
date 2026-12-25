@@ -538,7 +538,7 @@ export function hostNetTick(dt) {
   const L = G.level, things = L ? L.things.filter(t => !STATIC_THINGS.has(t.kind)) : [];
   // small tables (doors, traps...): sent only when something in them changed
   const tables = {
-    rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0]) : [],
+    rm: L ? L.rooms.map(m => [m.cleared ? 1 : 0, m.active ? 1 : 0, m.locked ? 1 : 0, m.seen ? 1 : 0, m.visited ? 1 : 0, m.wave || 0, m.waves ? m.waves.length : 0, m.queue?.length || 0]) : [],
     tr: L ? L.traps.map(t => t.state === 'up' ? 2 : t.state === 'warn' ? 1 : 0) : [],
     hz: L ? { sh: L.shooters.map(s => s.state === 'aim' ? 1 : 0), da: L.darts.map(d => [Math.round(d.x), Math.round(d.y), d.vx]), fa: L.falls.map(f => [f.x, f.y, f.t, f.fall, f.done ? 1 : 0]), hx: packHx(L) } : null,
     sw: L?.secretWall?.broken ? 1 : 0,
@@ -645,7 +645,7 @@ function applySnap(s) {
   G.forge = th.find(t => t.kind === 'forge') || null;
   s.rm?.forEach((r, i) => {
     const m = L.rooms[i]; if (!m) return;
-    m.cleared = !!r[0]; m.active = !!r[1]; m.seen = !!r[3]; m.visited = !!r[4]; m.wave = r[5]; m.waves = { length: r[6] };
+    m.cleared = !!r[0]; m.active = !!r[1]; m.seen = !!r[3]; m.visited = !!r[4]; m.wave = r[5]; m.waves = { length: r[6] }; m.queue = { length: r[7] || 0 };
     const d = m.doors[0], shut = d ? L.locked.has(d.ty * L.cols + d.tx) : !!m.locked; // (look at the real door, not just the flag)
     if (!!r[2] !== shut) NET.lockRoom && NET.lockRoom(m, !!r[2]);
   });

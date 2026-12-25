@@ -697,7 +697,7 @@ function updateHUD() {
   const c = CRYSTALS[G.crystal];
   label('roominfo', G.depth ? `${{ crypt: 'CRYPT', hollows: 'HOLLOWS', gloam: 'GLOAMWOOD' }[dungeon().key]} ${G.depth}/${FLOORS}` : 'WORKSHOP');
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
-  label('waveinfo', !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
+  label('waveinfo', !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length + (act.queue?.length || 0)} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : ''));
   if (!hudPics && item('coin0') && S['drop_' + SHARD]) { hudPics = [item('coin0'), S['drop_' + SHARD]].map(im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return `<img src="${c.toDataURL()}" style="width:calc(var(--s) * ${im.width}px)" alt="">`; }); document.documentElement.style.setProperty('--slot', `url(${slotURL()})`); } // (the very coin and shard you pick up)
   const [coin, gem] = hudPics || ['', ''];
