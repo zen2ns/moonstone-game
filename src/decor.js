@@ -53,7 +53,7 @@ const AGES = [null, ['#0d0b18', 0.16], ['#23402a', 0.14], ['#0d0b18', 0.07], ['#
 const aged = (n, t) => { const a = AGES[Math.floor(hash(t.x, t.y, 9) * AGES.length)]; return a ? dulled(n, a[0], a[1]) : PIC[n]; };
 
 const DRAW = {
-  pillar(ctx, t, x, y, s) { x += Math.round(hash(x, y, 5) * 4 - 2); tall(ctx, aged('pillar' + s, t), x, y + 2 - Math.round(hash(x, y, 6) * 2), odd(t)); },
+  pillar(ctx, t, x, y, s) { if (t.join && !s) { tall(ctx, PIC.pillar, x, y + 2, odd(t)); return; } x += Math.round(hash(x, y, 5) * 4 - 2); tall(ctx, aged('pillar' + s, t), x, y + 2 - Math.round(hash(x, y, 6) * 2), odd(t)); },
   bigpillar(ctx, t, x, y, s) { tall(ctx, aged('bigpillar' + s, t), x, y + 2, odd(t)); },
   tomb(ctx, t, x, y, s) { put1(ctx, aged('tomb' + s, t), x + Math.round(hash(x, y, 5) * 2 - 1), y + 1 - Math.round(hash(x, y, 6) * 2), odd(t)); },
   statue(ctx, t, x, y, s) { tall(ctx, aged('statue' + s, t), x, y + 1, odd(t)); if (s) glow(ctx, x, y - (s === 'H' ? 24 : 22), 8, '#7fe8ff', 0.14); },

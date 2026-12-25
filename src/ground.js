@@ -20,7 +20,7 @@ const BOX = {
   statue: t => { const x = Math.floor(t.x / TILE), y = Math.floor(t.y / TILE); return [x, x, y, y]; },
 };
 export function settle(m, L, r, things, okTile, start) {
-  const obs = things.filter(t => BOX[t.kind]).map(t => ({ k: t.kind, b: BOX[t.kind](t), n: 0 })); if (!obs.length) return;
+  const obs = things.filter(t => BOX[t.kind]).map(t => ({ t, k: t.kind, b: BOX[t.kind](t), n: 0 })); if (!obs.length) return;
   const W = m.w, H = m.h, id = (x, y) => (y - m.ty0) * W + x - m.tx0, inside = (x, y) => x >= m.tx0 && x <= m.tx1 && y >= m.ty0 && y <= m.ty1;
   const isFloor = (x, y) => tileAt(x, y) === T.FLOOR;
   const reach = () => { // how many tiles you can walk to
@@ -36,7 +36,7 @@ export function settle(m, L, r, things, okTile, start) {
     const tight = run.some(([x, y]) => DIR4.some(([a, b]) => isFloor(x + a, y + b) && !isFloor(x + 2 * a, y + 2 * b))), now = tight ? 0 : reach();
     if (tight || now !== open - run.length) { for (const [x, y] of run) L.tiles[y * L.cols + x] = T.FLOOR; return false; }
     open = now; left -= run.length;
-    for (const [x, y] of run) L.things.push({ kind: 'low', v, tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() });
+    for (const [x, y] of run) L.things.push({ kind: 'low', v, tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 2.2, seed: r() }); // (a hair behind the pillars it runs into)
     return true;
   };
   const span = (a, b) => { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; };
@@ -47,11 +47,11 @@ export function settle(m, L, r, things, okTile, start) {
     if (row >= Math.max(ay0, by0) && gx >= 0 && gx <= 3) run = span(ax1 + 1, bx0 - 1).map(x => [x, row]);
     if (!run || a.n > 1 || b.n > 1 || (run.length && obs.some(o => o !== a && o !== b && o.k !== 'tomb' && run.some(([x, y]) => x >= o.b[0] - 1 && x <= o.b[1] + 1 && y >= o.b[2] - 2 && y <= o.b[3] + 1)))) continue; // (never behind or against a third one)
     if (!run.length) { a.n++; b.n++; continue; } // (already side by side)
-    if (r() < 0.66 && put(run, v)) { a.n++; b.n++; }
+    if (r() < 0.66 && put(run, v)) { a.n++; b.n++; if (v === 'wall') a.t.join = b.t.join = 1; }
   }
   for (const o of obs) if (!o.n && o.k !== 'statue' && r() < 0.5) { // on its own: a piece of wall trails off to one side
     const [x0, x1, , y1] = o.b, s = r() < 0.5 ? 1 : -1, v = o.k === 'tomb' ? 'grave' : 'wall', n = o.k === 'tomb' || r() < 0.5 ? 1 : 2;
-    for (const [d, k] of [[s, n], [-s, n], [s, 1], [-s, 1]]) if (put(span(1, k).map(i => [d > 0 ? x1 + i : x0 - i, y1]), v)) break;
+    for (const [d, k] of [[s, n], [-s, n], [s, 1], [-s, 1]]) if (put(span(1, k).map(i => [d > 0 ? x1 + i : x0 - i, y1]), v)) { if (v === 'wall') o.t.join = 1; break; }
   }
 }
 
@@ -93,8 +93,54 @@ function tinted(n, col, a) { // recolored by brightness, so dark outlines stay d
   for (let i = 0; i < d.length; i += 4) { const v = (d[i] + d[i + 1] + d[i + 2]) / 400; for (let j = 0; j < 3; j++) d[i + j] = Math.min(255, d[i + j] * (1 - a) + C[j] * v * a); }
   x.putImageData(D, 0, 0); return tints[k] = c;
 }
+// The crypt's walls: carved from the same stone as the pillars and running right into them (assets/art/walls.png: a whole
+// panel with a moon on top, one that has crumbled away on its right below it, and
+// under those the roots that grow from tree to tree in the Gloamwood; 128 x 32 each).
+const walls = new Image(); walls.src = 'assets/art/walls.png';
+const built = {}, runs = { L: null, n: 0, at: null };
+function wallAt(tx, ty) { // the stretch of wall this tile is part of: { x0, n, l, r } (l, r: what it runs into. 1 pillar, 2 something lower, 3 big pillar, 0 nothing)
+  const L = G.level;
+  if (runs.L !== L || runs.n !== L.things.length) {
+    const W = new Set(), P = new Map(), at = new Map(); runs.L = L; runs.n = L.things.length; runs.at = at;
+    for (const t of L.things) if (t.kind === 'low' && t.v !== 'grave') W.add(t.tx + ',' + t.ty); else if (t.kind === 'pillar' || t.kind === 'bigpillar') { const [a, b, c, d] = BOX[t.kind](t); for (let x = a; x <= b; x++) for (let y = c; y <= d; y++) P.set(x + ',' + y, t.kind === 'pillar' ? 1 : 3); }
+    const end = (x, y) => P.has(x + ',' + y) ? P.get(x + ',' + y) : low(x, y) ? 2 : 0;
+    for (const k of W) { const [x, y] = k.split(',').map(Number); if (W.has((x - 1) + ',' + y)) continue; let n = 1; while (W.has((x + n) + ',' + y)) n++; const q = { x0: x, n, l: end(x - 1, y), r: end(x + n, y) }; for (let i = 0; i < n; i++) at.set((x + i) + ',' + y, q); }
+  }
+  return runs.at.get(tx + ',' + ty);
+}
+const LAP = 5; // how far it reaches in behind what it joins
+function rootArt({ n, l, r }) {
+  const key = 'r' + n + ',' + (l ? 1 : 0) + (r ? 1 : 0); if (built[key]) return built[key];
+  const w = n * 16, c = document.createElement('canvas'); c.width = w + 16; c.height = 32; const x = c.getContext('2d'), cut = (a, m, to) => x.drawImage(walls, a, 64, m, 32, 8 + to, 0, m, 32);
+  if (l && r) { const h = Math.min(28, w / 2 + 4); for (let X = h - 4; X < w + 4 - h; X += 16) cut(56, Math.min(16, w + 4 - h - X), X); cut(36, h, -4); cut(92 - h, h, w + 4 - h); }
+  else { if (r) { x.translate(w + 16, 0); x.scale(-1, 1); } const t = w + 6 - 18; cut(36, t + 4, -4); cut(99, 18, t); } // (thins out where nothing holds it)
+  return built[key] = c;
+}
+function wallArt({ n, l, r }) { // a picture n tiles wide, with 8 pixels to spare on both sides
+  const key = n + ',' + l + r; if (built[key]) return built[key];
+  const w = n * 16, c = document.createElement('canvas'); c.width = w + 16; c.height = 32; const x = c.getContext('2d');
+  const cut = (row, a, m, to) => { if (m > 0) x.drawImage(walls, a, row * 32, m, 32, 8 + to, 0, m, 32); }, post = (to, m) => { for (let i = 0; i < m; i++) cut(0, 83 + (i & 1), 1, to + i); };
+  const whole = (from, to) => { // panels filling this much, with a post between and at each end
+    const N = Math.max(1, Math.round((to - from) / 48));
+    for (let i = 0; i < N; i++) {
+      const a = Math.round(from + (to - from) * i / N), b = Math.round(from + (to - from) * (i + 1) / N), W = b - a; post(a, W);
+      if (W >= 40) cut(0, 45, 38, a + (W - 38 >> 1)); else if (W >= 30) { const o = a + (W - 30 >> 1); cut(0, 45, 9, o); cut(0, 57, 13, o + 9); cut(0, 75, 8, o + 22); } else { const h = W >> 1; cut(0, 45, h, a); cut(0, 83 - (W - h), W - h, a + h); }
+    }
+  };
+  const broken = () => { const tail = Math.min(24, w + 6), T = w + 6 - tail; cut(1, 45, T, 0); cut(1, 99 - tail, tail, T); };
+  if (l && r) whole(0, w); else if (l) broken(); else if (r) { x.translate(w + 16, 0); x.scale(-1, 1); broken(); x.setTransform(1, 0, 0, 1, 0, 0); } else { cut(1, 99 - Math.min(54, w + 6), Math.min(54, w + 6), 0); }
+  if (l) { post(-LAP, LAP); if (l === 2) { x.fillStyle = OUT; x.fillRect(8 - LAP, 3, 1, 27); } }
+  if (r) { post(w, LAP); if (r === 2) { x.fillStyle = OUT; x.fillRect(8 + w + LAP - 1, 3, 1, 27); } }
+  if (l === 3 || r === 3) { x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.3; x.fillStyle = '#3c4a8c'; x.fillRect(0, 0, c.width, 32); } // (the big moon pillars are of bluer stone)
+  return built[key] = c;
+}
 export function drawLow(ctx, t) {
-  const tex = G.level?.theme?.tex, x = t.tx * TILE, y = (t.ty + 1) * TILE, h = n => hash(t.tx, t.ty, 40 + n);
+  const tex = G.level?.theme?.tex;
+  if ((tex === 'crypt' || tex === 'gloam') && t.v !== 'grave' && walls.naturalWidth) {
+    const q = wallAt(t.tx, t.ty);
+    if (q && (q.l || q.r)) { const im = (tex === 'gloam' ? rootArt : wallArt)(q), i = t.tx - q.x0, a = i ? 8 + i * 16 : 0, b = i === q.n - 1 ? im.width : 24 + i * 16; ctx.drawImage(im, a, 0, b - a, 32, q.x0 * TILE - 8 + a, (t.ty + 1) * TILE - 30, b - a, 32); return; }
+  }
+  const x = t.tx * TILE, y = (t.ty + 1) * TILE, h = n => hash(t.tx, t.ty, 40 + n);
   const put = (im, X, Y, s, flip) => { const w = Math.round(im.width * s), H = Math.round(im.height * s); ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(X), Math.round(Y)); if (flip) ctx.scale(-1, 1); ctx.drawImage(im, -Math.round(w / 2), -H, w, H); ctx.restore(); };
   const solid = (a, b) => low(t.tx + a, t.ty + b), upright = tex === 'crypt' && t.v !== 'grave' && !solid(-1, 0) && !solid(1, 0); // (a wall that ran up and down has fallen into a heap)
   if (GROW[tex] && (tex !== 'crypt' || upright)) { // three or four growths that run into the next tile's, back to front
