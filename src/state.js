@@ -1,6 +1,6 @@
 // Shared game state, constants and small math helpers.
 
-export let W = 480, H = 270; // how much of the world you see, in game pixels: at least this, a little more when the window has room for it (main.js, resize)
+export let W = 480, H = 270; // how much of the world you see, in game pixels: about this, whatever fills the window (main.js, resize)
 export function setView(w, h) { W = w; H = h; }
 export const TAU = Math.PI * 2;
 
