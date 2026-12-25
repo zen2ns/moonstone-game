@@ -874,6 +874,7 @@ export class Player {
   heldPose(w, slot) { // hands that rest by your side belong to the painting; hands in a swing are where the swing really is
     this.atRest = false; const o = this.weaponPose(w, slot);
     if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
+    const a = this.action; o.carried = this.atRest && !(a && (a.kind === 'charge' || a.kind === 'load')) && (w.base !== 'bow' || !!o.rest); // just carrying it
     return o;
   }
   // Holding the button down: the weapon swings back and is held there, low enough to keep the face clear.
@@ -886,13 +887,13 @@ export class Player {
       return { ang: this.fwd(a0 + (ang - a0) * e), hx: this.x + f * (x0 + (dx - x0) * e) + jit, hy: this.y - 8 + (dy + 8) * e, ...more };
     };
     const tilt = Math.max(-0.5, Math.min(0.5, s * 0.6)); // which way fists and discs lean toward your aim
-    if (w.base === 'spear') return { ang: this.aim, hx: this.x + f * (4 - 7 * e - 3 * k + 17 * side) + jit, hy: this.y - 7 + side * 2, behind: up };
+    if (w.base === 'spear') return { ang: this.aim, hx: this.x + f * (4 - 7 * e - 3 * k + 17 * side) + jit, hy: this.y - 7 + side * 2, behind: up, one: turned };
     if (w.base === 'gauntlets') return off ? at(tilt, 9, -9, { behind: up }) : at(tilt, -7 - 2 * k, -7, { behind: up }); // one fist guards, the other is cocked back
     if (w.base === 'glaive') return at(tilt, -9 - 2 * k, -6, { behind: up });
     if (w.dual) return turned ? at(off ? Math.PI - 0.95 : 0.95, off ? -8 : 8, -7, { behind: up, flip: f < 0 }) : off ? at(Math.PI + 0.3, -7 - k, -10, { flip: f < 0 }) : at(Math.PI - 0.25, -5 - k, -6, { flip: f < 0 });
-    if (w.base === 'hammer') { const o = at(-2.05 - 0.45 * k, 3 - 3 * k, -10, { split: true }); o.ang = this.fwd(-1.5 - (0.55 + 0.45 * k) * e); return o; } // over the shoulder, ready to come down
+    if (w.base === 'hammer') { const o = at(-2.05 - 0.45 * k, 7 - k, -9, { split: true, one: true }); o.ang = this.fwd(-1.5 - (0.55 + 0.45 * k) * e); return o; } // over the shoulder, ready to come down
     const long = w.base === 'greatsword' || w.base === 'scythe';
-    return at(Math.PI - (long ? 0.3 : 0.4) + 0.2 * k, (long ? -3 : -4) - 2 * k, -8, { flip: f < 0 });
+    return at(Math.PI - (long ? 0.3 : 0.4) + 0.2 * k, -6 - k, -7, { flip: f < 0, one: true });
   }
   weaponPose(w, slot) {
     const f = this.face, bob = this.bob(), a = this.action;
@@ -929,9 +930,10 @@ export class Player {
     if (w.hands === 2 && !w.dual) {
       if (w.base === 'spear' || w.base === 'scythe') return { ang: this.fwd(-1.38), hx: this.x + f * (flat ? 11 : 10), hy: handY - 1, one: true, hang: up, flip: f < 0 }; // stood upright beside you
       if (up) return { ang: this.fwd(-1.05), hx: mainX, hy: handY, one: true, hang: true };
-      return { ang: this.fwd(-2.3), hx: this.x + f * 6, hy: handY - 1, split: true }; // resting on the shoulder: behind the head, hands in front
+      return { ang: this.fwd(-2.3), hx: this.x + f * 6, hy: handY - 1, one: true }; // resting on the shoulder, held in one hand
     }
     if (w.base === 'flail') return { ang: this.fwd(1.2), hx: mainX, hy: handY - 1, hang: up };
+    if (w.base === 'gauntlets') return { ang: this.fwd(slot === 'off' ? Math.PI - 0.35 : 0.35), hx: slot === 'off' ? offX : mainX, hy: handY, hang: true }; // worn on the painted hands
     if (slot === 'off') return { ang: this.fwd(w.dual ? Math.PI - 0.35 : 0.85), hx: offX, hy: handY, hang: true };
     if (w.dual) return { ang: this.fwd(0.35), hx: mainX, hy: handY, hang: up };
     return { ang: this.fwd(-0.5), hx: mainX, hy: handY, hang: up };
@@ -949,9 +951,20 @@ export class Player {
     ctx.fillStyle = A.dark; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 2);
     ctx.fillStyle = A.mid; for (const [x, y] of P) ctx.fillRect(x - 1, y - 1, 2, 1);
     ctx.fillStyle = A.light; ctx.fillRect(P[0][0] - 1, P[0][1] - 1, 2, 1);
+    this.drawHand(ctx, hx, hy);
+  }
+  drawHand(ctx, hx, hy) {
+    const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy); hx = Math.round(hx); hy = Math.round(hy);
     ctx.fillStyle = OUT; ctx.fillRect(hx - 2, hy - 1, 5, 3); ctx.fillRect(hx - 1, hy - 2, 3, 5);
     ctx.fillStyle = A.hand; ctx.fillRect(hx - 1, hy - 1, 3, 3);
     ctx.fillStyle = A.handHi; ctx.fillRect(hx - 1, hy - 1, 2, 1);
+  }
+  // The arm that reaches (hx, hy) without crossing your chest: the one on that side. Seen from the side, your near arm is part of
+  // the painting, so a hand close to where it hangs only needs the hand.
+  reach(ctx, hx, hy, side) {
+    const s = Math.sin(this.lookAng), flat = s <= 0.6 && s >= -0.45, dx = (hx - this.x) * this.face, a = this.action, held = a && a.kind === 'charge';
+    if (flat && dx < -1) { if (Math.hypot(dx + 5, hy - this.y + 7) < 4.5) this.drawHand(ctx, hx, hy); else this.drawArm(ctx, hx, hy, -1); return; }
+    this.drawArm(ctx, hx, hy, held && dx < -1 ? -1 : held && dx > 1 ? 1 : side);
   }
 
   drawGlove(ctx, x, y) {
@@ -1044,13 +1057,13 @@ export class Player {
 
   // The hands holding it. (While it just hangs at your side, the painted arm is already there.)
   drawHold(ctx, w, pose, hand) {
-    if (w.base === 'gauntlets') { if (!pose.hang) this.drawArm(ctx, pose.hx - Math.cos(pose.ang) * 4, pose.hy - Math.sin(pose.ang) * 4, hand === 'off' ? -1 : 1); return; }
+    if (w.base === 'gauntlets') { if (!pose.hang) this.reach(ctx, pose.hx - Math.cos(pose.ang) * 4, pose.hy - Math.sin(pose.ang) * 4, hand === 'off' ? -1 : 1); return; }
     if (pose.hang) return;
     const c = Math.cos(pose.ang), s = Math.sin(pose.ang);
     if (w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) this.drawArm(ctx, pose.hx + c * 5, pose.hy + s * 5, -1);
     const a = this.action;
     if (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge')) { const pull = (this.wScale || 1) * (1 + 8 * (a.kind === 'load' ? Math.min(1, a.t / a.dur) * 0.7 : Math.min(1, a.t / a.ab.max))); this.drawArm(ctx, pose.hx - c * pull, pose.hy - s * pull, -1); }
-    this.drawArm(ctx, pose.hx, pose.hy, hand === 'off' ? -1 : 1);
+    this.reach(ctx, pose.hx, pose.hy, hand === 'off' ? -1 : 1);
   }
 
   drawWeapon(ctx, w, pose, hand) {
@@ -1195,8 +1208,12 @@ export class Player {
         const behind = !!pose.behind || (back && idleItem(hand) && (w.base !== 'bow' || pose.rest));
         if (pose.whirl || !pose.hang) this.busyArm[hand] = true;
         if ((w.hands === 2 && !w.dual && w.base !== 'bow' && !pose.one) || (w.base === 'bow' && a && (a.kind === 'load' || a.kind === 'charge'))) this.busyArm.off = true;
-        held.push({ behind: behind || !!pose.split, draw: () => this.drawWeapon(ctx, w, pose, hand) });
-        if (!pose.whirl) held.push({ behind, draw: () => this.drawHold(ctx, w, pose, hand) });
+        // carried: the weapon goes behind your body, so no handle lies across your chest. Seen from the side, the arm holding it is your far one.
+        if (!w.dual && a && a.kind === 'charge' && (back || front) && (pose.hx - this.x) * this.face < -1) { this.busyArm.main = false; this.busyArm.off = true; } // held back on the other side: that arm holds it
+        const glove = w.base === 'gauntlets', drawn = !glove && w.base !== 'spear' && w.base !== 'bow' && a && a.kind === 'charge'; // (drawn back, ready to swing: the same)
+        const parts = [{ behind: behind || !!pose.split || pose.carried || drawn, draw: () => this.drawWeapon(ctx, w, pose, hand) }];
+        if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
+        held.push(...(glove ? parts.reverse() : parts)); // (a gauntlet goes over the arm)
       }
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];

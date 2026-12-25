@@ -67,6 +67,7 @@ function layers(set, v, crystal) { // one set, one view -> head, body, left and 
     torso: part(x => { rect(x, [0, NECK, C, HIP - NECK]); mine(x, 't'); }),
     legA: part(x => rect(x, [0, HIP, 24, C - HIP])), legB: part(x => rect(x, [24, HIP, 24, C - HIP])),
   };
+  if (set === 'plague' && v === 'front') { const t = L.torso.getContext('2d'); for (const [from, to] of [[18, 21], [27, 24]]) t.drawImage(pic, from, 27, 3, 7, to, 27, 3, 7); } // the mask's beak hung there: close the coat
   { // the helmet ends where it narrows to the neck: bits of its own collar or shoulders that stick out below that are cut off
     const hx = L.head.getContext('2d'), d = hx.getImageData(0, 0, C, NECK).data; let a = 0, b = C - 1;
     for (let y = NECK - 5; y < NECK; y++) {
@@ -120,6 +121,7 @@ export function paintedHero(crystal, helm, chest, boots) {
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
   }
   out.arm = armColors(layers(setOf(chest), 'front', crystal)); if (setOf(chest) === 'bare') Object.assign(out.arm, { hand: '#7a4c34', handHi: '#b07a52' }); // plain leather gloves
+  if (setOf(chest) === 'plague') Object.assign(out.arm, { hand: '#3a3442', handHi: '#5c566a' }); // (not the green of its vials)
   if (heroCache.size > 60) heroCache.clear();
   heroCache.set(key, out); return out;
 }
@@ -166,24 +168,50 @@ export function paintedAccIcon(type, a) {
 const CW = 64, CH = 56, CAPES = ['cape', 'jag', 'pack', 'potion', 'quiver', 'shell', 'banner', 'gale', 'wyrm', 'seraph'];
 const capeCache = new Map();
 const capeKind = L => { const b = L.back || 'cape'; return b === 'cape' ? (L.jag ? 'jag' : 'cape') : b === 'pack' ? (L.bottles ? 'potion' : 'pack') : b === 'dragon' ? 'wyrm' : b === 'wings' ? (L.big ? 'seraph' : 'gale') : b; };
+function patch(c, ragged) { // see-through spots in the upper part of a cape or pack (armor showed through them) take the color of the cloth below
+  const x = c.getContext('2d'), w = c.width, D = x.getImageData(0, 0, w, c.height), d = D.data, on = (X, Y) => d[(Y * w + X) * 4 + 3] > 200;
+  for (let y = c.height - 2 - (ragged ? 8 : 3); y >= 0; y--) {
+    let l = 0, r = w - 1; while (l < w && !on(l, y)) l++; while (r > l && !on(r, y)) r--;
+    for (let X = l + 1; X < r; X++) if (!on(X, y)) { const from = on(X, y + 1) ? ((y + 1) * w + X) * 4 : (y * w + X - 1) * 4, to = (y * w + X) * 4; for (let k = 0; k < 4; k++) d[to + k] = d[from + k]; }
+  }
+  x.putImageData(D, 0, 0);
+}
 function cape(a, v) {
   const kind = capeKind(a.look), key = [a.look.c1, a.look.c2, kind, v].join('|');
   if (capeCache.has(key)) return capeCache.get(key);
   const i = CAPES.indexOf(kind);
   let p = cut(KA.capes, (i % 2) * 192 + VIEWS.indexOf(v) * CW, Math.floor(i / 2) * CH, CW, CH);
   if (i < 2) p = dye(p, [[0, [8, 6, 12]], [0.12, rgb(a.look.c2).map(x => x * 0.55)], [0.26, rgb(a.look.c2)], [0.4, rgb(a.look.c1)], [0.62, rgb(a.look.c3)]], () => true);
+  if (v === 'back' && i < 6 && kind !== 'quiver') patch(p, kind === 'jag');
   const o = { kind, plain: p, white: fill(p, '#ffffff') }; capeCache.set(key, o); return o;
+}
+const dimmed = p => { const c = canvas(p.width, p.height), x = c.getContext('2d'); x.drawImage(p, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(11,9,16,0.45)'; x.fillRect(0, 0, c.width, c.height); return c; };
+// The part of a cape that lies over your shoulders and holds it on: [first column, last column, first row, last row], on the 48x48 knight.
+const COLLAR = {
+  front: [[14, 15, 29, 31], [16, 17, 28, 31], [18, 19, 28, 30], [20, 27, 28, 29], [28, 29, 28, 30], [30, 31, 28, 31], [32, 33, 29, 31]],
+  side: [[11, 12, 31, 36], [13, 14, 29, 35], [15, 16, 28, 32], [17, 19, 28, 31], [20, 23, 28, 30], [24, 28, 28, 29]],
+};
+const collars = new Map();
+function collar(look, v, flat) {
+  const key = [look.c1, look.c2, look.c3, v, flat].join('|'); if (collars.has(key)) return collars.get(key);
+  const cloth = canvas(C, C), x = cloth.getContext('2d');
+  COLLAR[v].forEach(([a, b, y0, y1], i) => { x.fillStyle = i % 2 ? look.c1 : look.c2; x.fillRect(a, y0, b - a + 1, y1 - y0 + 1); x.fillStyle = look.c2; x.fillRect(a, y1, b - a + 1, 1); x.fillStyle = look.c3; if (i % 2) x.fillRect(a, y0 + 1, 1, 1); });
+  const [px, py] = v === 'front' ? [23, 29] : [26, 29]; x.fillStyle = '#8a5a1a'; x.fillRect(px, py, 2, 2); x.fillStyle = '#ffd34a'; x.fillRect(px, py, 2, 1); // the clasp
+  const o = canvas(C, C), y = o.getContext('2d'), edge = fill(cloth, '#0b0910'); for (const [a, b] of [[-1, 0], [1, 0], [0, 1]]) y.drawImage(edge, a, b); y.drawImage(cloth, 0, 0);
+  const out = flat ? fill(o, flat) : o; collars.set(key, out); return out;
 }
 // Same three moments as drawCape in accessories.js: 'behind' the body, 'over' the back, or 'top' (after the head).
 export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, white, tint }) {
   if (!KA.capes) return false;
   const v = back ? 'back' : front ? 'front' : 'side', c = cape(a, v), cloth = c.kind === 'cape' || c.kind === 'jag', wing = ['gale', 'wyrm', 'seraph'].includes(c.kind);
+  if (cloth && !back && part === 'over') { ctx.drawImage(collar(a.look, v, white ? '#ffffff' : tint), -24, -FOOT + bob); return true; }
   if (part !== (!back ? 'behind' : cloth || c.kind === 'pack' || c.kind === 'potion' || c.kind === 'shell' ? 'over' : 'top')) return true;
   const img = white ? c.white : tint ? fillTint(c, tint) : c.plain, t = G.t, X = -32, Y = -51 + bob;
   if (cloth) { // it hangs from the shoulders: every row lower down swings a bit more, and streams back when you run
     const top = 33, amp = walking ? 1.6 : 0.8, sp = walking ? 10 : 2.6, pull = !back && !front ? (dashing ? 0.95 : walking ? 0.4 : 0.05) : 0;
+    if (front) { const c2 = cape(a, 'back'), im = white ? c2.white : tint ? fillTint(c2, tint) : (c2.dim ||= dimmed(c2.plain)); for (let r = 0; r < CH - 2; r++) ctx.drawImage(im, 0, r, CW, 1, X + (r > top ? Math.round(Math.sin(t * sp - r * 0.35) * amp * (r - top) / 18) : 0), Y + r, CW, 1); } // its inside, behind you
     ctx.drawImage(img, 0, 0, CW, top, X, Y, CW, top);
-    for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }
+    for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull - (back || front ? 0 : 3 * Math.max(0, 1 - k))), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }
   } else if (wing) { // the tips beat, the roots stay put
     const beat = Math.sin(t * (walking ? 9 : 2.6)) * (walking ? 3 : 1.6) + (dashing ? 4 : 0);
     for (let x = 0; x < CW; x += 2) { const d = Math.max(0, Math.abs(x - 31) - 8) / 22; ctx.drawImage(img, x, 0, 2, CH, X + x, Y - Math.round(beat * d), 2, CH); }
