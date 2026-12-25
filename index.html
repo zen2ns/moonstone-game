@@ -126,21 +126,23 @@
       <button id="m-dev">DEV</button>
     </div>
 
-    <div id="overlay">
-      <div class="panel">
-        <h1>PAUSED</h1>
-        <p class="sub">solo games pause; multiplayer games keep going</p>
-        <table class="controls">
-          <tr><td>WASD</td><td>Move</td></tr>
-          <tr><td>Left click</td><td>Tap: attack · Hold: charged special (shield: block)</td></tr>
-          <tr><td>Right click / E</td><td>Cast your rune skills</td></tr>
-          <tr><td>Space</td><td>Dash (dodges through attacks)</td></tr>
-          <tr><td>I / Tab</td><td>Inventory: weapon, armor and runes</td></tr>
-          <tr><td>F</td><td>Use a forge (craft, upgrade, scrap)</td></tr>
-          <tr><td>1 – 6</td><td>Change your cloak color</td></tr>
-          <tr><td>Esc</td><td>Pause / controls &nbsp;·&nbsp; M: mute &nbsp;·&nbsp; N: music</td></tr>
+    <div id="settings">
+      <div class="inv-panel">
+        <div class="inv-head"><h3>SETTINGS</h3><span id="s-close">✕</span></div>
+        <div class="s-row"><label for="s-zoom">ZOOM</label><input type="range" id="s-zoom" step="1"><b id="s-zoom-n"></b></div>
+        <div class="s-row"><label for="s-master">VOLUME</label><input type="range" id="s-master" min="0" max="100" step="5"><b id="s-master-n"></b></div>
+        <div class="s-row"><label for="s-music">MUSIC</label><input type="range" id="s-music" min="0" max="100" step="5"><b id="s-music-n"></b></div>
+        <div class="s-row"><label for="s-sound">SOUNDS</label><input type="range" id="s-sound" min="0" max="100" step="5"><b id="s-sound-n"></b></div>
+        <div class="s-row"><label>SCREEN SHAKE</label><button id="s-shake"></button></div>
+        <div class="s-row"><label>DAMAGE NUMBERS</label><button id="s-numbers"></button></div>
+        <div class="s-row"><label>FULL SCREEN</label><button id="s-full"></button></div>
+        <div class="s-row s-end"><button id="s-controls">CONTROLS</button><button id="s-leave">LEAVE GAME</button></div>
+        <table class="controls" id="s-keys">
+          <tr><td>WASD</td><td>Move</td><td>I / Tab</td><td>Inventory</td></tr>
+          <tr><td>Left click</td><td>Attack · Hold: special</td><td>F</td><td>Use</td></tr>
+          <tr><td>Right click / E</td><td>Runes</td><td>X</td><td>Moon Surge</td></tr>
+          <tr><td>Space</td><td>Dash</td><td>M · N</td><td>Mute · Music</td></tr>
         </table>
-        <p class="start" id="start">Click to resume</p>
       </div>
     </div>
   </div>

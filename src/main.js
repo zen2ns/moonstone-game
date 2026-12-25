@@ -44,10 +44,11 @@ import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 import { nearX } from './hit.js';
 import { VIEW } from './view.js';
+import { SET, initSettings, toggleSettings, zoomSteps } from './settings.js';
 
 // You see about 480 x 270 game pixels, drawn at the real size they have on screen (SS dots per game pixel). Both are set
 // in resize: the game fills the window by zooming in a little, never by stretching the picture.
-let SS = 2;
+let SS = 2, hudK = 1;
 // A circle or ellipse whose radius shrinks below zero (the last frame of an effect) throws an error in the browser; draw it at size 0 instead.
 { const P = CanvasRenderingContext2D.prototype, arc = P.arc, ell = P.ellipse;
   P.arc = function (x, y, r, ...a) { return arc.call(this, x, y, r > 0 ? r : 0, ...a); };
@@ -122,27 +123,30 @@ NET.onLevel = info => {
 function resize() {
   const dpr = devicePixelRatio || 1; // (real screen dots per CSS pixel)
   const sw = innerWidth * dpr + 0.01, sh = innerHeight * dpr + 0.01, r = Math.min(sw / 480, sh / 270);
-  const fits = Math.max(1, Math.floor(r)), up = Math.ceil(r - 0.01), n = r / up >= 0.8 ? Math.max(1, up) : fits, s = n / dpr; // between two sizes it zooms in, unless that would cut off too much of the room
-  const fit = (room, max) => Math.min(max, Math.floor(room / n / 2) * 2), w0 = W, h0 = H; // (never so much more that a big window is an advantage)
+  const fits = Math.max(1, Math.floor(r)), up = Math.ceil(r - 0.01), base = r / up >= 0.8 ? Math.max(1, up) : fits; // between two sizes it zooms in, unless that would cut off too much of the room
+  const lo = Math.ceil(base / 2), hi = base * 2, n = clamp(Math.round(base * SET.zoom), lo, hi), s = n / dpr; // the zoom setting: from half to double, always whole dots per pixel
+  const fit = (room, max) => Math.min(Math.floor(max * base / n / 2) * 2, Math.floor(room / n / 2) * 2), w0 = W, h0 = H; // (never so much more that a big window is an advantage)
   setView(fit(sw, 600), fit(sh, 338));
   wrap.style.width = W * s + 'px';
   wrap.style.height = H * s + 'px';
   wrap.style.position = 'absolute'; // on a whole screen dot, or the browser smears it
   wrap.style.left = Math.max(0, Math.round((innerWidth * dpr - W * n) / 2)) / dpr + 'px';
   wrap.style.top = Math.max(0, Math.round((innerHeight * dpr - H * n) / 2)) / dpr + 'px';
-  wrap.style.setProperty('--s', s); wrap.style.setProperty('--menu', fits / dpr); // (menus are laid out for 480 x 270: they never zoom past what fits)
-  SS = VIEW.D = n >= 6 && n % 2 === 0 ? n / 2 : Math.max(2, n); // (huge screens: half as many dots, each shown exactly twice as big)
+  wrap.style.setProperty('--s', base / dpr); wrap.style.setProperty('--menu', fits / dpr); // (menus are laid out for 480 x 270: they never zoom past what fits)
+  SS = VIEW.D = n >= 6 && n % 2 === 0 && base % 2 === 0 ? n / 2 : Math.max(2, n); // (huge screens: half as many dots, each shown exactly twice as big)
+  hudK = base / n; // (bars, minimap and text on the edges stay the same size at every zoom)
   if (canvas.width !== W * SS || canvas.height !== H * SS) { canvas.width = W * SS; canvas.height = H * SS; ctx.imageSmoothingEnabled = false; }
   if (light.width !== W / 2 || light.height !== H / 2) { light.width = W / 2; light.height = H / 2; }
   if (W !== w0 || H !== h0) { G.cam.x += (w0 - W) / 2; G.cam.y += (h0 - H) / 2; G.camCut = true; }
+  zoomSteps({ n, base, lo, hi });
 }
 addEventListener('resize', resize);
-resize();
+resize(); initSettings(resize);
 
 // ---------------- input
 const BLOCKED = ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'];
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return; // typing a name or lobby code
+  if (e.target.type === 'range' ? e.code.startsWith('Arrow') : e.target.tagName === 'INPUT') return; // moving a slider, typing a name or lobby code
   if (BLOCKED.includes(e.code)) e.preventDefault();
   initAudio();
   if (!e.repeat) input.pressed.add(e.code);
@@ -169,14 +173,6 @@ addEventListener('mousedown', e => { initAudio(); if (e.target.closest?.('button
 addEventListener('mouseup', e => {
   if (e.button === 0) input.lmb = false;
   if (e.button === 2) input.rmb = false;
-});
-
-const overlay = document.getElementById('overlay');
-overlay.addEventListener('mousedown', e => {
-  if (e.button !== 0) return;
-  e.stopPropagation();
-  overlay.classList.remove('show');
-  G.paused = false;
 });
 
 // ---------------- main menu: name, color, host or join
@@ -243,6 +239,7 @@ function onKey(code, repeat) {
   if (repeat) return;
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (code === 'KeyN') { const on = toggleMusic(); const m = document.getElementById('mute'); m.textContent = on ? 'MUSIC ON' : 'MUSIC OFF'; clearTimeout(m._t); m._t = setTimeout(() => { if (m.textContent.startsWith('MUSIC')) m.textContent = ''; }, 1500); }
+  if (G.setOpen) { if (code === 'Escape' || code === 'KeyP') toggleSettings(false); return; }
   if (G.dungeonOpen) { dungeonMenuKey(code); return; }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
@@ -264,11 +261,7 @@ function onKey(code, repeat) {
     return;
   }
   if (code === 'Escape' && G.invOpen) { toggleInventory(false); return; }
-  if ((code === 'Escape' || code === 'KeyP' || code === 'KeyH') && G.state === 'play' && !online()) { // (no pausing in multiplayer)
-    G.paused = !G.paused;
-    overlay.classList.toggle('show', G.paused);
-    document.getElementById('start').textContent = 'Click to resume';
-  }
+  if (code === 'Escape' || code === 'KeyP') toggleSettings(true);
 }
 
 function setCrystal(k) {
@@ -335,7 +328,7 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen;
+  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen || G.setOpen;
   if (frozen) { /* mid-hit */ }
   else if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
@@ -464,8 +457,8 @@ function render() {
   if (!G.level) return;
 
   const cam = { x: Math.round(G.cam.x), y: Math.round(G.cam.y) };
-  const sx = (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickX);
-  const sy = (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickY);
+  const still = !SET.shake, sx = still ? 0 : (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickX);
+  const sy = still ? 0 : (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickY);
   ctx.translate(sx - cam.x, sy - cam.y);
 
   const fl = G.level.canvas, fx0 = clamp(cam.x - 20, 0, fl.width - 1), fy0 = clamp(cam.y - 20, 0, fl.height - 1);
@@ -530,11 +523,10 @@ function render() {
     ctx.globalAlpha = Math.min(1, 0.45 * G.vignette); ctx.imageSmoothingEnabled = true; ctx.drawImage(redEdge, 0, 0, W, H); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
   }
   if (G.flash) { ctx.globalAlpha = G.flash.a; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // rune cast flash
-  drawMinimap(ctx);
   drawStragglers(ctx);
-  drawBossBar();
-  drawParty();
-  drawCorruptionHUD(ctx);
+  const w = W, h = H, D = VIEW.D; // the edges of the screen don't zoom
+  ctx.setTransform(SS * hudK, 0, 0, SS * hudK, 0, 0); setView(Math.floor(w / hudK), Math.floor(h / hudK)); VIEW.D = D * hudK;
+  try { drawMinimap(ctx); drawBossBar(); drawParty(); drawCorruptionHUD(ctx); } finally { setView(w, h); VIEW.D = D; ctx.setTransform(SS, 0, 0, SS, 0, 0); }
   if (G.fade > 0) { ctx.fillStyle = `rgba(5,4,10,${G.fade})`; ctx.fillRect(0, 0, W, H); }
   drawCursor();
 }
@@ -689,7 +681,8 @@ function hexA(hex, a) {
 
 function drawCursor() {
   if (G.state === 'title') return;
-  const x = Math.round(G.mouseS.x), y = Math.round(G.mouseS.y), c = CRYSTALS[G.crystal];
+  ctx.setTransform(SS * hudK, 0, 0, SS * hudK, 0, 0);
+  const x = Math.round(G.mouseS.x / hudK), y = Math.round(G.mouseS.y / hudK), c = CRYSTALS[G.crystal];
   ctx.fillStyle = '#1b1626';
   ctx.fillRect(x - 4, y - 1, 9, 3); ctx.fillRect(x - 1, y - 4, 3, 9);
   ctx.fillStyle = c.light;
@@ -727,7 +720,7 @@ function frame(now) {
   // Each part runs on its own: if one of them hits a bug, the game reports it and keeps going instead of freezing.
   guarded('audio', () => { devTick(); audioTick(dt); });
   guarded('update', () => {
-    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen))) for (let i = 0; i < steps; i++) step(sdt);
+    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen && !G.setOpen))) for (let i = 0; i < steps; i++) step(sdt);
     else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
   });
   guarded('draw', () => { G.fxMute = true; try { render(); } finally { G.fxMute = false; tagNew(NET.myKid, false); } }, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)

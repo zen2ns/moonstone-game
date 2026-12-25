@@ -6,7 +6,7 @@ body {
   user-select: none;
 }
 #wrap { position: relative; --s: 2; --menu: 2; }
-#custom, #moontree, #inventory, #forge, #dungeons, #win, #dead, #menu, #overlay { --s: var(--menu); }
+#custom, #moontree, #inventory, #forge, #dungeons, #win, #dead, #menu, #settings { --s: var(--menu); }
 #game {
   width: 100%; height: 100%; display: block;
   image-rendering: pixelated; image-rendering: crisp-edges;
@@ -122,11 +122,11 @@ body.playing #hud { opacity: 1; }
 #m-host { background: #1d6fa3; }
 .m-or { color: #857d97; font-size: calc(var(--s) * 4px); }
 #m-status { color: #7dff9a; min-height: calc(var(--s) * 8px); margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 4px); }
-#overlay, #dead, #win {
+#dead, #win {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   background: rgba(7, 6, 11, 0.82);
 }
-#overlay.show, #dead.show, #win.show { display: flex; }
+#dead.show, #win.show { display: flex; }
 #win { cursor: pointer; }
 #dungeons { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.7); font-size: calc(var(--s) * 3px); z-index: 5; }
 #dungeons.show { display: flex; }
@@ -143,7 +143,6 @@ body.playing #hud { opacity: 1; }
 .dg-name { position: absolute; left: 0; right: 0; bottom: calc(var(--s) * 4px); z-index: 1; text-align: center; color: var(--dc); font-size: calc(var(--s) * 5px); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #000; }
 
 #win-stats { color: #ffe066; margin: calc(var(--s) * 4px) 0; }
-#overlay { cursor: pointer; }
 .panel { text-align: center; padding: calc(var(--s) * 10px); border: calc(var(--s) * 1px) solid #4f4769; background: #13101b; box-shadow: 0 0 0 calc(var(--s) * 1px) #1b1626, 0 0 calc(var(--s) * 30px) rgba(95, 216, 255, 0.15); }
 h1 { font-size: calc(var(--s) * 20px); color: #c4f5ff; text-shadow: 0 calc(var(--s) * 2px) 0 #1d6fa3, 0 0 calc(var(--s) * 12px) #45c3ee; letter-spacing: calc(var(--s) * 1px); }
 h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(--s) * 2px) 0 #8a1630; margin-bottom: calc(var(--s) * 6px); }
@@ -355,3 +354,24 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #t-web line.fork { stroke: #ffd34a; stroke-dasharray: 1.5 1.5; }
 .tlabel.fork { opacity: .9; letter-spacing: .08em; }
 .tfork { margin: calc(var(--s) * 2px) 0 0; color: #ffd34a; font-size: calc(var(--s) * 2.6px); line-height: 1.4; }
+
+/* ---------- Settings (Escape) ---------- */
+#settings { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.55); font-size: calc(var(--s) * 5px); z-index: 6; }
+#settings.show { display: flex; }
+#s-close { cursor: pointer; color: #857d97; font-family: sans-serif; font-size: calc(var(--s) * 6px); }
+#s-close:hover { color: #fff; }
+.s-row { display: flex; align-items: center; gap: calc(var(--s) * 6px); height: calc(var(--s) * 15px); }
+.s-row label { flex: 1; color: #e9e4f5; white-space: nowrap; }
+.s-row b { width: calc(var(--s) * 22px); text-align: right; font-weight: normal; color: #ffe066; }
+.s-row input { appearance: none; width: calc(var(--s) * 92px); height: calc(var(--s) * 5px); background: #0b0910; border: calc(var(--s) * 1px) solid #4f4769; cursor: pointer; outline: none; }
+.s-row input:focus-visible { border-color: #c4f5ff; }
+.s-row input::-webkit-slider-thumb { appearance: none; width: calc(var(--s) * 6px); height: calc(var(--s) * 10px); background: #7fe8ff; border: calc(var(--s) * 1px) solid #1b1626; box-shadow: inset 0 calc(var(--s) * -2px) 0 #3a9cc4; }
+.s-row input::-moz-range-thumb { width: calc(var(--s) * 4px); height: calc(var(--s) * 8px); border-radius: 0; background: #7fe8ff; border: calc(var(--s) * 1px) solid #1b1626; }
+.s-row button { font: inherit; min-width: calc(var(--s) * 26px); background: #2a2440; color: #857d97; border: calc(var(--s) * 1px) solid #4f4769; padding: calc(var(--s) * 2px) calc(var(--s) * 4px); cursor: pointer; }
+.s-row button.on, .s-end button { color: #fff; border-color: #8a83a0; }
+.s-row button.on { background: #1d6fa3; }
+.s-row button:hover { border-color: #c4f5ff; }
+.s-end { justify-content: center; margin-top: calc(var(--s) * 4px); }
+#s-keys { display: none; margin-top: calc(var(--s) * 3px); }
+#s-keys.show { display: table; }
+#s-keys td:nth-child(3) { color: #ffe066; text-align: right; white-space: nowrap; }

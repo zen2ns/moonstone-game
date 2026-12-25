@@ -10,7 +10,7 @@ import { playWeapon, prepareWeapon } from './weapon_sfx.js';
 
 let ac = null, master = null, sfxBus = null, musicBus = null, verbIn = null, nbuf = null;
 let muted = localStorage.getItem('moonstone-mute') === '1', musicOn = localStorage.getItem('moonstone-music') !== '0';
-const VOL = 0.55, MUSIC_VOL = 0.12; // (music sits well under the sound effects)
+let VOL = 0.55, MUSIC_VOL = 0.12, SFX_VOL = 1; // (music sits well under the sound effects)
 
 // A room reverb tail: decaying stereo noise (also used by music.js).
 export function impulse(c, secs, decay) {
@@ -26,7 +26,7 @@ export function initAudio() {
     comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.2;
     master = ac.createGain(); master.gain.value = muted ? 0 : VOL;
     master.connect(comp); comp.connect(ac.destination);
-    sfxBus = ac.createGain(); sfxBus.connect(master);
+    sfxBus = ac.createGain(); sfxBus.gain.value = SFX_VOL; sfxBus.connect(master);
     musicBus = ac.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOL : 0; musicBus.connect(master);
     const verb = ac.createConvolver(); verb.buffer = impulse(ac, 1.8, 3.2);
     verbIn = ac.createGain(); const wet = ac.createGain(); wet.gain.value = 0.5;
@@ -45,6 +45,11 @@ export function toggleMusic() {
   musicOn = !musicOn; localStorage.setItem('moonstone-music', musicOn ? '1' : '0');
   if (musicBus) musicBus.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, ac.currentTime, 0.3);
   return musicOn;
+}
+// The volume sliders (settings.js): 1 = the normal loudness of each.
+export function setVolumes(all, music, sounds) {
+  VOL = 0.55 * all; MUSIC_VOL = 0.12 * music; SFX_VOL = sounds; if (!ac) return; const t = ac.currentTime;
+  master.gain.setTargetAtTime(muted ? 0 : VOL, t, 0.02); musicBus.gain.setTargetAtTime(musicOn ? MUSIC_VOL : 0, t, 0.02); sfxBus.gain.setTargetAtTime(SFX_VOL, t, 0.02);
 }
 export const isMuted = () => muted;
 

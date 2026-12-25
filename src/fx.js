@@ -1,6 +1,7 @@
 // Visual feedback: particles, damage numbers, shockwave rings, banners, and a tiny pixel font.
 
 import { G, rand, TAU } from './state.js';
+import { SET } from './settings.js';
 import { OUT, CRYSTALS } from './sprites.js';
 import { FA, fxRing, fxSlash, fxOnce, fxAt } from './fx_art.js';
 
@@ -239,6 +240,7 @@ export function pixelText(ctx, str, x, y, color, scale = 1) {
 
 export function drawTexts(ctx) {
   for (const t of G.texts) {
+    if (!SET.numbers && /^\d+$/.test(t.str)) continue; // (damage numbers turned off)
     const rise = 14 * (1 - Math.pow(1 - Math.min(1, t.t / 0.5), 3));
     ctx.globalAlpha = t.t > 0.55 ? 1 - (t.t - 0.55) / 0.2 : 1;
     const pop = t.t < 0.08 ? 2 : t.big ? 2 : 1;
