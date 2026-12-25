@@ -520,6 +520,7 @@ export class Player {
       if (d.fx) {
         const { from, to } = this.swingRange(a), life0 = d.active + (d.big ? 0.18 : 0.13) + (sty && sty.lvl >= 3 ? 0.06 : 0);
         G.slashes.push({ owner: this, from, to, R: d.fx, w: d.fxW, t: 0, active: d.active, life0, life: life0 + (sty?.linger || 0), big: !!d.big, style: sty });
+        if (a.w.dual && d.hand === 'both' && d.arc <= 2.2) G.slashes.push({ ...G.slashes[G.slashes.length - 1], from: to, to: from, style: slashStyle(a.w, 'off') }); // the other blade's cut, crossing it
       } else if (sty && d.pose === 'thrust') {
         G.slashes.push({ owner: this, stab: true, ang: a.angle, len: d.range, t: 0, active: d.active, life0: d.active + 0.14, life: d.active + 0.14, style: sty });
       }
@@ -875,7 +876,8 @@ export class Player {
   toWorld(px, py) { const x = Math.round(this.x), y = Math.round(this.y), k = this.kScale || 1; return [x + (px - x) * k, y + (py - y) * k]; }
   inWorld(ctx, f) { const x = Math.round(this.x), y = Math.round(this.y), k = 1 / (this.kScale || 1); ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); f(); ctx.restore(); }
   heldPose(w, slot) { // hands that rest by your side belong to the painting; hands in a swing are where the swing really is
-    this.atRest = false; const o = this.weaponPose(w, slot);
+    this.atRest = false; const o = this.weaponPose(w, slot), pair = w.dual && w.base !== 'gauntlets';
+    if (pair) o.flip = o.cut ? o.cut < 0 : Math.cos(o.ang) < 0; // a pair of blades: the edge faces down in both hands, and leads the way in a slash
     if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
     const a = this.action; o.carried = this.atRest && !(a && (a.kind === 'charge' || a.kind === 'load')) && (w.base !== 'bow' || !!o.rest); // just carrying it
     return o;
@@ -886,14 +888,14 @@ export class Player {
     const f = this.face, off = slot === 'off', s = Math.sin(this.aim), up = s < -0.45, turned = up || s > 0.6, side = Math.abs(s);
     const e = 1 - Math.pow(1 - Math.min(1, a.t / 0.18), 3), k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
     const at = (ang, dx, dy, more) => { // ease there from where the hand hangs; angles are for facing right
-      const x0 = off ? -6 : 8, a0 = off ? Math.PI - 0.35 : -0.5;
+      const [x0, a0] = !w.dual ? [8, -0.5] : !off ? [8, 0.35] : turned || w.base === 'gauntlets' ? [-6, Math.PI - 0.35] : [9, -0.3];
       return { ang: this.fwd(a0 + (ang - a0) * e), hx: this.x + f * (x0 + (dx - x0) * e) + jit, hy: this.y - 8 + (dy + 8) * e, ...more };
     };
     const tilt = Math.max(-0.5, Math.min(0.5, s * 0.6)); // which way fists and discs lean toward your aim
     if (w.base === 'spear') return { ang: this.aim, hx: this.x + f * (4 - 7 * e - 3 * k + 17 * side) + jit, hy: this.y - 7 + side * 2, behind: up, one: turned };
     if (w.base === 'gauntlets') return off ? at(tilt, 9, -9, { behind: up }) : at(tilt, -7 - 2 * k, -7, { behind: up }); // one fist guards, the other is cocked back
     if (w.base === 'glaive') return at(tilt, -9 - 2 * k, -6, { behind: up });
-    if (w.dual) return turned ? at(off ? Math.PI - 0.95 : 0.95, off ? -8 : 8, -7, { behind: up, flip: f < 0 }) : off ? at(Math.PI + 0.3, -7 - k, -10, { flip: f < 0 }) : at(Math.PI - 0.25, -5 - k, -6, { flip: f < 0 });
+    if (w.dual) return turned ? at(off ? Math.PI - 0.95 : 0.95, off ? -8 : 8, -7, { behind: up }) : off ? at(Math.PI + 0.3, -7 - k, -10) : at(Math.PI - 0.25, -5 - k, -6);
     if (w.base === 'hammer') { const o = at(-2.05 - 0.45 * k, 7 - k, -9, { split: true, one: true }); o.ang = this.fwd(-1.5 - (0.55 + 0.45 * k) * e); return o; } // over the shoulder, ready to come down
     const long = w.base === 'greatsword' || w.base === 'scythe';
     return at(Math.PI - (long ? 0.3 : 0.4) + 0.2 * k, -6 - k, -7, { flip: f < 0, one: true });
@@ -915,13 +917,16 @@ export class Player {
     if (mine && a.kind === 'whirl') return { whirl: true, ang: a.ang, hx: this.cx + Math.cos(a.ang) * 6, hy: this.cy + 2 + Math.sin(a.ang) * 4, behind: Math.sin(a.ang) < -0.3 };
     if (mine && a.kind === 'throw') { const k = Math.min(1, a.t / a.dur); return { ang: this.aim + k * 3, hx: this.cx + Math.cos(this.aim) * (2 + 8 * k), hy: this.cy + 1 + Math.sin(this.aim) * (2 + 8 * k) * 0.7 }; }
     if (mine && a.kind === 'swing') {
-      const d = a.def, { from, to } = this.swingRange(a);
+      const d = a.def, { from, to } = this.swingRange(a), second = w.dual && slot === 'off' && d.hand === 'both', spin = second && d.arc > 2.2;
       let ang;
       if (a.t < d.wind) ang = from - a.dir * (d.big ? 0.6 : 0.4) * Math.sin((a.t / d.wind) * Math.PI / 2);
       else ang = from + (to - from) * (1 - Math.pow(1 - Math.min(1, (a.t - d.wind) / d.active), 3));
-      return { ang, hx: this.cx + Math.cos(ang) * 9, hy: this.cy + 3 + Math.sin(ang) * 6, behind: Math.sin(ang) < -0.5 };
+      let cut = a.dir;
+      if (w.dual && d.hand === 'both' && d.arc > 1.45 && d.arc <= 2.2) ang = a.angle + (ang - a.angle) * 1.45 / d.arc; // a cross-cut ends with the blades out to the sides, not behind your back
+      if (spin) ang += Math.PI; else if (second) { ang = 2 * a.angle - ang; cut = -cut; } // both hands: the second blade crosses the first (or is on the other side of a full spin)
+      return { ang, cut, hx: this.cx + Math.cos(ang) * 9, hy: this.cy + 3 + Math.sin(ang) * 6, behind: Math.sin(ang) < -0.5 };
     }
-    if (mine && a.kind === 'lunge') { const o = slot === 'off' ? 3 : 0; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
+    if (mine && a.kind === 'lunge') { const o = !w.dual ? 0 : w.base === 'gauntlets' ? (slot === 'off' ? 3 : 0) : slot === 'off' ? -4 : 3; return { ang: a.angle, hx: this.cx + Math.cos(a.angle) * (10 - o) - Math.sin(a.angle) * o, hy: this.cy + Math.sin(a.angle) * 6 + o }; }
     if (mine && a.kind === 'charge' && w.base !== 'bow') { this.atRest = true; return this.chargePose(w, slot, a); }
     const up = Math.sin(this.lookAng) < -0.45, flat = !up && Math.sin(this.lookAng) <= 0.6; // seen from behind / from the side
     const mainX = this.x + f * (flat ? 8 : 7), offX = this.x - f * 6, handY = this.y - 8 + bob; // where the hands hang
@@ -937,6 +942,7 @@ export class Player {
     }
     if (w.base === 'flail') return { ang: this.fwd(1.2), hx: mainX, hy: handY - 1, hang: up };
     if (w.base === 'gauntlets') return { ang: this.fwd(slot === 'off' ? Math.PI - 0.35 : 0.35), hx: slot === 'off' ? offX : mainX, hy: handY, hang: true }; // worn on the painted hands
+    if (slot === 'off' && w.dual && flat) return { ang: this.fwd(-0.3), hx: this.x + f * 9, hy: handY - 3, behind: true }; // from the side: your far hand holds its blade forward too, a little higher
     if (slot === 'off') return { ang: this.fwd(w.dual ? Math.PI - 0.35 : 0.85), hx: offX, hy: handY, hang: true };
     if (w.dual) return { ang: this.fwd(0.35), hx: mainX, hy: handY, hang: up };
     return { ang: this.fwd(-0.5), hx: mainX, hy: handY, hang: up };
@@ -1098,7 +1104,7 @@ export class Player {
     // picture weapons are drawn diagonally (rot turns them to face forward), and only turn in whole quarter turns (snap)
     // so their pixels stay exactly as drawn
     const turn = pose.ang + (spr.rot || 0);
-    const flip = spr.crossbow ? Math.cos(pose.ang) < 0 : !!(pose.flip && spr.flips), quarter = spr.snap && !spr.turns; // (flipped: right side up when it points left)
+    const flip = spr.crossbow ? Math.cos(pose.ang) < 0 : !!(pose.flip && (spr.flips || w.dual)), quarter = spr.snap && !spr.turns; // (flipped: right side up when it points left)
     this.elTurn(ctx, spr.img, spr.px, spr.py + (flip ? 1 : 0), quarter ? Math.round(turn / (Math.PI / 2)) * (Math.PI / 2) : turn, flip);
     if (w.base === 'bow' && !spr.crossbow) this.drawBowString(ctx, snapTurn(turn), spr.half || 13, spr.string, pose.rest);
     ctx.restore();
