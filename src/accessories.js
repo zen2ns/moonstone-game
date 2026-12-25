@@ -344,12 +344,13 @@ export function drawCharm(ctx, { back, front, bob, walking, col }) {
   ctx.fillStyle = col(a.look.c1); ctx.fillRect(x, y + 1, 2, 2);
 }
 // In world space, after the knight: orbiting moons, the wisp, and the magic coming off legendary capes and charms.
-export function drawAccWorld(ctx, p) {
+export function drawAccWorld(ctx, p, far = false) { // far: before the knight, only what is on the far side of you
   if (p.dead) return;
   if (accHas('orbit')) for (let i = 0; i < 2; i++) {
-    const o = orbPos(p, i), x = Math.round(o.x), y = Math.round(o.y - o.z);
+    const o = orbPos(p, i); if ((o.y < p.y) !== far) continue; const x = Math.round(o.x), y = Math.round(o.y - o.z);
     ctx.fillStyle = OUT; ctx.fillRect(x - 2, y - 2, 5, 5); ctx.fillStyle = '#a9a2ff'; ctx.fillRect(x - 1, y - 1, 3, 3); ctx.fillStyle = '#f1efff'; ctx.fillRect(x - 1, y - 1, 1, 1);
   }
+  if (far) return;
   if (accHas('wisp')) {
     const w = wispPos(p), x = Math.round(w.x), y = Math.round(w.y), f = Math.floor(G.t * 8) % 2;
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#7fe8ff'; ctx.beginPath(); ctx.arc(x, y, 5 + f, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;

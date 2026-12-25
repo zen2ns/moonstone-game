@@ -685,6 +685,15 @@ E.gemcutter = function (dt) {
 
 // ---- THE PRISM HEART (final boss)
 const PRISMWAVE = { band: '#e8ccff', rim: ['#2a0f4a', '#a86ae8', '#e8ccff', '#ffffff'], spike: ['#a86ae8', '#e8ccff', '#ffffff'] };
+function heartShards(ctx, e, far) { // little crystals orbiting the Prism Heart: the far ones are drawn before it, the near ones after
+  const cy = e.y - e.z - 22;
+  for (let i = 0; i < 5; i++) {
+    const a = G.t * (1.2 + e.phase * 0.3) + i * TAU / 5, ox = Math.cos(a) * 30, oy = Math.sin(a) * 10;
+    if ((oy < 0) !== far) continue;
+    if (itemAt(ctx, 'shard', e.x + ox, cy + oy + 2, { rot: -Math.PI / 2, dye: i % 2 ? '#5fd3ee' : '#b77bff', dyeA: 0.35 })) continue;
+    prism(ctx, e.x + ox, cy + oy + 6, 3, 7, i % 2 ? GEM.aqua : GEM.amethyst);
+  }
+}
 HOOKS.prismheart = {
   init(e) { e.state = 'intro'; e.phase = 1; e.z = 14; e.spikes = []; e.beams = []; e.rings = []; e.cd = 1.2; e.hits = []; e.fly = true; },
   fx(e, dt) {
@@ -701,6 +710,7 @@ HOOKS.prismheart = {
   ground(ctx, e) {
     drawSpikesGround(ctx, e);
     ctx.globalAlpha = 0.3; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(e.x, e.y, 22, 8, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    heartShards(ctx, e, true);
     if (e.state === 'charge') for (const b of e.beams) drawAimLine(ctx, e.x, e.y, b, 250, Math.min(1, e.t / 1.0));
     if (e.state === 'wind') warnEllipse(ctx, e.x, e.y, 46, 28, Math.min(1, e.t / 0.9), true);
     for (const q of e.rings) drawShockwave(ctx, q, 220, PRISMWAVE);
@@ -710,12 +720,7 @@ HOOKS.prismheart = {
     const cy = e.y - e.z - 22;
     if (e.state === 'spin') for (const b of e.beams) drawBeam(ctx, e.x, cy, b, 260, 1, e.phase === 3 ? '#ff9ad0' : '#e8ccff', 6);
     if (e.shield && !fxLoop(ctx, 'hex', '#c79cff', e.x, cy, { s: 0.95, a: 0.75 })) { ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 5); ctx.strokeStyle = '#e8ccff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(e.x, cy, 30, 34, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
-    for (let i = 0; i < 5; i++) { // little crystals orbiting it
-      const a = G.t * (1.2 + e.phase * 0.3) + i * TAU / 5, ox = Math.cos(a) * 30, oy = Math.sin(a) * 10;
-      if (Math.sin(a) < 0) continue;
-      if (itemAt(ctx, 'shard', e.x + ox, cy + oy + 2, { rot: -Math.PI / 2, dye: i % 2 ? '#5fd3ee' : '#b77bff', dyeA: 0.35 })) continue;
-      prism(ctx, e.x + ox, cy + oy + 6, 3, 7, i % 2 ? GEM.aqua : GEM.amethyst);
-    }
+    heartShards(ctx, e, false);
   },
 };
 E.prismheart = function (dt) {

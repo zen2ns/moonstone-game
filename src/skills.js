@@ -644,14 +644,11 @@ export const RUNES = {
           }
           return this.t < 6 && !G.player.dead;
         },
-        draw(ctx) {
-          const P = G.player, fade = this.t > 5.6 ? (6 - this.t) / 0.4 : 1;
-          for (let i = 0; i < this.nb; i++) {
-            const a = this.t * 5.5 + i * TAU / this.nb;
-            drawCrescent(ctx, P.x + Math.cos(a) * 26, P.y - 10 + Math.sin(a) * 16, a + Math.PI / 2, 6, 'moon', fade);
-          }
+        stand() { // (each blade on its own: behind you on the far side, in front on the near side)
+          const fade = this.t > 5.6 ? (6 - this.t) / 0.4 : 1;
+          return Array.from({ length: this.nb }, (_, i) => { const a = this.t * 5.5 + i * TAU / this.nb, y = p.y + Math.sin(a) * 16; return { x: p.x, y, draw: c => drawCrescent(c, p.x + Math.cos(a) * 26, y - 10, a + Math.PI / 2, 6, 'moon', fade) }; });
         },
-        light() { return [G.player.x, G.player.y - 10, 60, 0.6, '#a9a2ff', 0.25]; } });
+        light() { return [p.x, p.y - 10, 60, 0.6, '#a9a2ff', 0.25]; } });
     },
   },
   gale_burst: {
@@ -998,11 +995,7 @@ export const RUNES = {
           }
           return this.t < this.life;
         },
-        draw(ctx) {
-          ctx.globalAlpha = Math.min(1, (this.life - this.t) / 0.3);
-          for (let i = 0; i < n; i++) { const [x, y] = rock(this, i); drawRock(ctx, x, y - 10); }
-          ctx.globalAlpha = 1;
-        } });
+        stand() { const fade = clamp((this.life - this.t) / 0.3, 0, 1); return Array.from({ length: n }, (_, i) => { const [x, y] = rock(this, i); return { x, y, draw: c => { c.globalAlpha = fade; drawRock(c, x, y - 10); } }; }); } });
     },
   },
 };

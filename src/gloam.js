@@ -245,10 +245,11 @@ E.elderstag = function (dt) {
 };
 
 // ---- THE BRIAR WITCH
+const witchOrbs = (c, e, far) => { if (e.state === 'charge') for (let i = 0; i < 3; i++) { const a = G.t * 5 + i * TAU / 3; if ((Math.sin(a) < 0) !== far) continue; if (fxLoop(c, 'orb', '#b77bff', e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, { s: 0.25 + e.t * 0.2, rot: a + 1.57, ph: i * 4 })) continue; c.fillStyle = GLOW.violet.glow; c.beginPath(); c.arc(e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, 3 + e.t * 2, 0, TAU); c.fill(); } }; // orbs circling the witch as they charge: the far ones before the witch, the near ones after
 HOOKS.briarwitch = {
   init(e) { e.state = 'intro'; e.phase = 1; e.spikes = []; e.seeds = []; e.cd = 1; e.moves = 0; }, fx(e, dt) { updateSpikes(e, dt); updateSeeds(e, dt); }, sprite: e => e.phase === 2 ? 'briarwitchR' : 'briarwitch',
-  ground(c, e) { drawSpikesGround(c, e); drawSeedSpots(c, e); if (e.state === 'sink' && e.to) warnEllipse(c, e.to[0], e.to[1], 34, 22, Math.min(1, e.t / 0.9), true); if (e.state === 'rise') { c.globalAlpha = 0.5; c.fillStyle = '#0c1210'; c.beginPath(); c.ellipse(e.x, e.y, 22, 9, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } },
-  over(c, e) { drawSpikesOver(c, e); drawSeeds(c, e); if (e.state === 'charge') for (let i = 0; i < 3; i++) { const a = G.t * 5 + i * TAU / 3; if (fxLoop(c, 'orb', '#b77bff', e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, { s: 0.25 + e.t * 0.2, rot: a + 1.57, ph: i * 4 })) continue; c.fillStyle = GLOW.violet.glow; c.beginPath(); c.arc(e.x + Math.cos(a) * 20, e.y - 44 + Math.sin(a) * 8, 3 + e.t * 2, 0, TAU); c.fill(); } },
+  ground(c, e) { drawSpikesGround(c, e); drawSeedSpots(c, e); witchOrbs(c, e, true); if (e.state === 'sink' && e.to) warnEllipse(c, e.to[0], e.to[1], 34, 22, Math.min(1, e.t / 0.9), true); if (e.state === 'rise') { c.globalAlpha = 0.5; c.fillStyle = '#0c1210'; c.beginPath(); c.ellipse(e.x, e.y, 22, 9, 0, 0, TAU); c.fill(); c.globalAlpha = 1; } },
+  over(c, e) { drawSpikesOver(c, e); drawSeeds(c, e); witchOrbs(c, e, false); },
   scale: e => { const k = e.state === 'sink' ? Math.max(0.02, 1 - Math.max(0, e.t - 0.15) / 0.4) : e.state === 'rise' ? Math.min(1, 0.05 + e.t / 0.3) : 1; return k < 1 ? [0.7 + 0.3 * k, k] : [1, 1 + Math.sin(G.t * 2) * 0.012]; }, hidden: e => e.state === 'sink' && e.t > 0.55,
 };
 E.briarwitch = function (dt) {

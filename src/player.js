@@ -1257,6 +1257,7 @@ export class Player {
       this.armLog = null; this.busyArm = log;
     }
     const cr = this !== G.player && this.p?.crystal ? CRYSTALS[this.p.crystal] || CRYSTALS[G.crystal] : CRYSTALS[G.crystal];
+    drawAccWorld(ctx, this, true);
     drawSlashes(ctx, cr, this, -1); // the part of your swing that's behind you
     begin();
     // these are drawn from inside the body, right after the cape, so a cape never covers a weapon

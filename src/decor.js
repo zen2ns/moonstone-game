@@ -95,9 +95,9 @@ const DRAW = {
     const st = t.stage || 0, bob = Math.round(Math.sin(G.t * 1.6) * 2), pulse = 0.5 + 0.5 * Math.sin(G.t * 2.4), im = PIC[st >= 3 ? 'moonstone2' : 'moonstone'];
     put1(ctx, PIC.plinth, x, y + 2); const cy = y - 28 - im.height / 2 + bob;
     ctx.fillStyle = '#b77bff'; for (const [r, a] of [[im.height * 0.62, 0.07], [im.height * 0.42, 0.1]]) { ctx.globalAlpha = a + 0.05 * pulse; ctx.beginPath(); ctx.arc(x, cy, r + st * 2, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1;
-    tall(ctx, im, x, y - 28 + bob);
     const n = 3 + st * 2, R = 16 + st * 3; // little shards circling it: more at every stage
-    for (let i = 0; i < n; i++) { const a = G.t * (0.8 + (i % 2) * 0.3) + i * TAU / n; ctx.fillStyle = i % 3 ? '#e0b8ff' : '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R * 0.35 + (i % 3) * 5 - 5), 1 + (i % 2), 2); }
+    const shards = far => { for (let i = 0; i < n; i++) { const a = G.t * (0.8 + (i % 2) * 0.3) + i * TAU / n; if ((Math.sin(a) < 0) !== far) continue; ctx.fillStyle = i % 3 ? '#e0b8ff' : '#ffffff'; ctx.fillRect(Math.round(x + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R * 0.35 + (i % 3) * 5 - 5), 1 + (i % 2), 2); } };
+    shards(true); tall(ctx, im, x, y - 28 + bob); shards(false);
     if (Math.random() < 0.1 + st * 0.04) G.particles.push({ x: x + (Math.random() - 0.5) * 26, y, z: 16 + Math.random() * 40, vx: 0, vy: 0, vz: 8, grav: 0, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? '#b77bff' : '#c9c2f0', size: 1, _s: 1 });
   },
   cover(ctx, t) { // a block of old stone to hide behind, exactly as big as what stops you
