@@ -948,29 +948,19 @@ export class Player {
     return { ang: this.fwd(-0.5), hx: mainX, hy: handY, hang: up };
   }
 
-  // An arm from the shoulder to a hand at (hx, hy): sleeve, elbow, cuff and hand, in the colors of your chest piece.
+  // An arm from the shoulder straight to a hand at (hx, hy): a slim sleeve and cuff in the colors of your chest piece.
   // side 1 = the shoulder you face with (from the side: the far one), -1 = the other one (from the side: the near one).
-  // Both arms are equally long. A hand that's further away than that brings the shoulder with it, as if you lean in.
   drawArm(ctx, hx, hy, side = 1) {
     if (this.armLog) { this.armLog[side > 0 ? 'main' : 'off'] = true; return; } // (only asking which arms will be drawn)
     const A = this.armCol; if (!A) return this.drawGlove(ctx, hx, hy);
-    const f = this.face, flat = this.flatView(), X = this.x, Y = this.y + this.bob(), BONE = 6;
-    let sx = X + f * (flat ? (side > 0 ? 3 : -3) : side * 6), sy = Y - 12;
+    const sx = Math.round(this.x + this.face * (this.flatView() ? side * 3 : side * 5)), sy = Math.round(this.y - 12 + this.bob());
     hx = Math.round(hx); hy = Math.round(hy);
-    let d = Math.hypot(hx - sx, hy - sy);
-    if (d > BONE * 2) { const k = Math.min(3, d - BONE * 2) / d; sx += (hx - sx) * k; sy += (hy - sy) * k * 0.5; d = Math.hypot(hx - sx, hy - sy); }
-    sx = Math.round(sx); sy = Math.round(sy);
-    // the elbow hangs down, or out to the side it's on when the hand is right below the shoulder
-    const bend = Math.min(3.5, Math.sqrt(Math.max(0, BONE * BONE - d * d / 4))), ux = (hx - sx) / (d || 1), uy = (hy - sy) / (d || 1), out = f * (side > 0 && !flat ? 1 : -1);
-    const s = ux + 0.6 * out * -uy >= 0 ? 1 : -1, ex = Math.round((sx + hx) / 2 - uy * bend * s), ey = Math.round((sy + hy) / 2 + ux * bend * s);
-    const P = [], line = (x0, y0, x1, y1, C) => { const n = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0)), tall = Math.abs(y1 - y0) > Math.abs(x1 - x0); for (let i = 0; i <= n; i++) P.push([Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), i > n * 0.45 && C[1] ? C[1] : C[0], tall]); };
-    line(sx, sy, ex, ey, [A.up]); line(ex, ey, hx, hy, [A.up, A.cuff]);
-    ctx.fillStyle = OUT; for (const [x, y] of P) { ctx.fillRect(x - 2, y - 1, 5, 3); ctx.fillRect(x - 1, y - 2, 3, 5); }
-    for (const [x, y, c, tall] of P) for (const k of [2, 0, 1]) { ctx.fillStyle = c[k]; if (tall) ctx.fillRect(x - 1 + k, y, 1, 1); else ctx.fillRect(x, y - 1 + k, 1, 1); }
-    if (flat && side < 0) { // (from the side the painted shoulder went with the painted arm)
-      ctx.fillStyle = OUT; ctx.fillRect(sx - 3, sy - 2, 7, 4); ctx.fillRect(sx - 2, sy - 3, 5, 6);
-      ctx.fillStyle = A.pad[1]; ctx.fillRect(sx - 2, sy - 2, 5, 4); ctx.fillStyle = A.pad[2]; ctx.fillRect(sx - 2, sy + 1, 5, 1); ctx.fillRect(sx + (f > 0 ? -2 : 2), sy - 1, 1, 3); ctx.fillStyle = A.pad[0]; ctx.fillRect(sx - 1, sy - 2, 3, 1);
-    }
+    const n = Math.max(1, Math.ceil(Math.hypot(hx - sx, hy - sy))), P = [];
+    for (let i = 0; i <= n; i++) P.push([Math.round(sx + (hx - sx) * i / n), Math.round(sy + (hy - sy) * i / n), i < 2 ? A.pad : i > n * 0.6 ? A.cuff : A.up]);
+    ctx.fillStyle = OUT; for (const [x, y] of P) { ctx.fillRect(x - 2, y - 1, 4, 2); ctx.fillRect(x - 1, y - 2, 2, 4); }
+    for (const [x, y, c] of P) { ctx.fillStyle = c[2]; ctx.fillRect(x - 1, y - 1, 2, 2); }
+    for (const [x, y, c] of P) { ctx.fillStyle = c[1]; ctx.fillRect(x - 1, y - 1, 2, 1); }
+    ctx.fillStyle = A.pad[0]; ctx.fillRect(sx - 1, sy - 1, 2, 1);
     this.drawHand(ctx, hx, hy);
   }
   flatView() { const s = Math.sin(this.lookAng); return s <= 0.6 && s >= -0.45; } // seen from the side
@@ -1404,6 +1394,22 @@ export class Player {
     if (back) drawCape(ctx, 'top', { back, front, bob, walking, dashing, col }); // wings, packs, banners: nearer to you than the head
   }
 
+  // An attack that carries you forward is a step: the leading foot lifts and lands ahead, your body moves over it, and the back
+  // foot catches up. (The feet take turns from swing to swing.) Long lunges are a run. Returns how far each foot is from its
+  // usual place: [[x forward, y down, lift] for the back boot, the same for the front one], or null.
+  stride() {
+    const a = this.action; if (!a || (a.kind !== 'swing' && a.kind !== 'lunge')) return null;
+    const vx = Math.cos(a.angle) * this.face, vy = Math.sin(a.angle) * 0.7, foot = (d, lift) => [Math.round(vx * d), Math.round(vy * d), lift];
+    const run = gone => { const k = Math.cos(gone / 13 * Math.PI), s = Math.sin(gone / 13 * Math.PI); return [foot(-4 * k, s > 0.35 ? 2 : 0), foot(4 * k, s < -0.35 ? 2 : 0)]; }; // (one step every 13 pixels)
+    if (a.kind === 'lunge') return run(a.t * a.ab.speed);
+    const d = a.def; if (!(d.lunge > 0)) return null;
+    const went = 1 - Math.exp(-12 * Math.max(0, a.t - d.wind)), far = d.lunge / 12; // (how much of the push is done, and how long it is: see update)
+    if (far > 9) return went < 0.9 ? run(far * went) : [foot(0, 0), foot(0, 0)];
+    const D = clamp(far + 1.5, 4, 6), reach = Math.min(1, a.t / (d.wind + d.active * 0.4)), end = d.wind + d.active + d.recover, t1 = d.wind + d.active + d.recover * 0.2, up = clamp((a.t - t1) / (end - t1) / 0.7, 0, 1);
+    const lead = foot(D * (reach - went), reach > 0.1 && reach < 0.95 ? 2 : 0), rear = foot(-D * went * (1 - up), up > 0.1 && up < 0.9 ? 1 : 0);
+    return (a.step || 0) % 2 ? [lead, rear] : [rear, lead];
+  }
+
   // The painted knight (knight_art.js): cape, boots that step, body, scarf, head, each its own layer.
   drawPainted(ctx, V, { white, tint, bob, dashing, walking, back, front, col, helm }) {
     const P = white ? V.white : tint ? V.tint : V.plain, t = G.t, X = -CELL.X, Y = -CELL.FOOT, SC = scarfColors(), side = !back && !front;
@@ -1411,14 +1417,15 @@ export class Player {
     drawCape(ctx, 'behind', cape);
     const onBack = back && accIn('cape'); // (seen from behind, the cape is nearer than your body)
     if (!tint) this.farHeld?.(!!onBack);
-    const ph = Math.sin(this.walkT * 11);
+    const ph = Math.sin(this.walkT * 11), st = tint ? null : this.stride();
     for (const [leg, sgn] of [['legA', 1], ['legB', -1]]) {
       let ox = 0, lift = 0;
       if (walking) { ox = side ? Math.round(ph * sgn * 2) : 0; lift = ph * sgn > 0.25 ? 2 : 0; }
       if (dashing) ox = sgn > 0 ? -3 : 1;
+      if (st) { const [sx, sy, up] = st[sgn > 0 ? 0 : 1]; ox = sx; lift = up - sy; }
       // the top of the leg stays at the hip and the foot swings; the thigh stretches up so there's never a gap under a bobbing body
       const N = CELL.C, H = CELL.HIP, F = CELL.FOOT - 1, img = P[leg];
-      for (let i = 1; i <= 3; i++) ctx.drawImage(img, 0, H, N, 1, X, Y + H - lift - i, N, 1);
+      for (let i = 1; i <= 4; i++) ctx.drawImage(img, 0, H, N, 1, X, Y + H - lift - i, N, 1);
       for (let r = H; r < N; r++) ctx.drawImage(img, 0, r, N, 1, X + Math.round(ox * Math.min(1, (r - H) / (F - H))), Y + r - lift, N, 1);
     }
     if (!white && !tint) { ctx.fillStyle = OUT; ctx.fillRect(-4, -18 + bob, 8, 7); } // (no gap at the neck, whatever is worn together)
