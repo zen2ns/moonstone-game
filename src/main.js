@@ -456,6 +456,7 @@ function monsterShadow(e) {
   if (e.boss && img.width > 60 && e._mv > 14) { const n = Math.floor((e._ph || 0) / 4); if (n !== e._stepN) { e._stepN = n; const q = f.spots[Math.abs(n) % Math.max(1, f.spots.length)]; if (q) dust(e.x + q[0] * s, e.y - q[1], 3, '#6a6478'); } }
 }
 
+const redEdge = document.createElement('canvas'); // (the red edge of the screen when you're hurt)
 function render() {
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.fillStyle = '#0b0910';
@@ -525,10 +526,8 @@ function render() {
 
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   if (G.vignette > 0) {
-    const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9);
-    g.addColorStop(0, 'rgba(255,40,60,0)');
-    g.addColorStop(1, `rgba(255,40,60,${0.45 * G.vignette})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (redEdge.width !== W || redEdge.height !== H) { redEdge.width = W; redEdge.height = H; const x = redEdge.getContext('2d'), g = x.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.9); g.addColorStop(0, 'rgba(255,40,60,0)'); g.addColorStop(1, 'rgba(255,40,60,1)'); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    ctx.globalAlpha = Math.min(1, 0.45 * G.vignette); ctx.imageSmoothingEnabled = true; ctx.drawImage(redEdge, 0, 0, W, H); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
   }
   if (G.flash) { ctx.globalAlpha = G.flash.a; ctx.fillStyle = G.flash.color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } // rune cast flash
   drawMinimap(ctx);
@@ -626,6 +625,7 @@ function glow(col) {
   g.addColorStop(0, hexA(col, 1)); g.addColorStop(1, hexA(col, 0)); x.fillStyle = g; x.fillRect(0, 0, 128, 128);
   glows.set(col, c); return c;
 }
+const warm = document.createElement('canvas'), wctx = warm.getContext('2d'); // (the coloured glows are gathered here at half size, then laid over the picture in one go)
 function drawLighting(sx, sy, cam) {
   const p = G.player, c = CRYSTALS[G.crystal];
   const lights = [];
@@ -671,13 +671,14 @@ function drawLighting(sx, sy, cam) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(light, 0, 0, W, H);
   // colored glow on top
-  ctx.translate(sx - cam.x, sy - cam.y);
-  ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true;
+  if (warm.width !== light.width || warm.height !== light.height) { warm.width = light.width; warm.height = light.height; }
+  wctx.globalCompositeOperation = 'source-over'; wctx.globalAlpha = 1; wctx.fillStyle = '#000'; wctx.fillRect(0, 0, warm.width, warm.height); wctx.globalCompositeOperation = 'lighter';
   for (const [x, y, r, , col, a] of lights) {
     if (!col || !vis(x, y, r)) continue;
-    const q = r * 0.6; ctx.globalAlpha = Math.min(1, Math.max(0, a));
-    ctx.drawImage(glow(col), x - q, y - q, q * 2, q * 2);
+    const q = r * 0.6; wctx.globalAlpha = Math.min(1, Math.max(0, a));
+    wctx.drawImage(glow(col), (x - q + sx - cam.x) / 2, (y - q + sy - cam.y) / 2, q, q);
   }
+  ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.drawImage(warm, 0, 0, W, H);
   ctx.restore();
 }
 
@@ -698,12 +699,13 @@ function drawCursor() {
 
 // ---------------- HUD
 let hudPics = null;
+const label = (id, t) => { const el = $(id); if (el._t !== t) el.textContent = el._t = t; }; // (only touch the page when it changes)
 function updateHUD() {
   const c = CRYSTALS[G.crystal];
-  $('roominfo').textContent = G.depth ? `${{ crypt: 'CRYPT', hollows: 'HOLLOWS', gloam: 'GLOAMWOOD' }[dungeon().key]} ${G.depth}/${FLOORS}` : 'WORKSHOP';
+  label('roominfo', G.depth ? `${{ crypt: 'CRYPT', hollows: 'HOLLOWS', gloam: 'GLOAMWOOD' }[dungeon().key]} ${G.depth}/${FLOORS}` : 'WORKSHOP');
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
-  $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
-    : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
+  label('waveinfo', !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
+    : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : ''));
   if (!hudPics && item('coin0') && S['drop_' + SHARD]) { hudPics = [item('coin0'), S['drop_' + SHARD]].map(im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return `<img src="${c.toDataURL()}" style="width:calc(var(--s) * ${im.width}px)" alt="">`; }); document.documentElement.style.setProperty('--slot', `url(${slotURL()})`); } // (the very coin and shard you pick up)
   const [coin, gem] = hudPics || ['', ''];
   const gold = `${coin}${G.gold}`;

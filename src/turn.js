@@ -1,6 +1,7 @@
 // Turning a picture without smearing it. Everything that points at an angle (weapons, arrows, spinning bones and rocks)
 // is worked out once per angle at exactly the size it has on screen, from the original drawing: each screen pixel takes
 // the color of the part of the drawing that lands on it, and the edge is either there or not, never half see-through.
+import { pixels, readable } from './pixels.js';
 const TURNS = 64, STEP = Math.PI * 2 / TURNS, SUB = 4;
 export const snapTurn = a => Math.round(a / STEP) * STEP; // the nearest angle a picture can be drawn at
 
@@ -8,8 +9,7 @@ const sources = new WeakMap(), done = new Map(); let ids = 0, area = 0; // (area
 function source(img) {
   let s = sources.get(img); const w = img.width, h = img.height;
   if (s && s.w === w && s.h === h) return s; // (a picture still loading changes size once)
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0);
-  s = { id: ++ids, w, h, d: x.getImageData(0, 0, w, h).data }; sources.set(img, s); return s;
+  s = { id: ++ids, w, h, d: img._cell || img._dots ? pixels(img) : readable(img).getImageData(0, 0, w, h).data }; sources.set(img, s); return s;
 }
 // img turned to angle number k around (px, py), K screen pixels to each of its own. -> { img, ox, oy }
 function turned(img, px, py, k, K, flip) {

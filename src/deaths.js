@@ -6,6 +6,7 @@
 // Bosses act out their own fall (@die frames) first and then turn to ash.
 // Only pictures: every player's screen makes its own from the monsters it saw vanish.
 import { S } from './sprites.js';
+import { pixels } from './pixels.js';
 import { G } from './state.js';
 import { ENEMY_DEFS } from './enemies.js';
 import { fxOnce, shades } from './fx_art.js';
@@ -27,7 +28,7 @@ export function noteDrawn(e, name, K) { seen.set(e, { name, x: e.x, y: e.y, z: e
 
 // Cut a picture into little squares: where each one is (feet at 0,0, the way it faced), its color, and how it leaves.
 function pieces(f, img, how) {
-  const n = STYLE[how].cell, w = img.width, h = img.height, d = img.getContext('2d').getImageData(0, 0, w, h).data, P = [];
+  const n = STYLE[how].cell, w = img.width, h = img.height, d = pixels(img), P = [];
   let top = h, bot = 0;
   for (let y = 0; y < h; y += n) for (let x = 0; x < w; x += n) {
     let c = 0, r = 0, g = 0, b = 0, best = -1;

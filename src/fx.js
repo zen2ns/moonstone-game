@@ -217,20 +217,24 @@ const F = {
   '/': '001001010100100', ':': '000010000010000',
 };
 
+const words = new Map(); // small texts, each painted once and kept (the ones used longest ago are forgotten first)
 export function pixelText(ctx, str, x, y, color, scale = 1) {
-  const w = str.length * 4 * scale - scale;
-  const x0 = Math.round(x - w / 2), y0 = Math.round(y);
-  const pass = (col, ox, oy) => {
-    ctx.fillStyle = col;
-    for (let i = 0; i < str.length; i++) {
-      const g = F[str[i]] || F[' '];
-      for (let j = 0; j < 15; j++) {
-        if (g[j] === '1') ctx.fillRect(x0 + i * 4 * scale + (j % 3) * scale + ox, y0 + Math.floor(j / 3) * scale + oy, scale, scale);
+  str = String(str); const w = str.length * 4 * scale - scale, key = scale + color + '|' + str; let c = words.get(key);
+  if (c) { words.delete(key); words.set(key, c); }
+  else {
+    c = document.createElement('canvas'); c.width = Math.max(1, w + 2); c.height = 5 * scale + 2; const g2 = c.getContext('2d');
+    const pass = (col, ox, oy) => {
+      g2.fillStyle = col;
+      for (let i = 0; i < str.length; i++) {
+        const g = F[str[i]] || F[' '];
+        for (let j = 0; j < 15; j++) if (g[j] === '1') g2.fillRect(1 + i * 4 * scale + (j % 3) * scale + ox, 1 + Math.floor(j / 3) * scale + oy, scale, scale);
       }
-    }
-  };
-  for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) pass(OUT, ox, oy);
-  pass(color, 0, 0);
+    };
+    for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) pass(OUT, ox, oy);
+    pass(color, 0, 0);
+    words.set(key, c); if (words.size > 300) words.delete(words.keys().next().value);
+  }
+  const was = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false; ctx.drawImage(c, Math.round(x - w / 2) - 1, Math.round(y) - 1); ctx.imageSmoothingEnabled = was;
 }
 
 export function drawTexts(ctx) {

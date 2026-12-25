@@ -5,9 +5,10 @@
 import { S } from './sprites.js';
 import { G } from './state.js';
 import { ART } from './art_data.js';
+import { readable, cutFrom, sameDots, pixels } from './pixels.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
-const like = (src, c) => { c.foot = src.foot; c.tall = src.tall; c.px = true; return c; };
+const like = (src, c) => { c.foot = src.foot; c.tall = src.tall; c.px = true; return sameDots(src, c); };
 export const tint = (src, color, a) => {
   const c = canvas(src.width, src.height), x = c.getContext('2d');
   x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
@@ -19,10 +20,9 @@ const RAGE = {
   elderstag: [165, 290, 350, 0.3], briarwitch: [320, 360, 285, 0.35], heartwood: [30, 55, 356, 0.6],
 };
 function recolor(src, f) {
-  const c = canvas(src.width, src.height), x = c.getContext('2d'); x.drawImage(src, 0, 0);
-  const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+  const c = canvas(src.width, src.height), x = c.getContext('2d'), im = new ImageData(new Uint8ClampedArray(pixels(src)), c.width, c.height), d = im.data;
   for (let i = 0; i < d.length; i += 4) if (d[i + 3]) f(d, i);
-  x.putImageData(im, 0, 0); return like(src, c);
+  x.putImageData(im, 0, 0); like(src, c); c._dots = d; return c;
 }
 const rage = (src, [h0, h1, to, minS]) => recolor(src, (d, i) => {
   const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), df = mx - mn, s = mx ? df / mx : 0;
@@ -39,12 +39,12 @@ const lazy = (name, make) => Object.defineProperty(S, name, { configurable: true
 export function put(name, make) { lazy(name, make); lazy(name + 'W', () => tint(S[name], '#ffffff', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.35 : 0.6)); lazy(name + 'T', () => tint(S[name], '#ff9a3a', RAGE[name.split('@')[0].replace(/R$/, '')] ? 0.18 : 0.24)); }
 
 // how far a picture's lowest pixel is above the line it stands on
-function low(c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = d.length - 1; i > 0; i -= 4) if (d[i] > 100) return c.height - 1 - ((i >> 2) / c.width | 0) - (c.foot || 0); return 0; }
+function low(c) { const d = pixels(c); for (let i = d.length - 1; i > 0; i -= 4) if (d[i] > 100) return c.height - 1 - ((i >> 2) / c.width | 0) - (c.foot || 0); return 0; }
 // What a monster's shadow looks like, from its picture: one spot under every foot that's on (or near) the floor, and a wide
 // soft one under its body. [[middle, how far up, half width]...], and the body's middle and half width.
 export function footing(c) {
   if (c.feet) return c.feet;
-  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, base = h - (c.foot || 0), spots = []; let x0 = w, x1 = 0, run = null;
+  const w = c.width, h = c.height, d = pixels(c), base = h - (c.foot || 0), spots = []; let x0 = w, x1 = 0, run = null;
   for (let x = 0; x < w; x++) {
     let y = h - 1; while (y >= 0 && d[(y * w + x) * 4 + 3] < 100) y--;
     if (y >= 0 && y > base - c.tall * 0.55) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
@@ -55,7 +55,7 @@ export function footing(c) {
 export const hovers = kind => HOVER.has(kind) && !['slime', 'slimelet', 'sapling', 'heartwood', 'briarwitch', 'seedling'].includes(kind);
 
 function register(kind, img) {
-  const a = ART[kind], cut = (c, r) => { const o = canvas(a.w, a.h); o.getContext('2d').drawImage(img, c * a.w, r * a.h, a.w, a.h, 0, 0, a.w, a.h); o.foot = a.foot; o.tall = a.top; o.px = true; return o; };
+  const a = ART[kind], sheet = readable(img), cut = (c, r) => { const o = canvas(a.w, a.h); o.getContext('2d').drawImage(img, c * a.w, r * a.h, a.w, a.h, 0, 0, a.w, a.h); o.foot = a.foot; o.tall = a.top; o.px = true; return cutFrom(o, sheet, c * a.w, r * a.h); };
   const step = (c, r) => { const o = cut(c, r); o.foot += low(o); return o; }; // a walking frame: its lowest foot is ON the floor, never above it
   const walks = !HOVER.has(kind) && kind !== 'warden';
   const add = (name, c, r) => {

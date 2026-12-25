@@ -8,6 +8,8 @@ import { PICS } from './decor_data.js';
 import { put, tint } from './art.js';
 import { resetMatIcons } from './materials.js';
 import { T, tileAt } from './world.js';
+import { VIEW } from './view.js';
+import { readable, cutFrom } from './pixels.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: false }); x.imageSmoothingEnabled = false; return [c, x]; };
 
@@ -44,7 +46,12 @@ function tall(ctx, im, x, y, flip) {
   const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - im.height + 6 && Math.abs(p.x - x) < im.width / 2;
   if (hid) ctx.globalAlpha = 0.5; put1(ctx, im, x, y, flip); ctx.globalAlpha = 1;
 }
-const glow = (ctx, x, y, r, col, a) => { ctx.fillStyle = col; for (const k of [1, 0.75, 0.5]) { ctx.globalAlpha = a * 0.45 * (0.8 + 0.2 * Math.sin(G.t * 2.3 + x)); ctx.beginPath(); ctx.arc(x, y, r * k, 0, TAU); ctx.fill(); } ctx.globalAlpha = 1; }; // (soft: three rings)
+const halos = new Map(); // (each size and color painted once, at the size it has on screen)
+const glow = (ctx, x, y, r, col, a) => {
+  r = Math.round(r * 4) / 4; const D = VIEW.D, key = col + r + '|' + a + '|' + D, R = Math.ceil(r) + 1; let c = halos.get(key);
+  if (!c) { if (halos.size > 200) halos.clear(); c = document.createElement('canvas'); c.width = c.height = R * 2 * D; const g = c.getContext('2d'); g.fillStyle = col; g.globalAlpha = a * 0.45; for (const k of [1, 0.75, 0.5]) { g.beginPath(); g.arc(R * D, R * D, r * k * D, 0, TAU); g.fill(); } halos.set(key, c); }
+  ctx.globalAlpha = 0.8 + 0.2 * Math.sin(G.t * 2.3 + x); ctx.drawImage(c, x - R, y - R, R * 2, R * 2); ctx.globalAlpha = 1;
+}; // (soft: three rings)
 const SUF = { hollows: 'H', gloam: 'G' };
 const flame = (ctx, x, y, i) => { const f = Math.floor(G.t * 9 + i * 7) % 3; ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x, y - (f === 1 ? 1 : 0), 1, 2); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(x, y + 1, 1, 1); };
 
@@ -156,7 +163,8 @@ export function buildDecor() {
     G.repaint?.();
   };
   p.onload = () => {
-    for (const [n, [X, Y, w, h]] of Object.entries(PICS)) { const [c, x] = canvas(w, h); x.drawImage(p, -X, -Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; }
+    const sheet = readable(p);
+    for (const [n, [X, Y, w, h]] of Object.entries(PICS)) { const [c, x] = canvas(w, h); x.drawImage(p, -X, -Y); cutFrom(c, sheet, X, Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; }
     for (const n of PROPS) put(n, () => PIC[n]);
     for (const n in PIC) if (n.startsWith('mat_')) { const t = n.slice(4); S[n] = PIC[n]; for (const q of [0, 1, 2, 3]) S['drop_' + t + '#' + q] = PIC[n]; }
     resetMatIcons(); G.repaint?.();

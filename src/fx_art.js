@@ -4,6 +4,7 @@
 // assets/art/items.png holds the painted small things (coins, arrows, traps, merchants...).
 // Until the pictures have loaded (or if they're missing) every function here answers false and the old shapes are drawn.
 import { G, TAU } from './state.js';
+import { readable, cutFrom, pixels } from './pixels.js';
 import { crisp } from './view.js';
 import { drawTurned } from './turn.js';
 import { FXS, ITS } from './fx_data.js';
@@ -28,7 +29,8 @@ export function loadFxArt() {
     FA.on = true; FA.v++;
   }; a.src = 'assets/art/fx.png';
   const b = new Image(); b.onload = () => {
-    for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); if (n === 'rock' || n === 'gemrock') unspeck(c); ITEM[n] = c; }
+    const sheet = readable(b);
+    for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); if (n === 'rock' || n === 'gemrock') unspeck(c); else cutFrom(c, sheet, x, y); ITEM[n] = c; }
     FA.items = true; FA.v++; G.repaint?.(); // (the floors have some of these lying on them)
   }; b.src = 'assets/art/items.png';
 }
@@ -192,7 +194,9 @@ export function warnShots(ctx, x, y, a, len, k) { // where a shot will fly: a ro
 // ---------------- painted things
 export const item = n => ITEM[n];
 const DYED = {};
-export function dyed(n, col, a) { const k = n + col + a; if (DYED[k] || !ITEM[n]) return DYED[k] || null; const s = ITEM[n], c = canvas(s.width, s.height), x = c.getContext('2d'); x.drawImage(s, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = a; x.fillStyle = col; x.fillRect(0, 0, c.width, c.height); return (DYED[k] = c); }
+export function dyed(n, col, a) { const k = n + col + a; if (DYED[k] || !ITEM[n]) return DYED[k] || null; const s = ITEM[n], c = canvas(s.width, s.height), im = new ImageData(new Uint8ClampedArray(pixels(s)), c.width, c.height), d = im.data, C = rgb(col);
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3]) for (let j = 0; j < 3; j++) d[i + j] += (C[j] - d[i + j]) * a;
+  c.getContext('2d').putImageData(im, 0, 0); c._dots = d; return (DYED[k] = c); }
 const even = s => { const q = crisp(s); return Math.abs(q - s) <= s * 0.2 ? q : s; }; // whole dots per pixel, unless that would change its size too much
 export function itemAt(ctx, n, x, y, o) { // centred on x,y (turn: ctx itself is turned)
   const im = o?.dye ? dyed(n, o.dye, o.dyeA ?? 0.4) : ITEM[n]; if (!im) return false;

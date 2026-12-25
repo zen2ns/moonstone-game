@@ -3,6 +3,7 @@
 // Also the painted capes, weapons, shields and accessory icons. All sheets are in assets/art/.
 // Until a sheet has loaded (or if it's missing) the old text-grid art stands in for it.
 import { S, CRYSTALS, OUT } from './sprites.js';
+import { readable, cutFrom, pixels } from './pixels.js';
 import { G } from './state.js';
 import { ARMOR } from './armor.js';
 import { rotations } from './custom_art.js';
@@ -251,14 +252,16 @@ const W = {
 };
 const SHIELDS = ['shield', 'tower_shield', 'storm_aegis', 'sun_aegis'];
 function trim(c, gx, gy) { // cut away the empty edge around a picture; the grip moves with it
-  const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0;
+  const w = c.width, h = c.height, d = pixels(c); let x0 = w, y0 = h, x1 = 0, y1 = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  return { img: cut(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1), px: gx - x0, py: gy - y0 };
+  const img = cut(c, x0, y0, x1 - x0 + 1, y1 - y0 + 1); if (c._cell) cutFrom(img, c._cell[0], c._cell[1] + x0, c._cell[2] + y0);
+  return { img, px: gx - x0, py: gy - y0 };
 }
 const lazyRots = (o, name, make) => Object.defineProperty(o, name, { configurable: true, get() { const v = make(); Object.defineProperty(o, name, { value: v, writable: true }); return v; } });
 function buildWeapons() {
+  const dots = readable(KA.weapons);
   for (const [k, [sheet, x, y, w, h, gx, gy]] of Object.entries(W)) {
-    const old = S.weapons[k] || {}, n = { half: old.half, string: old.string, crossbow: old.crossbow, painted: true, ...trim(cut(KA.weapons, AT[sheet][0] + x, AT[sheet][1] + y, w, h), gx, gy) };
+    const old = S.weapons[k] || {}, n = { half: old.half, string: old.string, crossbow: old.crossbow, painted: true, ...trim(cutFrom(cut(KA.weapons, AT[sheet][0] + x, AT[sheet][1] + y, w, h), dots, AT[sheet][0] + x, AT[sheet][1] + y), gx, gy) };
     lazyRots(n, 'rots', () => rotations(n.img, n.px, n.py, 48)); // turned, for the inventory icon (in your hand it's turn.js)
     n.flips = sheet === 'scythes'; // facing left: the right way up
     S.weapons[k] = n;
