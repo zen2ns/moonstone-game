@@ -28,12 +28,11 @@ body.playing #hud { opacity: 1; }
 #dashpip.ready { color: #fff; border-color: #c4f5ff; }
 #hud-top { position: absolute; top: calc(var(--s) * 1.5px); left: 50%; transform: translateX(-50%); display: flex; gap: calc(var(--s) * 6px); text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; white-space: nowrap; }
 #roominfo { color: #ffe066; }
-#hud-right { position: absolute; right: calc(var(--s) * 20px); top: calc(var(--s) * 1.5px); display: flex; gap: calc(var(--s) * 5px); align-items: center; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; }
+#hud-right { position: absolute; right: calc(var(--s) * 6px); top: calc(var(--s) * 3px); display: flex; gap: calc(var(--s) * 5px); align-items: center; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; }
 #mats { display: flex; gap: calc(var(--s) * 4px); }
 #gold { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #ffd34a; }
-#gold i { display: inline-block; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); border-radius: 50%; background: #ffd34a; border: calc(var(--s) * 0.5px) solid #8a5a1a; }
 #shards { display: flex; align-items: center; gap: calc(var(--s) * 2px); color: #7fe8ff; }
-#shards i { display: inline-block; width: calc(var(--s) * 3px); height: calc(var(--s) * 4px); background: #7fe8ff; border: calc(var(--s) * 0.5px) solid #1d6fa3; transform: skewX(-12deg); }
+#gold img, #shards img { display: block; image-rendering: pixelated; }
 /* the Moonstone's skill web */
 #moontree { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(7,6,11,.75); font-size: calc(var(--s) * 3px); }
 #moontree.show { display: flex; }
@@ -157,12 +156,11 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 @keyframes blink { 50% { opacity: .35; } }
 
 /* ---------- Weapon HUD ---------- */
-#weapons { position: absolute; left: calc(var(--s) * 20px); bottom: calc(var(--s) * 2px); display: flex; gap: calc(var(--s) * 3px); align-items: flex-end; }
-.wbox { position: relative; width: calc(var(--s) * 18px); height: calc(var(--s) * 18px); background: rgba(19,16,27,.85); border: calc(var(--s) * 1px) solid #4f4769; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#weapons { position: absolute; left: calc(var(--s) * 5px); bottom: calc(var(--s) * 1px); display: flex; gap: calc(var(--s) * 1px); align-items: flex-end; }
+.wbox { position: relative; width: calc(var(--s) * 22px); height: calc(var(--s) * 22px); padding: calc(var(--s) * 2px); background: var(--slot) 0 0 / 100% 100% no-repeat; image-rendering: pixelated; display: flex; align-items: center; justify-content: center; }
 .wbox img { width: calc(var(--s) * 16px); height: calc(var(--s) * 16px); image-rendering: pixelated; }
-.wbox .btn { position: absolute; left: calc(var(--s) * 1px); top: calc(var(--s) * 1px); font-size: calc(var(--s) * 3px); color: #ffe066; text-shadow: 1px 1px 0 #1b1626; z-index: 2; }
-.wbox em { position: absolute; bottom: calc(var(--s) * 0.5px); left: 0; right: 0; text-align: center; font-style: normal; font-size: calc(var(--s) * 2.5px); color: #e9e4f5; text-shadow: 1px 1px 0 #1b1626; z-index: 2; }
-.wbox i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(0,0,0,.6); z-index: 1; }
+.wbox .btn { position: absolute; left: calc(var(--s) * 3px); top: calc(var(--s) * 3px); font-size: calc(var(--s) * 3px); color: #ffe066; text-shadow: 1px 1px 0 #1b1626; z-index: 2; }
+.wbox i { position: absolute; left: calc(var(--s) * 2px); right: calc(var(--s) * 2px); bottom: calc(var(--s) * 2px); height: 0; max-height: calc(var(--s) * 18px); background: rgba(0,0,0,.6); z-index: 1; }
 .wbox .none { color: #5d5671; }
 .invhint { font-size: calc(var(--s) * 3px); color: #857d97; margin-left: calc(var(--s) * 2px); text-shadow: 1px 1px 0 #1b1626; }
 

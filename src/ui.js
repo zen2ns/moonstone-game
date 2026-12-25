@@ -252,10 +252,10 @@ export function updateWeaponHUD() {
     const rune = (slot, btn) => {
       const r = runeIn(slot);
       return `<div class="wbox skill ${r ? '' : 'empty'}"><span class="btn">${btn}</span>` +
-        (r ? `<img src="${iconURL('rune_' + r.key, r.tier)}" alt="">` : '<b>✦</b>') + `<em>${r ? r.name.split(' ')[0] : 'Rune'}</em><i id="cd-${slot}"></i></div>`;
+        (r ? `<img src="${iconURL('rune_' + r.key, r.tier)}" alt="">` : '<b>✦</b>') + `<i id="cd-${slot}"></i></div>`;
     };
     $('weapons').innerHTML =
-      `<div class="wbox"><span class="btn">L</span>${icon}<em>Tap · Hold</em></div>` + rune('rune1', 'R') + rune('rune2', 'E') +
+      `<div class="wbox"><span class="btn">L</span>${icon}</div>` + rune('rune1', 'R') + rune('rune2', 'E') +
       `<span class="invhint">I: INVENTORY</span>`;
   }
   for (const s of ['rune1', 'rune2']) {

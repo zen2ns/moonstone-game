@@ -86,7 +86,7 @@ export const GLOAM_TEMPLATES = {
     for (let i = 0; i < 6; i++) a.candle(RI(r, m.tx0 + 1, m.tx1 - 1), RI(r, m.ty0 + 1, m.ty1 - 1)); for (let i = 0; i < 4; i++) a.pillar(RI(r, m.tx0 + 3, m.tx1 - 3), RI(r, m.ty0 + 2, m.ty1 - 2)); meadow(a, m, r, m.tx0 + 6, m.dcy, 3, 2); dress(a, m, r, 3);
   }),
   thicket: R([18, 22, 13, 15], (m, a, r) => { // hedges of young trees, with winding ways between them
-    for (let y = m.ty0 + 2, i = 0; y < m.ty1 - 1; y += 3, i++) { const g = [RI(r, m.tx0 + 2, m.dcx - 2), RI(r, m.dcx + 2, m.tx1 - 2)]; for (let x = m.tx0 + (i % 2 ? 0 : 2); x <= m.tx1 - (i % 2 ? 2 : 0); x++) if (g.every(q => Math.abs(x - q) > 1) && r() < 0.62) a.pillar(x, y); }
+    for (let y = m.ty0 + 2, i = 0; y < m.ty1 - 1; y += 3, i++) { const g = [RI(r, m.tx0 + 2, m.dcx - 2), RI(r, m.dcx + 2, m.tx1 - 2)]; for (let x = m.tx0 + (i % 2 ? 0 : 2); x <= m.tx1 - (i % 2 ? 2 : 0); x++) if (g.every(q => Math.abs(x - q) > 1) && r() < 0.62) a.hedge(x, y); }
     for (let i = 0; i < 5; i++) a.candle(RI(r, m.tx0 + 1, m.tx1 - 1), RI(r, m.ty0 + 1, m.ty1 - 1)); a.urn(m.tx0, m.ty0); a.crate(m.tx1, m.ty1);
   }),
   // ---------------- rooms with living traps
@@ -107,7 +107,7 @@ export const GLOAM_TEMPLATES = {
     a.cave(oval(m, r, 3)); for (let i = 0; i < 9; i++) maw(a, RI(r, m.tx0 + 2, m.tx1 - 2), RI(r, m.ty0 + 2, m.ty1 - 2)); for (let i = 0; i < 3; i++) meadow(a, m, r, RI(r, m.tx0 + 4, m.tx1 - 4), RI(r, m.ty0 + 3, m.ty1 - 3), 2.8, 1.9); dress(a, m, r, 5);
   }, TRAPS),
   fairy_circles: R([20, 24, 13, 15], (m, a, r) => { // toadstool rings that swap you across the room, a hedge down the middle, and a creeper or two
-    for (let y = m.ty0; y <= m.ty1; y++) if (Math.abs(y - m.dcy) > 2) a.pillar(m.dcx + (y % 2), y);
+    for (let y = m.ty0; y <= m.ty1; y++) if (Math.abs(y - m.dcy) > 2) a.low(m.dcx, y);
     fairy(a, [m.tx0 + 3, m.ty0 + 2], [m.tx1 - 3, m.ty1 - 2], 'moon'); fairy(a, [m.tx0 + 3, m.ty1 - 2], [m.tx1 - 3, m.ty0 + 2], 'violet'); creeper(a, m, r, false, m.px0 + m.pw * 0.27, 0); creeper(a, m, r, false, m.px0 + m.pw * 0.73, 2.4); dress(a, m, r, 5);
   }, TRAPS),
   swinging_logs: R([20, 24, 13, 15], (m, a, r) => { // someone hung these up. Nobody took them down

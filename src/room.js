@@ -418,10 +418,32 @@ function furnish(m, L, r) {
     while (q.length) { const [x, y] = q.pop(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, k = nx + ',' + ny; if (inside(nx, ny) && !seen.has(k) && ok(nx, ny)) { seen.add(k); q.push([nx, ny]); } } }
     return seen; };
   const solid = (x, y) => { L.tiles[y * L.cols + x] = T.OBST; placed.push([x, y]); };
+  // ROOM TO BREATHE: tall things (pillars, statues) are three tiles high on screen, so they need clear floor around them, or
+  // they pile up into a jumble. Two tall things stand at least two tiles apart sideways, or three up and down; a tomb or a
+  // crate only has to stay out from behind them. If a spot is too crowded, the closest one that isn't is used instead.
+  const stood = []; // [x0, y0, x1, y1, tall]
+  const roomy = (x0, y0, x1, y1, tall) => {
+    for (const [a, b, c, d, high] of stood) {
+      const gx = Math.max(a - x1, x0 - c) - 1, gy = Math.max(b - y1, y0 - d) - 1;
+      if (tall && high ? gx < 2 && gy < 3 : (tall || high) && gx < 1 && gy < ((high ? b > y1 : y0 > d) ? 2 : 1)) return false;
+    }
+    if (tall) for (const k of propAt) { const [x, y] = k.split(',').map(Number); if (x >= x0 - 1 && x <= x1 + 1 && y <= y1 && y >= y0 - 2) return false; }
+    return true;
+  };
+  const fits = (x, y, w, h, tall) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!okTile(x + i, y + j)) return false; return roomy(x, y, x + w - 1, y + h - 1, tall); };
+  const settleAt = (x, y, w, h, tall, far = 4) => { // the closest good spot, or null
+    x = Math.round(x); y = Math.round(y); if (fits(x, y, w, h, tall)) return [x, y];
+    let best = null, bd = far * far + 1;
+    for (let j = -far; j <= far; j++) for (let i = -far; i <= far; i++) { const d = i * i + j * j; if (d < bd && fits(x + i, y + j, w, h, tall)) { bd = d; best = [x + i, y + j]; } }
+    return best;
+  };
+  const stand = (x, y, w, h, tall) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) solid(x + i, y + j); stood.push([x, y, x + w - 1, y + h - 1, tall]); };
+  const small = (x, y) => (okTile(x, y) && roomy(x, y, x, y, false) ? [x, y] : settleAt(x, y, 1, 1, false, 2));
+  const onePillar = (x, y) => { stand(x, y, 1, 1, true); L.things.push({ kind: 'pillar', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); };
   const api = {
     moss: 0.15, carpet: false,
     free: okTile,
-    block(x, y) { if (inside(x, y)) solid(x, y); },
+    block(x, y) { if (inside(x, y)) { solid(x, y); stood.push([x, y, x, y, true]); } },
     // Carve the room into a cave: open(x, y) says which tiles are floor, the rest turns to rock. Every doorway gets a
     // passage in to the open part, and pockets nobody could reach are filled in. (Call this before placing anything.)
     cave(open) {
@@ -438,22 +460,26 @@ function furnish(m, L, r) {
       }
       m.cave = true;
     },
-    pillar(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'pillar', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    pillar(x, y) { const p = settleAt(x, y, 1, 1, true); if (p) onePillar(...p); },
+    hedge(x, y) { if (okTile(x, y)) onePillar(x, y); }, // (part of a wall of them, meant to stand shoulder to shoulder)
+    low(x, y, v = 'wall') { if (!okTile(x, y)) return; stand(x, y, 1, 1, false); L.things.push({ kind: 'low', v, tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); }, // broken wall, crystal ridge or brambles
     bigPillar(x, y) {
-      if (![[0, 0], [1, 0], [0, 1], [1, 1]].every(([a, b]) => okTile(x + a, y + b))) return;
-      for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) solid(x + a, y + b);
+      const p = settleAt(x, y, 2, 2, true); if (!p) return; [x, y] = p; stand(x, y, 2, 2, true);
       L.things.push({ kind: 'bigpillar', tx: x, ty: y, x: (x + 1) * TILE, y: (y + 2) * TILE - 1, seed: r() });
     },
-    tomb(x, y) { if (!okTile(x, y) || !okTile(x + 1, y)) return; solid(x, y); solid(x + 1, y); L.things.push({ kind: 'tomb', x: (x + 1) * TILE, y: (y + 1) * TILE - 1, seed: r() }); },
-    grave(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'low', v: 'grave', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
-    pair(x, y) { const flat = r() < 0.6, s = r() < 0.5 ? 1 : -1, n = RI(r, 2, 3); api.pillar(x, y); api.pillar(x + (flat ? s * n : 0), y + (flat ? 0 : s * n)); }, // two pillars near each other (settle() puts broken wall between them)
-    statue(x, y) { if (!okTile(x, y)) return; solid(x, y); L.things.push({ kind: 'statue', x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
-    candle(x, y) { if (!inside(x, y) || tileAt(x, y) === T.WALL) return; L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
-    crate(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
-    urn(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
+    tomb(x, y) { const p = settleAt(x, y, 2, 1, false, 2); if (!p) return; [x, y] = p; stand(x, y, 2, 1, false); L.things.push({ kind: 'tomb', x: (x + 1) * TILE, y: (y + 1) * TILE - 1, seed: r() }); },
+    grave(x, y) { if (!fits(x, y, 1, 1, false)) return; stand(x, y, 1, 1, false); L.things.push({ kind: 'low', v: 'grave', tx: x, ty: y, x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    pair(x, y) { // two pillars side by side (settle() puts broken wall between them), or just one if there's no room for both
+      for (let k = 0; k < 25; k++) { const X = x + (k ? RI(r, -4, 4) : 0), Y = y + (k ? RI(r, -3, 3) : 0); if (fits(X, Y, 1, 1, true) && fits(X + 3, Y, 1, 1, true)) { onePillar(X, Y); onePillar(X + 3, Y); return; } }
+      api.pillar(x, y);
+    },
+    statue(x, y) { const p = settleAt(x, y, 1, 1, true, 2); if (!p) return; [x, y] = p; stand(x, y, 1, 1, true); L.things.push({ kind: 'statue', x: x * TILE + 8, y: (y + 1) * TILE - 1, seed: r() }); },
+    candle(x, y) { x = Math.round(x); y = Math.round(y); if (!inside(x, y) || tileAt(x, y) !== T.FLOOR || !roomy(x, y, x, y, false)) { const p = small(x, y); if (!p) return; [x, y] = p; } L.things.push({ kind: 'candle', x: x * TILE + 8, y: y * TILE + 10, seed: r() }); },
+    crate(x, y) { const p = small(x, y); if (!p) return; [x, y] = p; propAt.add(x + ',' + y); L.props.push(['crate', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
+    urn(x, y) { const p = small(x, y); if (!p) return; [x, y] = p; propAt.add(x + ',' + y); L.props.push(['urn', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     trap(x, y, ph = 0, kind = 'spike') { if (!okTile(x, y)) return; trapAt.add(x + ',' + y); L.traps.push({ tx: x, ty: y, room: m, ph, hit: false, kind }); },
     vent(x, y, ph = 0) { api.trap(x, y, ph, 'vent'); },
-    keg(x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push(['keg', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
+    keg(x, y) { const p = small(x, y); if (!p) return; [x, y] = p; propAt.add(x + ',' + y); L.props.push(['keg', x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     // a dart statue against the west or east wall, shooting across the room
     shooter(y, side, ph = 0) {
       const x = side < 0 ? m.tx0 : m.tx1;
@@ -463,7 +489,7 @@ function furnish(m, L, r) {
     deep(px, py, rx, ry) { L.deep.push({ x: px, y: py, rx, ry, room: m }); },
     hz(o) { o.room = m.id; L.hx.push(o); return o; },               // a Hollows trap (hollows_rooms.js)
     reserve(x, y) { if (okTile(x, y)) trapAt.add(x + ',' + y); },  // keep a tile clear of props and pillars
-    prop(kind, x, y) { if (!okTile(x, y)) return; propAt.add(x + ',' + y); L.props.push([kind, x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
+    prop(kind, x, y) { const p = small(x, y); if (!p) return; [x, y] = p; propAt.add(x + ',' + y); L.props.push([kind, x * TILE + 8 + nudge(x, y, 1), y * TILE + 12 + nudge(x, y, 2)]); },
     caveIn() { m.caveIn = true; },
     puddle(px, py, rx, ry) { L.puddles.push({ x: clamp(px, m.px0 + rx * 0.5, m.px1 - rx * 0.5), y: clamp(py, m.py0 + ry * 0.5, m.py1 - ry * 0.5), rx, ry }); },
     thing(t) { t.room = m; L.things.push(t); return t; },
@@ -1534,6 +1560,9 @@ export function drawMinimap(ctx) {
   const cw = 11, ch = 8, gap = 4, x0 = W - (GW * (cw + gap)) - 6, y0 = H - (GH * (ch + gap)) - 6;
   ctx.globalAlpha = 0.85;
   ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(x0 - 4, y0 - 4, GW * (cw + gap) + 4, GH * (ch + gap) + 4);
+  { const X = x0 - 6, Y = y0 - 6, w = GW * (cw + gap) + 8, h = GH * (ch + gap) + 8; // a carved stone edge round the map
+    for (const [col, a, b, c, d] of [[OUT, X, Y, w, 3], [OUT, X, Y + h - 3, w, 3], [OUT, X, Y, 3, h], [OUT, X + w - 3, Y, 3, h], ['#8a83a0', X + 1, Y + 1, w - 2, 1], ['#5e5872', X + 1, Y + 1, 1, h - 2], ['#3a3450', X + 1, Y + h - 2, w - 2, 1], ['#3a3450', X + w - 2, Y + 2, 1, h - 3]]) { ctx.fillStyle = col; ctx.fillRect(a, b, c, d); }
+    for (const [a, b] of [[X, Y], [X + w - 5, Y], [X, Y + h - 5], [X + w - 5, Y + h - 5]]) { ctx.fillStyle = OUT; ctx.fillRect(a, b, 5, 5); ctx.fillStyle = '#8a83a0'; ctx.fillRect(a + 1, b + 1, 3, 3); ctx.fillStyle = '#7fe8ff'; ctx.fillRect(a + 2, b + 2, 1, 1); } }
   const cell = (gx, gy) => [x0 + gx * (cw + gap), y0 + gy * (ch + gap)];
   for (const h of L.halls) if (h.a.seen && h.b.seen) {
     const [ax, ay] = cell(...h.pa), [bx, by] = cell(...h.pb);
@@ -1546,6 +1575,7 @@ export function drawMinimap(ctx) {
     const [x, y] = cell(m.gx0, m.gy0), cw = 11 + (m.nx - 1) * 15, ch = 8 + (m.ny - 1) * 12; // (big rooms cover several cells)
     ctx.fillStyle = m === here ? '#ffffff' : m.visited ? '#8a83a0' : '#2e2945';
     ctx.fillRect(x, y, cw, ch);
+    ctx.fillStyle = m === here ? '#b9b2ff' : m.visited ? '#5e5872' : '#1f1b30'; ctx.fillRect(x, y + ch - 2, cw, 1); if (m.visited && m !== here) { ctx.fillStyle = '#b3acc6'; ctx.fillRect(x, y, cw, 1); }
     ctx.fillStyle = OUT; ctx.fillRect(x, y + ch - 1, cw, 1);
     const icon = MAP_ICON[m.type];
     if (icon) { ctx.fillStyle = OUT; ctx.fillRect(x + cw / 2 - 2, y + ch / 2 - 2, 4, 4); ctx.fillStyle = icon; ctx.fillRect(x + cw / 2 - 1, y + ch / 2 - 1, 2, 2); }

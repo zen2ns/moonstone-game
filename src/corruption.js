@@ -19,6 +19,7 @@ import { Player } from './player.js';
 import { spark, ring, addText, banner, pixelText } from './fx.js';
 import { sfx } from './sfx.js';
 import { OUT, CRYSTALS } from './sprites.js';
+import { bar, medal, keycap, RAMP } from './hud.js';
 import { zoneAt, free } from './world.js';
 import { FA, fxLoop, itemAt } from './fx_art.js';
 import { ctxRun, knight, isClient, toHost, hostHandlers } from './net.js';
@@ -641,41 +642,23 @@ export function drawCorruptionHUD(ctx) {
   const k = G.me;
   if (!k || G.state === 'title') return;
   const max = corrMax(), f = Math.min(1, (k.corr || 0) / max), full = f >= 1;
-  const x0 = 6, y0 = H - 45, w = 66, blink = Math.floor(G.t * 6) % 2;
-  // a little moon icon, then the bar
-  ctx.fillStyle = OUT; ctx.fillRect(x0, y0 - 1, 9, 9);
-  ctx.fillStyle = full ? (blink ? '#ff5ad0' : VIOLET) : VIOLET; ctx.fillRect(x0 + 1, y0, 7, 7);
-  ctx.fillStyle = OUT; ctx.fillRect(x0 + 4, y0 + 1, 3, 5); ctx.fillRect(x0 + 3, y0 + 2, 1, 3); // crescent cut
-  const bx = x0 + 11, by = y0 + 1;
-  ctx.fillStyle = OUT; ctx.fillRect(bx - 1, by - 1, w + 2, 7);
-  ctx.fillStyle = '#1e1430'; ctx.fillRect(bx, by, w, 5);
-  const fw = Math.round(w * f);
-  ctx.fillStyle = full ? (blink ? '#ff5ad0' : VIOLET) : k.corrFlash > 0 ? VIOLET_L : VIOLET; ctx.fillRect(bx, by, fw, 5);
-  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(bx, by, fw, 1);
-  ctx.fillStyle = VIOLET_D; ctx.fillRect(bx, by + 4, fw, 1);
-  pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', bx + w / 2, by - 7, full ? '#ff8ae0' : '#a98ad0');
+  const blink = Math.floor(G.t * 6) % 2, x0 = 6, cy = H - 44, hy = H - 30;
+  // corruption: a moon in a stone medal, and the bar
+  bar(ctx, x0 + 9, cy - 4, 76, 8, f, full ? (blink ? RAMP.loose : RAMP.corr) : k.corrFlash > 0 ? [RAMP.corr[0], RAMP.corr[0], RAMP.corr[1], RAMP.corr[2]] : RAMP.corr);
+  medal(ctx, x0 + 6, cy, 7, 'moon', full && blink ? '#6a1458' : '#1e1430');
+  pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', x0 + 48, cy - 11, full ? '#ff8ae0' : '#b9a0dc');
   // Moon Surge: the X key, dark while it recharges
-  const sx = bx + w + 4, ready = !(k.surgeCd > 0) && !shadowLoose(k);
-  ctx.fillStyle = OUT; ctx.fillRect(sx, y0 - 1, 9, 9);
-  ctx.fillStyle = k.surgeT > 0 ? VIOLET_L : ready ? '#6a2ab0' : '#2a2040'; ctx.fillRect(sx + 1, y0, 7, 7);
-  if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.7)'; ctx.fillRect(sx + 1, y0, 7, Math.ceil(7 * Math.min(1, k.surgeCd / surgeCdOf()))); }
-  pixelText(ctx, 'X', sx + 5, y0 + 2, ready ? '#ffffff' : '#857d97');
-  // your health: a big red bar under it (a heart, the bar, and the numbers on it)
-  const hy = y0 + 11, hw = sx + 9 - bx, hf = Math.max(0, Math.min(1, k.hp / (k.maxHp || 1)));
-  ctx.fillStyle = OUT; ctx.fillRect(x0, hy, 9, 10);
-  const hc = k.dead ? '#5d5671' : hf > 0.35 ? '#e8435f' : (blink ? '#ff7a3d' : '#e8435f');
-  ctx.fillStyle = hc; // pixel heart
-  ctx.fillRect(x0 + 1, hy + 2, 3, 3); ctx.fillRect(x0 + 5, hy + 2, 3, 3); ctx.fillRect(x0 + 2, hy + 5, 5, 1); ctx.fillRect(x0 + 3, hy + 6, 3, 1); ctx.fillRect(x0 + 4, hy + 7, 1, 1); ctx.fillRect(x0 + 2, hy + 1, 1, 1); ctx.fillRect(x0 + 6, hy + 1, 1, 1);
-  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x0 + 2, hy + 2, 1, 1);
-  ctx.fillStyle = OUT; ctx.fillRect(bx - 1, hy, hw + 2, 10);
-  ctx.fillStyle = '#3a1520'; ctx.fillRect(bx, hy + 1, hw, 8);
+  const sx = x0 + 87, ready = !(k.surgeCd > 0) && !shadowLoose(k);
+  keycap(ctx, sx, cy - 5, 11, ready || k.surgeT > 0);
+  if (!ready) { ctx.fillStyle = 'rgba(11,9,16,0.6)'; ctx.fillRect(sx + 1, cy - 4, 9, Math.ceil(9 * Math.min(1, k.surgeCd / surgeCdOf()))); }
+  pixelText(ctx, 'X', sx + 6, cy - 2, ready ? '#ffffff' : '#857d97');
+  // your health: a heart in a bigger medal, the bar, and the numbers on it
+  const hf = Math.max(0, Math.min(1, k.hp / (k.maxHp || 1))), low = hf <= 0.35;
   const lag = k._hpLag = Math.max(hf, (k._hpLag ?? hf) - 0.6 / 60); // the part you just lost drains away slowly
-  ctx.fillStyle = '#ffd0a0'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * lag), 8);
-  ctx.fillStyle = hf > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * hf), 8);
-  ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(bx, hy + 1, Math.ceil(hw * hf), 2);
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(bx, hy + 7, Math.ceil(hw * hf), 2);
-  if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(bx, hy + 8, Math.ceil(hw * Math.min(1, k.guard / 30)), 1); }
-  pixelText(ctx, k.dead ? 'DOWN' : Math.ceil(Math.max(0, k.hp)) + ' / ' + Math.round(k.maxHp), bx + hw / 2, hy + 3, '#ffffff');
+  bar(ctx, x0 + 11, hy - 6, 87, 12, hf, low ? RAMP.low : RAMP.hp, lag);
+  if (k.guard >= 1) { ctx.fillStyle = '#e4def0'; ctx.fillRect(x0 + 13, hy + 3, Math.ceil(83 * Math.min(1, k.guard / 30)), 1); }
+  medal(ctx, x0 + 7, hy, 8, 'heart', low && blink && !k.dead ? '#7a2018' : '#2a0f1c');
+  pixelText(ctx, k.dead ? 'DOWN' : Math.ceil(Math.max(0, k.hp)) + ' / ' + Math.round(k.maxHp), x0 + 57, hy - 3, '#ffffff');
 }
 // the small violet bar above each knight's health in the party panel (everyone can see everyone's corruption)
 export function drawPartyCorruption(ctx, k, x, y, w) {

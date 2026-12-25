@@ -42,15 +42,14 @@ export function settle(m, L, r, things, okTile, start) {
   const span = (a, b) => { const o = []; for (let i = a; i <= b; i++) o.push(i); return o; };
   for (let i = 0; i < obs.length; i++) for (let j = 0; j < obs.length; j++) {
     const a = obs[i], b = obs[j], [ax0, ax1, ay0, ay1] = a.b, [bx0, bx1, by0, by1] = b.b; if (i === j) continue;
-    const v = a.k === 'tomb' && b.k === 'tomb' ? 'grave' : 'wall', row = Math.min(ay1, by1), col = Math.max(ax0, bx0), gx = bx0 - ax1 - 1, gy = by0 - ay1 - 1;
+    const v = a.k === 'tomb' && b.k === 'tomb' ? 'grave' : 'wall', row = Math.min(ay1, by1), gx = bx0 - ax1 - 1;
     let run = null;
     if (row >= Math.max(ay0, by0) && gx >= 0 && gx <= 3) run = span(ax1 + 1, bx0 - 1).map(x => [x, row]);
-    else if (v === 'wall' && col <= Math.min(ax1, bx1) && gy >= 0 && gy <= 3) run = span(ay1 + 1, by0 - 1).map(y => [col, y]);
-    if (!run) continue;
+    if (!run || a.n > 1 || b.n > 1 || (run.length && obs.some(o => o !== a && o !== b && o.k !== 'tomb' && run.some(([x, y]) => x >= o.b[0] - 1 && x <= o.b[1] + 1 && y >= o.b[2] - 2 && y <= o.b[3] + 1)))) continue; // (never behind or against a third one)
     if (!run.length) { a.n++; b.n++; continue; } // (already side by side)
     if (r() < 0.66 && put(run, v)) { a.n++; b.n++; }
   }
-  for (const o of obs) if (!o.n && o.k !== 'statue' && r() < 0.85) { // on its own: a piece of wall trails off to one side
+  for (const o of obs) if (!o.n && o.k !== 'statue' && r() < 0.5) { // on its own: a piece of wall trails off to one side
     const [x0, x1, , y1] = o.b, s = r() < 0.5 ? 1 : -1, v = o.k === 'tomb' ? 'grave' : 'wall', n = o.k === 'tomb' || r() < 0.5 ? 1 : 2;
     for (const [d, k] of [[s, n], [-s, n], [s, 1], [-s, 1]]) if (put(span(1, k).map(i => [d > 0 ? x1 + i : x0 - i, y1]), v)) break;
   }

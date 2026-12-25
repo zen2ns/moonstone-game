@@ -7,6 +7,7 @@ import { item, dyed } from './fx_art.js';
 import { PICS } from './decor_data.js';
 import { put, tint } from './art.js';
 import { resetMatIcons } from './materials.js';
+import { T, tileAt } from './world.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: false }); x.imageSmoothingEnabled = false; return [c, x]; };
 
@@ -137,6 +138,7 @@ const COMPANY = { bones: ['bone1', 'skull2', 'jaw'], ribs: ['bone1', 'skull2', '
 // Scatter it over one floor tile (or not): gathers along walls and in corners, sometimes a few things together, all turned their own way.
 export function litter(x, theme, tx, ty, walls) {
   const L = LITTER[theme], h = n => hash(tx, ty, 20 + n); if (!L || h(0) > (theme === 'crypt' ? 0.013 : 0.007) + walls * 0.02) return;
+  for (let j = 0; j < 4; j++) for (let i = -1; i < 2; i++) if (tileAt(tx + i, ty + j) === T.OBST) return; // (not half hidden behind a pillar)
   let q = h(1) * L.reduce((a, l) => a + l[1], 0), k = 0; while (k < L.length - 1 && (q -= L[k][1]) > 0) k++;
   const X = tx * 16 + 8 + (h(2) - 0.5) * 9, Y = ty * 16 + 8 + (h(3) - 0.5) * 9, dim = theme === 'crypt' ? 0.36 + h(4) * 0.2 : 0.34 + h(4) * 0.2;
   const turn = (n, a) => n === 1 ? Math.round(a * 16) / 16 * TAU : n ? (a - 0.5) * n * 2 : 0, angle = n => (L.find(l => l[0] === n) || [0, 0, 1])[2];

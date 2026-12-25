@@ -3,7 +3,7 @@
 import { G, W, H, setView, input, consumePressed, rand, TAU, dist, clamp } from './state.js';
 import { buildSprites, CRYSTALS, CRYSTAL_ORDER, OUT, heroSprites, S } from './sprites.js';
 import { buildCryptSprites } from './crypt_sprites.js';
-import { loadFxArt, updateFxs, drawFxs } from './fx_art.js';
+import { loadFxArt, updateFxs, drawFxs, item } from './fx_art.js';
 import { KA, loadKnightArt, paintedPortrait } from './knight_art.js';
 import { buildArt, footing, hovers } from './art.js';
 import { drawFades } from './deaths.js';
@@ -27,6 +27,7 @@ import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
 import { blessingDef } from './blessings.js';
 import { pixelText } from './fx.js';
+import { frame as stone, bar, RAMP, slotURL } from './hud.js';
 import { updateFx, dust, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, toggleMusic, sfx, uiSfx } from './sfx.js';
 import { audioTick } from './music.js';
@@ -579,20 +580,17 @@ function drawParty() {
   const pw = 62, x0 = Math.round(W / 2 + 24 - (ks.length * pw) / 2), y0 = H - 23; // (between the weapon slots and the minimap)
   ks.forEach((k, i) => {
     const x = x0 + i * pw, c = CRYSTALS[kColor(k)], { img, runes } = portrait(k);
-    ctx.fillStyle = OUT; ctx.fillRect(x - 1, y0 - 1, 18, 18);
-    ctx.fillStyle = k === G.me ? c.light : c.dark; ctx.fillRect(x - 1, y0 - 1, 18, 1); ctx.fillRect(x - 1, y0 + 16, 18, 1);
+    stone(ctx, x - 2, y0 - 2, 20, 20);
     ctx.drawImage(img, x, y0, 16, 16);
+    ctx.fillStyle = OUT; ctx.fillRect(x + 5, y0 - 3, 6, 3); ctx.fillStyle = c.mid; ctx.fillRect(x + 6, y0 - 2, 4, 1); ctx.fillStyle = c.light; ctx.fillRect(x + 6, y0 - 2, 2, 1); // your crystal, set in the frame
     if (k.dead) { ctx.globalAlpha = 0.65; ctx.fillStyle = '#13101b'; ctx.fillRect(x, y0, 16, 16); ctx.globalAlpha = 1; pixelText(ctx, 'X', x + 8, y0 + 5, '#ff5c6c'); }
     pixelText(ctx, (k.name || 'YOU').slice(0, 10), x + 19 + 20, y0 - 5, k === G.me ? '#ffffff' : c.light);
     const bw = 40, f = Math.max(0, k.hp / (k.maxHp || 1));
-    ctx.fillStyle = OUT; ctx.fillRect(x + 18, y0 + 5, bw + 2, 5);
-    ctx.fillStyle = '#3a1520'; ctx.fillRect(x + 19, y0 + 6, bw, 3);
-    ctx.fillStyle = f > 0.35 ? '#e8435f' : '#ff7a3d'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 3);
-    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x + 19, y0 + 6, Math.ceil(bw * f), 1);
-    if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(x + 19, y0 + 9, Math.ceil(bw * Math.min(1, k.guard / 30)), 1); }
-    drawPartyCorruption(ctx, k, x + 18, y0 + 1, bw + 2); // corruption: a small violet bar just above the health bar
+    bar(ctx, x + 18, y0 + 3, bw + 3, 7, f, f > 0.35 ? RAMP.hp : RAMP.low);
+    if (k.guard >= 1) { ctx.fillStyle = '#cfc6e0'; ctx.fillRect(x + 20, y0 + 7, Math.ceil((bw - 1) * Math.min(1, k.guard / 30)), 1); }
+    drawPartyCorruption(ctx, k, x + 19, y0 + 0, bw + 1); // corruption: a small violet bar just above the health bar
     runes.forEach((it, j) => {
-      const rx = x + 19 + j * 11, ry = y0 + 11;
+      const rx = x + 20 + j * 12, ry = y0 + 11;
       ctx.fillStyle = OUT; ctx.fillRect(rx - 1, ry - 1, 10, 10);
       ctx.fillStyle = '#1b1626'; ctx.fillRect(rx, ry, 8, 8);
       if (!it) return;
@@ -612,12 +610,13 @@ function drawBossBar() {
   if (!b) return;
   const w = 220, x0 = Math.round(W / 2 - w / 2), y0 = 30; // (top of the screen: the party's health bars are at the bottom)
   const angry = b.kind === 'golem' ? b.phase === 3 : b.phase === 2, sh = b.kind === 'shadow';
-  pixelText(ctx, b.title || ENEMY_DEFS[b.kind].title, W / 2, y0 - 8, sh ? (angry ? '#ff8ae0' : '#e0b8ff') : b.shield || b.inv ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
-  ctx.fillStyle = OUT; ctx.fillRect(x0 - 2, y0 - 2, w + 4, 8);
-  ctx.fillStyle = sh ? '#1e1430' : '#3a1520'; ctx.fillRect(x0, y0, w, 4);
-  ctx.fillStyle = sh ? (angry ? '#ff5ad0' : '#b05fff') : b.shield || b.inv ? '#5fc8e8' : angry ? '#ff4d5e' : '#c23a4e'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 4);
-  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x0, y0, Math.ceil(w * Math.max(0, b.hp) / b.maxHp), 1);
-  for (const f of [...(PHASES[b.kind] || []).map(p => p.at), ...(ENEMY_DEFS[b.kind].final ? [1 / 3, 2 / 3] : [])]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0, 1, 4); }
+  pixelText(ctx, b.title || ENEMY_DEFS[b.kind].title, W / 2, y0 - 11, sh ? (angry ? '#ff8ae0' : '#e0b8ff') : b.shield || b.inv ? '#9fe8ff' : angry ? '#ff4d5e' : '#e6dfc8');
+  bar(ctx, x0 - 3, y0 - 3, w + 6, 10, b.hp / b.maxHp, sh ? (angry ? RAMP.loose : RAMP.corr) : b.shield || b.inv ? RAMP.shield : angry ? RAMP.hp : RAMP.boss);
+  for (const s of [-1, 1]) { // a pointed stone at each end
+    const X = s < 0 ? x0 - 3 : x0 + w + 2; for (let i = 0; i < 6; i++) { ctx.fillStyle = OUT; ctx.fillRect(X + s * i, y0 - 4 + i, 1, 12 - i * 2); if (i && i < 5) { ctx.fillStyle = s < 0 ? '#8a83a0' : '#5e5872'; ctx.fillRect(X + s * i, y0 - 3 + i, 1, 10 - i * 2); } }
+    ctx.fillStyle = sh ? '#b05fff' : '#7fe8ff'; ctx.fillRect(X + s, y0 + 1, 2 * s, 2);
+  }
+  for (const f of [...(PHASES[b.kind] || []).map(p => p.at), ...(ENEMY_DEFS[b.kind].final ? [1 / 3, 2 / 3] : [])]) { ctx.fillStyle = OUT; ctx.fillRect(x0 + Math.round(w * f), y0 - 1, 1, 6); }
 }
 
 const glows = new Map(); // color -> a soft round glow, painted once
@@ -698,15 +697,18 @@ function drawCursor() {
 }
 
 // ---------------- HUD
+let hudPics = null;
 function updateHUD() {
   const c = CRYSTALS[G.crystal];
   $('roominfo').textContent = G.depth ? `${{ crypt: 'CRYPT', hollows: 'HOLLOWS', gloam: 'GLOAMWOOD' }[dungeon().key]} ${G.depth}/${FLOORS}` : 'WORKSHOP';
   const z = G.zone, act = G.level && G.level.rooms.find(m => m.active && !m.cleared);
   $('waveinfo').textContent = !G.depth ? (NET.code ? 'CODE ' + NET.code + '   ' + G.knights.length + '/4 KNIGHTS' : 'FORGE A WEAPON, THEN THE PORTAL') : act ? (act.type === 'boss' ? (G.depth >= FLOORS ? 'FINAL BOSS' : 'MINIBOSS') : (act.waves.length > 1 ? `WAVE ${Math.max(1, act.wave)}/${act.waves.length}  ` : '') + `${G.enemies.filter(e => !e.dead && !e.prop).length + G.glyphs.filter(g => !g.spawned && !g.big).length} LEFT`)
     : specialHUD() || (z && !z.hall ? (ROOM_LABEL[z.type] || '') : '');
-  const gold = `<i></i>${G.gold}`;
+  if (!hudPics && item('coin0') && S['drop_' + SHARD]) { hudPics = [item('coin0'), S['drop_' + SHARD]].map(im => { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); return `<img src="${c.toDataURL()}" style="width:calc(var(--s) * ${im.width}px)" alt="">`; }); document.documentElement.style.setProperty('--slot', `url(${slotURL()})`); } // (the very coin and shard you pick up)
+  const [coin, gem] = hudPics || ['', ''];
+  const gold = `${coin}${G.gold}`;
   if ($('gold').innerHTML !== gold) $('gold').innerHTML = gold;
-  const sh = `<i></i>${have(SHARD)}`; // Moonstone Shards: money for the Moonstone's skill tree
+  const sh = `${gem}${have(SHARD)}`; // Moonstone Shards: money for the Moonstone's skill tree
   if ($('shards').innerHTML !== sh) $('shards').innerHTML = sh;
   const bl = (G.bless || []).map(k => { const b = blessingDef(k); return `<span title="${b.desc}" style="color:${b.color}">${b.name}</span>`; }).join('');
   if ($('bless').innerHTML !== bl) $('bless').innerHTML = bl;

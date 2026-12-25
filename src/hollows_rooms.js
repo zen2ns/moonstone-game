@@ -74,14 +74,14 @@ export const HOLLOWS_TEMPLATES = {
   } },
   geode_ring: { type: 'combat', dg: 'hollows', size: [17, 21, 11, 13], build(m, a, r) { // a ring of crystals around a crystal obelisk
     const rx = m.w / 2 - 3.5, ry = m.h / 2 - 2.5;
-    for (let i = 0; i < 16; i++) { const an = i / 16 * TAU; if (r() < 0.8) a.pillar(Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(an) * rx), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(an) * ry)); }
+    for (let i = 0; i < 16; i++) { const an = i / 16 * TAU; if (r() < 0.8) a.hedge(Math.round(m.tx0 + m.w / 2 - 0.5 + Math.cos(an) * rx), Math.round(m.ty0 + m.h / 2 - 0.5 + Math.sin(an) * ry)); }
     a.statue(m.dcx, m.dcy - 1);
     for (const [x, y] of corners(m)) if (r() < 0.7) a.candle(x, y);
   } },
   stalagmite_rows: { type: 'combat', dg: 'hollows', size: [19, 23, 11, 13], build(m, a, r) { // slanted rows of stalagmites with gaps: lanes to fight in
     for (let x0 = m.tx0 + 3; x0 <= m.tx1 - 5; x0 += 5) {
       const gap = RI(r, 1, 3);
-      for (let i = 0; i < 5; i++) if (i !== gap) a.pillar(x0 + Math.floor(i / 2), m.ty0 + 2 + i * 2);
+      for (let i = 0; i < 5; i++) if (i !== gap) a.hedge(x0 + Math.floor(i / 2), m.ty0 + 2 + i * 2);
     }
     for (let i = 0; i < 3; i++) a.urn(RI(r, m.tx0, m.tx1), r() < 0.5 ? m.ty0 : m.ty1);
   } },
