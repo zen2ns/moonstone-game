@@ -46,7 +46,7 @@ export const PETS = {
   turtle:   { name: 'Crystal Turtle', fam: 'stone', r: 1, cell: 48, foot: 7, fly: 0, sp: 140, hunt: 'guard',  range: 105, hit: 5, cyc: 1.9, shot: 'shard' },
   icewolf:  { name: 'Ice Wolf Pup',  fam: 'beast', r: 2, cell: 56, foot: 6, fly: 0,  sp: 225, hunt: 'weak',   lunge: 58, from: 6, hit: 8, cyc: 1.4, el: 'frost', sound: 'swing' },
   axolotl:  { name: 'Axolotl',       fam: 'goo',   r: 2, cell: 56, foot: 6, fly: 4,  sp: 175, hunt: 'guard',  range: 100, hit: 7, cyc: 1.7, shot: 'bubble' },
-  gargoyle: { name: 'Baby Gargoyle', fam: 'stone', r: 2, cell: 56, foot: 6, fly: 0,  sp: 160, hunt: 'crowd',  lunge: 30, from: 5, hit: 7, cyc: 2.2, area: 32, stun: 0.6, sound: 'slam' },
+  gargoyle: { name: 'Baby Gargoyle', fam: 'stone', r: 2, cell: 56, foot: 6, fly: 0,  sp: 160, hunt: 'crowd',  lunge: 30, from: 5, hit: 7, cyc: 2.2, area: 32, slam: 235, sound: 'slam' },
   dragon:   { name: 'Spark Dragon',  fam: 'sky',   r: 3, cell: 80, foot: 7, fly: 0,  sp: 220, hunt: 'strong', range: 105, hit: 5, cyc: 1.9, shot: 'bolt', glow: '#4aa8ff' },
   kraken:   { name: 'Kraken',        fam: 'goo',   r: 3, cell: 64, foot: 6, fly: 9,  sp: 185, hunt: 'crowd',  range: 110, hit: 7, cyc: 2.1, shot: 'tentacle', glow: '#8a5ad0' },
   phoenix:  { name: 'Phoenix',       fam: 'stone', r: 3, cell: 64, foot: 6, fly: 11, sp: 235, hunt: 'strong', lunge: 84, from: 5, hit: 8, cyc: 1.9, area: 20, blaze: true, sound: 'fire', glow: '#ff9a3c' },
@@ -251,21 +251,21 @@ function land(p, P, e) {
     }
   }
   const all = P.area ? near(p.x, p.y, P.area) : e.dead || groundGap(e, p.x, p.y) > 22 ? [] : [e]; if (P.area && !e.dead && !all.includes(e) && groundGap(e, p.x, p.y) < P.area + 12) all.push(e);
-  shoot(P.stun ? 'stomp' : P.blaze ? 'blaze' : P.area ? 'splat' : 'claw', P.area ? Math.round(p.x) : e.nid, Math.round(p.y));
-  for (const o of all) blow(o, P.area ? (P.r === 3 ? 0.58 : P.r ? 0.75 : 0.95) : 1, { kb: P.stun ? 160 : 70, stun: P.stun, chill: P.el === 'frost' ? 2 : 0, burn: P.blaze ? 1.5 : 0 });
+  shoot(P.slam ? 'stomp' : P.blaze ? 'blaze' : P.area ? 'splat' : 'claw', P.area ? Math.round(p.x) : e.nid, Math.round(p.y));
+  for (const o of all) blow(o, P.area ? (P.r === 3 ? 0.58 : P.r ? 0.75 : 0.95) : 1, { kb: P.slam || 70, chill: P.el === 'frost' ? 2 : 0, burn: P.blaze ? 1.5 : 0 });
   if (P.blaze) { const x = p.x, y = p.y; for (let i = 1; i < 5; i++) wait(i * 0.45, () => { for (const o of near(x, y, 18)) blow(o, 0.1); }); }
 }
 const WILD = [{ burn: 2 }, { chill: 1.5 }, { poison: 2 }];
 function hit(e, n, p, x = {}) {
   const T = treeStats(), crit = Math.random() < 0.08 + (T.petCrit || 0); n = Math.max(1, Math.round(n * rand(0.9, 1.1) * (crit ? 1.6 : 1)));
   if (T.petWild && Math.random() < T.petWild) x = { ...x, ...WILD[Math.floor(Math.random() * 3)] };
-  const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1, m = [n, Math.round(dx / l * 100) / 100, Math.round(dy / l * 100) / 100, x.kb || 40, crit ? 1 : 0, x.stun || 0, x.burn || 0, x.chill || 0, x.poison || 0];
+  const dx = e.x - p.x, dy = e.y - p.y, l = Math.hypot(dx, dy) || 1, m = [n, Math.round(dx / l * 100) / 100, Math.round(dy / l * 100) / 100, x.kb || 40, crit ? 1 : 0, x.burn || 0, x.chill || 0, x.poison || 0];
   if (isClient()) toHost(['pet', e.nid, m]); else petHit(e, m);
 }
 export function petHit(e, m) { // (host)
-  if (!e || (e.dead && e.kind !== 'spar') || e.kind === 'spar') return; const [n, dx, dy, kb, crit, st, b, c, po] = m.map(v => +v || 0);
+  if (!e || (e.dead && e.kind !== 'spar') || e.kind === 'spar') return; const [n, dx, dy, kb, crit, b, c, po] = m.map(v => +v || 0);
   G.petBlow = true; try { e.hurt(clamp(n, 1, 150), dx, dy, Math.min(240, kb), false); } finally { G.petBlow = false; } if (crit) spark(e.x, e.y, 10, '#ffe066', 6, 110);
-  if (e.dead || e.prop) return; if (st && !e.boss) e.stun = Math.max(e.stun || 0, Math.min(0.8, st)); if (b) burn(e, Math.min(3, b)); if (c) chill(e, Math.min(3, c)); if (po) poison(e, Math.min(3, po));
+  if (e.dead || e.prop) return; if (b) burn(e, Math.min(3, b)); if (c) chill(e, Math.min(3, c)); if (po) poison(e, Math.min(3, po));
 }
 G.netPet = (k, nid, m) => { const e = G.enemies.find(o => o.nid === nid); if (e) ctxRun(k, () => petHit(e, m), { diff: true }); };
 
