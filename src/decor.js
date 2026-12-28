@@ -6,6 +6,7 @@ import { S, OUT } from './sprites.js';
 import { G, TAU } from './state.js';
 import { item, dyed } from './fx_art.js';
 import { PICS } from './decor_data.js';
+import { WOODS } from './forest_data.js';
 import { put, tint } from './art.js';
 import { resetMatIcons } from './materials.js';
 import { T, tileAt } from './world.js';
@@ -15,8 +16,8 @@ import { readable, cutFrom } from './pixels.js';
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: false }); x.imageSmoothingEnabled = false; return [c, x]; };
 
 // ---------------- textures
-const NAMES = ['crypt', 'cryptW', 'hollows', 'hollowsW', 'gloam', 'gloamW', 'grass', 'flag', 'earth'], TEX = {}, DATA = {};
-export const textured = k => !!TEX[k];
+const NAMES = ['crypt', 'cryptW', 'hollows', 'hollowsW', 'gloam', 'gloamW', 'grass', 'flag', 'forest', 'trail'], TEX = {}, DATA = {};
+export const textured = k => !!TEX[k], dots = k => DATA[k]; // (dots: every pixel of it, for painting dot by dot)
 // one 16x16 tile of a texture. `row`: use this row of it (wall faces); `dark`: 0..1 shade over it
 export function stamp(x, k, X, Y, dark = 0, row = null) {
   x.drawImage(TEX[k], ((X % 64) + 64) % 64, row ?? ((Y % 64) + 64) % 64, 16, 16, X, Y, 16, 16);
@@ -157,14 +158,15 @@ export function litter(x, theme, tx, ty, walls) {
 
 // ---------------- loading
 const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG', 'puffcap', 'eggsac', 'prism', 'dewbell', 'hushbell', 'slimelet', 'seedling', 'pylon', 'mimic', 'mimicOpen', 'chest', 'chestOpen', 'dummy'];
+const cutOut = (img, list) => { const sheet = readable(img); for (const [n, [X, Y, w, h]] of Object.entries(list)) { const [c, x] = canvas(w, h); x.drawImage(img, -X, -Y); cutFrom(c, sheet, X, Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; } };
 export function buildDecor() {
   picture('assets/art/ground.png', g => {
     NAMES.forEach((n, i) => { const [c, x] = canvas(64, 64); x.drawImage(g, -i * 64, 0); TEX[n] = c; if (i > 5 || n === 'cryptW') DATA[n] = x.getImageData(0, 0, 64, 64).data; });
     G.repaint?.();
   });
+  picture('assets/art/forest.png', f => { cutOut(f, WOODS); for (const n of ['target', 'cartdummy']) put(n, () => PIC[n]); });
   picture('assets/art/things.png', p => {
-    const sheet = readable(p);
-    for (const [n, [X, Y, w, h]] of Object.entries(PICS)) { const [c, x] = canvas(w, h); x.drawImage(p, -X, -Y); cutFrom(c, sheet, X, Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; }
+    cutOut(p, PICS);
     for (const n of PROPS) put(n, () => PIC[n]);
     for (const n in PIC) if (n.startsWith('mat_')) { const t = n.slice(4); S[n] = PIC[n]; for (const q of [0, 1, 2, 3]) S['drop_' + t + '#' + q] = PIC[n]; }
     resetMatIcons(); G.repaint?.();

@@ -31,7 +31,8 @@ import { HOLLOWS_TEMPLATES, updateHollowsHazards, drawHollowsGround, hollowsThin
 import { THEME_HOLLOWS } from './hollows_look.js';
 import { GLOAM_TEMPLATES } from './gloam_rooms.js';
 import { THEME_GLOAM } from './gloam_look.js';
-import { sparring, buildWorkshop, paintWorkshopTile, paintWorkshopExtras, drawBubbleEdge, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
+import { forestThings, forestLights } from './forest.js';
+import { sparring, buildWorkshop, paintWorkshopExtras, updateWorkshop, workshopInfo, workshopArrive, usePool, poolLabel } from './workshop.js';
 import { settle, paintGround, drawLow } from './ground.js';
 import { pic, textured, stamp, stampFace, litter, hash, paintThing, paintSconce } from './decor.js';
 import { FA, fxAt, fxLoop, fxOnce, item, itemRise, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
@@ -215,7 +216,7 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
     a.puddle(m.px0 + m.pw * 0.3, m.py0 + m.ph * 0.6, 40, 16); a.puddle(m.px0 + m.pw * 0.7, m.py0 + m.ph * 0.35, 34, 14);
   } },
-  hub: { type: 'hub', size: [54, 54, 54, 54], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
+  hub: { type: 'hub', size: [74, 74, 62, 62], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
 };
 Object.assign(TEMPLATES, HOLLOWS_TEMPLATES, GLOAM_TEMPLATES); // the other dungeons' own rooms, marked with dg: (hollows_rooms.js, gloam_rooms.js)
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js
@@ -526,7 +527,7 @@ const THEME_CRYPT = {
   tex: 'crypt', // (which painted textures it uses: decor.js)
 };
 const THEMES = { crypt: THEME_CRYPT, hollows: THEME_HOLLOWS, gloam: THEME_GLOAM }; // (kit: a dungeon's own way of painting itself)
-const THEME_HUB = { ...THEME_CRYPT, hub: true, tex: 'hub', voidC: '#c6b186', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
+const THEME_HUB = { ...THEME_CRYPT, hub: true, tex: 'hub', voidC: '#05070d', candle: '#9fd8ff', torch: '#9fd8ff' }; // the Workshop: moonlit grass (workshop.js paints it)
 
 // the painted pictures finished loading after this floor was made: paint it again with them
 G.repaint = () => {
@@ -545,7 +546,7 @@ function paintLevel(L, r) {
   x.fillStyle = th.voidC; x.fillRect(0, 0, c.width, c.height);
   for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) {
     const X = tx * TILE, Y = ty * TILE;
-    if (th.hub) { paintWorkshopTile(x, L, tx, ty, isFloor(tx, ty), r); continue; }
+    if (th.hub) continue; // (forest.js)
     if (tx_ && isFloor(tx, ty)) { // painted ground (decor.js), with the odd thing lying on it
       stamp(x, tx_, X, Y, isHall(tx, ty) ? 0.3 : 0);
       continue;
@@ -1326,7 +1327,6 @@ function drawSecretWall(ctx, sw, th) {
 export function drawTraps(ctx, cam) {
   const L = G.level; if (!L) return;
   drawHollowsGround(ctx, (x, y, pad) => onScreen(x, y, cam, pad));
-  if (L.hub) drawBubbleEdge(ctx);
   // deep water shimmer
   for (const p of L.deep || []) if (onScreen(p.x, p.y, cam, 60)) {
     ctx.globalAlpha = 0.35; ctx.fillStyle = '#4f86a8';
@@ -1412,6 +1412,7 @@ export function thingsToDraw(cam) {
   if (!L) return out;
   for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.y, draw: c => drawThing(c, t) });
   hollowsThingsToDraw(out, (x, y, pad) => onScreen(x, y, cam, pad));
+  forestThings(out, cam, W, H);
   L.theme?.kit?.air?.(out, cam);
   return out;
 }
@@ -1554,6 +1555,7 @@ export function levelLights(cam, flick) {
     else if (t.kind === 'chest' && !t.opened) out.push([t.x, t.y - 5, 40, 0.8, t.dev ? '#7fd6f0' : '#ffe066', 0.2]);
     else if (SPECIAL[t.kind]?.light) { const l = SPECIAL[t.kind].light(t); if (l) out.push(l); }
   }
+  forestLights(out, (x, y) => onScreen(x, y, cam, 100));
   th.kit?.lights?.(L, out, (x, y) => onScreen(x, y, cam, 100));
   for (const m of L.rooms) if (m.locked) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
   return out;

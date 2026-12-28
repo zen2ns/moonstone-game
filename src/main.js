@@ -38,12 +38,13 @@ import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, cre
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
-import { initWorkshop, cutDaylight, usePool, updateRing, drawRing } from './workshop.js';
+import { initWorkshop, usePool, updateRing, drawRing } from './workshop.js';
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 import { nearX } from './hit.js';
 import { VIEW } from './view.js';
+import { shadeForest, drawForestAir } from './forest.js';
 import { drawTitle, TITLE } from './title.js';
 import { picturesReady, picturesLeft } from './pictures.js';
 import { SET, initSettings, toggleSettings, zoomSteps } from './settings.js';
@@ -537,6 +538,7 @@ function render() {
   ctx.globalAlpha = 1;
 
   drawLighting(sx, sy, cam);
+  drawForestAir(ctx, cam, W, H);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawNameTags(); drawRing(ctx);
   drawTexts(ctx);
@@ -683,7 +685,7 @@ function drawLighting(sx, sy, cam) {
     lctx.drawImage(glow('#000000'), x / 2 - r / 2, y / 2 - r / 2, r, r);
   }
   lctx.globalAlpha = 1;
-  if (G.level?.hub) cutDaylight(lctx, cam); // (the Workshop: no darkness past the edge of the night, only sunlight)
+  shadeForest(lctx, cam); // (around the Workshop: darker the deeper between the trees)
   ctx.save();
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.imageSmoothingEnabled = false;

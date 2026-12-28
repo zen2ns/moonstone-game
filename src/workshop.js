@@ -1,11 +1,11 @@
 // ===================== THE WORKSHOP =====================
-// The Moon Knights' home: a moonlit clearing inside the Moonstone's bubble of night, with the Sun's harsh daylight
-// all around it. The knights gave up their own light for the Moon, so they can only live inside the night.
+// The Moon Knights' home: a clearing in a dark pine forest, under the Moonstone's night. The knights gave up their own
+// light for the Moon, so they can only live where it's night (forest.js grows the forest, the trails and the mist).
 //
 // The Moonstone grows in stages as you bring it shards (G.moonFed: every shard you've ever picked up, saved with your
-// account). Each stage the night spreads further and a new part of the Workshop opens:
+// account). Each stage a trail opens through the trees to a new glade:
 //   0  the forge, the Moonstone, the portal and the mirror shrine
-//   1  training dummies (they show the damage you do)       2  the shard shop (new wares every day)
+//   1  the training yard (it shows the damage you do)       2  the shard shop (new wares every day)
 //   3  the sparring ring (ring the gong to fight each other)  4  the trophy hall (a statue of every boss you've beaten)
 //   5  the moon pool (reset your skill tree)
 // In co-op everything here follows the HOST's progress: the host sends it with the level (G.ws, net.js levelInfo).
@@ -23,11 +23,11 @@ import { NODE } from './moontree.js';
 import { ENEMY_DEFS, HOOKS, Enemy } from './enemies.js';
 import { spark, ring, addText, pixelText, banner } from './fx.js';
 import { sfx } from './sfx.js';
-import { textured, stamp, texel, decal, pic } from './decor.js';
+import { textured, texel, decal, pic } from './decor.js';
+import { growForest, plantForest, paintForest } from './forest.js';
 
 const TILE = 16;
 export const STAGE_AT = [0, 8, 20, 40, 65, 95]; // shards ever brought back, for each stage
-const RAD = [9, 13, 16, 24, 25, 26];            // how far the night reaches at each stage (tiles)
 export const MAX_STAGE = STAGE_AT.length - 1;
 export const stageOf = fed => DEV.on ? MAX_STAGE : STAGE_AT.filter(n => (fed || 0) >= n).length - 1;
 export const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5); // (local midnight)
@@ -49,104 +49,76 @@ export function dailyWares(day) {
   return out;
 }
 
+// The glades each stage opens, in tiles from the Moonstone (forest.js growForest).
+const GLADES = [
+  { glades: [[0, -0.8, 9.6, 8.6]], trails: [[[0, -6], [0, 5]], [[-6, 0], [6, 0]]] },
+  { glades: [[20, 1, 9.6, 6.8]], trails: [[[0, 0], [8, 0.6], [12.5, 1.8], [16, 2]]], bare: [[16.5, 2, 4.6, 3.4], [20, 6, 5, 1]] },
+  { glades: [[-19.5, 3, 7.8, 6]], trails: [[[0, 0], [-8, 1.6], [-12, 3.4], [-17, 3.4], [-22, 4]]] },
+  { glades: [[0, 19.6, 12, 8.8], [-4, 12, 4, 2.6]], trails: [[[0, 0], [0.4, 6], [-0.6, 9], [0, 13]]] },
+  { glades: [[-16, -14.6, 8.8, 7.4]], trails: [[[0, 0], [-5, -5.4], [-9, -8], [-12, -12], [-16, -13]]] },
+  { glades: [[17, -14.6, 7, 6.2]], trails: [[[0, 0], [5, -5.4], [9, -9], [12, -12], [15, -13]]] },
+];
+const CART = { x: 20, y: 6, reach: 44 }; // (the dummy that rolls back and forth)
 // ---------------- building it (room.js's hub template calls this)
 export function buildWorkshop(m, a, L) {
-  const ws = G.ws || workshopInfo(), st = ws.stage, cx = m.dcx, cy = m.dcy, R = RAD[st];
-  L.ws = { cx: cx * TILE + 8, cy: cy * TILE + 8, R: R * TILE, stage: st };
-  // the night only reaches so far: everything past it is the Sun's (solid)
-  for (let y = m.ty0; y <= m.ty1; y++) for (let x = m.tx0; x <= m.tx1; x++) if ((x - cx) ** 2 + (y - cy) ** 2 > R * R) L.tiles[y * L.cols + x] = T.WALL;
+  const ws = G.ws || workshopInfo(), st = ws.stage, cx = m.dcx, cy = m.dcy;
+  L.ws = { cx: cx * TILE + 8, cy: cy * TILE + 8, stage: st };
+  const open = GLADES.slice(0, st + 1), W = growForest(L, cx, cy, { glades: open.flatMap(g => g.glades), trails: open.flatMap(g => g.trails), bare: open.flatMap(g => g.bare || []) });
+  for (let y = m.ty0; y <= m.ty1; y++) for (let x = m.tx0; x <= m.tx1; x++) if (W.f(x * TILE + 8, y * TILE + 8) > 0) L.tiles[y * L.cols + x] = T.WALL; // (between the trees)
+  // furnishings: standing on this tile. wide: how many tiles it blocks (0: walk through it). light: [size, color, strength, height]
+  const put = (n, tx, ty, wide = 1, o = {}) => { W.decor.push({ n, x: (cx + tx) * TILE + 8 + (o.dx || 0), y: (cy + ty) * TILE + 14, ...o }); for (let i = 0; i < wide; i++) a.block(cx + tx - (wide >> 1) + i, cy + ty); };
   // the four from the start
   G.forge = a.thing({ kind: 'forge', x: (cx - 6) * TILE, y: (cy - 1) * TILE }); a.block(cx - 7, cy - 2); a.block(cx - 6, cy - 2);
   a.thing({ kind: 'portal', x: cx * TILE + 8, y: (cy - 7) * TILE + 4, to: 'dungeon', dest: null });
   a.thing({ kind: 'shrine', x: (cx + 6) * TILE + 8, y: (cy - 1) * TILE }); a.block(cx + 6, cy - 2);
   a.thing({ kind: 'moonstone', x: cx * TILE + 8, y: cy * TILE + 14, stage: st }); a.block(cx, cy);
   for (const [dx, dy] of [[-4, -5], [4, -5], [-7, 3], [7, 3]]) lamp(a, cx + dx, cy + dy);
-  if (st >= 1) { // training dummies
-    a.prop('dummy', cx + 9, cy + 3); a.prop('dummy', cx + 12, cy + 3);
-    a.thing({ kind: 'dpsboard', x: (cx + 10) * TILE + 16, y: (cy + 1) * TILE + 2 }); a.block(cx + 10, cy); a.block(cx + 11, cy);
-    lamp(a, cx + 13, cy + 1);
+  if (st >= 1) { // the training yard: a ring of dummies, a dummy on a cart, and an archery range
+    for (const [x, y] of [[16, 0], [18, 2], [14, 2], [16, 4]]) a.prop('dummy', cx + x, cy + y);
+    a.prop('cartdummy', cx + CART.x, cy + CART.y);
+    for (const y of [-2, 1, 4]) a.prop('target', cx + 27, cy + y);
+    a.thing({ kind: 'dpsboard', x: (cx + 20) * TILE + 16, y: (cy - 4) * TILE + 2 }); a.block(cx + 20, cy - 5); a.block(cx + 21, cy - 5);
+    put('rack', 15, -4, 3); put('armorstand', 18, -4); put('armsbarrel', 21, -2); put('logpile', 25, -4, 3); put('bench', 13, 6, 3, { flip: true }); put('moonbanner', 23, -3); put('logpile', 26, 6, 2, { flip: true });
+    lamp(a, cx + 24, cy + 7);
   }
-  if (st >= 2) { // the shard shop: a stall and today's wares
-    a.thing({ kind: 'stall', x: (cx - 11) * TILE + 8, y: (cy + 4) * TILE }); for (let x = cx - 13; x <= cx - 9; x++) a.block(x, cy + 3);
-    dailyWares(ws.day).forEach((item, i) => a.thing({ kind: 'pedestal', item, shards: SHARD_PRICE[rarityOf(item)], daily: i, sold: ws.sold.includes(i), x: (cx - 14 + i * 2) * TILE + 8, y: (cy + 7) * TILE + 10 }));
-    lamp(a, cx - 15, cy + 4);
+  if (st >= 2) { // the shard shop: a stall and today's wares, with the trader's wagon behind
+    a.thing({ kind: 'stall', x: (cx - 19) * TILE + 8, y: (cy + 1) * TILE }); for (let x = cx - 21; x <= cx - 17; x++) a.block(x, cy);
+    dailyWares(ws.day).forEach((item, i) => a.thing({ kind: 'pedestal', item, shards: SHARD_PRICE[rarityOf(item)], daily: i, sold: ws.sold.includes(i), x: (cx - 22 + i * 2) * TILE + 8, y: (cy + 5) * TILE + 10 }));
+    put('wagon', -24, 1, 3); put('crates', -15, 0, 3); put('moonfire', -25, 5, 1, { light: [84, '#7fb8ff', 0.3, 10] }); put('bench', -24, 7, 3); put('signlamp', -10, 2, 1, { light: [60, '#ffdf9a', 0.18, 24] });
+    lamp(a, cx - 14, cy + 6);
   }
   if (st >= 3) { // the sparring ring: stones on the ground (painted), four posts, and cover to fight around
-    L.ws.ring = { x: cx * TILE + 8, y: (cy + 16) * TILE, r: 9 * TILE }; // (well below where knights arrive: cy + 4)
-    for (const [dx, dy] of [[-6, 8], [6, 8], [-8, 22], [8, 22]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + dy) * TILE + 14 }); a.block(cx + dx, cy + dy); }
-    for (const [dx, dy, w, d, h] of [[-1, 15, 3, 2, 15], [-5, 13, 2, 1, 20], [4, 13, 2, 1, 20], [-5, 18, 2, 1, 20], [4, 18, 2, 1, 20]]) { // (tiles wide, tiles deep, pixels tall)
+    L.ws.ring = { x: cx * TILE + 8, y: (cy + 20) * TILE, r: 9 * TILE };
+    for (const [dx, dy] of [[-8, 14], [8, 14], [-8, 26], [8, 26]]) { a.thing({ kind: 'ringpost', x: (cx + dx) * TILE + 8, y: (cy + dy) * TILE + 14 }); a.block(cx + dx, cy + dy); }
+    for (const [dx, dy, w, d, h] of [[-1, 19, 3, 2, 15], [-5, 17, 2, 1, 20], [4, 17, 2, 1, 20], [-5, 22, 2, 1, 20], [4, 22, 2, 1, 20]]) { // (tiles wide, tiles deep, pixels tall)
       a.thing({ kind: 'cover', w: w * TILE, d: d * TILE, h, x: (cx + dx) * TILE + w * 8, y: (cy + dy + d) * TILE - 1 });
       for (let x = 0; x < w; x++) for (let y = 0; y < d; y++) a.block(cx + dx + x, cy + dy + y);
     }
-    a.thing({ kind: 'gong', x: cx * TILE + 8, y: (cy + 7) * TILE + 10, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); a.block(cx, cy + 7);
+    a.thing({ kind: 'gong', x: (cx - 5) * TILE + 8, y: (cy + 12) * TILE + 2, phase: null, n: 0, fighters: [], champ: G.sparChamp ?? null, rung: 0 }); for (let i = -6; i <= -4; i++) a.block(cx + i, cy + 11);
+    put('bench', 5, 12, 3); put('moonbanner', -7, 12); put('moonbanner', 7, 12); put('bench', -11, 21, 0); put('bench', 11, 21, 0, { flip: true });
   }
   if (st >= 4) { // the trophy hall: a row of plinths for each dungeon
     TROPHIES.forEach((row, j) => row.forEach((boss, i) => {
-      const tx = cx - 17 + i * 3, ty = cy - 11 + j * 4;
+      const tx = cx - 20 + i * 4, ty = cy - 18 + j * 4;
       a.thing({ kind: 'trophy', boss, got: ws.troph.includes(boss), x: tx * TILE + 8, y: ty * TILE + 14 }); a.block(tx, ty);
     }));
-    lamp(a, cx - 9, cy - 9);
+    put('column', -23, -16); put('column', -9, -16); put('column', -22, -10); put('ruinwall', -18, -21, 3); put('ruinwall', -14, -21, 3, { flip: true }); put('moonslab', -16, -22);
+    lamp(a, cx - 18, cy - 12); lamp(a, cx - 14, cy - 12); lamp(a, cx - 18, cy - 16); lamp(a, cx - 14, cy - 16);
   }
   if (st >= 5) { // the moon pool
-    a.thing({ kind: 'moonpool', x: (cx + 14) * TILE + 8, y: (cy - 9) * TILE + 8 });
-    for (let x = cx + 13; x <= cx + 15; x++) for (let y = cy - 10; y <= cy - 9; y++) a.block(x, y);
-    lamp(a, cx + 10, cy - 11);
+    a.thing({ kind: 'moonpool', x: (cx + 17) * TILE + 8, y: (cy - 15) * TILE + 8 });
+    for (let x = cx + 16; x <= cx + 18; x++) for (let y = cy - 16; y <= cy - 15; y++) a.block(x, y);
+    const gem = { light: [90, '#5fe0cf', 0.3, 16] }; put('crystalA', 13, -18, 2, gem); put('crystalD', 21, -17, 2, gem); put('crystalB', 21, -12, 2, gem); put('moonslab', 17, -20);
+    for (const [n, x, y] of [['moonflowers', 14, -13], ['tealflowers', 19, -12], ['moonflowers', 20, -14], ['tealflowers', 13, -15], ['moonflowers', 16, -11]]) put(n, x, y, 0);
   }
+  plantForest(L, st);
 }
 const lamp = (a, x, y) => { a.thing({ kind: 'lamp', x: x * TILE + 8, y: y * TILE + 14 }); a.block(x, y); };
 
-// ---------------- painting the ground: moonlit grass and flagstones inside, sun-bleached cracked earth outside
-const GRASS = ['#1c2a2b', '#1e2d2d', '#1a2829', '#203030'], BLADE = ['#2b4441', '#33524c', '#26403c'];
-const EARTH = ['#c9b58b', '#cdb991', '#c4af85', '#d1bd95'], CRACK = '#9a8560', DEAD = ['#a8996a', '#b5a473'];
-const STONE = ['#343a4a', '#363d4e', '#323848', '#3a4052'];
-export function paintWorkshopTile(x, L, tx, ty, floor, r) {
-  const X = tx * TILE, Y = ty * TILE, w = L.ws, px = (a, b, c) => { x.fillStyle = c; x.fillRect(a, b, 1, 1); };
-  const pick = arr => arr[Math.floor(r() * arr.length)];
-  const d = Math.hypot(X + 8 - w.cx, Y + 8 - w.cy) / TILE;
-  if (textured('grass')) { // (painted: decor.js)
-    stamp(x, floor ? 'grass' : 'earth', X, Y);
-    if (floor && d >= 5 && r() < 0.03) decal(x, r() < 0.5 ? 'bloomT' : 'bloomV', X + 8, Y + 8, 0.15);
-    return;
-  }
-  if (floor) {
-    if (d < 3.6) { // flagstones around the Moonstone
-      x.fillStyle = pick(STONE); x.fillRect(X, Y, 16, 16);
-      x.fillStyle = '#454c60'; x.fillRect(X, Y, 15, 1); x.fillRect(X, Y, 1, 15);
-      x.fillStyle = '#22263a'; x.fillRect(X, Y + 15, 16, 1); x.fillRect(X + 15, Y, 1, 16);
-      for (let i = 0; i < 3; i++) px(X + 1 + Math.floor(r() * 14), Y + 1 + Math.floor(r() * 14), '#2b3040');
-      if (r() < 0.25) for (let i = 0; i < 6; i++) px(X + Math.floor(r() * 16), Y + (r() < 0.5 ? 14 : 15), pick(BLADE)); // grass in the cracks
-      return;
-    }
-    x.fillStyle = pick(GRASS); x.fillRect(X, Y, 16, 16);
-    for (let i = 0; i < 9; i++) { const bx = X + Math.floor(r() * 16), by = Y + Math.floor(r() * 15); x.fillStyle = pick(BLADE); x.fillRect(bx, by, 1, 2); }
-    if (r() < 0.06) { const fx = X + 2 + Math.floor(r() * 12), fy = Y + 2 + Math.floor(r() * 12); px(fx, fy, '#c9c2f0'); px(fx + 1, fy + 1, '#9f95d8'); } // a pale moonflower
-    return;
-  }
-  // past the night: dry, sun-bleached ground (it's dark near the edge, where the night fades out)
-  x.fillStyle = pick(EARTH); x.fillRect(X, Y, 16, 16);
-  for (let i = 0; i < 6; i++) px(X + Math.floor(r() * 16), Y + Math.floor(r() * 16), r() < 0.5 ? '#bba57a' : '#d8c6a0');
-  if (r() < 0.3) { let ax = X + Math.floor(r() * 16), ay = Y + Math.floor(r() * 16); for (let i = 0; i < 9; i++) { px(ax, ay, CRACK); ax += Math.floor(r() * 3) - 1; ay += r() < 0.6 ? 1 : 0; } }
-  if (r() < 0.08) { const bx = X + 3 + Math.floor(r() * 10), by = Y + 4 + Math.floor(r() * 9); for (let i = 0; i < 4; i++) { x.fillStyle = pick(DEAD); x.fillRect(bx + i - 1, by - (i % 2) - 1, 1, 2 + (i % 2)); } }
-}
-// The walkable night is made of whole tiles, but it should look round: after the tiles, every pixel near the edge is
-// grass inside the circle and bleached earth outside it (with a ragged, scorched rim).
-export const edgeR = w => w.R + 6;
-function roundEdge(x, L, r) {
-  const tx_ = textured('grass'), w = L.ws, Rv = edgeR(w), x0 = Math.floor((w.cx - Rv - 24) / TILE), x1 = Math.ceil((w.cx + Rv + 24) / TILE);
-  const y0 = Math.floor((w.cy - Rv - 24) / TILE), y1 = Math.ceil((w.cy + Rv + 24) / TILE);
-  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
-    const dc = Math.hypot(tx * TILE + 8 - w.cx, ty * TILE + 8 - w.cy);
-    if (Math.abs(dc - Rv) > 20) continue;
-    for (let py = 0; py < 16; py++) for (let pxx = 0; pxx < 16; pxx++) {
-      const X = tx * TILE + pxx, Y = ty * TILE + py, d = Math.hypot(X + 0.5 - w.cx, Y + 0.5 - w.cy) - Rv + Math.sin(Math.atan2(Y - w.cy, X - w.cx) * 23) * 1.5;
-      if (d < 0) { if (d > -16 && tileAt(tx, ty) === T.WALL) { x.fillStyle = tx_ ? texel('grass', X, Y) : r() < 0.15 ? BLADE[0] : GRASS[(X * 7 + Y * 3) % 4]; x.fillRect(X, Y, 1, 1); } continue; }
-      if (tileAt(tx, ty) !== T.WALL || d < 10) { x.fillStyle = d < 3 ? '#3a3024' : d < 7 ? (r() < 0.5 ? '#6a5a42' : '#7a6a4e') : tx_ ? texel('earth', X, Y) : EARTH[(X * 5 + Y * 11) % 4]; x.fillRect(X, Y, 1, 1); }
-    }
-  }
-}
 // the sparring ring's stones, after the tiles
 export function paintWorkshopExtras(x, L, r) {
-  roundEdge(x, L, r);
+  paintForest(x, L);
+  for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < L.cols; tx++) if (tileAt(tx, ty) === T.FLOOR && r() < 0.03 && L.woods.trail(tx * TILE + 8, ty * TILE + 8) > 1) decal(x, r() < 0.5 ? 'bloomT' : 'bloomV', tx * TILE + 8, ty * TILE + 8, 0.15);
   if (textured('flag')) for (let j = -66; j <= 66; j++) for (let i = -66; i <= 66; i++) { // a round paved court around the Moonstone, its edge broken by grass
     const a = Math.atan2(j, i), X = Math.round(L.ws.cx) + i, Y = Math.round(L.ws.cy) + j, d = Math.hypot(i, j) + Math.sin(a * 11) * 1.6 + Math.sin(a * 23 + 1) * 1.3; if (d > 60) continue;
     x.fillStyle = d > 58.5 ? '#14202a' : texel('flag', X, Y); x.fillRect(X, Y, 1, 1);
@@ -160,24 +132,6 @@ export function paintWorkshopExtras(x, L, r) {
 }
 // how far out from the middle of the ring (1 = on the stones)
 const ringD = o => { const g = G.level?.ws?.ring; return g ? Math.hypot(o.x - g.x, (o.y - g.y) / 0.8) / g.r : 9; };
-
-// The night's edge, on the ground: a faint shimmering line where it meets the daylight.
-export function drawBubbleEdge(ctx) {
-  const w = G.level?.ws; if (!w) return;
-  const R = edgeR(w) + 2;
-  ctx.globalAlpha = 0.22 + 0.08 * Math.sin(G.t * 1.8); ctx.strokeStyle = '#b77bff'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(w.cx, w.cy, R, 0, TAU); ctx.stroke();
-  ctx.globalAlpha = 0.5; ctx.fillStyle = '#e0c8ff';
-  for (let i = 0; i < 40; i++) { const a = i / 40 * TAU + G.t * 0.05, f = Math.sin(G.t * 2 + i * 1.7); if (f > 0.6) ctx.fillRect(Math.round(w.cx + Math.cos(a) * R), Math.round(w.cy + Math.sin(a) * R), 1, 1); }
-  ctx.globalAlpha = 1;
-}
-// The lighting pass (main.js): the darkness stops at the edge of the night; outside, the Sun's light is everywhere.
-export function cutDaylight(lctx, cam) {
-  const w = G.level?.ws; if (!w) return;
-  const x = (w.cx - cam.x) / 2, y = (w.cy - cam.y) / 2, g = lctx.createRadialGradient(x, y, (edgeR(w) - 4) / 2, x, y, (edgeR(w) + 44) / 2);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
-  lctx.fillStyle = g; lctx.fillRect(0, 0, lctx.canvas.width, lctx.canvas.height);
-}
 
 // ---------------- the sparring ring: a real match between knights
 // Ring the gong: a short countdown, and whoever is standing in the ring when it ends fights. The last one up wins and
@@ -201,6 +155,7 @@ function covered(by, e, dx, dy) {
   return false;
 }
 export function updateWorkshop(dt) { // host, each frame
+  const cart = G.enemies.find(e => e.kind === 'cartdummy'); if (cart) cart.x = (cart.homeX ??= cart.x) + Math.sin(G.t * 0.8) * CART.reach;
   const t = gong(); if (!t) return;
   const ks = knights();
   if (t.phase === 'count' || t.phase === 'fight' || t.phase === 'over') t.left = (t.left ?? 0) - dt;
@@ -351,7 +306,7 @@ const WS_THINGS = {
       R_(ctx, x - 13, y - 6, 3, 8, OUT); R_(ctx, x + 10, y - 6, 3, 8, OUT); R_(ctx, x - 12, y - 6, 1, 7, '#6b4a2e'); R_(ctx, x + 11, y - 6, 1, 7, '#6b4a2e');
       // two planks: 9 rows on top, 10 below the seam (each line of text is 7 rows with its outline, centered in its plank)
       R_(ctx, x - 16, y - 28, 32, 24, OUT); R_(ctx, x - 15, y - 27, 30, 22, '#5a3e26'); R_(ctx, x - 15, y - 27, 30, 1, '#7a5636'); R_(ctx, x - 15, y - 17, 30, 1, '#3a2614'); R_(ctx, x - 15, y - 16, 30, 1, '#7a5636');
-      const ds = G.enemies.filter(e => e.kind === 'dummy'), last = ds.sort((a, b) => (b.hitAt || 0) - (a.hitAt || 0))[0];
+      const ds = G.enemies.filter(e => DUMMIES.includes(e.kind)), last = ds.sort((a, b) => (b.hitAt || 0) - (a.hitAt || 0))[0];
       const total = last?.streak || 0, dps = last?.dps || 0;
       pixelText(ctx, String(total), x, y - 24, total ? '#ffe066' : '#8a7a60');
       pixelText(ctx, dps + '/S', x, y - 13, dps ? '#ffb35c' : '#8a7a60');
@@ -454,6 +409,7 @@ const WS_THINGS = {
   },
 };
 
+const DUMMIES = ['dummy', 'cartdummy', 'target'];
 // ---------------- the training dummy and the sparring stand-in (props, so they never fight back)
 const DUMMY = [
   '....hhhhh....',
@@ -479,11 +435,11 @@ const DUMMY = [
 export function initWorkshop() {
   Object.assign(SPECIAL, WS_THINGS);
   Object.assign(PROMPT_Y, { moonpool: 26, gong: 50 });
-  ENEMY_DEFS.dummy = { hp: 1e9, r: 6, h: 22, kbRes: 1, blood: '#d8c48a', drops: [], prop: true };
+  for (const k of DUMMIES) ENEMY_DEFS[k] = { hp: 1e9, r: 6, h: 22, kbRes: 1, blood: '#d8c48a', drops: [], prop: true };
   ENEMY_DEFS.spar = { hp: 1e6, r: 7, h: 20, kbRes: 1, blood: '#ffffff', drops: [] }; // (not a prop: runes that aim themselves must find it)
   Enemy.prototype.spar = () => {};
-  HOOKS.dummy = {
-    sprite: () => 'dummy',
+  for (const k of DUMMIES) HOOKS[k] = {
+    sprite: () => k,
     hurt(e, dmg) { // keeps count: a new flurry starts after 3 seconds without a hit
       if (!(G.t - (e.hitAt || -9) < 3)) { e.streak = 0; e.from = G.t; }
       e.streak += dmg; e.hitAt = G.t; e.dps = Math.round(e.streak / Math.max(1, G.t - e.from + 0.4)); e.hp = 1e9;
