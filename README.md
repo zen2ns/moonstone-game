@@ -63,16 +63,9 @@ On the title screen, make an account (username + password) or log in. While you'
 | Esc | Pause (solo only) · M: mute · N: music on/off |
 
 ## Sound and music
-Everything is synthesized in the browser (no audio files). Sound effects are layered like real foley instead of chiptune beeps: whooshing swings, meaty impacts, ringing metal on blocks and parries, bones that rattle apart, slimes that squelch, spirits that wail, heavy monsters that crash down, crackling fire, glassy ice, sparking lightning, coins, footsteps, creaking chests and grinding doors, all in a shared crypt reverb. Menu clicks stay simple.
+Sound effects are synthesized in the browser, layered like real foley instead of chiptune beeps: whooshing swings, meaty impacts, ringing metal on blocks and parries, bones that rattle apart, slimes that squelch, spirits that wail, heavy monsters that crash down, crackling fire, glassy ice, sparking lightning, coins, footsteps, creaking chests and grinding doors, all in a shared crypt reverb. Menu clicks stay simple.
 
-Five music tracks loop seamlessly and crossfade as you play:
-- **Lobby** (title screen): slow harp and bells over a soft pad.
-- **Workshop**: a warm strummed guitar, bass, shaker and a flute tune.
-- **Dungeon**: a low drone, a slow cello, distant taiko drums and eerie bells.
-- **Shadow** (whenever a shadow is loose): a heartbeat, pulsing low strings and a dissonant choir.
-- **Boss**: driving taiko, a bass ostinato, brass stabs and a brass melody.
-
-The tracks are rendered once in the background when the page loads (about 5 seconds each), so the first one starts a moment after your first click. **M** mutes everything, **N** turns just the music on or off (both are remembered).
+Seven recorded orchestral tracks (`assets/music`, made with PixelLab), each in two versions: the title, the Workshop, the Crypt, the Hollows, the Gloamwood, a loose shadow, and bosses. One version is picked at random; when it ends the other plays. Moving to a new area or into danger crossfades. **M** mutes everything, **N** turns just the music on or off (both are remembered).
 
 ## Corruption and the Moonstone
 The **Moonstone** sits in the middle of the Workshop. Press **F** at it to open its **skill web**: 121 skills you buy with Moonstone Shards, all growing out of the **Moonstone Heart** in the middle (1 shard). You can buy a skill once the one it grows from is yours. The web is bigger than its window: drag it around (or use the mouse wheel; shift + wheel scrolls up and down). Hover a skill to read it, click it to buy it. What you unlock stays forever. Skills cost 2 to 8 shards, more the deeper they are: a full web is a late-game goal.
@@ -406,7 +399,7 @@ Each floor picks 2 (rarely 3) from this list. Use things in them with **F**.
 - **Farming essences:** every element has monsters that drop its essence (the essence tooltip says which). Fire: Cinder Imps. Ice: Banshees. Lightning: Revenants. Moon: Bone Priests and ghosts. Wind: Wraiths. Poison: Bog Lurkers and slimes. Earth: Shieldbearers and Gargoyles. Elite versions always drop their essence.
 
 ## The Geode Hollows
-The second dungeon: **9 floors** of glowing crystal caves, with its own rock (uneven stone slabs and boulder walls with crystal seams), crystal clusters instead of pillars, split geodes instead of tombs, crystal sconces and its own music (crystal bells, a soft choir, dripping water). It starts where the Crypt ends: monsters are as tough on floor 1 as on the Crypt's floor 9 and keep getting tougher. Chests and shops lean on **Rare and Epic** gear, and Hollows monsters drop their materials at **Rare quality or better** (sometimes Epic). New materials: **Raw Quartz**, **Glimmer Silk** and **Glowing Ore**, plus a trophy from each boss.
+The second dungeon: **9 floors** of glowing crystal caves, with its own rock (uneven stone slabs and boulder walls with crystal seams), crystal clusters instead of pillars, split geodes instead of tombs, crystal sconces and its own music. It starts where the Crypt ends: monsters are as tough on floor 1 as on the Crypt's floor 9 and keep getting tougher. Chests and shops lean on **Rare and Epic** gear, and Hollows monsters drop their materials at **Rare quality or better** (sometimes Epic). New materials: **Raw Quartz**, **Glimmer Silk** and **Glowing Ore**, plus a trophy from each boss.
 - **Shardling**: tiny crystal crabs in packs of three. They skitter around you, then dart in.
 - **Glimmer Spider**: circles you, then leaps onto a red circle or spits a fan of web.
 - **Hollow Delver**: an undead miner. A pickaxe swing up close, lit dynamite from range (a red circle shows where it lands).
@@ -457,6 +450,6 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
 - `src/fx.js`, `src/sfx.js`: slashes, particles, damage numbers, banners, synthesized sound effects (layered foley: noise, impacts, metal, bells, reverb; no audio files).
-- `src/music.js`: six looping music tracks composed in code (lobby, Workshop, the Crypt, the Hollows, shadow, boss), rendered once in the background and picked every frame.
+- `src/music.js`: loads and plays the recorded tracks in `assets/music`, picking the right one every frame.
 
 No build step. To run it locally, serve the folder with any static web server (ES modules don't load from `file://`).
