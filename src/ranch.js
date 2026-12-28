@@ -22,7 +22,7 @@ const GIFT = [1, 2, 3, 5];                        // shards for letting one go
 const SIZE = [[6.4, 5], [7.4, 5.8], [8.4, 6.7], [9.2, 7.4]], mid = lv => [14.8 + SIZE[lv][0], 19.8]; // the glade (tiles from the Moonstone). It grows to the right: on its left are the trees between it and the sparring ring
 const bowls = lv => lv >= 3 ? 2 : 1;
 export const ranchInfo = () => ({ open: DEV.on || (G.moonFed || 0) >= RANCH_AT, lv: G.pets.lv });
-export const ranchGlade = lv => ({ glades: [[...mid(lv), ...SIZE[lv]]], trails: [[[0, 0], [5, 6], [10, 11], [14.5, 15.5], [19.8, 19.3]]], bare: [[mid(lv)[0], mid(lv)[1] + 0.6, SIZE[lv][0] * 0.45, SIZE[lv][1] * 0.4]] });
+export const ranchGlade = lv => ({ glades: [[...mid(lv), ...SIZE[lv]]], trails: [[[0, 0], [5, 6], [10, 9.8], [15, 12.6], [17, 16], [19.5, 18.3]]], bare: [[mid(lv)[0], mid(lv)[1] + 0.6, SIZE[lv][0] * 0.45, SIZE[lv][1] * 0.4]] });
 
 // ---------------- building it (workshop.js)
 export function buildRanch(m, a, L, cx, cy, lv) {
@@ -37,9 +37,9 @@ export function buildRanch(m, a, L, cx, cy, lv) {
   for (let i = 0; i < bowls(lv); i++) { const b = a.thing({ kind: 'baitbowl', n: i, x: X(-rx + 2.6 + i * 0.9), y: Y(-0.6 + i * 2.6) }); block(b.x, b.y); }
   // (keep the upper left empty: that's where the path comes in)
   // the more it grows, the more there is to do
-  prop(6, rx - 2.2, -1.4, 0); prop(12, 0.4, 1.2, 0, { ball: true }); prop(20, -rx * 0.42, -ry + 1.9, 1, { light: [70, '#ffdf9a', 0.18, 14] }); if (lv < 2) prop(19, 5.4, -ry + 2.7); prop(5, -rx + 2.2, 1.9);
+  prop(6, rx - 2.2, -1.4, 0); prop(12, 0.4, 1.2, 0, { ball: true }); prop(20, 16.1 - C[0], 17.4 - C[1], 1, { light: [70, '#ffdf9a', 0.18, 14] }); if (lv < 2) prop(19, 5.4, -ry + 2.7); prop(5, -rx + 2.2, 1.9);
   if (lv >= 1) { prop(17, rx * 0.42, ry - 2, 0); prop(7, rx - 2.6, 0.9, 0); prop(20, rx - 1.7, ry * 0.42, 1, { light: [70, '#ffdf9a', 0.18, 14], flip: true }); a.thing({ kind: 'pond', under: true, x: X(-rx * 0.28), y: Y(ry * 0.42) }); prop(15, -rx * 0.36, ry - 1.5); }
-  if (lv >= 2) { prop(1, lv > 2 ? 7.2 : 6.7, -ry + 3.4, 2, { big: true, light: [70, '#ffdf9a', 0.18, 20] }); prop(16, rx * 0.2, -0.9); prop(18, rx * 0.62, ry * 0.22, 0); prop(6, rx * 0.12, ry - 1.8, 0); prop(45, -1.6, -1.5, 0); prop(32, -rx + 1.5, -ry * 0.22, 1, { light: [46, '#7fe0d0', 0.16, 12] }); }
+  if (lv >= 2) { prop(1, lv > 2 ? 7.2 : 6.7, -ry + 3.4, 2, { big: true, light: [70, '#ffdf9a', 0.18, 20] }); prop(16, rx * 0.2, -0.9); prop(18, rx * 0.62, ry * 0.22, 0); prop(6, rx * 0.12, ry - 1.8, 0); prop(45, -1.6, -1.5, 0); prop(32, -rx * 0.42, -ry + 1.9, 1, { light: [46, '#7fe0d0', 0.16, 12] }); }
   if (lv >= 3) { prop(54, 4, -2); prop(26, rx - 3, ry - 2.6, 1); prop(7, -rx + 3.6, ry - 2.8, 0); prop(62, -rx * 0.62, ry - 1.7, 1, { light: [70, '#ffdf9a', 0.2, 16] }); prop(22, 2.6, 2.2, 0); prop(59, rx * 0.36, ry - 1.4); }
 }
 
