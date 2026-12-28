@@ -12,7 +12,7 @@ let ac = null, master = null, sfxBus = null, musicBus = null, verbIn = null, nbu
 let muted = localStorage.getItem('moonstone-mute') === '1', musicOn = localStorage.getItem('moonstone-music') !== '0';
 let VOL = 0.55, MUSIC_VOL = 0.12, SFX_VOL = 1; // (music sits well under the sound effects)
 
-// A room reverb tail: decaying stereo noise (also used by music.js).
+// A room reverb tail: decaying stereo noise.
 export function impulse(c, secs, decay) {
   const n = Math.floor(c.sampleRate * secs), b = c.createBuffer(2, n, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** decay; }
