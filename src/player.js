@@ -881,7 +881,7 @@ export class Player {
     if (pair) o.flip = o.cut ? o.cut < 0 : Math.cos(o.ang) < 0; // a pair of blades: the edge faces down in both hands, and leads the way in a slash
     if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
     const a = this.action; o.carried = this.atRest && !o.near && !(a && (a.kind === 'charge' || a.kind === 'load')) && (w.base !== 'bow' || !!o.rest); // just carrying it
-    if (w.base === 'glaive') o.guard = true; // a disc is always in front of you (unless you face away: see draw)
+    if (w.base === 'glaive') o.guard = !(o.carried && this.flatView()); // a disc is in front of you, except when you just carry it sideways: then your body covers it, clear of your near arm (facing away: see draw)
     return o;
   }
   // Holding the button down: the weapon swings back and is held there, low enough to keep the face clear.
