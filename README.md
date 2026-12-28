@@ -100,7 +100,16 @@ Every knight has a **corruption bar** (bottom left, the same size for everyone: 
 - **Moon altar pacts: +30.** Each knight picks 1 of 3 pacts that last the run (Moon Fury +30% damage, Lunar Haste, Night Shell +15 armor, Blood Moon 7% lifesteal, Dark Arcana, Night Vigor +40 HP, Shadow Veil 15% dodge, Moonwell, Gilded Moon +80% gold).
 - **Moon springs** heal you fully and cleanse 40% of your bar (once per knight).
 
-When your bar fills, **your shadow tears free** and the room locks until it's beaten. While your shadow is loose, nothing can corrupt you more: no Moon Surge, no devouring, no pacts, and shards stay on the floor until you beat it ("BEAT YOUR SHADOW FIRST"). **The shadow is as strong as you are:** it has 8 times your max health (so your armor and skill tree make it tougher too), your armor's damage reduction, and your lifesteal skills heal it. Small hits never make it flinch (only big hits and parries stagger it), and if you land 5 hits on it in under 2 seconds it bursts with a violet REPEL that hurts you and throws you back. Use your dash and your big hits. It's like fighting yourself: a dark copy of your knight that runs the exact same weapon and rune code you do, with your gear, upgrades and buffs. It swings your weapon's real combos and charged special (or spins your flail, throws your glaive, shoots your bow), casts the runes you have equipped on their real cooldowns, dashes out of your swings (it can't be hit mid-dash, just like you), and blocks and parries with your shield. It only flinches every so often, so you can't lock it down. Every few seconds it uses a shadow move instead: a ring of moon orbs, a corrupted burst of your rune's element under you, or sinking into the floor to erupt under you (**eclipse**). Below half health it gets faster and calls two copies of itself that all dash at once. Its hits go through your armor, dodge and parry like any monster's (parry it and it staggers). **Beating it empties your bar.** Dying never costs you shards.
+When your bar passes 75% the moon beside it turns into a picture of **what's coming**, so you can run for a moon spring or go for it. When it fills, that happens (picked at random, never the same twice in a row). Afterwards the bar is empty again:
+- **Shadow**: your shadow tears free and the room locks until it's beaten. It has your gear and weapon and about twice your health (2x alone, 2.3x with friends), and hits a little softer than you. Until it's beaten, shards stay on the floor and nothing can be devoured.
+- **Moontide**: every monster in the next room is soaked in moon power: +30% health, +20% damage, 15% faster. They can all be devoured.
+- **Greed** (co-op only): for 4 seconds you drink 28% of each friend's health (never their last 1) and heal half of it.
+- **Black Moon**: 16 seconds of fighting with Moon Surge's bonuses and more (+60% damage, +32% speed in all) and violet bursts on every weapon hit, but it eats 1.8% of your health a second (never the last 1).
+- **Moonfall**: 15 seconds of moon rocks crashing down around you. Circles show where. They hurt monsters and knights.
+- **New Moon**: you only see what's near you until the room is won (30 seconds of fighting at most). Monsters lose track of you, and hits they don't see coming do double damage.
+- **Gravity**: for 15 seconds monsters, shots and loot are dragged toward you.
+
+No Moon Surge and no pacts while one of these is going on. Time only counts down in fights. Violet cracks spread over your knight as the bar fills.
 
 Gear forge upgrades are switched off for now (`GEAR_UPGRADES` in `src/forge.js`, all the code is still there); runes still level up at the forge.
 
@@ -337,7 +346,7 @@ The Workshop and every dungeon **forge room** have a forge. Walk up to it and pr
 **Gear-specific upgrades** (★): Sword Flurry / Whirlwind, Dagger Shadowstep / Fan of Knives, Shield Spiked / Steady Guard, Greatsword Executioner / Wide Arcs, Hammer Shockwave (stuns) / Aftershock, Bow Multishot / Longbow, Spear Long Shaft / Impale, Gauntlets Flurry / Earthbreaker, Glaive Ricochet / Razor Edge, Scythe Long Crescent / Soul Reap, Flail Spiked Ball / Long Chain, Boots Fleetfoot (dash farther) / Shoulder Charge, Helmet Clarity / Steadfast, Chest Second Wind / Thorns.
 
 ## The dungeons
-The Workshop portal opens a menu of dungeons (a picture, the name and a difficulty rank for each): pick one and everyone goes through together (any knight can pick). A green check mark shows who is ready. There are two so far:
+The Workshop portal opens a menu of dungeons (a picture, the name and a difficulty rank for each): pick one and everyone goes through together (any knight can pick). A green check mark shows who is ready. There are three so far:
 - **The Flooded Crypt** (rank D: Common to Rare gear): the first dungeon, below.
 - **The Geode Hollows** (rank C: Rare to Epic gear): a deep crystal cave, harder from the first floor (see its section). For now it's open from the start for testing; later it will unlock after you beat the Crypt.
 
@@ -447,6 +456,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/specials.js`: the special rooms (shop, witch, gambling, cursed vault, trial, duel, altars, adventurer, mimic, secret room).
 - `src/blessings.js`: moon altar pacts and adding up every buff (pacts, the tree, Moon Surge, Eclipse).
 - `src/corruption.js`: the corruption bar, Moon Surge, moon-touched monsters and their remains, the shadow (AI and drawing), the Moonstone in the Workshop.
+- `src/curses.js`: what happens when the corruption bar fills (all but the shadow).
 - `src/moontree.js`: the skill tree's nodes and stats. `src/treeui.js`: its menu.
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).
