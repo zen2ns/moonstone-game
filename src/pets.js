@@ -165,6 +165,7 @@ export function updatePets(dt) {
   me.cd -= dt * swift(); me.t += dt;
   for (const e of G.enemies) if (e.prop && e.wobble > 0.15 && (e.kind === 'dummy' || e.kind === 'cartdummy' || e.kind === 'target') && dist(e.x, e.y, k.x, k.y) < 200) { me.dummy = 1.5; me.dumb = e; }
   me.dummy -= dt;
+  footsteps(k);
   const shut = zoneAt(k.x, k.y), out = shut?.locked && !k.dead && (!within(p, shut) || !free(p.x, p.y, 3, true)); // the doors closed between you
   if (out) { me.act = me.target = null; me.look = 0; later = []; blink(p, k, shut); return; }
   if (me.act) { act(p, P, dt); return; }
@@ -180,15 +181,15 @@ export function updatePets(dt) {
     const want = P.range ? P.range * 0.85 : P.lunge * 0.8;
     if (me.cd <= 0 && gap < (P.range || P.lunge) && sees) { start(p, P, e); return; }
     if (gap > want || !sees) go(p, P, e.x, e.y, P.sp, dt); // closer
-    else if (gap < want * 0.55 && me.cd > 0.25) go(p, P, p.x * 2 - e.x, p.y * 2 - e.y, P.sp * 0.55, dt, e); // and a step back while it catches its breath
+    else if (gap < want * 0.55 && me.cd > 0.25 && open(p.x, p.y, p.x + Math.sign(p.x - e.x) * 7, p.y + Math.sign(p.y - e.y) * 5, !!P.fly)) go(p, P, p.x * 2 - e.x, p.y * 2 - e.y, P.sp * 0.55, dt, e); // and a step back while it catches its breath
     else { set(p, 'idle'); p.f = e.x > p.x ? 1 : -1; }
     return;
   }
   // nothing to fight: stay close behind you, and nod off if you stand around for long
-  const tx = k.x - 20 * (k.face || 1), ty = k.y + 5, d = dist(p.x, p.y, tx, ty);
+  const [tx, ty] = heel(k, !!P.fly), d = dist(p.x, p.y, tx, ty);
   if (p.a === 'nap') { if (far > 46) { set(p, 'idle'); me.idle = 0; } else return; }
-  if (d > (p.a === 'move' ? 6 : 17) && far > 13) { go(p, P, tx, ty, clamp(d * 5, 45, Math.max(P.sp, 215)), dt); me.idle = 0; }
-  else { set(p, 'idle'); me.stuck = 0; if (Math.abs(k.x - p.x) > 6 && me.idle < 0.3) p.f = k.x > p.x ? 1 : -1; if (!k.moving) me.idle += dt; else me.idle = 0; if (me.idle > 9) set(p, 'nap'); }
+  if (d > (p.a === 'move' ? 6 : 17) && far > 13 && !(far < 34 && me.stuck > 0.12)) { go(p, P, tx, ty, clamp(Math.max(d, far - 20) * 5, 45, Math.max(P.sp, 215)), dt, null, true); me.idle = 0; }
+  else { set(p, 'idle'); if (far > 34 || k.moving) me.stuck = 0; if (Math.abs(k.x - p.x) > 6 && me.idle < 0.3) p.f = k.x > p.x ? 1 : -1; if (!k.moving) me.idle += dt; else me.idle = 0; if (me.idle > 9) set(p, 'nap'); }
 }
 const within = (p, m) => p.x > m.px0 + 3 && p.x < m.px1 - 3 && p.y > m.py0 + 3 && p.y < m.py1 - 2;
 function blink(p, k, m) { // straight to your side: a little behind you, else the nearest open spot you can see
@@ -197,9 +198,25 @@ function blink(p, k, m) { // straight to your side: a little behind you, else th
   [p.x, p.y] = at; p.f = k.face || 1; set(p, 'idle'); me.stuck = me.lost = 0; me.idle = 0; poof(p);
 }
 const poof = p => quietly(() => dust(p.x, p.y, 5, '#8a83a0'));
-function go(p, P, x, y, sp, dt, from) {
+// Room enough for it to walk straight from one spot to the other (not just a thin line of sight, which would catch it on corners)
+function open(ax, ay, bx, by, air) { const n = Math.ceil(dist(ax, ay, bx, by) / 5); for (let i = 1; i <= n; i++) if (!free(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, 4.5, air)) return false; return true; }
+// Where you've walked: the way after you through halls and doorways, however they turn
+let steps = [], stepsL = null;
+function footsteps(k) {
+  const l = steps[steps.length - 1], d = l ? dist(l[0], l[1], k.x, k.y) : 0; if (stepsL !== G.level || d > 60) { steps = []; stepsL = G.level; }
+  if (!steps.length || d > 6) { steps.push([k.x, k.y]); if (steps.length > 70) steps.shift(); }
+}
+function heel(k, air) { // a little behind you, or in your footsteps where there's no room beside you
+  const x = k.x - 20 * (k.face || 1), y = k.y + 5; if (open(k.x, k.y, x, y, air)) return [x, y];
+  for (let i = steps.length - 1; i >= 0; i--) if (dist(steps[i][0], steps[i][1], k.x, k.y) > 17) return steps[i];
+  return [k.x, k.y];
+}
+function go(p, P, x, y, sp, dt, from, after) {
   const ox = p.x, oy = p.y, air = !!(P.fly || P.ghost); let dx = x - p.x, dy = y - p.y;
-  if (!from && !P.ghost) { const w = wayAround(p.x, p.y, x, y, air); if (w) { dx = w.x; dy = w.y; } }
+  if (!from && !P.ghost && !open(p.x, p.y, x, y, air)) {
+    let w = null; if (after) for (let i = steps.length - 1; i >= 0 && !w; i--) if (dist(p.x, p.y, steps[i][0], steps[i][1]) > 3 && open(p.x, p.y, steps[i][0], steps[i][1], air)) w = { x: steps[i][0] - p.x, y: steps[i][1] - p.y };
+    w ||= wayAround(p.x, p.y, x, y, air); if (w) { dx = w.x; dy = w.y; }
+  }
   const o = { x: p.x, y: p.y, r: 4, strafe: (p.id % 2) ? 1 : -1 }, l = Math.hypot(dx, dy) || 1, s = Math.min(sp, from ? 1e9 : Math.hypot(x - p.x, y - p.y) / dt);
   if (P.ghost) { o.x += dx / l * s * dt; o.y += dy / l * s * dt; } else steer(o, dx, dy, s, dt, air);
   p.x = o.x; p.y = o.y; const m = Math.hypot(p.x - ox, p.y - oy); me.stuck = m < s * dt * 0.25 ? me.stuck + dt : 0;
