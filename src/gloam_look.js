@@ -3,6 +3,7 @@
 // twisted trees, tombs fallen logs, statues standing stones, candles glowing flowers, torches lantern blossoms).
 // The deeper the floor, the more gold sunlight comes through the leaves (sun()).
 import { G, W, H, TAU } from './state.js';
+import { softGlow } from './glow.js';
 import { OUT } from './sprites.js';
 
 // glowing colors: L light, M mid, D dark
@@ -142,7 +143,7 @@ function stamp(ctx, img, x, y, tall) {
   const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - tall && Math.abs(p.x - x) < img.width / 2 - 2; if (hid) ctx.globalAlpha = 0.55;
   ctx.drawImage(img, Math.round(x - img.width / 2), y - img.height + 2); ctx.globalAlpha = 1;
 }
-const glow = (ctx, x, y, r, col, a) => { ctx.globalAlpha = a * (0.8 + 0.2 * Math.sin(G.t * 2.2 + x)); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; };
+const glow = (ctx, x, y, r, col, a) => softGlow(ctx, x, y, r, col, a * (0.8 + 0.2 * Math.sin(G.t * 2.2 + x)));
 const THINGS = {
   pillar(ctx, t, x, y) { // a slim twisted tree
     const v = Math.floor(t.seed * 6), P = LEAF[v % 3 === 2 ? 1 : 0];

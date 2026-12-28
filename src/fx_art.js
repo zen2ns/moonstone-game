@@ -9,6 +9,7 @@ import { readable, cutFrom, pixels } from './pixels.js';
 import { crisp } from './view.js';
 import { drawTurned } from './turn.js';
 import { FXS, ITS } from './fx_data.js';
+import { drawFire, fireRing } from './fire.js';
 
 export const FA = { on: false, items: false, v: 0 };
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -67,7 +68,7 @@ function strip(name, p) {
 
 // ---------------- drawing one frame. o: s size, sy squash (0.6 = lying on the floor), rot, flip, a opacity
 export function fxAt(ctx, name, p, f, x, y, o) {
-  if (!FA.on) return false;
+  if (!FA.on) return false; if (drawFire(ctx, name, p, f, x, y, o)) return true; // (fire is drawn its own way: fire.js)
   const c = strip(name, p), [, , w, h, ax, ay] = FXS[name], s = o?.s ?? 1, sy = s * (o?.sy ?? 1), a0 = ctx.globalAlpha;
   f = f < 0 ? 0 : f > 11 ? 11 : Math.floor(f); if (o?.a != null) ctx.globalAlpha = a0 * Math.max(0, Math.min(1, o.a));
   if (!o?.rot && !o?.flip) { ctx.drawImage(c, f * w, 0, w, h, Math.round((x - ax * s) * 2) / 2, Math.round((y - ay * sy) * 2) / 2, w * s, h * sy); ctx.globalAlpha = a0; return true; }
@@ -232,6 +233,7 @@ export function fxCrest(ctx, kind, p, x, y, i, s = 1) {
 }
 export function fxWave(ctx, x, y, R, ry, a0, a1, p, kind, f = 1) {
   if (!FA.on) return false; if (f <= 0 || R < 1) return true;
+  if (kind === 'flame') { fireRing(ctx, x, y, R, ry, a0, a1, 15, p, 0.45 + 0.55 * Math.min(1, f)); return true; }
   const c = shades(p), g = ctx.globalAlpha, n = Math.max(6, Math.ceil(R * Math.abs(a1 - a0)));
   for (const [w, col, al, o] of [[9, c[0], 0.35, 0], [5, c[0], 0.8, 0], [3, c[1], 1, 0], [1, c[2], 1, 1]]) { ctx.globalAlpha = g * al * f; ctx.fillStyle = col; for (let i = 0; i <= n; i += w > 4 ? 3 : 1) { const q = a0 + (a1 - a0) * i / n; ctx.fillRect(Math.round(x + Math.cos(q) * (R - o) - w / 2), Math.round(y + Math.sin(q) * (ry - o) - w / 2), w, w); } }
   ctx.globalAlpha = g * f; const m = Math.max(3, Math.round(R * Math.abs(a1 - a0) / 13)), L = [];

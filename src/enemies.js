@@ -15,6 +15,7 @@ import { arrowTrail, arrowDmg, arrowStun, drawArrow } from './arrows.js';
 import { artFrame } from './art.js';
 import { noteDrawn } from './deaths.js';
 import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxSlash, fxSwipe, fxWave, itemAt, itemOn, playFx, pixLine, pixRing, warnCircle, warnRect, warnWedge, warnTrail } from './fx_art.js';
+import { fireCone } from './fire.js';
 
 // Base stats. Deeper floors scale hp / damage up (see room.js).
 //   size: drawn this many times bigger than its sprite (default 1; keep it in steps of 0.5 so the pixels stay crisp); its height and body grow with it (elites are 0.5 bigger again).
@@ -715,7 +716,7 @@ export class Enemy {
       b.t += dt;
       if (!b.done && b.t >= b.fall) {
         b.done = true; sfx.fire(); shake(2);
-        ring(b.x, b.y, '#ffd98a', 3, 24, 0.25); spark(b.x, b.y, 2, '#f07a2a', 12, 110); spark(b.x, b.y, 2, '#ffd34a', 6, 80);
+        if (!playFx('blast', b.x, b.y - 3, '#ff7a2a', { life: 0.45, s: 24 / 45 })) ring(b.x, b.y, '#ffd98a', 3, 24, 0.25); spark(b.x, b.y, 2, '#f07a2a', 12, 110); spark(b.x, b.y, 2, '#ffd34a', 6, 80);
         hitAll(k => Math.hypot(k.x - b.x, (k.y - b.y) / 0.62) < 24, k => k.hurt(Math.round(14 * G.dmgMul), b.x, b.y - 6));
       }
     }
@@ -1163,7 +1164,7 @@ export class Enemy {
         this.breathA += clamp(da, -turn, turn);
         this.face = Math.cos(this.breathA) >= 0 ? 1 : -1;
         const fire = this.phase === 2 ? ['#ff6a4a', '#ffd0a0', '#b0302a'] : ['#7fe8ff', '#e8fbff', '#2f9fbf'];
-        for (let i = 0; i < 3; i++) { const a = this.breathA + rand(-0.4, 0.4), s = rand(120, 200), mx = this.x + this.face * 12; G.particles.push({ x: mx, y: this.y, z: 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.65, vz: rand(-10, 15), grav: 0, life: 0.45, max: 0.45, color: fire[i], size: i ? 1 : 2 }); }
+        for (let i = 0; i < 1; i++) { const a = this.breathA + rand(-0.4, 0.4), s = rand(120, 200), mx = this.x + this.face * 12; G.particles.push({ x: mx, y: this.y, z: 10, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.65, vz: rand(-10, 15), grav: 0, life: 0.45, max: 0.45, color: fire[i], size: i ? 1 : 2 }); }
         if ((this.tickT -= dt) <= 0) {
           this.tickT = 0.16;
           hitAll(k => { return inArc(k, this.x, this.y, this.breathA, 0.42, 100); },
@@ -1642,8 +1643,7 @@ export class Enemy {
       if (this.state === 'breathwind') warnCone(ctx, this.x, this.y, this.breathA, 0.42, 98, this.t / (0.7 * rage), ARC);
       if (this.state === 'breath' && FA.on) { const P = { dark: hot[2], mid: hot[0], light: hot[1] }; for (const o of [-0.26, 0.26, 0]) fxLoop(ctx, 'breath', P, this.x + Math.cos(this.breathA) * 6, this.y - 8, { rot: Math.atan2(Math.sin(this.breathA + o) * 0.62, Math.cos(this.breathA + o)), s: 0.95, fps: 20, ph: o * 20 + 6 }); }
       else if (this.state === 'breath') { // the breath itself, flickering
-        ctx.globalAlpha = 0.22 + 0.1 * Math.sin(G.t * 40); ctx.fillStyle = hot[0];
-        ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.ellipse(this.x, this.y, 98, 98 * 0.62, 0, this.breathA - 0.42, this.breathA + 0.42); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
+        fireCone(ctx, this.x + this.face * 12, this.y - 6, this.breathA, 0.42, 92, { dark: hot[2], mid: hot[0], light: hot[1] }, Math.min(1, this.t / 0.25));
       }
       if (this.state === 'under' || this.state === 'surface' || (this.state === 'dig' && this.t > 0.3)) { // the dirt mound moving under the floor
         if (this.state === 'surface') warnEllipse(ctx, this.x, this.y, 40, 24, Math.min(1, this.t / (0.6 * rage)));

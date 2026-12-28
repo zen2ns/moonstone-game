@@ -2,6 +2,7 @@
 // a seam) and props (assets/art/things.png, listed in decor_data.js). Until they have loaded, the old hand-coded
 // painting (room.js, hollows_look.js, gloam_look.js, workshop.js) stands in for them.
 import { picture } from './pictures.js';
+import { softGlow } from './glow.js';
 import { S, OUT } from './sprites.js';
 import { G, TAU } from './state.js';
 import { item, dyed } from './fx_art.js';
@@ -48,12 +49,7 @@ function tall(ctx, im, x, y, flip) {
   const p = G.me || G.player, hid = p && p.y < y - 2 && p.y > y - im.height + 6 && Math.abs(p.x - x) < im.width / 2;
   if (hid) ctx.globalAlpha = 0.5; put1(ctx, im, x, y, flip); ctx.globalAlpha = 1;
 }
-const halos = new Map(); // (each size and color painted once, at the size it has on screen)
-const glow = (ctx, x, y, r, col, a) => {
-  r = Math.round(r * 4) / 4; const D = VIEW.D, key = col + r + '|' + a + '|' + D, R = Math.ceil(r) + 1; let c = halos.get(key);
-  if (!c) { if (halos.size > 200) halos.clear(); c = document.createElement('canvas'); c.width = c.height = R * 2 * D; const g = c.getContext('2d'); g.fillStyle = col; g.globalAlpha = a * 0.45; for (const k of [1, 0.75, 0.5]) { g.beginPath(); g.arc(R * D, R * D, r * k * D, 0, TAU); g.fill(); } halos.set(key, c); }
-  ctx.globalAlpha = 0.8 + 0.2 * Math.sin(G.t * 2.3 + x); ctx.drawImage(c, x - R, y - R, R * 2, R * 2); ctx.globalAlpha = 1;
-}; // (soft: three rings)
+const glow = (ctx, x, y, r, col, a) => softGlow(ctx, x, y, r, col, a * (0.8 + 0.2 * Math.sin(G.t * 2.3 + x)));
 const SUF = { hollows: 'H', gloam: 'G' };
 const flame = (ctx, x, y, i) => { const f = Math.floor(G.t * 9 + i * 7) % 3; ctx.fillStyle = '#ff9a3a'; ctx.fillRect(x, y - (f === 1 ? 1 : 0), 1, 2); ctx.fillStyle = '#ffe9a0'; ctx.fillRect(x, y + 1, 1, 1); };
 

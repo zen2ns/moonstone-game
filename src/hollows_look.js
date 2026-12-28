@@ -2,6 +2,7 @@
 // into the walls and floor, and crystal versions of the room props (pillars become crystal clusters, tombs become
 // split geodes, candles become glowing crystal sprouts, wall torches become crystal sconces).
 import { G, TAU } from './state.js';
+import { softGlow } from './glow.js';
 import { OUT } from './sprites.js';
 
 // crystal colors: L light, M mid, D dark, W shine
@@ -54,7 +55,7 @@ function rock(ctx, x, y, w, h) {
   ctx.fillStyle = ROCK.hi; ctx.fillRect(Math.round(x - w / 4), Math.round(y - h + 1), Math.round(w / 3), 1);
 }
 const gemOf = seed => (seed < 0.6 ? GEM.aqua : seed < 0.9 ? GEM.amethyst : GEM.rose);
-const glow = (ctx, x, y, r, col, a = 0.18) => { ctx.globalAlpha = a * (0.8 + 0.2 * Math.sin(G.t * 2.5 + x)); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; };
+const glow = (ctx, x, y, r, col, a = 0.18) => softGlow(ctx, x, y, r, col, a * (0.8 + 0.2 * Math.sin(G.t * 2.5 + x)));
 
 // Crystal versions of the room props (drawThing in room.js calls these in the Hollows)
 export const HOLLOW_THINGS = {
@@ -109,7 +110,7 @@ export function drawSconce(ctx, t) {
   const P = (Math.round(t.x / 16) % 3) ? GEM.aqua : GEM.amethyst, p = 0.6 + 0.4 * Math.sin(G.t * 3 + t.x);
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
   prism(ctx, t.x, t.y, 5, 9, P);
-  ctx.globalAlpha = 0.3 * p; ctx.fillStyle = P.glow; ctx.beginPath(); ctx.arc(t.x, t.y - 4, 6, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  softGlow(ctx, t.x, t.y - 4, 8, P.glow, 0.3 * p);
   if (Math.random() < 0.03) G.particles.push({ x: t.x, y: t.y + 22, z: 22 + Math.random() * 6, vx: 0, vy: 0, vz: 6, grav: 0, life: 0.8, max: 0.8, color: P.L, size: 1 });
 }
 

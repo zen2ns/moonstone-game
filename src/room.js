@@ -36,6 +36,8 @@ import { sparring, buildWorkshop, paintWorkshopExtras, updateWorkshop, workshopI
 import { settle, paintGround, drawLow } from './ground.js';
 import { pic, textured, stamp, stampFace, litter, hash, paintThing, paintSconce } from './decor.js';
 import { FA, fxAt, fxLoop, fxOnce, item, itemRise, itemAt, itemOn, itemTall, warnCircle, warnTrail } from './fx_art.js';
+import { flameAt, fireGroup } from './fire.js';
+import { softGlow } from './glow.js';
 import { SPECIAL, SPECIAL_POOL, SPECIAL_TEMPLATES, MAP_ICON, updateSpecials, wakeMimic, placeGifts } from './specials.js';
 
 const CW = 30, CH = 22, GW = 5, GH = 5; // grid cell size in tiles, grid size in cells
@@ -1409,7 +1411,7 @@ export function drawTraps(ctx, cam) {
     if (!onScreen(X, Y, cam, 20)) continue;
     if (t.kind === 'vent' && itemAt(ctx, t.state === 'up' || (t.state === 'warn' && Math.floor(G.t * 12) % 2) ? 'gratehot' : 'grate', X + 8, Y + 8)) {
       if (t.state === 'warn') fxLoop(ctx, 'smoke', '#6a6070', X + 8, Y, { s: 0.5, a: 0.7 });
-      if (t.state === 'up') { fxLoop(ctx, 'flame', '#ff7a2a', X + 8, Y + 14, { s: 0.75, fps: 20, ph: X % 12 }); fxLoop(ctx, 'flame', '#ffb03a', X + 8, Y + 14, { s: 0.45, fps: 24, ph: 5, flip: true }); }
+      if (t.state === 'up') fireGroup(ctx, [[X + 4, Y + 11, 16, 1], [X + 12, Y + 11, 18, 2], [X + 8, Y + 11, 28, 4 + (t.tx % 3) * 4], [X + 5, Y + 14, 13, 4], [X + 11, Y + 14, 12, 5]], '#ff7a2a', 16);
       continue;
     }
     if (t.kind !== 'vent' && itemOn(ctx, t.state === 'up' ? 'trap2' : t.state === 'warn' ? 'trap1' : 'trap0', X + 8, Y + 14)) continue;
@@ -1525,7 +1527,7 @@ function drawThing(ctx, t) {
       // little mirror on the front
       ctx.fillStyle = c.dark; ctx.fillRect(x - 2, y - 10, 4, 5); ctx.fillStyle = c.light; ctx.fillRect(x - 1, y - 9, 1, 2);
       // glow and crystal
-      ctx.globalAlpha = 0.25 + 0.1 * Math.sin(G.t * 3); ctx.fillStyle = c.glow; ctx.beginPath(); ctx.arc(x, y - (ped ? 34 : 30) + bob, 12, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+      softGlow(ctx, x, y - (ped ? 34 : 30) + bob, 14, c.glow, 0.26 + 0.1 * Math.sin(G.t * 3));
       const cy = y - (ped ? 34 : 30) + bob;
       if (FA.items && item('crystals')) itemAt(ctx, 'crystals', x, cy, { dye: c.mid, dyeA: 0.55 }); else {
       ctx.fillStyle = OUT; ctx.beginPath(); ctx.moveTo(x, cy - 9); ctx.lineTo(x + 6, cy); ctx.lineTo(x, cy + 9); ctx.lineTo(x - 6, cy); ctx.closePath(); ctx.fill();
@@ -1676,11 +1678,7 @@ export function drawChest(ctx, c) {
 export function drawTorch(ctx, t) {
   if (G.level?.theme?.kit) { if (!paintSconce(ctx, t, G.level.theme.torch === '#ffd980')) G.level.theme.kit.sconce(ctx, t); return; }
   ctx.fillStyle = '#2a2233'; ctx.fillRect(t.x - 2, t.y, 5, 2); ctx.fillRect(t.x - 1, t.y + 2, 3, 5);
-  const f = Math.floor(G.t * 9 + t.x) % 3;
-  ctx.fillStyle = '#c23a1d'; ctx.fillRect(t.x - 2, t.y - 4, 5, 4);
-  ctx.fillStyle = '#ff7a2a'; ctx.fillRect(t.x - 1, t.y - 6 - (f === 1 ? 1 : 0), 3, 6);
-  ctx.fillStyle = '#ffd36a'; ctx.fillRect(t.x, t.y - 4 - (f === 2 ? 1 : 0), 1, 3);
-  if (f === 0) { ctx.fillStyle = '#ff9a3a'; ctx.fillRect(t.x + (G.t * 7 % 2 > 1 ? 1 : -1), t.y - 8, 1, 1); }
+  flameAt(ctx, t.x + 0.5, t.y, 9, '#ff7a2a', t.x % 11, 10);
 }
 
 // ---------------- a little picture of a dungeon, for the dungeon menu's cards

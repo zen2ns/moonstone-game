@@ -14,6 +14,7 @@
 //   Big rooms:    old_king, wandering_wood (2x2)  long_glade, deer_run (2x1)  sunken_trail, twin_clearings (1x2)
 // They run on the Hollows' trap system (hollows_rooms.js: KINDS), which also sends them to friends.
 import { G, dist, rand, TAU, shake } from './state.js';
+import { softGlow } from './glow.js';
 import { OUT } from './sprites.js';
 import { spark, ring, dust, addText } from './fx.js';
 import { sfx } from './sfx.js';
@@ -232,7 +233,7 @@ Object.assign(KINDS, {
     },
     enter(h, st) { if (st === 'pulse') pop(h); },
     ground(c, h) {
-      const P = GLOW[h.col], p = 0.5 + 0.5 * Math.sin(G.t * 2 + h.x); fxLoop(c, 'sigil', P.glow, h.x, h.y, { s: h.st === 'pulse' ? 0.55 : 0.4, sy: 0.73, a: h.st === 'pulse' ? 1 : 0.55 + 0.25 * p, fps: 9 }); c.globalAlpha = 0.12 + 0.1 * p + (h.st === 'pulse' ? 0.4 : 0); c.fillStyle = P.glow; c.beginPath(); c.ellipse(h.x, h.y, 15, 11, 0, 0, TAU); c.fill(); c.globalAlpha = 1;
+      const P = GLOW[h.col], p = 0.5 + 0.5 * Math.sin(G.t * 2 + h.x); fxLoop(c, 'sigil', P.glow, h.x, h.y, { s: h.st === 'pulse' ? 0.55 : 0.4, sy: 0.73, a: h.st === 'pulse' ? 1 : 0.55 + 0.25 * p, fps: 9 }); softGlow(c, h.x, h.y, 1.3 * (15), P.glow, 0.14 + 0.1 * p + (h.st === 'pulse' ? 0.4 : 0)); c.globalAlpha = 1;
       for (let i = 0; i < 9; i++) { const a = i * TAU / 9, x = Math.round(h.x + Math.cos(a) * 15), y = Math.round(h.y + Math.sin(a) * 11); c.fillStyle = OUT; c.fillRect(x - 2, y - 5, 5, 6); c.fillStyle = '#cfc4a8'; c.fillRect(x, y - 2, 1, 2); c.fillStyle = P.M; c.fillRect(x - 1, y - 4, 3, 2); c.fillStyle = P.L; c.fillRect(x - 1, y - 4, 1, 1); }
       for (let i = 0; i < 3; i++) { const a = G.t * 1.6 + i * TAU / 3; c.fillStyle = P.L; c.fillRect(Math.round(h.x + Math.cos(a) * 7), Math.round(h.y - 3 - ((G.t * 9 + i * 5) % 12) + Math.sin(a) * 3), 1, 1); }
     },
@@ -292,7 +293,7 @@ Object.assign(ENEMY_DEFS, {
   dewbell:  { hp: 6, r: 5, h: 13, kbRes: 1, blood: '#7fffdc', drops: [], prop: true },
   hushbell: { hp: 6, r: 5, h: 13, kbRes: 1, blood: '#c79cff', drops: [], prop: true },
 });
-const bloom = P => ({ over(c, e) { const p = 0.5 + 0.5 * Math.sin(G.t * 2.4 + (e.seed || 0)); c.globalAlpha = 0.14 + 0.12 * p; c.fillStyle = P.glow; c.beginPath(); c.arc(e.x, e.y - 9, 10, 0, TAU); c.fill(); c.globalAlpha = 1; } });
+const bloom = P => ({ over(c, e) { const p = 0.5 + 0.5 * Math.sin(G.t * 2.4 + (e.seed || 0)); softGlow(c, e.x, e.y - 8, 14, P.glow, 0.16 + 0.12 * p); } });
 HOOKS.puffcap = { ...bloom(GLOW.gold), scale: e => { const k = Math.sin(G.t * 2.5 + (e.seed || 0)) * 0.05; return [1 + k, 1 - k]; }, die(e) { // like a powder keg, but it's spores
   const { x, y } = e; sfx.boom(); shake(4); ring(x, y, '#ffe27a', 4, 44, 0.4); spark(x, y, 6, '#e0c24a', 22, 130, 0.9); spark(x, y, 8, '#a8c84a', 16, 90, 1.1); dust(x, y, 14, '#8a8a3a');
   hitAll(k => Math.hypot(k.x - x, (k.y - y) / 0.65) < 42, k => k.hurt(D(14), x, y, { heavy: true }));

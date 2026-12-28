@@ -18,6 +18,7 @@
 // state in the snapshot (packHx / unpackHx) and draw the same thing. Templates build the same way on every
 // browser (same seed), so only the changing part is sent.
 import { G, clamp, dist, rand, TAU, shake } from './state.js';
+import { softGlow } from './glow.js';
 import { OUT } from './sprites.js';
 import { spark, ring, dust } from './fx.js';
 import { sfx } from './sfx.js';
@@ -472,7 +473,7 @@ function drawNode(ctx, h) { // a tall crystal cluster that glows brighter as it 
   const x = Math.round(h.x), y = Math.round(h.y), warn = h.st === 'warn', k = warn ? (h.t - 2.5) / 0.85 : h.st === 'pulse' ? 1 : 0;
   const glow = 0.15 + 0.35 * k + (warn && Math.floor(G.t * 14) % 2 ? 0.2 : 0);
   if (FA.items) { if (k) fxLoop(ctx, 'aura', '#5fd3ee', x, y + 2, { s: 0.7 + 0.3 * k, a: 0.4 + 0.6 * k, fps: 18 }); itemAt(ctx, 'crystals', x, y - 12, k > 0.6 && Math.floor(G.t * 14) % 2 ? { dye: '#ffffff', dyeA: 0.7 } : null); fxLoop(ctx, 'twinkle', '#c4f5ff', x + 5, y - 20, { s: 0.35, ph: x % 12 }); return; }
-  ctx.globalAlpha = glow; ctx.fillStyle = '#7fe8ff'; ctx.beginPath(); ctx.arc(x, y - 14, 12 + 6 * k, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  softGlow(ctx, x, y - 14, 14 + 6 * k, '#7fe8ff', glow);
   ctx.fillStyle = '#2e2842'; ctx.fillRect(x - 8, y - 3, 16, 4);
   prism(ctx, x - 5, y, 5, 14, GEM.aqua, -2); prism(ctx, x + 5, y, 5, 12, GEM.aqua, 2);
   prism(ctx, x, y - 1, 8, 24, k > 0.6 && Math.floor(G.t * 14) % 2 ? { ...GEM.aqua, M: '#ffffff', L: '#ffffff' } : GEM.aqua);

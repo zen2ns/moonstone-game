@@ -25,6 +25,7 @@ import { isClient } from './net.js';
 import { S } from './sprites.js';
 import { tint } from './art.js';
 import { FA, fxAt, fxLoop, fxOnce, fxBeam, fxWave, fxCrest, hatchFill, itemAt, itemOn, pixRing } from './fx_art.js';
+import { fireGroup } from './fire.js';
 
 const SQ = 0.62; // circles on the floor look squashed
 const pick = a => a[Math.floor(Math.random() * a.length)];
@@ -448,7 +449,7 @@ const GROUND = {
   edge(c, h, a, R, L) {
     const f = edgeAt(h, a), rx = R.w / 2 * f, ry = R.h / 2 * f;
     c.beginPath(); c.rect(R.x0, R.y0, R.w, R.h); c.moveTo(R.cx + rx, R.cy); c.ellipse(R.cx, R.cy, rx, ry, 0, 0, TAU); c.globalAlpha = 0.28; c.fillStyle = L.d; c.fill('evenodd');
-    if (FA.on) { const P = []; for (let i = 0; i < 54; i++) { const b = i / 54 * TAU, q = 1.02 + (i % 3) * 0.07; P.push([R.cx + Math.cos(b) * rx * q, R.cy + Math.sin(b) * ry * q, i]); } c.globalAlpha = 1; P.sort((u, v) => u[1] - v[1]); for (const [x, y, i] of P) fxCrest(c, L.crest, L, x, y, i, 1.5); pixRing(c, R.cx, R.cy, rx, ry, L.l, 0.9, 1); return; }
+    if (FA.on) { const P = []; for (let i = 0; i < 54; i++) { const b = i / 54 * TAU, q = 1.02 + (i % 3) * 0.07; P.push([R.cx + Math.cos(b) * rx * q, R.cy + Math.sin(b) * ry * q, i]); } c.globalAlpha = 1; P.sort((u, v) => u[1] - v[1]); if (L.crest === 'flame') fireGroup(c, P.map(([x, y, i]) => [x, y + 2, 13 + 8 * Math.abs(Math.sin(i * 1.9 + G.t * 2)), i]), L); else for (const [x, y, i] of P) fxCrest(c, L.crest, L, x, y, i, 1.5); pixRing(c, R.cx, R.cy, rx, ry, L.l, 0.9, 1); return; }
     for (let i = 0; i < 90; i++) { const b = i / 90 * TAU, q = 1 + (i % 3) * 0.05, x = R.cx + Math.cos(b) * rx * q, y = R.cy + Math.sin(b) * ry * q, t = 5 + 5 * Math.abs(Math.sin(G.t * 9 + i * 2.1)); c.globalAlpha = 0.85; c.fillStyle = L.m; box(c, x - 2, y - t, 4, t); c.fillStyle = L.l; box(c, x - 1, y - t * 0.6, 2, t * 0.6); }
   },
 };
@@ -457,6 +458,7 @@ const OVER = {
     const p = wallPos(h, a, R); if (p === null) return;
     const x = h.ax === 'x', lo = x ? R.y0 : R.x0, hi = x ? R.y1 : R.x1;
     if (FA.on) { // a wall of flames, water, ice or thorns, two rows deep
+      if (L.crest === 'flame') { const F = []; for (let v = lo + 3, i = 0; v < hi; v += 5, i++) { if (Math.abs(v - h.gap) < h.half + 2) continue; const w = Math.sin(v * 0.2 + G.t * 6) * 2, t = 15 + 10 * Math.abs(Math.sin(i * 1.9 + Math.sin(i * 0.7) * 2)); if (x) F.push([p - h.s * 5 + w, v + 3, t * 0.7, i + 2], [p + w, v + 5, t, i]); else F.push([v, p + w - 1, t * 0.75, i + 2], [v, p + 5 + w, t, i]); } fireGroup(c, F, L, 14); return; }
       for (const back of x ? [0] : [1, 0]) for (let v = lo + 4 + back * 4, i = 0; v < hi; v += x ? 7 : 9, i++) { if (Math.abs(v - h.gap) < h.half + 3) continue; const w = Math.sin(v * 0.2 + G.t * 6) * 2; if (x) { fxCrest(c, L.crest, L, p - h.s * 6 + w, v + 3, i + 7, 1.25); fxCrest(c, L.crest, L, p + w, v + 5, i, 1.7); } else fxCrest(c, L.crest, L, v, p + 5 - back * 6 + w, i + back * 7, back ? 1.3 : 1.7); }
       return;
     }

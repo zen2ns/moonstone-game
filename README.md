@@ -457,6 +457,8 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/blessings.js`: moon altar pacts and adding up every buff (pacts, the tree, Moon Surge, Eclipse).
 - `src/corruption.js`: the corruption bar, Moon Surge, moon-touched monsters and their remains, the shadow (AI and drawing), the Moonstone in the Workshop.
 - `src/curses.js`: what happens when the corruption bar fills (all but the shadow).
+- `src/fire.js`: all fire (flames, fire walls and rings, explosions, fireballs, breath, burnt floor), worked out as five-colour pixel art.
+- `src/glow.js`: the soft glow around plants, crystals and candles.
 - `src/moontree.js`: the skill tree's nodes and stats. `src/treeui.js`: its menu.
 - `src/weapon_art.js`: pixel art for the rare, epic and legendary weapon variants.
 - `src/sprites.js`: all pixel art (text grids and generated weapons).

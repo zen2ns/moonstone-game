@@ -5,6 +5,7 @@
 import { G, ROOM, clamp, dist, rand, shake, hitstop, TAU, angDiff, itemOf, upgradeStats } from './state.js';
 import { spark, ring, addText, dust } from './fx.js';
 import { FA, fxAt, fxLoop, fxOnce, fxBolt, fxBeam, fxSlash, fxRing, pixRing, itemAt, itemOn, shades } from './fx_art.js';
+import { flameAt, burntFloor } from './fire.js';
 import { sfx } from './sfx.js';
 import { armorStats } from './armor.js';
 import { solidAt, free } from './world.js';
@@ -200,7 +201,7 @@ function blast(x, y, r, dmg, el, o = {}) {
     hit++;
   }
   elNow = wasEl;
-  ring(x, y, c.mid, 2, r, 0.3); if (!FA.on) ring(x, y, c.light, 2, r * 0.6, 0.22);
+  if (!FA.on || el !== 'ember') ring(x, y, c.mid, 2, r, 0.3); if (!FA.on) ring(x, y, c.light, 2, r * 0.6, 0.22);
   spark(x, y, 6, c.mid, 16, 150, 0.5); spark(x, y, 6, c.light, 8, 100, 0.35);
   const t = active.rune ? active.tier : 0;
   eruption(x, y, r, el, Math.max(1, t));
@@ -215,6 +216,7 @@ function blast(x, y, r, dmg, el, o = {}) {
       update() { return this.t < this.life; },
       draw(ctx) {
         const k = this.t / this.life;
+        if (FA.on && el === 'ember') { burntFloor(ctx, this.x, this.y, this.r * 0.75, 0.8 * (1 - k), c, this.x); return; }
         if (FA.on) { fxLoop(ctx, 'scorch', { dark: '#0d0a14', mid: '#1d1624', light: this.t < 0.5 ? c.mid : c.dark }, this.x, this.y, { s: this.r / 24, sy: 0.55, a: 0.75 * (1 - k) }); return; }
         if (this.t < 0.09) { ctx.globalAlpha = 1 - this.t / 0.09; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(this.x, this.y, this.r * 0.55, this.r * 0.28, 0, 0, TAU); ctx.fill(); }
         ctx.globalAlpha = 0.35 * (1 - k); ctx.fillStyle = '#0b0910';
@@ -1073,15 +1075,20 @@ const HZ = {
 };
 function hazardStands(h) {
   if (!FA.on || (h.el !== 'ember' && h.el !== 'frost')) return [];
-  const fade = Math.min(1, (h.dur - h.t) / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r, E = ELEMENTS[h.el], few = h.spots.length > 5 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
-  return few.map(s => ({ x: x + s.x, y: y + s.y + 1, draw: h.el === 'ember' ? c => fxLoop(c, 'flame', E, x + s.x, y + s.y + 1, { s: 0.3 * s.s * fade + 0.02 * Math.min(6, r / 6), ph: s.ph * 3, fps: 14, a: fade, flip: s.ph > 5 }) : c => fxAt(c, 'icespike', E, Math.min(4, h.t * 24), x + s.x, y + s.y + 1, { s: 0.24 * s.s + 0.05, a: fade, flip: s.ph > 5 }) }));
+  const fade = Math.min(1, (h.dur - h.t) / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r, E = ELEMENTS[h.el];
+  if (h.el === 'ember') { // flares up, then dies down to low flames, so it never hides a fight
+    const tall = 4.5 + 9 * Math.pow(Math.max(0, 1 - h.t / 0.55), 1.5), few = h.t > 0.45 && h.spots.length > 3 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
+    return few.map(s => ({ x: x + s.x, y: y + s.y + 1, draw: c => flameAt(c, x + s.x, y + s.y + 1, tall * s.s * fade, E, s.ph) }));
+  }
+  const few = h.spots.length > 5 ? h.spots.filter((_, i) => i % 2 === 0) : h.spots;
+  return few.map(s => ({ x: x + s.x, y: y + s.y + 1, draw: c => fxAt(c, 'icespike', E, Math.min(4, h.t * 24), x + s.x, y + s.y + 1, { s: 0.24 * s.s + 0.05, a: fade, flip: s.ph > 5 }) }));
 }
 function drawHazard(ctx, h) {
   const left = h.dur - h.t, fade = Math.min(1, left / 0.5, h.t / 0.12), x = Math.round(h.x), y = Math.round(h.y), r = h.r;
   if (FA.on) {
     const E = ELEMENTS[h.el];
     if (h.el === 'ember') {
-      fxLoop(ctx, 'lava', { dark: '#1c0c0c', mid: E.dark, light: E.mid }, x, y, { s: r / 28, sy: 0.55, a: 0.85 * fade, ph: h.x });
+      burntFloor(ctx, x, y, r, 0.85 * fade, E, h.x);
     } else if (h.el === 'frost') {
       fxLoop(ctx, 'lava', { dark: '#174a72', mid: '#5fb8de', light: '#d8f6ff' }, x, y, { s: r / 28, sy: 0.5, a: 0.55 * fade, fps: 3 });
       fxLoop(ctx, 'mist', E, x, y, { s: r / 48, a: 0.35 * fade, ph: h.x, fps: 7 });
