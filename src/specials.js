@@ -16,7 +16,8 @@
 // and what lights it gives off.
 
 import { G, dist, rand, randi, TAU } from './state.js';
-import { crisp } from './view.js';
+import { crisp, VIEW, knightDots } from './view.js';
+import { drawTurned } from './turn.js';
 import { S, OUT, weaponIcon, armorIcon } from './sprites.js';
 import { Enemy, spawnDrop } from './enemies.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
@@ -28,7 +29,7 @@ import { RECIPES, baseName, rollGear, rarityOf, foundTier, goldScale } from './f
 import { RUNES, runeIcon } from './skills.js';
 import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
-import { KA } from './knight_art.js';
+import { KA, paintedArmorIcon } from './knight_art.js';
 import { FA, fxLoop, fxOnce, item, itemAt, itemOn, itemTall } from './fx_art.js';
 import { accIcon } from './accessories.js';
 import { PACTS, PACT_COST, addBlessing, blessingDef } from './blessings.js';
@@ -71,6 +72,19 @@ function iconOf(type) {
   const ck = type + G.crystal + foundTier(type) + KA.v;
   if (!iconCache[ck]) iconCache[ck] = type.startsWith('rune_') ? runeIcon(type.slice(5), foundTier(type)) : ACCESSORIES[type] ? accIcon(type) : ARMOR[type] ? armorIcon(type, ARMOR[type].slot, G.crystal) : weaponIcon(type, G.crystal); // (shops can sell accessories too)
   return iconCache[ck];
+}
+// Armor over a pedestal is exactly as big as it is on your knight. False: no painted picture for it.
+function drawWornSize(ctx, type, x, y) {
+  const ck = 'worn' + type + G.crystal + KA.v; if (!(ck in iconCache)) {
+    const c = iconCache[ck] = paintedArmorIcon(type, ARMOR[type].slot, G.crystal, true);
+    if (c) { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let i = d.length - 1; while (i > 0 && !d[i]) i -= 4; c.low = Math.floor(i / 4 / c.width) + 1 - c.height / 2; } // how far its lowest dot is below the middle
+  }
+  const ic = iconCache[ck]; if (!ic) return false;
+  const k = knightDots()[0] / VIEW.D, s = ic.width * k; y += 7 - Math.round(ic.low * (k || 0.75)); // (big or small, it floats just over the stone)
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  if (k) ctx.drawImage(ic, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+  else { ctx.translate(x, y); ctx.scale(0.75, 0.75); drawTurned(ctx, ic, ic.width / 2, ic.height / 2); } // (small windows: see view.js)
+  ctx.restore(); return true;
 }
 export function giveGear(type, x, y, verb = 'FOUND') {
   const it = addItem(type); if (foundTier(type) > 1) it.tier = foundTier(type); if (G.run) G.run.items++;
@@ -262,7 +276,7 @@ export const SPECIAL = {
       ctx.beginPath(); ctx.ellipse(x, y - 12 - lift, 7, 2, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = t.gone ? Math.max(0, 1 - t.t / 0.3) : done ? 0.35 : 1;
       if (t.pact) drawBlessOrb(ctx, x, cy, blessingDef(t.pact).color);
       else if (t.potion) drawPotion(ctx, x, cy);
-      else { const ic = iconOf(t.item), s0 = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] || ['glaive', 'gauntlets'].includes(WEAPONS[t.item]?.base) ? 20 : ic.width > 40 ? ic.width : 40, s = crisp(s0 / ic.width) * ic.width; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, Math.round(x - s / 2), Math.round(cy - s / 2), s, s); }
+      else if (!ARMOR[t.item] || !drawWornSize(ctx, t.item, x, cy)) { const ic = iconOf(t.item), s0 = t.item.startsWith("rune_") ? 26 : ACCESSORIES[t.item] || ['glaive', 'gauntlets'].includes(WEAPONS[t.item]?.base) ? 20 : ic.width > 40 ? ic.width : 40, s = crisp(s0 / ic.width) * ic.width; ctx.imageSmoothingEnabled = false; ctx.drawImage(ic, Math.round(x - s / 2), Math.round(cy - s / 2), s, s); }
       ctx.globalAlpha = 1;
       if (t.gone) return;
       if (t.price) { const p = priceFor(t); pixelText(ctx, p + 'G', x, y + 3, G.gold >= p ? '#ffd34a' : '#ff5c6c'); }

@@ -298,12 +298,12 @@ function bootPair(L, set) {
   }
   return o;
 }
-export function paintedArmorIcon(key, slot, crystal) {
+export function paintedArmorIcon(key, slot, crystal, worn = false) { // worn: one dot per dot of the knight, for armor floating in the world
   if (!KA.knight || setOf(key) === 'bare') return null;
   const L = layers(setOf(key), 'front', crystal);
-  if (slot === 'helmet') return fitIcon(L.big, 1);
-  if (slot === 'chest') return fitIcon(L.torso, 2, 2);
-  return fitIcon(bootPair(L, setOf(key)), 2, 2);
+  if (slot === 'helmet') return fitIcon(worn ? L.head : L.big, 1);
+  if (slot === 'chest') return fitIcon(L.torso, worn ? 1 : 2, worn ? 1 : 2);
+  return fitIcon(bootPair(L, setOf(key)), worn ? 1 : 2, worn ? 1 : 2);
 }
 const TRINKETS = ['bone_necklace', 'copper_pendant', 'wolf_tooth', 'amber_amulet', 'vampire_fang', 'moon_locket', 'second_heart', 'star_pendant', 'heartseed_amulet', 'mountain_heart', 'serpent_choker', 'zephyr_amulet', 'storm_eye',
   'iron_ring', 'silver_ring', 'jade_ring', 'ruby_ring', 'sapphire_ring', 'emerald_ring', 'topaz_ring', 'berserker_band', 'quicksilver', 'granite_band', 'four_winds', 'moonstone_ring', 'kings_ring',
