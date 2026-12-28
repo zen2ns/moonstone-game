@@ -156,7 +156,7 @@ export async function logIn(name, pass) {
 export async function logOut() {
   saveNow(); await pushCloud(true);
   const fb = ACC.uid && await cloud(); if (fb) fb.A.signOut(fb.auth).catch(() => { });
-  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION);
+  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION); G.newPets?.();
 }
 // On page load: log back in to the remembered account, without the password. Returns true if it did.
 export async function resume() {
@@ -185,6 +185,7 @@ function loadSave(s) {
   const ids = new Set(G.items.map(i => i.id));
   for (const [slot, id] of Object.entries(s.equip || {})) if (slot in G.equip) G.equip[slot] = ids.has(id) ? id : null;
   for (const [k, n] of Object.entries(s.materials || {})) if (k in G.materials && n > 0) G.materials[k] = n;
+  G.newPets?.(s.pets); // moon pets (pets.js)
   G.tree = { ...(s.tree || {}) }; // the Moonstone skill tree
   if (G.materials) G.treeRefund = migrateTree(); // skills from the old 3-column tree come back as shards
   // the Moonstone's growth (workshop.js): saves from before it count what's in your tree and pocket
@@ -201,7 +202,7 @@ export function saveNow() {
   if (!ACC.user || G.state !== 'play') return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
-  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null }; // (not dev mode's 999s)
+  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), pets: G.pets, tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
   acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;

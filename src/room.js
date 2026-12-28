@@ -20,7 +20,7 @@ import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { treeStats } from './moontree.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
 import { sfx, splashStep } from './sfx.js';
-import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
+import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD, DEV } from './materials.js';
 import { groundGap, nearX } from './hit.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free, reachable } from './world.js';
 import { addItem } from './weapons.js';
@@ -756,6 +756,8 @@ const finishLevel = L => { L.staticThings = L.things.filter(t => STATIC_THINGS.h
 
 // The Workshop (the lobby): a forge and the portal down into the crypt.
 // Every visit is a fresh start: bare fists and a few materials (main.js: freshStart), no gold, no blessings.
+// The Workshop again, with everybody where they were (the ranch just got bigger).
+export function rebuildHub() { const at = party().map(k => [k, k.x, k.y]); enterHub({ keep: true }); for (const [k, x, y] of at) { k.x = x; k.y = y; } G.cam.x = G.me.x - W / 2; G.cam.y = G.me.y - H / 2; }
 export function enterHub(opts = {}) {
   G.run = null; G.tierBase = 1;
   resetWorld(); G.depth = 0; setDifficulty();
@@ -768,11 +770,11 @@ export function enterHub(opts = {}) {
   if (!opts.client) {
     placeProps(L);
     for (const k of party()) { k.dead = false; k.ready = false; Object.assign(k, { corr: 0, corrNext: '', corrEv: '', corrEvK: 0, surgeT: 0, surgeCd: 0, lastLit: false }); if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } } // (corruption starts empty every run)
-    G.onFreshStart?.();
+    if (!opts.keep) G.onFreshStart?.();
     for (const k of party()) k.hp = k.maxHp;
-    putPlayer(m, m.dcy * TILE + 72);
+    if (!opts.keep) putPlayer(m, m.dcy * TILE + 72);
   }
-  banner('WORKSHOP');
+  if (!opts.keep) { banner('WORKSHOP'); G.ranchArrive?.(); }
   workshopArrive();
 }
 // A fresh random floor of the crypt.
@@ -792,6 +794,7 @@ export function newFloor(depth, opts = {}) {
   if (opts.client) G.run = opts.run;
   else if (depth === 1 || !G.run) { const dg = DUNGEONS[opts.dungeon] ? opts.dungeon : G.run?.dungeon || 'crypt'; G.run = { dungeon: dg, order: BOSSES[dg].minis.slice().sort(() => Math.random() - 0.5), start: G.t, kills: 0, items: 0, hits: 0 }; }
   G.tierBase = dungeon().tierBase;
+  if (DEV.on) G.petBoss?.(); // (dev mode: walking in is enough for the ranch's bait)
   resetWorld(); G.depth = depth; setDifficulty();
   G.seed = opts.client ? opts.seed : (Math.random() * 1e9) | 0;
   const r = mulberry32(G.seed);
@@ -1227,7 +1230,7 @@ export function reviveAll(m, cx = m.dcx * TILE + 8, cy = m.dcy * TILE + 16) {
 }
 
 function roomCleared(m) {
-  m.cleared = true; m.active = false; lock(m, false);
+  m.cleared = true; m.active = false; lock(m, false); G.onRoomClear?.(m);
   G.projectiles = G.projectiles.filter(b => b.owner !== 'enemy');
   sfx.clear();
   reviveAll(m);
@@ -1448,7 +1451,7 @@ const onScreen = (x, y, cam, pad) => x > cam.x - pad && x < cam.x + W + pad && y
 export function thingsToDraw(cam) {
   const L = G.level, out = [];
   if (!L) return out;
-  for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.y, draw: c => drawThing(c, t) });
+  for (const t of L.things) if (onScreen(t.x, t.y, cam, 40)) out.push({ y: t.under ? t.y - 70 : t.y, draw: c => drawThing(c, t) }); // (under: lies on the ground)
   hollowsThingsToDraw(out, (x, y, pad) => onScreen(x, y, cam, pad));
   forestThings(out, cam, W, H);
   L.theme?.kit?.air?.(out, cam);

@@ -31,7 +31,7 @@ export function blessStats() {
   const o = {};
   const add = st => { for (const [s, v] of Object.entries(st)) o[s] = (o[s] || 0) + v; };
   for (const k of G.bless || []) if (PACTS[k]) add(PACTS[k].stats);
-  const t = treeStats(); add(t);
+  const t = treeStats(); add(t); { const pt = G.petStats?.('b'); if (pt) add(pt); } // (your pet's talent: pets.js)
   const p = G.player;
   if (p && p.surgeT > 0) add(SURGE);
   if (p && p.corrEv === 'black') add(BLACK_MOON);

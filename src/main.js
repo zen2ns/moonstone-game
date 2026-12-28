@@ -40,6 +40,8 @@ import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
 import { monsterTurn, drawCursesGround, drawCursesOver, drawNight } from './curses.js';
 import { initWorkshop, usePool, updateRing, drawRing } from './workshop.js';
+import { updatePets, hostPets, petThings, petShadow, petLights, PETS } from './pets.js';
+import { initRanch, openRanch, ranchKey, ranchInfo, ranchGlade, buildRanch, ranchArrive, updateRanch, ranchThings, ranchGround, ranchNames, patable, pat, drawRanchMenu } from './ranch.js';
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
@@ -77,7 +79,7 @@ initUI();
 initForge();
 initDungeonMenu();
 initCorruption();
-initWorkshop();
+initWorkshop(); G.ranch = { info: ranchInfo, glade: ranchGlade, build: buildRanch }; G.ranchArrive = ranchArrive; initRanch();
 initTree();
 function $(id) { return document.getElementById(id); }
 initNet();
@@ -261,6 +263,7 @@ $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(
 press($('m-out'), async () => { await logOut(); initInventory(); starterMaterials(); G.crystal = randomCrystal(); showAccount(); go('main'); });
 const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; });
 
+const RANCH = { ranchkeeper: () => openRanch('pets'), petbook: () => openRanch('book'), baitbowl: t => openRanch(G.pets.wait[t.n] ? 'meet' : 'bait', t.n) };
 function onKey(code, repeat) {
   if (repeat) return;
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
@@ -271,6 +274,8 @@ function onKey(code, repeat) {
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
   if (G.treeOpen) { if (code === 'Escape' || code === 'KeyF') closeTree(); return; }
+  if (G.ranchOpen) { ranchKey(code, document.activeElement?.id === 'r-name'); return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && RANCH[G.interact?.t.kind]) { const t = G.interact.t; input.lmb = input.rmb = false; RANCH[t.kind](t); return; } // (your own pets: done here, not by the host)
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonstone') { openTree(); input.lmb = input.rmb = false; return; }
   if (code === 'KeyX' && G.state === 'play' && !G.paused && !G.invOpen) { requestSurge(); return; } // Moon Surge
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
@@ -282,6 +287,7 @@ function onKey(code, repeat) {
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonpool') { usePool(G.interact.t); return; } // (your own skill tree: done here, not by the host)
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen) { const q = patable(); if (q) { pat(q); return; } }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
     toggleInventory();
     input.lmb = input.rmb = false;
@@ -355,10 +361,11 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen || G.setOpen;
+  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen || G.setOpen || G.ranchOpen;
   if (frozen) { /* mid-hit */ }
   else if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
+  updatePets(dt); updateRanch(dt);
 
   if (isClient()) {
     separate([p]); updateRing();
@@ -392,7 +399,7 @@ function step(dt) {
   updateDrops(dt);
   updateFx(dt);
   updateSlashes(dt); updateFxs(dt);
-  updateRoom(dt); updateRing();
+  updateRoom(dt); updateRing(); hostPets(dt);
   hostNetTick(dt);
 }
 
@@ -509,10 +516,12 @@ function render() {
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);
 
+  for (const k of G.knights.length ? G.knights : [p]) if (k.pet && PETS[k.pet.k] && vis(k.pet.x, k.pet.y)) petShadow(ctx, k.pet); ranchGround(ctx, vis);
   p.drawAfterimages(ctx);
 
   // depth-sorted draw
   const list = [...(G.knights.length ? G.knights : [p]).map(k => ({ y: k.y, draw: c => ctxRun(k, () => k.draw(c)) })), ...G.enemies.filter(e => vis(e.x, e.y, e.far ? 320 : 40)), ...thingsToDraw(cam)];
+  petThings(list, vis); ranchThings(list, vis);
   for (const d of G.drops) if (vis(d.x, d.y)) list.push({ y: d.y, draw: c => drawDrop(c, d) });
   for (const b of G.projectiles) if (vis(b.x, b.y)) list.push({ y: b.y, draw: c => drawProjectile(c, b) });
   for (const pt of G.particles) if (vis(pt.x, pt.y)) list.push({ y: pt.y, draw: c => drawParticle(c, pt) }); // sparks, embers, dust: in front of or behind things by where they are
@@ -543,10 +552,11 @@ function render() {
   drawLighting(sx, sy, cam);
   drawForestAir(ctx, cam, W, H); drawNight(ctx, cam, W, H);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
-  drawNameTags(); drawRing(ctx);
+  drawNameTags(); drawRing(ctx); ranchNames(ctx);
   drawTexts(ctx);
   if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26) * (1 + (G.interact.t.stage || 0) * 0.14), '#ffe066'); // (stage: the Workshop's growing Moonstone)
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
+  else { const q = patable(); if (q) pixelText(ctx, 'F  PET', q.x, q.y - PETS[q.k].cell * 0.62 - PETS[q.k].fly - (q === G.me.pet ? 0 : 7), '#ffe066'); }
 
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   if (G.vignette > 0) {
@@ -674,7 +684,7 @@ function drawLighting(sx, sy, cam) {
   }
   for (const b of G.projectiles) lights.push([b.x, b.y - b.z, 22, 0.7, b.color, 0.3]);
   for (const d of G.drops) lights.push(d.type === SHARD ? [d.x, d.y - 3, 26, 0.7, '#7fe8ff', 0.3] : [d.x, d.y - 2, 12, 0.5]); // (shards glow so you can find them)
-  lights.push(...spellLights(), ...slashLights());
+  lights.push(...spellLights(), ...slashLights()); petLights(lights);
 
   lctx.globalCompositeOperation = 'source-over';
   lctx.clearRect(0, 0, light.width, light.height);
@@ -752,11 +762,11 @@ function frame(now) {
   titleDt = dt;
   guarded('audio', () => { devTick(); audioTick(dt); });
   guarded('update', () => {
-    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen && !G.setOpen))) for (let i = 0; i < steps; i++) step(sdt);
-    else if (G.invOpen || G.forgeOpen || G.treeOpen || G.state === 'title') G.t += dt; // keep the preview breathing
+    if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen && !G.setOpen && !G.ranchOpen))) for (let i = 0; i < steps; i++) step(sdt);
+    else if (G.invOpen || G.forgeOpen || G.treeOpen || G.ranchOpen || G.state === 'title') G.t += dt; // keep the preview breathing
   });
   guarded('draw', () => { G.fxMute = true; try { render(); } finally { G.fxMute = false; tagNew(NET.myKid, false); } }, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)
-  guarded('hud', () => { updateHUD(); updateWeaponHUD(); drawPreview(); });
+  guarded('hud', () => { updateHUD(); updateWeaponHUD(); drawPreview(); drawRanchMenu(dt); });
   consumePressed();
   requestAnimationFrame(frame);
 }

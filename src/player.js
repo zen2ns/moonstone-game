@@ -840,7 +840,7 @@ export class Player {
     }
     if (st.thorns) for (const e of G.enemies) if (!e.dead && groundGap(e, sx, sy) < 12) { e.hurt(Math.max(1, Math.round(dmg * st.thorns)), e.x - this.x, e.y - this.y, 120, false); break; }
     accHurt(this, sx, sy);
-    if (this.hp <= 0 && !accRevive(this)) this.die();
+    if (this.hp <= 0 && !accRevive(this) && !G.petRevive?.(this)) this.die();
     else retaliate(this); // Shell upgrades on armor
     return 'hit';
   }

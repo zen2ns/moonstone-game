@@ -47,6 +47,8 @@ const ICONS = {
   fountain: ['....o....', '...o.o...', '..o...o..', '....o....', '.xxxxxxx.', 'xooooooox', '.xxxxxxx.', '...xxx...', '.xxxxxxx.'],
   altar: ['....o....', '...ooo...', '....o....', 'xxxxxxxxx', '.xxxxxxx.', '..x...x..', '..x...x..', '..x...x..', '.xxxxxxx.'],
   eye: ['.........', '...xxx...', '.xx...xx.', 'x..ooo..x', 'x.ooxoo.x', 'x..ooo..x', '.xx...xx.', '...xxx...', '.........'],
+  paw: ['..x...x..', '.xxx.xxx.', '..x...x..', 'x..xxx..x', 'xxxxxxxxx', 'x.xxxxx.x', '.xxxxxxx.', '.xxxxxxx.', '..xx.xx..'],
+  claw: ['.........', 'x..x..x..', 'xx.xx.xx.', '.x..x..x.', '.xx.xx.xx', '..x..x..x', '..x..x..x', '...o..o..', '.........'],
   gem: ['.........', '..xxxxx..', '.xooooox.', 'xooooooox', '.xooooox.', '..xooox..', '...xox...', '....x....', '.........'],
   hat: ['....x....', '....xx...', '...xxx...', '...xxxx..', '..xxxxx..', '..xoooox.', '..xxxxxx.', 'xxxxxxxxx', '.........'],
   crown: ['.........', 'x...x...x', 'xx.xxx.xx', 'xxxxxxxxx', 'xoxxoxxox', 'xxxxxxxxx', 'xxxxxxxxx', '.........', '.........'],
@@ -75,6 +77,7 @@ const ICON_COL = { // [main, accent]
   heart: ['#ff5c6c', '#fff'], heart2: ['#ff5c6c', '#fff'], boot: ['#a8784a', '#5a4030'], helm: ['#a39db8', '#fff'], clover: ['#7dff9a', '#3a8a4a'],
   potion: ['#c4bfd6', '#7dff9a'], dash: ['#7fe8ff', '#fff'], coin: ['#c98a1a', '#ffd34a'], chest: ['#8a5a2a', '#c98a1a'], bag: ['#8a5a2a', '#ffd34a'],
   dice: ['#e9e4f5', '#ff5c6c'], fountain: ['#a39db8', '#7fd6f0'], altar: ['#a39db8', '#b05fff'], eye: ['#e9e4f5', '#ffd34a'], gem: ['#7fe8ff', '#c4f5ff'],
+  paw: ['#ff9ac8', '#fff'], claw: ['#ff9ac8', '#fff'],
   hat: ['#5a3a8a', '#9fe05a'], crown: ['#ffd34a', '#ff5c6c'], sun: ['#ffe9a0', '#fff'], vessel: ['#c4bfd6', '#c4f5ff'], candle: ['#f1efff', '#ffd34a'],
   rays: ['#ffe9a0', '#fff'], purity: ['#c4f5ff', '#fff'], dawn: ['#ffd34a', '#fff'], fang: ['#e9e4f5', '#fff'], blood: ['#c2304a', '#ff6b80'],
   feast: ['#c48cff', '#ff5ad0'], fullmoon: ['#f1efff', '#c9c2f0'], eclipse: ['#ff5ad0', '#1b1626'], burst: ['#c48cff', '#ff5ad0'], wave: ['#c48cff', '#8a4dff'],
@@ -112,13 +115,13 @@ function build() { // the web's shape never changes: build the DOM once, then re
   const heart = NODE.heart, rx0 = px(heart) - 14, ry = py(heart);
   let rift = `M ${rx0} ${ry}`;
   for (let i = 1, x = rx0; x > px(NODE.vessel) - 40; i++) { x = rx0 - i * 9; rift += ` L ${x} ${ry + (i % 2 ? -2 : 2)}`; }
-  const lines = NODES.filter(n => n.from).map(n => { const p = NODE[n.from]; return `<line data-l="${n.id}" x1="${px(p)}" y1="${py(p)}" x2="${px(n)}" y2="${py(n)}"/>`; }).join('');
+  const lines = NODES.filter(n => n.from).map(n => { const p = NODE[n.from]; return `<line data-l="${n.id}"${n.b === 'pets' ? ' data-pet="1"' : ''} x1="${px(p)}" y1="${py(p)}" x2="${px(n)}" y2="${py(n)}"/>`; }).join('');
   const label = (t, x, y, c, cls = '') => `<span class="tlabel ${cls}" style="left:${S(x)};top:${S(y)};color:${c}">${t}</span>`;
   // "PICK ONE" just past each fork, between its paths
   const forks = Object.entries(CHOICES).filter(([c]) => c !== 'soul').map(([c, ch]) => {
     const at = NODE[ch.at], starts = NODES.filter(n => n.choice === c && n.from === ch.at);
     const mx = starts.reduce((s, n) => s + px(n), 0) / starts.length, my = starts.reduce((s, n) => s + py(n), 0) / starts.length;
-    return label('PICK ONE', px(at) + (mx - px(at)) * 0.55, py(at) + (my - py(at)) * 0.55, '#ffd34a', 'small center fork');
+    return label('PICK ONE', px(at) + (mx - px(at)) * 0.55, py(at) + (my - py(at)) * 0.55, '#ffd34a', 'small center fork' + (c === 'pack' ? ' petb' : ''));
   }).join('');
   area.innerHTML =
     `<svg viewBox="0 0 ${WW} ${WH}" preserveAspectRatio="none"><path class="trift" d="${rift}"/>${lines}</svg>` +
@@ -130,15 +133,17 @@ function build() { // the web's shape never changes: build the DOM once, then re
     label('DARK', px(NODE.hunger) - 6, py(NODE.hunger) + 8, BRANCHES.dark.color) +
     ['ember', 'frost', 'storm', 'moon', 'gale', 'venom', 'stone'].map(el => { const h = NODE.elements, t = NODE[el + 'H'], k = 1.18;
       return label({ ember: 'FIRE', frost: 'ICE', storm: 'LIGHTNING', moon: 'MOON', gale: 'WIND', venom: 'POISON', stone: 'EARTH' }[el], px(h) + (px(t) - px(h)) * k, py(h) + (py(t) - py(h)) * k, BRANCHES[el].color, 'center'); }).join('') +
+    label('MOON PETS', px(NODE.pet1) - 28, py(NODE.pet1) - 14, BRANCHES.pets.color, 'petb') +
     label('LIGHT OR DARK: PICK ONE', px(NODE.vessel) - 40, py(heart) + 3, '#857d97', 'small') + forks +
     NODES.map(n => `<button class="tdot" data-node="${n.id}" style="left:${S(px(n) - DOT / 2)};top:${S(py(n) - DOT / 2)};--bc:${BRANCHES[n.b].color}">` +
       `<img src="${iconURL(n.icon)}" alt=""></button>`).join('');
 }
 function render() {
+  $('t-web').classList.toggle('nopets', !G.petsMet); // (the pets' corner: from your first pet on)
   $('t-shards').innerHTML = `<img src="${matIconURL(SHARD)}" alt="">${have(SHARD)}`;
   for (const n of NODES) {
     const el = document.querySelector(`#t-web [data-node="${n.id}"]`);
-    el.className = 'tdot ' + state(n) + (n.id === focus ? ' focus' : '') + (confirmId === n.id ? ' confirm' : '');
+    el.className = 'tdot ' + (n.b === 'pets' ? 'petb ' : '') + state(n) + (n.id === focus ? ' focus' : '') + (confirmId === n.id ? ' confirm' : '');
     const ln = document.querySelector(`#t-web [data-l="${n.id}"]`);
     if (ln) { ln.setAttribute('class', owns(n.id) ? 'on' : sealed(n) ? 'sealed' : (reachable(n) ? (isForkStart(n) && !chosen(n.choice) ? 'fork open' : 'open') : '')); ln.style.setProperty('--bc', BRANCHES[n.b].color); }
   }
@@ -154,8 +159,8 @@ function render() {
   $('t-card').innerHTML = `<div class="tcard-ic" style="--bc:${b.color}"><img src="${iconURL(n.icon)}" alt=""></div>` +
     `<h4 style="color:${b.color}">${n.name}</h4><p class="tbranch">${b.name}</p>` +
     `<p class="tdesc">${n.desc}</p>${fork}<div class="twhy">${why}</div>`;
-  const total = NODES.filter(x => owns(x.id)).length;
-  $('t-hint').textContent = msg || `${total} / ${NODES.length} skills. Drag to look around, hover a skill to read it, click to buy it.`;
+  const total = NODES.filter(x => owns(x.id)).length, all = NODES.filter(x => G.petsMet || x.b !== 'pets').length;
+  $('t-hint').textContent = msg || `${total} / ${all} skills. Drag to look around, hover a skill to read it, click to buy it.`;
 }
 export function openTree() {
   G.treeOpen = true; msg = ''; confirmId = null;

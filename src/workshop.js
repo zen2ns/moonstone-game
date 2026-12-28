@@ -15,7 +15,7 @@ import { crisp } from './view.js';
 import { S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
 import { T, tileAt, free, solidAt, clearLine } from './world.js';
 import { teleport, reviveAll } from './room.js';
-import { ctxRun, NET, sendTo } from './net.js';
+import { ctxRun, NET, sendTo, broadcast } from './net.js';
 import { SPECIAL, PROMPT_Y } from './specials.js';
 import { RECIPES, rarityOf } from './forge.js';
 import { SHARD, DEV } from './materials.js';
@@ -37,7 +37,7 @@ const SHARD_PRICE = [3, 5, 10, 20, 40]; // by rarity
 // What the host's Workshop looks like right now (sent to friends with the level).
 export function workshopInfo() {
   const day = today(), sold = G.shopSold?.day === day ? G.shopSold.list : [];
-  return { stage: stageOf(G.moonFed), troph: G.trophies || [], day, sold: sold.slice() };
+  return { stage: stageOf(G.moonFed), troph: G.trophies || [], day, sold: sold.slice(), ranch: G.ranch?.info() };
 }
 
 function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -63,7 +63,8 @@ const CART = { x: 20, y: 6, reach: 44 }; // (the dummy that rolls back and forth
 export function buildWorkshop(m, a, L) {
   const ws = G.ws || workshopInfo(), st = ws.stage, cx = m.dcx, cy = m.dcy;
   L.ws = { cx: cx * TILE + 8, cy: cy * TILE + 8, stage: st };
-  const open = GLADES.slice(0, st + 1), W = growForest(L, cx, cy, { glades: open.flatMap(g => g.glades), trails: open.flatMap(g => g.trails), bare: open.flatMap(g => g.bare || []) });
+  const open = GLADES.slice(0, st + 1); if (ws.ranch?.open) open.push(G.ranch.glade(ws.ranch.lv));
+  const W = growForest(L, cx, cy, { glades: open.flatMap(g => g.glades), trails: open.flatMap(g => g.trails), bare: open.flatMap(g => g.bare || []) });
   for (let y = m.ty0; y <= m.ty1; y++) for (let x = m.tx0; x <= m.tx1; x++) if (W.f(x * TILE + 8, y * TILE + 8) > 0) L.tiles[y * L.cols + x] = T.WALL; // (between the trees)
   // furnishings: standing on this tile. wide: how many tiles it blocks (0: walk through it). light: [size, color, strength, height]
   const put = (n, tx, ty, wide = 1, o = {}) => { W.decor.push({ n, x: (cx + tx) * TILE + 8 + (o.dx || 0), y: (cy + ty) * TILE + 14, ...o }); for (let i = 0; i < wide; i++) a.block(cx + tx - (wide >> 1) + i, cy + ty); };
@@ -111,6 +112,7 @@ export function buildWorkshop(m, a, L) {
     const gem = { light: [90, '#5fe0cf', 0.3, 16] }; put('crystalA', 13, -18, 2, gem); put('crystalD', 21, -17, 2, gem); put('crystalB', 21, -12, 2, gem); put('moonslab', 17, -20);
     for (const [n, x, y] of [['moonflowers', 14, -13], ['tealflowers', 19, -12], ['moonflowers', 20, -14], ['tealflowers', 13, -15], ['moonflowers', 16, -11]]) put(n, x, y, 0);
   }
+  if (ws.ranch?.open) G.ranch.build(m, a, L, cx, cy, ws.ranch.lv); // the moon pets (ranch.js)
   plantForest(L, st);
 }
 const lamp = (a, x, y) => { a.thing({ kind: 'lamp', x: x * TILE + 8, y: y * TILE + 14 }); a.block(x, y); };
@@ -459,5 +461,5 @@ export function initWorkshop() {
   };
   S.dummy = makeSprite(outlineGrid(DUMMY), { h: '#8a6a40', H: '#b8945e', k: '#3a2818', r: '#6b4a2e', w: '#5a3e26', W: '#7a5636', S: '#d8c48a', s: '#b09a62', P: '#5a3e26' });
   S.dummyW = silhouette(S.dummy, '#ffffff'); S.dummyT = silhouette(S.dummy, '#ffb347');
-  G.onBossDown = kind => { G.trophies = [...new Set([...(G.trophies || []), kind])]; };
+  G.onBossDown = kind => { G.petBoss?.(); broadcast(['boss']); G.trophies = [...new Set([...(G.trophies || []), kind])]; };
 }

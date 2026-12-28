@@ -71,7 +71,8 @@ export function renderInventory() {
   const bySlot = Object.fromEntries(SLOTS.map(s => [s.id, slotHTML(s)]));
   $('equip-left').innerHTML = bySlot.helmet + bySlot.chest + bySlot.boots;
   $('equip-right').innerHTML = bySlot.main + bySlot.rune1 + bySlot.rune2;
-  $('equip-bottom').innerHTML = bySlot.cape + bySlot.neck + bySlot.ring + bySlot.charm;
+  $('equip-bottom').innerHTML = bySlot.cape + bySlot.neck + bySlot.ring + bySlot.charm + petSlot();
+  document.querySelector('#bag-tabs [data-bagtab="pets"]').style.display = G.pets?.list.length ? '' : 'none'; if (bagTab === 'pets' && !G.pets.list.length) bagTab = 'gear';
 
   for (const t of document.querySelectorAll('#bag-tabs span')) t.classList.toggle('on', t.dataset.bagtab === bagTab);
   let html = '', n = 0;
@@ -83,6 +84,8 @@ export function renderInventory() {
       const it = bag[i];
       html += it ? `<div class="slot filled ${rarCls(it)}" ${rarStyle(it)} data-item="${it.id}"><img src="${iconURL(it.type, it.tier)}" alt=""></div>` : '<div class="slot empty"></div>';
     }
+  } else if (bagTab === 'pets') {
+    const l = G.pets.list.filter(q => q.id !== G.pets.active); for (let i = 0; i < 30; i++) html += l[i] ? petCell(l[i]) : '<div class="slot empty"></div>';
   } else { // materials: every kind you have, rarest first, with how many
     const keys = Object.keys(G.materials).filter(k => G.materials[k] > 0 && k !== 'shard#0') // (Moonstone Shards are money: top right, next to your gold)
       .sort((a, b) => matTier(b) - matTier(a) || MAT_TYPES.indexOf(splitKey(a).type) - MAT_TYPES.indexOf(splitKey(b).type));
@@ -96,6 +99,11 @@ export function renderInventory() {
   renderLoadout();
 }
 
+const petCell = (q, more = '') => `<div class="slot filled r${G.petDefs[q.k].r}" style="--rar:${TIER_COLOR[G.petDefs[q.k].r]}" data-pet="${q.id}"><img src="${G.petURL(q.k)}" alt="">${more}</div>`;
+function petSlot() { // your moon pet (pets.js): it follows you, wherever you go
+  const q = G.pets?.list.find(o => o.id === G.pets.active);
+  return `<div class="eslot">${q ? petCell(q) : '<div class="slot" data-pet=""></div>'}<label>Pet</label></div>`;
+}
 function renderLoadout() {
   const w = weapon(), st = armorStats();
   $('loadout').innerHTML =
@@ -112,6 +120,7 @@ function onClick(e, button) {
   e.preventDefault();
   const id = Number(el.dataset.item);
   const slot = el.dataset.slot;
+  if (el.dataset.pet != null) { if (el.dataset.pet) { G.setPet(+el.dataset.pet); uiSfx('equip'); } else if (G.pets.list.length) bagTab = 'pets'; renderInventory(); hideTip(); return; }
   if (slot && WEARABLE.includes(slot)) {
     if (id) { unequip(slot); sfx.pickup(); }
   } else if (id) {
@@ -134,6 +143,10 @@ function showTip(el) {
   const tip = $('tooltip');
   const id = Number(el.dataset.item);
   const it = id ? itemById(id) : null;
+  if (el.dataset.pet) {
+    const q = G.pets.list.find(o => o.id === +el.dataset.pet); if (!q) { hideTip(); return; } const D = G.petDefs[q.k];
+    tip.innerHTML = `<h4>${q.nm || D.name}</h4><p class="hands" style="color:${TIER_COLOR[D.r]}">${G.petTalent(q.k)}</p>`; tip.classList.add('show'); return;
+  }
   if (el.dataset.mat) {
     const k = el.dataset.mat, { q } = splitKey(k);
     const M = MATERIALS[splitKey(k).type], kindLine = !M.single ? MAT_TIER[q] : k === 'shard#0' ? 'Upgrade crystal' : M.boss ? 'Boss trophy' : 'Monster part';

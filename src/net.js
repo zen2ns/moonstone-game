@@ -453,6 +453,7 @@ function onHostMessage(kid, msg) {
     case 'ehurt': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
     case 'dash': ctxRun(k, () => dashEffects(k, msg[1]), { origin: true }); break;
     case 'cast': if (ctxRun(k, () => runeIn(msg[1]))) { /* (THEIR rune, not the host's) */ G.runeScope(() => castAs(k, msg[1], msg[2], msg[3], msg[4], { diff: true })); broadcast(['rcast', kid, msg[1], msg[2], msg[3], msg[4]], kid); } break;
+    case 'pet': if (Array.isArray(msg[2])) G.netPet?.(k, msg[1], msg[2]); break; // their pet hit something
     case 'use': hostHandlers.use && hostHandlers.use(k, msg[1]); break;
     case 'surge': hostHandlers.surge && hostHandlers.surge(k); break; // Moon Surge (X)
     case 'shot': { // a friend slashed an enemy shot: gone, or knocked back as theirs
@@ -588,6 +589,7 @@ function onClientMessage(msg) {
     case 'rcast': { const k = knightMap.get(msg[1]); if (k && k !== G.me && k.p) G.runeScope(() => castAs(k, msg[2], msg[3], msg[4], msg[5])); break; } // another knight's rune, just for looks
     case 'tp': jump(msg[1], msg[2], msg[3]); break;
     case 'respawn': jump(msg[1], msg[2], msg[4]); Object.assign(G.me, { dead: false, x: msg[1], y: msg[2], hp: msg[3], iframes: 1.5, action: null, state: 'idle' }); break;
+    case 'boss': G.petBoss?.(); break; // a floor boss fell
     case 'fade': G.fadeDir = 1; G.onFade = null; G.waitLevel = true; break;
     case 'wipe': NET.onWipe && NET.onWipe(); break;
     case 'win': NET.onWin && NET.onWin(msg[1]); break;

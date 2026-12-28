@@ -1524,4 +1524,4 @@ export function runeIcon(key, tier = 1) {
 }
 
 // (used by accessories.js)
-export { spell, enemiesIn, strike, blast, hazard, chill, burn };
+export { spell, enemiesIn, strike, blast, hazard, chill, burn, poison };

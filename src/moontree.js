@@ -29,6 +29,7 @@ export const BRANCHES = {
   rooms:   { name: 'SPECIAL ROOMS', color: '#ffd34a' },
   light:   { name: 'LIGHT', color: '#c4f5ff' },
   dark:    { name: 'DARK', color: '#c48cff' },
+  pets:    { name: 'MOON PETS', color: '#ff9ac8' },
   ember: { name: 'COMBAT / FIRE', color: '#f07a2a' },
   frost: { name: 'COMBAT / ICE', color: '#45c3ee' },
   storm: { name: 'COMBAT / LIGHTNING', color: '#f2d43a' },
@@ -51,6 +52,7 @@ export const CHOICES = {
   body:    { name: 'Body', at: 'vigor', paths: { swift: 'Swift', bulk: 'Ironhide' } },
   swift:   { name: 'Swift', at: 'luck', paths: { phantom: 'Phantom', runner: 'Windrunner' } },
   bulk:    { name: 'Ironhide', at: 'well', paths: { titan: 'Titan', clad: 'Ironclad' } },
+  pack:    { name: 'the Pack', at: 'pet3', paths: { fierce: 'Fierce', loyal: 'Loyal', wild: 'Wild' } },
   fortune: { name: 'Fortune', at: 'tongue', paths: { roller: 'High Roller', haggler: 'Haggler' } },
 };
 
@@ -196,6 +198,19 @@ const ELEMENTS = [
   });
 }
 
+// ---- Moon pets (pets.js): they show up here once you have your first one. Read through treeStats: petDmg, petHaste, petCrit,
+// petTalent, petSave, petWild, petTwice.
+NODES.push(
+  { id: 'pet1', b: 'pets', x: 10.6, y: 3.6, cost: 2, icon: 'paw', name: 'Companion', desc: 'Your pet hits 5% harder', stats: { petDmg: 0.05 } },
+  { id: 'pet2', b: 'pets', from: 'pet1', a: 60, d: 1.4, cost: 3, icon: 'dash', name: 'Quick Paws', desc: 'Your pet attacks 5% faster', stats: { petHaste: 0.05 } },
+  { id: 'pet3', b: 'pets', from: 'pet2', a: 90, d: 1.4, cost: 4, icon: 'eye', name: 'Sharp Eyes', desc: 'Your pet lands 5% more critical hits', stats: { petCrit: 0.05 } },
+);
+for (const [pick, a, list] of [
+  ['fierce', 160, [['fang', 'Big Bite', 'your pet hits 6% harder', { petDmg: 0.06 }], ['skull', 'Hunter', 'your pet hits 6% harder', { petDmg: 0.06 }], ['crown', 'Alpha', 'your pet hits 6% harder, with 5% more critical hits', { petDmg: 0.06, petCrit: 0.05 }]]],
+  ['loyal', 90, [['heart', 'Best Friend', "your pet's talent is 35% stronger", { petTalent: 0.35 }], ['shield', 'Bond', "your pet's talent is 35% stronger", { petTalent: 0.35 }], ['heart2', 'Devoted', 'below 30% health, your pet heals you for 20%, once a floor', { petSave: 0.2 }]]],
+  ['wild', 20, [['dash', 'Zoomies', 'your pet attacks 6% faster', { petHaste: 0.06 }], ['rune', 'Wild Magic', 'some of its hits burn, chill or poison', { petWild: 0.15 }], ['claw', 'Feral', 'every fourth attack is followed by a quick second one', { petTwice: 1 }]]],
+]) list.forEach(([icon, name, desc, stats], i) => NODES.push({ id: 'pet' + pick[0] + (i + 1), b: 'pets', from: i ? 'pet' + pick[0] + i : 'pet3', a: a + (i ? (90 - a) * 0.12 * i : 0), d: 1.4, choice: 'pack', pick, cost: [5, 6, 8][i], icon, name, desc: pick[0].toUpperCase() + pick.slice(1) + ': ' + desc, stats }));
+
 export const NODE = Object.fromEntries(NODES.map(n => [n.id, n]));
 export const NODE_OF = id => NODE[id];
 export const owns = id => !!(G.tree && G.tree[id]);
@@ -203,7 +218,7 @@ export const owns = id => !!(G.tree && G.tree[id]);
 // ---- where everything sits: follow the directions, then push apart anything too close (to other skills or to lines)
 (function place() {
   for (const n of NODES) if (n.x === undefined) { const p = NODE[n.from], a = n.a * Math.PI / 180, d = n.d || 1.25; n.x = p.x + Math.cos(a) * d; n.y = p.y + Math.sin(a) * d; }
-  const fixed = n => n.id === 'heart' || n.id === 'elements', MIN = 1.0, LMIN = 0.55;
+  const fixed = n => n.id === 'heart' || n.id === 'elements' || n.id === 'pet1', MIN = 1.0, LMIN = 0.55;
   const segs = NODES.filter(n => n.from).map(n => [NODE[n.from], n]);
   for (let it = 0; it < 160; it++) {
     for (let i = 0; i < NODES.length; i++) for (let j = i + 1; j < NODES.length; j++) {

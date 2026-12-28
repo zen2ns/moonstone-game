@@ -203,7 +203,7 @@ export class Enemy {
     this.dug = Math.min(4, dug + 1); this.dugT = G.t;
     this.ivx += dx * k; this.ivy += dy * k;
     if (this.kind === 'bulwark' && big && this.state !== 'rest' && !(this.brokeT > G.t)) { this.brokeT = G.t + 4; this.setState('rest'); addText(this.x, this.y - this.h - 16, 'GUARD BROKEN', '#ffe066'); } // shield knocked aside
-    addText(this.x, this.y - this.z - this.h - 6, dmg, big ? '#ffe066' : this.kind === 'gargoyle' && this.state === 'perch' ? '#8a8a8a' : '#ffffff', big);
+    addText(this.x + (G.petBlow ? rand(-7, 7) : 0), this.y - this.z - this.h - 6, dmg, G.petBlow ? '#ffb8d8' : big ? '#ffe066' : this.kind === 'gargoyle' && this.state === 'perch' ? '#8a8a8a' : '#ffffff', big);
     spark(this.x, this.y, this.z + this.h / 2, ENEMY_DEFS[this.kind].blood, big ? 10 : 6, big ? 130 : 90);
     if (this.hp <= 0) this.die();
   }
@@ -235,6 +235,7 @@ export class Enemy {
     if (this.boss) this.bossDeath();
     const share = this.boss || this.prop ? 1 : 1 + 0.45 * (party().length - 1), rolls = () => Math.floor(share + Math.random()); // (with friends there's more gold and healing to go around; materials go to EVERY knight when someone picks them up, so they drop as if you were alone)
     for (const [type, chance] of def.drops) for (let i = type === 'heal' ? rolls() : 1; i > 0; i--) if (Math.random() < chance) spawnDrop(type === 'heal' ? 'heal' : matKey(type, def.hq && MATERIALS[type] && !MATERIALS[type].single ? Math.max(1, rollQuality(2)) : 0), this.x, this.y);
+    if (!this.prop && !this.boss && def.drops.length && G.petLoot?.()) { const own = def.drops.find(([t]) => PARTS.includes(t)); if (own) spawnDrop(matKey(own[0]), this.x, this.y); } // (a Kraken's talent)
     if (this.elite) { // elites: always a monster part, sometimes a Moonstone Shard
       const own = def.drops.find(([t]) => PARTS.includes(t)); spawnDrop(matKey(own ? own[0] : PARTS[randi(0, PARTS.length - 1)]), this.x, this.y);
       if (Math.random() < 0.35) spawnDrop(SHARD, this.x, this.y);

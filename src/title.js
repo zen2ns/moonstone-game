@@ -111,7 +111,7 @@ export function drawTitle(ctx, s, w, h, dt) {
   const [cx, cy] = shift(18, 44), C = pic.cliff, X = kx - 165 + cx, Y = ky - 72 + cy;
   ctx.drawImage(C.c, X, Y);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.18 + 0.16 * Math.sin(t * 1.4); ctx.drawImage(C.g, X, Y); ctx.restore();
-  seen = clamp(seen + (TITLE.ready ? dt * 1.6 : -dt * 4), 0, 1); if (seen) knight(ctx, kx - 14 + cx, ky + cy, s);
+  seen = clamp(seen + (TITLE.ready ? dt * 1.6 : -dt * 4), 0, 1); if (seen) { knight(ctx, kx - 14 + cx, ky + cy, s); G.titlePet?.(ctx, kx + 24 + cx, ky + 2 + cy, t, seen); }
   dust(true);
 
   // darker behind the title and buttons, and around the edges

@@ -148,6 +148,7 @@ export function armorStats() {
   for (const set of Object.values(SETS)) if (set.pieces.every(p => worn.has(p))) add(set.bonus);
   for (const s of accArmorStats()) add(s); // capes, necklaces, rings and charms (see acc_data.js)
   add(treeArmorStats()); // the Moonstone's element hearts
+  { const pt = G.petStats?.('a'); if (pt) add(pt); } // your pet's talent (pets.js)
   const b = blessStats(); // run blessings (moon / blood altars)
   o.def += b.def || 0; o.speed += b.speed || 0; o.cdr += b.cdr || 0; o.maxHp += b.maxHp || 0;
   for (const k of ['dodgeHeal', 'dodge', 'dashCd']) if (b[k]) o[k] = (o[k] || 0) + b[k];
