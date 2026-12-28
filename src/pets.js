@@ -99,12 +99,12 @@ export const petName = q => (q.nm || PETS[q.k].name).toUpperCase();
 export function setActive(id) { G.pets.active = G.pets.active === id ? null : id; G.player.refreshStats?.(); }
 G.petBoss = () => { if (G.pets.baits.some(b => b)) G.pets.fed = true; }; // a floor boss fell (or, in dev mode, you just walked in)
 
-// ---------------- pictures: 9 frames of each: moving, attacking, falling asleep
+// ---------------- pictures: 9 frames of each: moving, attacking, falling asleep; 8 walking away from you
 const ART = {}, SHADE = {};
 export const PROPS = {}; // the ranch's things (ranch.js)
 for (const k of KINDS) picture(`assets/pets/${k}.png`, im => { ART[k] = im; });
 for (const n of ['props', 'big', 'keeper']) picture(`assets/pets/${n}.png`, im => { PROPS[n] = im; });
-const ROW = { move: 0, atk: 1, nap: 2 };
+const ROW = { move: 0, atk: 1, nap: 2, up: 3 };
 export const petScale = () => { const n = knightDots()[0]; return n ? n / VIEW.D : 0.75; }; // (its dots are as big as your knight's)
 function shaded(k) { // never met: only its shape
   if (SHADE[k] || !ART[k]) return SHADE[k];
@@ -120,6 +120,7 @@ function breath(k) {
 // (x, y) = where it stands. f: 1 faces right, -1 left
 export function paintPet(ctx, k, row, frame, x, y, f, s = petScale(), dark = false) {
   const P = PETS[k], one = dark || row === 'out', im = dark ? shaded(k) : one ? breath(k) : ART[k]; if (!im) return;
+  if (row === 'up') { f = 1; if (im.height < P.cell * 4) row = 'move'; } // (an older picture still in the browser's memory)
   const c = P.cell, w = c * s, q = VIEW.D, X = Math.round((x - w / 2) * q) / q, Y = Math.round((y - (c - P.foot) * s) * q) / q;
   ctx.imageSmoothingEnabled = false;
   if (f < 0) { ctx.save(); ctx.translate(X * 2 + w, 0); ctx.scale(-1, 1); }
@@ -135,6 +136,12 @@ export function petURL(k, dark) {
   const o = document.createElement('canvas'), n = Math.max(c - a, e - b) + 1; o.width = o.height = n; o.getContext('2d').drawImage(t, a - ((n - (c - a + 1)) >> 1), b - (n - (e - b + 1)), P.cell, P.cell, 0, 0, P.cell, P.cell);
   return (petFace[key] = o.toDataURL());
 }
+// Is it heading up the screen? (vx, vy) = how fast it's going. It has to mean it, and keeps its back to you a moment after it stops
+export function heading(v, vx, vy, dt) {
+  if (v.a !== 'move' && v.a !== 'idle') { v.up = false; v.upT = 0; return; }
+  const go = v.a === 'move' && vy < -7 && -vy > Math.abs(vx) * (v.up ? 0.75 : 1.25);
+  if (go === !!v.up) { v.upT = 0; return; } if ((v.upT = (v.upT || 0) + dt) > (v.a === 'idle' ? 0.35 : 0.08)) { v.up = go; v.upT = 0; }
+}
 // Which picture for what it's doing, how long it's been at it, and how high off the ground it is.
 // v: { k, a: 'idle' | 'move' | 'atk' | 'nap' | 'happy', t }
 export function petLook(v) {
@@ -142,7 +149,8 @@ export function petLook(v) {
   if (v.a === 'atk') { const n = Math.min(8, Math.floor(v.t * FPS.atk)), up = P.leap && n > P.from && n < P.hit ? Math.sin((v.t * FPS.atk - P.from) / (P.hit - P.from) * Math.PI) * P.leap : 0; return ['atk', n, (P.fly && P.lunge ? fl * (n >= P.from && n <= P.hit ? 0.25 : 1) : float) + Math.max(0, up)]; }
   if (v.a === 'nap') return ['nap', Math.min(8, Math.floor(v.t * FPS.nap)), Math.max(0, float * (1 - v.t * 2))];
   if (v.a === 'happy') return ['move', fl ? Math.floor(v.t * 14) % 8 : 0, float + Math.abs(Math.sin(v.t * 9)) * 6];
-  if (v.a === 'move') return ['move', Math.floor(v.t * FPS.move) % 8, float];
+  if (v.a === 'move') return [v.up ? 'up' : 'move', Math.floor(v.t * FPS.move) % 8, float];
+  if (v.up) return ['up', fl ? Math.floor(v.t * 7) % 8 : 0, float];
   return fl ? ['move', Math.floor(v.t * 7) % 8, float] : [(v.t0 || v.t) % 1.3 < 0.65 ? 'move' : 'out', 0, 0];
 }
 const under = v => PETS[v.k].dig && v.a === 'atk' && v.t * FPS.atk >= 1 && v.t * FPS.atk < PETS[v.k].dig;
@@ -409,8 +417,9 @@ export function petViews(dt) {
   for (const k of G.knights.length ? G.knights : [G.me]) {
     const p = k?.pet; if (!p || !PETS[p.k]) { seen.delete(k); continue; }
     let v = seen.get(k); if (!v || v.k !== p.k || dist(v.x, v.y, p.x, p.y) > 90) seen.set(k, v = { k: p.k, x: p.x, y: p.y, t: 0, n: p.n, a: p.a, sn: p.sn, t0: rand(0, 9) });
-    const own = k === G.me, q = own ? 1 : 1 - Math.exp(-dt * 16); v.x += (p.x - v.x) * q; v.y += (p.y - v.y) * q; v.f = p.f; v.t += dt * (p.a === 'atk' && own ? Math.min(1.4, swift()) : 1); v.t0 += dt; v.own = own; v.p = p; v.nm = p.nm;
+    const own = k === G.me, q = own ? 1 : 1 - Math.exp(-dt * 16), ox = v.x, oy = v.y; v.x += (p.x - v.x) * q; v.y += (p.y - v.y) * q; v.f = p.f; v.t += dt * (p.a === 'atk' && own ? Math.min(1.4, swift()) : 1); v.t0 += dt; v.own = own; v.p = p; v.nm = p.nm;
     if (v.n !== p.n || v.a !== p.a) { v.n = p.n; v.a = p.a; v.t = 0; if (p.a === 'happy') quietly(() => hearts(v)); if (p.a === 'atk' && PETS[p.k].sound && on(v)) quietly(() => sfx[PETS[p.k].sound]?.()); }
+    if (dt > 0 && dist(ox, oy, v.x, v.y) < 13) { const m = 1 - Math.exp(-dt * 18); v.vx = (v.vx || 0) + ((v.x - ox) / dt - (v.vx || 0)) * m; v.vy = (v.vy || 0) + ((v.y - oy) / dt - (v.vy || 0)) * m; heading(v, v.vx, v.vy, dt); }
     if (v.sn !== p.sn) { v.sn = p.sn; if (p.s) quietly(() => show(v, p.s)); }
     out.push(v);
   }

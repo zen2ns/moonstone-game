@@ -12,7 +12,7 @@ import { ring, spark, pixelText, banner, addText } from './fx.js';
 import { sfx, uiSfx } from './sfx.js';
 import { STATIC_THINGS, isClient, sendLevel, broadcast, online } from './net.js';
 import { enterHub, rebuildHub } from './room.js';
-import { PETS, KINDS, FAMILIES, TIER_NAME, PROPS, petScale, petURL, petLook, paintPet, drawPet, petShadow, petName, activePet, setActive, talentOf, newPets, hearts, quietly, patOwn, ownNear } from './pets.js';
+import { PETS, KINDS, FAMILIES, TIER_NAME, PROPS, petScale, petURL, petLook, paintPet, drawPet, heading, petShadow, petName, activePet, setActive, talentOf, newPets, hearts, quietly, patOwn, ownNear } from './pets.js';
 
 export const RANCH_AT = 12;                       // shards ever brought back
 export const ROOM = [3, 6, 10, 15], GROW = [15, 40, 80]; // pets it has room for, and what each upgrade costs
@@ -56,7 +56,7 @@ export function updateRanch(dt) {
   const want = t.list || [];
   herd = herd.filter(q => want.some(w => w[0] === q.id && w[1] === q.k));
   for (const [id, k, nm] of want) { let q = herd.find(o => o.id === id); if (!q) { const [x, y] = spot(); herd.push(q = { id, k, x, y, f: Math.random() < 0.5 ? 1 : -1, a: 'idle', t: 0, t0: rand(0, 9), left: rand(0, 3), job: 'rest' }); } q.nm = nm; }
-  for (const q of herd) live(q, dt);
+  for (const q of herd) { const x = q.x, y = q.y; live(q, dt); if (dt > 0) heading(q, (q.x - x) / dt, (q.y - y) / dt, dt); }
   if (ball) { // it rolls when somebody runs into it
     const b = ball, o = b.t; for (const w of [...G.knights, ...herd.filter(q => q.job === 'ball')]) { const d = dist(w.x, w.y, o.x, o.y); if (d < 11 && b.vz <= 0 && b.z < 2) { const a = Math.atan2(o.y - w.y, o.x - w.x) + rand(-0.4, 0.4), s = w.k ? rand(70, 120) : 130; b.vx = Math.cos(a) * s; b.vy = Math.sin(a) * s * 0.8; b.vz = 60; if (w.job) { w.left = Math.min(w.left, 5); } } }
     const nx = o.x + b.vx * dt, ny = o.y + b.vy * dt; if (inPen(nx, o.y, 1.08)) o.x = nx; else b.vx *= -0.7; if (inPen(o.x, ny, 1.08)) o.y = ny; else b.vy *= -0.7;
