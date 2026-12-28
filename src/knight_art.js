@@ -278,12 +278,32 @@ function fitIcon(src, max = 3, min = 1) { // the picture's own pixels, as big as
   x.drawImage(src, x0, y0, bw, bh, Math.floor((40 - bw * s) / 2), Math.floor((40 - bh * s) / 2), bw * s, bh * s);
   return c;
 }
+// Just the boots, as a matching pair standing a little apart: no hands, coat or robe. The shaft goes up a few rows, and each boot gets its own outline.
+const BOOT_EDGE = { arcane: [18, 29], plague: [18, 29], wolf: [17, 30] }; // (further out hangs the robe or coat)
+function bootPair(L, set) {
+  const o = canvas(C, C), x = o.getContext('2d', { willReadFrequently: true }), [a, b] = BOOT_EDGE[set] || [0, C - 1], UP = 3;
+  const light = (leg, from, to) => { const q = leg.getContext('2d').getImageData(from, HIP, to - from + 1, C - HIP).data; let s = 0; for (let i = 0; i < q.length; i += 4) if (q[i + 3]) s += q[i] + q[i + 1] + q[i + 2]; return s; };
+  const left = light(L.legA, a, 23) >= light(L.legB, 24, b), leg = left ? L.legA : L.legB, from = left ? a : 24, w = left ? 24 - a : b - 23; // the better lit one, and the same one mirrored
+  for (const flip of [false, true]) {
+    x.save(); if (flip) { x.translate(C, 0); x.scale(-1, 1); }
+    const X = from + (left ? -1 : 1); x.drawImage(leg, from, HIP, w, C - HIP, X, HIP, w, C - HIP);
+    for (let i = 1; i <= UP; i++) x.drawImage(leg, from, HIP, w, 1, X, HIP - i, w, 1);
+    x.restore();
+  }
+  const img = x.getImageData(0, 0, C, C), d = img.data, on = new Uint8Array(C * C); for (let i = 0; i < C * C; i++) on[i] = d[i * 4 + 3] ? 1 : 0;
+  const has = (X, Y) => X >= 0 && Y >= 0 && X < C && Y < C && on[Y * C + X]; x.fillStyle = '#0b0910';
+  for (let y = 0; y < C; y++) for (let X = 0; X < C; X++) { // color never ends at the open air: the outline goes all the way round
+    const i = (y * C + X) * 4; if (has(X, y) && d[i] + d[i + 1] + d[i + 2] > 110 && !(has(X - 1, y) && has(X + 1, y) && has(X, y + 1))) x.fillRect(X, y, 1, 1);
+    if (y === HIP - UP && has(X, y) && has(X - 1, y) && has(X + 1, y)) x.fillRect(X, y - 1, 1, 1);
+  }
+  return o;
+}
 export function paintedArmorIcon(key, slot, crystal) {
   if (!KA.knight || setOf(key) === 'bare') return null;
   const L = layers(setOf(key), 'front', crystal);
   if (slot === 'helmet') return fitIcon(L.big, 1);
   if (slot === 'chest') return fitIcon(L.torso, 2, 2);
-  const o = canvas(C, C), x = o.getContext('2d'); x.drawImage(L.torso, 13, 34, 22, 4, 13, 34, 22, 4); x.drawImage(L.legA, 0, 0); x.drawImage(L.legB, 0, 0); return fitIcon(o, 2, 2);
+  return fitIcon(bootPair(L, setOf(key)), 2, 2);
 }
 const TRINKETS = ['bone_necklace', 'copper_pendant', 'wolf_tooth', 'amber_amulet', 'vampire_fang', 'moon_locket', 'second_heart', 'star_pendant', 'heartseed_amulet', 'mountain_heart', 'serpent_choker', 'zephyr_amulet', 'storm_eye',
   'iron_ring', 'silver_ring', 'jade_ring', 'ruby_ring', 'sapphire_ring', 'emerald_ring', 'topaz_ring', 'berserker_band', 'quicksilver', 'granite_band', 'four_winds', 'moonstone_ring', 'kings_ring',
