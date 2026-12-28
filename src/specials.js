@@ -97,7 +97,7 @@ const mats = (n, x, y, q = 0) => { for (let i = 0; i < n; i++) spawnDrop(matKey(
 const roomOf = t => t.room;
 const me = () => G.player.kid ?? 0;
 const anyone = key => (G.knights?.length ? G.knights : [G.player]).some(k => k && (G.ctxRun ? G.ctxRun(k, () => treeStats()[key]) : treeStats()[key])); // someone in the party has this skill
-const priceFor = t => t.price ? Math.max(1, Math.round(t.price * (1 - Math.min(0.6, treeStats().shopDisc || 0)))) : 0; // Silver Tongue
+const priceFor = t => t.price ? Math.max(1, Math.round(t.price * (1 - Math.min(0.6, (treeStats().shopDisc || 0) + (G.petHas?.('shop') || 0))))) : 0; // Silver Tongue
 const partySize = () => Math.max(1, G.knights?.length || 1);
 const foesFor = (n, elites) => { // a list of monsters for this depth: some of them elite
   const pool = poolHere().filter(e => !['mite', 'priest', 'geomancer'].includes(e[0])), out = [];

@@ -130,7 +130,7 @@ export function lure(fam, tier) { // who shows up
   const w = ODDS[tier].slice(), has = r => KINDS.filter(k => PETS[k].fam === fam && PETS[k].r === r);
   if (!has(3).length) { w[2] += w[3]; w[3] = 0; } if (!has(2).length) { w[1] += w[2]; w[2] = 0; }
   let q = Math.random() * w.reduce((a, b) => a + b, 0), r = 0; while (r < 3 && (q -= w[r]) >= 0) r++; while (!has(r).length) r--;
-  return has(r)[0];
+  const l = has(r).flatMap(k => G.pets.met[k] ? [k] : [k, k]); return l[Math.floor(Math.random() * l.length)]; // (sooner one you've never met)
 }
 // Home from a run: did the bait work?
 export function ranchArrive() {

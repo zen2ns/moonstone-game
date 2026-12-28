@@ -402,7 +402,8 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #ranch .r-cell.shut { opacity: .3; border-style: dashed; }
 #ranch .r-cell.act::after { content: ''; position: absolute; right: calc(var(--s) * 2px); top: calc(var(--s) * 2px); width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); background: #ffe066; }
 #ranch .r-cell.dark { cursor: default; }
-#ranch .r-grid.book { grid-template-columns: repeat(5, calc(var(--s) * 36px)); }
+#ranch .r-grid.book { grid-template-columns: repeat(6, calc(var(--s) * 30px)); }
+#ranch .r-grid.book .r-cell { width: calc(var(--s) * 30px); height: calc(var(--s) * 30px); }
 #ranch .r-note { color: #ffe066; font-size: calc(var(--s) * 5px); }
 #ranch button { font: inherit; font-size: calc(var(--s) * 4.5px); color: #fff; background: #241f33; border: calc(var(--s) * 1px) solid #6b6480; padding: calc(var(--s) * 3px) calc(var(--s) * 5px); cursor: pointer; }
 #ranch button:hover { border-color: #ffe066; }

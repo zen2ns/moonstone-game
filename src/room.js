@@ -1351,7 +1351,7 @@ function drawSecretWall(ctx, sw, th) {
   ctx.fillStyle = `rgba(255,224,102,${glow})`;
   for (const [cx, cy] of pts) ctx.fillRect(X + cx - 1, yFace + cy - 1, 3, 3);
   ctx.fillStyle = '#0b0910';
-  if (treeStats().secretSight) { // Secret Sight: the crack burns bright, with a beacon above it
+  if (treeStats().secretSight || G.petHas?.('sight')) { // Secret Sight: the crack burns bright, with a beacon above it
     const p = 0.5 + 0.5 * Math.sin(G.t * 5);
     ctx.fillStyle = `rgba(255,224,102,${0.35 + 0.35 * p})`; for (const [cx, cy] of pts) ctx.fillRect(X + cx - 2, yFace + cy - 2, 5, 5);
     ctx.fillStyle = `rgba(255,240,170,${0.5 + 0.5 * p})`; ctx.fillRect(X + 22, yFace - 12 - Math.round(p * 3), 3, 6); ctx.fillRect(X + 22, yFace - 4 - Math.round(p * 3), 3, 2);

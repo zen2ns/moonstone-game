@@ -46,7 +46,7 @@ export function addCorruption(k, n) {
   if (!k || k.dead || !G.depth || isClient()) return 0; // (the Workshop is safe)
   const max = maxOf(k);
   if (k.corr >= max || k.corrEv) return 0; // (full, or already paying for it)
-  const add = n * (1 - Math.min(0.8, ctxRun(k, () => treeStats().corrRes || 0)));
+  const add = n * (1 - Math.min(0.8, ctxRun(k, () => (treeStats().corrRes || 0) + (G.petHas?.('calm') || 0))));
   k.corr = Math.min(max, (k.corr || 0) + add);
   k.corrFlash = 0.4;
   return add;
