@@ -335,6 +335,7 @@ export class Player {
     if (e.chill > 0 && s.shatter) m *= 1 + s.shatter;          // Shatter: more damage to chilled enemies
     if (e.poison > 0 && s.corrode) m *= 1 + s.corrode;         // Corrode: more damage to poisoned enemies
     if (this.dashStrikeT > 0 && s.dashStrike) m *= 1 + s.dashStrike; // Quickdraw
+    m *= G.curseDmg?.(this, e) ?? 1; // New Moon: hits from the dark (curses.js)
     m *= elemMul(e); // the Moonstone's element skills (Brittle, Virulence, Moonmark, Cracked Armor)
     const crit = s.crit && Math.random() < s.crit;
     if (crit) m *= 2;
@@ -345,6 +346,7 @@ export class Player {
     let k = kb * (1 + (s.kb || 0) + (s.gust || 0)) * kbMul();
     if (big && s.hook) k = -Math.abs(k) * Math.min(0.9, s.hook); // Hook: big hits pull enemies in
     e.hurt(Math.max(1, Math.round(d)), dx, dy, k, big, stun);
+    G.curseHit?.(this, e, d);
     if (this.action && /swing|lunge|whirl/.test(this.action.kind)) { sigHit(this.action.w, e, big); accHit(this, e); } // the weapon's own hit burst, accessory on-hit powers
     elemOnHit(e);
     if (big && !e.prop) elemBigHit(this, e);
@@ -1227,7 +1229,7 @@ export class Player {
     const wade = this.state === 'dash' ? 0 : this.wade || 0, sink = Math.round(2 * wade), WET = 5;
     const drown = () => { const { g } = layer, k = this.kScale; g.save(); g.setTransform(dots, 0, 0, dots, layer.n / 2 - x * dots, layer.n / 2 - y * dots); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
       for (const [up, a] of [[WET, 0.45], [WET - 2, 0.45]]) { g.globalAlpha = a * wade; g.fillRect(x - 80, y - up / k, 160, 80); } g.restore(); };
-    const end = body => { if (!layer) return; if (body && wade) drown(); ctx = out; if (sink) { ctx.save(); ctx.translate(0, sink); try { put(); } finally { ctx.restore(); } } else put(); };
+    const end = body => { if (!layer) return; if (body && !this.isShadow && (this.corr > 25 || this.corrEv)) { const { g } = layer; g.save(); g.setTransform(dots, 0, 0, dots, layer.n / 2 - x * dots, layer.n / 2 - y * dots); G.drawCracks?.(g, this, x, y, 1); g.restore(); } if (body && wade) drown(); ctx = out; if (sink) { ctx.save(); ctx.translate(0, sink); try { put(); } finally { ctx.restore(); } } else put(); };
     const put = () => { if (even) { const s = layer.n / D; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); return; } const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.

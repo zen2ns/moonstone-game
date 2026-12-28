@@ -267,7 +267,7 @@ export class Enemy {
     if (this.slashT > 0) this.slashT -= dt;
     if (this.boss && G.bossUlt?.(this, dt)) return; // in a phase: bossphases.js moves it
     if (this.stun > 0) this.stun -= dt;
-    else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * (G.chillSlow ?? 0.45) : dt) * (this.elite ? 1.2 : 1)); // chilled = slowed, elites are quicker
+    else if (!G.player.dead) this[this.kind]((this.chill > 0 ? dt * (G.chillSlow ?? 0.45) : dt) * (this.elite ? 1.2 : 1) * (this.tide ? 1.15 : 1)); // chilled = slowed, elites are quicker
 
     if (!this.fly && this.kind !== 'lurker' && G.deepAt?.(this.x, this.y)) { this.x = ox + (this.x - ox) * 0.55; this.y = oy + (this.y - oy) * 0.55; } // wading
     const blocked = slide(this, ox, oy, this.r, this.fly);
@@ -2119,7 +2119,7 @@ function updateStillDrop(d, dt) {
     if (k.dead) continue;
     const kd = dist(d.x, d.y, k.x, k.y);
     if ((k.kid ?? 0) === d.lockKid) { if (kd > 26) d.lockKid = -1; continue; }
-    if (d.type === SHARD && kd < 13 && G.shadowLoose?.(k)) { if (!(d.warnT > G.t)) { d.warnT = G.t + 2; addText(k.x, k.y - 30, 'BEAT YOUR SHADOW FIRST', '#ff8ae0'); } continue; } // a shard would corrupt you more
+    if (d.type === SHARD && kd < 13 && G.shadowOut?.(k)) { if (!(d.warnT > G.t)) { d.warnT = G.t + 2; addText(k.x, k.y - 30, 'BEAT YOUR SHADOW FIRST', '#ff8ae0'); } continue; } // a shard would corrupt you more
     if (d.t > 0.4 && kd < 13) { (G.ctxRun ? G.ctxRun(k, () => pickUp(d, k), { diff: true }) : pickUp(d, k)); break; }
   }
 }

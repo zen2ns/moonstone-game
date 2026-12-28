@@ -235,12 +235,12 @@ export const SPECIAL = {
       if (t.sold || t.gone) return null;
       if (t.group && (t.picked || []).includes(me())) return null; // you already chose here
       if (t.pact && (G.bless || []).includes(t.pact)) return null;
-      if (t.pact) return G.shadowLoose?.(G.player) ? 'BEAT YOUR SHADOW FIRST' : 'ACCEPT THE PACT';
+      if (t.pact) return G.shadowLoose?.(G.player) ? G.looseMsg(G.player) : 'ACCEPT THE PACT';
       if (t.shards) return 'BUY';
       return t.price ? 'BUY  ' + priceFor(t) + 'G' : 'TAKE';
     },
     use(t) {
-      if (t.pact && G.shadowLoose?.(G.player)) { addText(t.x, t.y - 34, 'BEAT YOUR SHADOW FIRST', '#ff8ae0', true); sfx.fizzle(); return; } // a pact would corrupt you more
+      if (t.pact && G.shadowLoose?.(G.player)) { addText(t.x, t.y - 34, G.looseMsg(G.player), '#ff8ae0', true); sfx.fizzle(); return; } // a pact would corrupt you more
       if (t.shards) { // the Workshop's shard shop (workshop.js): paid in Moonstone shards, sold out for the day
         if ((G.materials[SHARD] || 0) < t.shards) { t.deny = G.t; sfx.fizzle(); return; }
         G.materials[SHARD] -= t.shards; sfx.buy(); t.sold = true; t.t = 0;

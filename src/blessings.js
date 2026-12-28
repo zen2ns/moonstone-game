@@ -24,6 +24,7 @@ export const blessingDef = k => PACTS[k];
 
 // Moon Surge (X): what it gives while it lasts.
 export const SURGE = { dmg: 0.4, speed: 0.2 };
+export const BLACK_MOON = { dmg: 0.2, speed: 0.12 }; // (on top of a Moon Surge: curses.js)
 
 // Sum of your pacts, your skill tree, Moon Surge and Eclipse.
 export function blessStats() {
@@ -33,6 +34,7 @@ export function blessStats() {
   const t = treeStats(); add(t);
   const p = G.player;
   if (p && p.surgeT > 0) add(SURGE);
+  if (p && p.corrEv === 'black') add(BLACK_MOON);
   if (p && t.lowHpDmg && p.hp < p.maxHp / 2) o.dmg = (o.dmg || 0) + t.lowHpDmg; // Rage (Berserker)
   if (p && t.guardDmg && p.guard >= 1) o.dmg = (o.dmg || 0) + t.guardDmg;       // Stone Fist
   if (p && t.radiance && (p.corr || 0) < corrMax() / 2) o.dmg = (o.dmg || 0) + t.radiance; // Light: stay clean, hit harder

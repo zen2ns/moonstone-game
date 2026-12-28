@@ -6,8 +6,9 @@
 //     - devouring a moon-touched monster    +DEVOUR_CORR (and it heals you)
 //     - a pact at a moon altar              +PACT_COST (blessings.js)
 //   Moon springs heal you and cleanse some of it (never all). Light skills (moontree.js) slow it down.
-//   When the bar is full, YOUR SHADOW tears out of you: your gear, your weapon, as strong as you, with corrupted moves.
-//   The whole party fights it. Beat it and your bar empties. The bar starts empty every run.
+//   When the bar is full, one of seven things happens (curses.js picks and runs them). One is YOUR SHADOW, below: it tears out
+//   of you with your gear and your weapon, nearly as strong as you, with corrupted moves, and the whole party fights it.
+//   When it's over your bar is empty again. The bar starts empty every run.
 //
 // Only the host changes corruption (it runs the world); everyone's bar is sent to the other players with their knight.
 
@@ -30,6 +31,7 @@ import { weapon, HOLD_TIME } from './weapons.js';
 import { RUNES, ELEMENTS, runeIn } from './skills.js';
 import { rarityOf } from './forge.js';
 import { armorStats } from './armor.js';
+import { EVENTS, WARN_AT, foretell, startEvent, endEvent, tickEvent, tideSpawn, tickRocks, initCurses } from './curses.js';
 
 export const SHARD_CORR = 8, SURGE_CORR = 20, DEVOUR_CORR = 12;
 export const SURGE_TIME = 7, SURGE_CD = 14;
@@ -43,21 +45,26 @@ const party = () => (G.knights && G.knights.length ? G.knights : [G.player]);
 export function addCorruption(k, n) {
   if (!k || k.dead || !G.depth || isClient()) return 0; // (the Workshop is safe)
   const max = maxOf(k);
-  if (k.corr >= max) return 0; // full: your shadow is already loose
+  if (k.corr >= max || k.corrEv) return 0; // (full, or already paying for it)
   const add = n * (1 - Math.min(0.8, ctxRun(k, () => treeStats().corrRes || 0)));
   k.corr = Math.min(max, (k.corr || 0) + add);
   k.corrFlash = 0.4;
   return add;
 }
 const maxOf = k => ctxRun(k, () => corrMax());
-// Your shadow is loose (your bar is full, or it's still out fighting): nothing can corrupt you more until you beat it.
-export function shadowLoose(k) {
+// Your shadow is out fighting: shards and moon-touched remains have to wait until you beat it.
+export function shadowOut(k) {
   if (!k) return false;
-  return G.enemies.some(e => e.kind === 'shadow' && !e.dead && e.ownerKid === (k.kid ?? 0)) || (k.corr || 0) >= maxOf(k);
+  return k.corrEv === 'shadow' || shadowHere(k);
 }
-const LOOSE_MSG = 'BEAT YOUR SHADOW FIRST';
-function looseNo(k, x, y) { addText(x, y, LOOSE_MSG, '#ff8ae0', true); sfx.fizzle(); }
-export function cleanse(k, frac) { k.corr = Math.max(0, (k.corr || 0) - maxOf(k) * frac); }
+const shadowHere = k => G.enemies.some(e => e.kind === 'shadow' && !e.dead && e.ownerKid === (k.kid ?? 0));
+// The bar is full or something is happening because of it: no Moon Surge and no pacts until it's over.
+export const shadowLoose = k => !!k && (!!k.corrEv || shadowOut(k) || (k.corr || 0) >= maxOf(k));
+const looseMsg = k => shadowOut(k) ? 'BEAT YOUR SHADOW FIRST' : 'NOT NOW';
+function looseNo(k, x, y) { addText(x, y, looseMsg(k), '#ff8ae0', true); sfx.fizzle(); }
+export function cleanse(k, frac) {
+  if (k.corrEv && k.corrEv !== 'shadow') return endEvent(k); // (a moon spring washes it away)
+  k.corr = Math.max(0, (k.corr || 0) - maxOf(k) * frac); }
 
 // Every frame, for each knight (player.js passive): timers, little violet motes, and the shadow when the bar is full.
 function corrTick(k, dt) {
@@ -65,14 +72,18 @@ function corrTick(k, dt) {
   k.surgeT = Math.max(0, (k.surgeT || 0) - dt);
   k.surgeCd = Math.max(0, (k.surgeCd || 0) - dt);
   k.corrFlash = Math.max(0, (k.corrFlash || 0) - dt);
-  if (k.dead) return;
+  if (k === G.me && !isClient()) tickRocks();
+  if (k.dead) { if (!isClient() && k.corrEv && k.corrEv !== 'shadow') endEvent(k); return; }
   const f = (k.corr || 0) / maxOf(k);
   if (k === G.me) { // (each browser makes its own knight's motes; they're sent to the others like any effect)
     if (Math.random() < f * f * dt * 14) G.particles.push({ x: k.x + rand(-6, 6), y: k.y, z: rand(2, 18), vx: 0, vy: 0, vz: rand(6, 14), grav: -4, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? VIOLET : VIOLET_D, size: 1 });
     if (k.surgeT > 0 && Math.random() < dt * 40) G.particles.push({ x: k.x + rand(-8, 8), y: k.y + rand(-2, 2), z: rand(0, 22), vx: 0, vy: 0, vz: rand(20, 40), grav: -10, life: 0.5, max: 0.5, color: Math.random() < 0.6 ? VIOLET : VIOLET_L, size: Math.random() < 0.3 ? 2 : 1 });
   }
-  if (isClient() || !G.depth || !G.level || G.fadeDir !== 0 || f < 1) return;
-  if (!G.enemies.some(e => e.kind === 'shadow' && !e.dead && e.ownerKid === (k.kid ?? 0))) spawnShadow(k);
+  if (isClient() || !G.depth || !G.level || G.fadeDir !== 0) return;
+  if (k.corrEv && k.corrEv !== 'shadow') return tickEvent(k, dt, maxOf(k));
+  if (f < 1) { if (!k.corrEv) foretell(k, f); else if (!shadowHere(k)) endEvent(k); return; } // (cleansed while it was out, then left it behind)
+  if (!k.corrEv && startEvent(k) !== 'shadow') return;
+  if (!shadowHere(k)) spawnShadow(k);
 }
 
 // ---------------- Moon Surge (X): a blast around you, then a few seconds of power. Costs corruption.
@@ -86,9 +97,14 @@ export function requestSurge() {
 }
 export function doSurge(k) {
   if (!k || k.dead || k.surgeCd > 0 || shadowLoose(k)) return;
+  ctxRun(k, () => { k.surgeT = SURGE_TIME * (1 + (treeStats().surgeTime || 0)); k.surgeCd = surgeCdOf(); });
+  surgeBlast(k);
+  addText(k.x, k.y - 34, 'MOON SURGE', VIOLET_L, true);
+  ctxRun(k, () => addCorruption(k, SURGE_CORR));
+}
+function surgeBlast(k) { // (Black Moon opens with one too)
   ctxRun(k, () => {
     const st = treeStats(), big = st.surgeBlast ? 2 : 1;
-    k.surgeT = SURGE_TIME * (1 + (st.surgeTime || 0)); k.surgeCd = surgeCdOf();
     const R = 56 * big;
     for (const e of G.enemies) {
       if (e.dead || e.prop || e.kind === 'shadow' && e.ownerKid === (k.kid ?? 0) && e.state === 'rise') continue;
@@ -99,9 +115,7 @@ export function doSurge(k) {
     ring(k.x, k.y, VIOLET, 6, R, 0.5); ring(k.x, k.y, VIOLET_L, 2, R * 0.7, 0.35);
     spark(k.x, k.y, 12, VIOLET, 26, 170, 0.7); spark(k.x, k.y, 12, VIOLET_L, 12, 120, 0.5);
     shake(4); hitstop(0.08); sfx.surge();
-    addText(k.x, k.y - 34, 'MOON SURGE', VIOLET_L, true);
     G.flash = { a: 0.25, max: 0.25, color: VIOLET };
-    addCorruption(k, SURGE_CORR);
   });
 }
 
@@ -110,6 +124,7 @@ function onSpawn(e, g) {
   if (!G.depth || G.level?.hub || g.master || e.boss || e.prop || ['pylon', 'slimelet', 'shadow', 'crack'].includes(e.kind)) return;
   const feast = (G.knights?.length ? G.knights : [G.player]).some(k => k && ctxRun(k, () => treeStats().moonMore)); // Moon Feast (Dark)
   if (Math.random() < MOON_CHANCE * (feast ? 2 : 1)) e.moon = true;
+  tideSpawn(e);
 }
 function onMoonDeath(e) {
   const z = zoneAt(e.x, e.y);
@@ -117,10 +132,10 @@ function onMoonDeath(e) {
 }
 const REMAINS = {
   range: 22,
-  label: t => t.eaten ? null : shadowLoose(G.player) ? LOOSE_MSG : 'DEVOUR',
+  label: t => t.eaten ? null : shadowOut(G.player) ? looseMsg(G.player) : 'DEVOUR',
   use(t) {
     const k = G.player;
-    if (shadowLoose(k)) { looseNo(k, t.x, t.y - 34); return; }
+    if (shadowOut(k)) { looseNo(k, t.x, t.y - 34); return; }
     t.eaten = true; t.t = 0;
     const st = treeStats(), heal = Math.round(k.maxHp * 0.3 * (1 + (st.devour || 0)));
     k.heal(heal);
@@ -168,7 +183,8 @@ const REMAINS = {
 //   mirror   - (when hurt) two shadow copies appear beside you and all three dash through you at once
 // Its hits on you go through your own armor, dodge, block and parry like any monster's.
 ENEMY_DEFS.shadow = { hp: 300, r: 7, h: 18, kbRes: 0.6, blood: '#8a4dff', drops: [] };
-const SHADOW_DMG = 1; // its weapon and rune hits on you, times the floor's difficulty
+// It's a copy of you, a little weaker: more so when you have to face it alone. (e.soft: how hard its hits land)
+const SOFT = { solo: { hp: 2, dmg: 0.8, pace: 0.85 }, party: { hp: 2.3, dmg: 0.9, pace: 0.95 } }, softer = () => SOFT[party().length > 1 ? 'party' : 'solo'];
 
 const bodies = new WeakMap(); // shadow -> its Player copy (on the host, where it fights)
 function bodyOf(e) {
@@ -177,7 +193,7 @@ function bodyOf(e) {
     pp = new Player(e.x, e.y);
     Object.assign(pp, { kid: e.ownerKid, name: e.ownerName, isShadow: true, face: e.face || 1 });
     pp.passive = () => {}; pp.dashFx = () => {}; pp.hurt = () => 'miss'; // (the shadow Enemy takes the hits, not the copy)
-    pp.heal = n => { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + n * 1.25); }; // your lifesteal skills heal it too (it has 2.5x your health)
+    pp.heal = n => { if (!e.dead) e.hp = Math.min(e.maxHp, e.hp + n * 1.25); }; // your lifesteal skills heal it too (it has about twice your health)
     pp.trail = function (dt) { this.afterT -= dt; if (this.afterT <= 0) { this.afterT = 0.03; (e.trail = e.trail || []).push({ x: this.x, y: this.y, life: 0.25 }); } };
     bodies.set(e, pp);
   }
@@ -195,7 +211,7 @@ function foeOf(k) {
       get y() { return k.y; }, set y(v) { if (free(k.x, v, 6, false)) k.y = v; },
       get hp() { return k.hp; }, set hp(v) {}, get maxHp() { return k.maxHp; }, get dead() { return k.dead; }, set dead(v) {},
       hurt(n, dx, dy, kb, big) { // (sent to the knight once the shadow is done this frame: see flushHits)
-        pending.push({ k, e: curShadow, dmg: Math.max(1, Math.round(n * G.dmgMul * SHADOW_DMG)), sx: k.x - (dx || 0) * 12, sy: k.y - 14 - (dy || 0) * 12, big: !!big });
+        pending.push({ k, e: curShadow, dmg: Math.max(1, Math.round(n * G.dmgMul * (curShadow?.soft ?? 1))), sx: k.x - (dx || 0) * 12, sy: k.y - 14 - (dy || 0) * 12, big: !!big });
       },
       die() {} };
     foes.set(k, f);
@@ -221,7 +237,7 @@ function inside(e, fn) {
     const made = G.projectiles;
     G.enemies = keep.enemies; G.player = keep.player; G.projectiles = keep.shots; curShadow = cur;
     G.kickX = keep.kickX; G.kickY = keep.kickY; G.flash = keep.flash; // (your screen doesn't kick when IT casts)
-    for (const b of made) { adoptShot(b); G.projectiles.push(b); }
+    for (const b of made) { adoptShot(b, e); G.projectiles.push(b); }
     for (let i = nS; i < G.spells.length; i++) adoptSpell(e, G.spells[i]);
     for (let i = nSl; i < G.slashes.length; i++) G.slashes[i]._s = 1; // (its slashes are drawn with it, not sent as yours)
   }
@@ -232,9 +248,9 @@ function adoptSpell(e, s) {
   const u = s.update;
   if (u) s.update = function (dt) { return asShadow(e, () => u.call(this, dt)); };
 }
-function adoptShot(b) {
+function adoptShot(b, e) {
   if (b.owner !== 'player') return;
-  Object.assign(b, { owner: 'enemy', mine: false, kid: undefined, shadow: true, dmg: Math.max(1, Math.round(b.dmg * G.dmgMul * SHADOW_DMG)) });
+  Object.assign(b, { owner: 'enemy', mine: false, kid: undefined, shadow: true, dmg: Math.max(1, Math.round(b.dmg * G.dmgMul * (e.soft ?? 1))) });
   if (b.kind === 'arrow') b.color = VIOLET_L;
 }
 function flushHits() {
@@ -268,7 +284,7 @@ function weaponInfo(w) {
 function shadowBrain(e, pp, T, dt) {
   const b = e.b, info = e.info, a = pp.action, keys = new Set();
   let lmb = false;
-  b.runeWait -= dt; b.dodgeT -= dt; b.strafeT -= dt;
+  b.runeWait -= dt * (e.pace ?? 1); b.dodgeT -= dt; b.strafeT -= dt;
   const dx = T.x - pp.x, dy = T.y - pp.y, d = Math.hypot(dx, dy) || 1, nx = dx / d, ny = dy / d;
   const lead = info.ranged ? 0.22 : 0.06; // aim a little ahead of where you're going
   b.mx = T.x + (T.vx || 0) * lead; b.my = T.y - 12 + (T.vy || 0) * lead;
@@ -296,7 +312,7 @@ function shadowBrain(e, pp, T, dt) {
     return { keys, lmb };
   }
   if (a || pp.state === 'dash') { press(mx, my); return { keys, lmb }; }
-  b.atkCd -= dt;
+  b.atkCd -= dt * (e.pace ?? 1);
   // your swing is coming: dash out of it (or put the shield up)
   const tA = T.action, swinging = tA && (tA.kind === 'swing' || tA.kind === 'lunge') && d < 50;
   if (swinging && b.dodgeT <= 0) {
@@ -350,13 +366,13 @@ function spawnShadow(k) {
   const a = rand(0, TAU);
   let x = k.x + Math.cos(a) * 26, y = k.y + Math.sin(a) * 16;
   if (!free(x, y, 7, false)) { x = k.x; y = k.y; }
-  const e = new Enemy('shadow', x, y);
+  const e = new Enemy('shadow', x, y), soft = softer();
   const r = ctxRun(k, () => { const it = G.items.find(i => i.id === G.equip.main); return { rare: it ? rarityOf(it.type) : 0, el: runeEl(), info: weaponInfo(weapon()), def: armorStats().def || 0 }; });
   Object.assign(e, { ownerKid: k.kid ?? 0, ownerName: (k.name || 'YOUR').toUpperCase(), title: ((k.name || 'YOUR').toUpperCase() + "'S SHADOW").replace("YOUR'S", 'YOUR'),
-    el: r.el, info: r.info, power: 1 + 0.12 * r.rare, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1,
+    el: r.el, info: r.info, soft: soft.dmg, pace: soft.pace, power: (1 + 0.12 * r.rare) * soft.dmg, phase: 1, superArmor: true, state: 'rise', t: 0, clones: [], face: k.face || 1,
     b: { mx: k.x, my: k.y, combo: 0, holdT: 0, atkCd: 0.6, runeWait: rand(1.5, 3), dodgeT: 0, strafe: 1, strafeT: 0, shadowCd: rand(4, 6) } });
-  // It's you: 2.5 times your max health (so your armor and skill tree make it tougher too), and some of your armor's damage reduction.
-  e.hp = e.maxHp = Math.round((k.maxHp || 100) * 2.5 * G.hpMul * (1 + 0.1 * r.rare));
+  // It's you: 2 to 2.3 times your max health (so your armor and skill tree make it tougher too), and some of your armor's damage reduction.
+  e.hp = e.maxHp = Math.round((k.maxHp || 100) * soft.hp * G.hpMul * (1 + 0.1 * r.rare));
   e.def = Math.min(0.3, r.def);
   G.enemies.push(e);
   const pp = bodyOf(e); pp.runeCd = { rune1: rand(0.5, 1.5), rune2: rand(1.5, 3) };
@@ -367,7 +383,7 @@ function spawnShadow(k) {
   shake(5); hitstop(0.12); sfx.shadowRise();
   e.onDeath = () => {
     const o = ownerOf(e);
-    if (o) { o.corr = 0; o.corrFlash = 0.6; }
+    if (o) { endEvent(o); o.corr = 0; o.corrFlash = 0.6; }
     banner('THE SHADOW FADES', 'gold');
     if (o) addText(o.x, o.y - 34, 'CORRUPTION CLEANSED', VIOLET_L, true);
     spark(e.x, e.y, 10, VIOLET, 30, 170, 0.9); ring(e.x, e.y, VIOLET_L, 4, 50, 0.5);
@@ -641,12 +657,13 @@ function drawShadowEnemy(ctx, e) {
 export function drawCorruptionHUD(ctx) {
   const k = G.me;
   if (!k || G.state === 'title') return;
-  const max = corrMax(), f = Math.min(1, (k.corr || 0) / max), full = f >= 1;
+  const max = corrMax(), f = Math.min(1, (k.corr || 0) / max), full = f >= 1 || !!k.corrEv;
   const blink = Math.floor(G.t * 6) % 2, x0 = 6, cy = H - 44, hy = H - 30;
   // corruption: a moon in a stone medal, and the bar
   bar(ctx, x0 + 9, cy - 4, 76, 8, f, full ? (blink ? RAMP.loose : RAMP.corr) : k.corrFlash > 0 ? [RAMP.corr[0], RAMP.corr[0], RAMP.corr[1], RAMP.corr[2]] : RAMP.corr);
-  medal(ctx, x0 + 6, cy, 7, 'moon', full && blink ? '#6a1458' : '#1e1430');
-  pixelText(ctx, full ? 'YOUR SHADOW IS LOOSE' : 'CORRUPTION', x0 + 48, cy - 11, full ? '#ff8ae0' : '#b9a0dc');
+  const ev = k.corrEv || (f >= WARN_AT && k.corrNext) || '', E = EVENTS[ev]; // (what's happening, or what's about to)
+  medal(ctx, x0 + 6, cy, 7, E ? ev : 'moon', (k.corrEv || full) && blink ? '#6a1458' : '#1e1430');
+  pixelText(ctx, E ? E.name : 'CORRUPTION', x0 + 48, cy - 11, E ? (k.corrEv || !blink ? E.color : '#ffffff') : '#b9a0dc');
   // Moon Surge: the X key, dark while it recharges
   const sx = x0 + 87, ready = !(k.surgeCd > 0) && !shadowLoose(k);
   keycap(ctx, sx, cy - 5, 11, ready || k.surgeT > 0);
@@ -709,7 +726,8 @@ const MOONSTONE = {
 // ---------------- setup
 export function initCorruption() {
   G.onShard = onShard;
-  G.shadowLoose = shadowLoose;
+  initCurses(); G.surgeBlast = surgeBlast;
+  G.shadowLoose = shadowLoose; G.shadowOut = shadowOut; G.looseMsg = looseMsg;
   SPECIAL.moonstone = MOONSTONE;
   PROMPT_Y.moonstone = 58;
   G.addCorruption = addCorruption;

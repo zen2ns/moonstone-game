@@ -41,7 +41,7 @@ const PEER_PREFIX = 'moonstone-knights-';
 const PROF = ['items', 'equip', 'materials', 'gold', 'bless', 'sacrificed', 'goldFrac', 'crystal', 'tree'];
 const FX = ['particles', 'rings', 'texts', 'slashes', 'impacts', 'fxs'];
 const STATIC_THINGS = new Set(['pillar', 'bigpillar', 'tomb', 'statue', 'candle', 'shrine', 'moonstone', 'low']);
-const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom', 'corr', 'surgeT', 'surgeCd', 'corrFlash', 'lastLit'];
+const HOST_OWNED = ['hp', 'maxHp', 'dead', 'guard', 'ready', 'windRoom', 'corr', 'corrNext', 'corrEv', 'corrEvK', 'surgeT', 'surgeCd', 'corrFlash', 'lastLit'];
 
 // ---------------- knights
 export function makeKnight(kid, name, color, local) {
@@ -506,7 +506,7 @@ export function levelInfo(fresh) {
 }
 export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
-const KNIGHT_SKIP = new Set(['p', 'dashAge', 'dodgeAt', 'castAt', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
+const KNIGHT_SKIP = new Set(['wade', 'wadeX', 'wadeY', 'wadeD', 'wadeI', 'inWater', 'p', 'dashAge', 'dodgeAt', 'castAt', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
 // full: everything; otherwise only what changed (the gear list only when it changed)
 const packKnight = (k, full) => {
   let s; if (full) { s = { ...k }; for (const f of KNIGHT_SKIP) delete s[f]; } else s = delta(k, KNIGHT_SKIP);
@@ -694,6 +694,6 @@ export function clientNetTick(dt) {
 
   if (NET.out.length) { toHost(['fx', packFx(NET.out).map(o => [o[0], o[1]])]); NET.out = []; }
 }
-const ST_SKIP = new Set(['p', 'sinceHit', 'healUp', 'dodgeHeal', 'glaive', 'lastMouse', 'noRuneWarn', 'trailT', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer', ...HOST_OWNED]);
+const ST_SKIP = new Set(['wade', 'wadeX', 'wadeY', 'wadeD', 'wadeI', 'inWater', 'p', 'sinceHit', 'healUp', 'dodgeHeal', 'glaive', 'lastMouse', 'noRuneWarn', 'trailT', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer', ...HOST_OWNED]);
 export function clientUse(t) { toHost(['use', t.tid]); }
 export { STATIC_THINGS };

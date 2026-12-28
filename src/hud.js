@@ -40,6 +40,14 @@ export function bar(ctx, x, y, w, h, f, ramp, lag = 0) {
 const PIC = {
   heart: { p: ['.aa...bb.', 'aHHa.bbbc', 'aHabbbbbc', 'abbbbbbcc', '.bbbbbcc.', '..bbbcc..', '...bcc...', '....c....'], c: { a: '#ff8a90', H: '#ffe4dc', b: '#e0405a', c: '#8f1c3c' } },
   moon: { p: ['..aab..', '.Ha....', 'aa.....', 'ab.....', 'bb....c', '.bbbbc.', '..bcc..'], c: { a: '#dcb0ff', H: '#ffffff', b: '#a85af0', c: '#5c2a9c' } },
+  // what a full corruption bar brings (curses.js)
+  shadow: { p: ['..aaa..', '.abbba.', 'abbbbba', 'aHbbHba', 'abbbbba', '.abbba.', 'a.a.a.a'], c: { a: '#b05fff', b: '#2a1244', H: '#ff8ae0' } },
+  tide: { p: ['...aa..', '..a..a.', '.a...a.', 'ab..a..', 'bb....a', 'cbbabba', '.ccbbc.'], c: { a: '#e0b8ff', b: '#a85af0', c: '#5c2a9c' } },
+  greed: { p: ['.a...a.', 'abb.bba', 'abbbbba', '.abbba.', '..aba..', '...c...', '...c...'], c: { a: '#ff9aa4', b: '#e0405a', c: '#ff4d5e' } },
+  black: { p: ['..aaa..', '.abbba.', 'abbbbba', 'abbbbba', 'abbbbba', '.abbba.', '..aaa..'], c: { a: '#ff9ae0', b: '#120818' } },
+  fall: { p: ['a....a.', '.a....a', '..a....', '...bbb.', '..bbbbc', '..bbbcc', '...bcc.'], c: { a: '#8f98d8', b: '#f0f3ff', c: '#9aa4e0' } },
+  dark: { p: ['.......', '.aaaaa.', 'a.....a', 'a.bHb.a', 'a.....a', '.aaaaa.', '.......'], c: { a: '#7f88c8', b: '#c9d0ff', H: '#ffffff' } },
+  pull: { p: ['a..a..a', '.a.a.a.', '...b...', 'aabHbaa', '...b...', '.a.a.a.', 'a..a..a'], c: { a: '#5f9ad8', b: '#8fd0ff', H: '#ffffff' } },
 };
 export function medal(ctx, cx, cy, r, pic, tint) {
   const P = PIC[pic], n = r * 2 + 1;

@@ -38,6 +38,7 @@ import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, cre
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
+import { monsterTurn, drawCursesGround, drawCursesOver, drawNight } from './curses.js';
 import { initWorkshop, usePool, updateRing, drawRing } from './workshop.js';
 import { initTree, openTree, closeTree } from './treeui.js';
 import { SHARD, have } from './materials.js';
@@ -382,7 +383,7 @@ function step(dt) {
   for (const e of G.enemies) { // each monster goes after the closest knight
     const k = nearestKnight(e.x, e.y);
     if (e.kind === 'shadow') { const pl = G.player; if (k) G.player = k; try { e.update(dt); } finally { G.player = pl; } } // (a shadow runs as its own knight: corruption.js)
-    else if (k) ctxRun(k, () => e.update(dt)); else e.update(dt);
+    else if (k) ctxRun(k, () => monsterTurn(e, k, dt)); else e.update(dt);
   }
   containEnemies(); // (monsters can't leave a room while its doors are shut: room.js)
   separate(G.knights.length ? G.knights : [p]);
@@ -499,7 +500,7 @@ function render() {
   drawSpells(ctx, 'ground');
   drawFxs(ctx, true); drawRings(ctx); // shockwave rings lie on the floor, under everyone
 
-  drawWakes(ctx);
+  drawWakes(ctx); drawCursesGround(ctx);
 
   const p = G.player;
   // shadows
@@ -536,11 +537,11 @@ function render() {
   for (const o of list) o.draw(ctx);
   for (const s of topSpells) s.draw(ctx);
   drawFxs(ctx, false);
-  drawBossOver(ctx);
+  drawBossOver(ctx); drawCursesOver(ctx);
   ctx.globalAlpha = 1;
 
   drawLighting(sx, sy, cam);
-  drawForestAir(ctx, cam, W, H);
+  drawForestAir(ctx, cam, W, H); drawNight(ctx, cam, W, H);
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawNameTags(); drawRing(ctx);
   drawTexts(ctx);

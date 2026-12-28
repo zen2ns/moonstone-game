@@ -765,7 +765,7 @@ export function enterHub(opts = {}) {
   const m = L.rooms[0]; m.seen = m.visited = true;
   if (!opts.client) {
     placeProps(L);
-    for (const k of party()) { k.dead = false; k.ready = false; Object.assign(k, { corr: 0, surgeT: 0, surgeCd: 0, lastLit: false }); if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } } // (corruption starts empty every run)
+    for (const k of party()) { k.dead = false; k.ready = false; Object.assign(k, { corr: 0, corrNext: '', corrEv: '', corrEvK: 0, surgeT: 0, surgeCd: 0, lastLit: false }); if (k.p) { k.p.gold = 0; k.p.bless = []; k.p.sacrificed = 0; } } // (corruption starts empty every run)
     G.onFreshStart?.();
     for (const k of party()) k.hp = k.maxHp;
     putPlayer(m, m.dcy * TILE + 72);
