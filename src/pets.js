@@ -148,7 +148,7 @@ G.titlePet = (ctx, x, y, t, a) => { // on the title screen, beside your knight: 
 };
 
 // ---------------- your pet, each frame (only in your own browser)
-const me = { lvl: null, cd: 0, t: 0, act: null, target: null, look: 0, idle: 0, hits: 0, dummy: 0, stuck: 0 }; // what it's thinking (stays here)
+const me = { lvl: null, cd: 0, t: 0, act: null, target: null, look: 0, idle: 0, hits: 0, dummy: 0, stuck: 0, lost: 0 }; // what it's thinking (stays here)
 let later = []; // blows on their way: { t, go }
 const ASLEEP = new Set(['sleep', 'perch', 'under', 'surface', 'hide', 'hidden', 'dormant']);
 const canHit = e => !e.dead && !e.hidden && !e.prop && e.kind !== 'spar' && e.kind !== 'crack' && !ASLEEP.has(e.state) && !(e.alpha < 0.05);
@@ -165,11 +165,14 @@ export function updatePets(dt) {
   me.cd -= dt * swift(); me.t += dt;
   for (const e of G.enemies) if (e.prop && e.wobble > 0.15 && (e.kind === 'dummy' || e.kind === 'cartdummy' || e.kind === 'target') && dist(e.x, e.y, k.x, k.y) < 200) { me.dummy = 1.5; me.dumb = e; }
   me.dummy -= dt;
+  const shut = zoneAt(k.x, k.y), out = shut?.locked && !k.dead && (!within(p, shut) || !free(p.x, p.y, 3, true)); // the doors closed between you
+  if (out) { me.act = me.target = null; me.look = 0; later = []; blink(p, k, shut); return; }
   if (me.act) { act(p, P, dt); return; }
   if (p.a === 'happy') { if (me.t < 1.3) return; set(p, 'idle'); }
 
   const far = dist(p.x, p.y, k.x, k.y);
-  if (far > 230 || (me.stuck > 1.2 && far > 60)) { poof(p); p.x = k.x - 14 * (k.face || 1); p.y = k.y + 4; if (!free(p.x, p.y, 4)) { p.x = k.x; p.y = k.y; } poof(p); me.stuck = 0; me.target = null; }
+  const sight = far < 34 || clearLine(p.x, p.y, k.x, k.y, true); me.lost = sight || far < 70 ? 0 : me.lost + dt; // (lost: walls between you)
+  if (far > 230 || me.lost > 0.7 || (me.stuck > 0.45 && !sight) || (me.stuck > 1 && far > 60)) { blink(p, k); me.target = null; }
   if ((me.look -= dt) <= 0) { me.look = 0.25; me.target = k.dead ? null : pick(p, P, k); }
   const e = me.target;
   if (e && !e.dead && !k.dead) {
@@ -186,6 +189,12 @@ export function updatePets(dt) {
   if (p.a === 'nap') { if (far > 46) { set(p, 'idle'); me.idle = 0; } else return; }
   if (d > (p.a === 'move' ? 6 : 17) && far > 13) { go(p, P, tx, ty, clamp(d * 5, 45, Math.max(P.sp, 215)), dt); me.idle = 0; }
   else { set(p, 'idle'); me.stuck = 0; if (Math.abs(k.x - p.x) > 6 && me.idle < 0.3) p.f = k.x > p.x ? 1 : -1; if (!k.moving) me.idle += dt; else me.idle = 0; if (me.idle > 9) set(p, 'nap'); }
+}
+const within = (p, m) => p.x > m.px0 + 3 && p.x < m.px1 - 3 && p.y > m.py0 + 3 && p.y < m.py1 - 2;
+function blink(p, k, m) { // straight to your side: a little behind you, else the nearest open spot you can see
+  const b = k.face > 0 ? Math.PI : 0; let at = [k.x, k.y]; poof(p);
+  search: for (const d of [14, 9, 20]) for (let i = 0; i < 8; i++) { const a = b + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * TAU / 8, x = k.x + Math.cos(a) * d, y = k.y + 3 + Math.sin(a) * d * 0.7; if (free(x, y, 4) && clearLine(k.x, k.y, x, y) && (!m || within({ x, y }, m))) { at = [x, y]; break search; } }
+  [p.x, p.y] = at; p.f = k.face || 1; set(p, 'idle'); me.stuck = me.lost = 0; me.idle = 0; poof(p);
 }
 const poof = p => quietly(() => dust(p.x, p.y, 5, '#8a83a0'));
 function go(p, P, x, y, sp, dt, from) {
