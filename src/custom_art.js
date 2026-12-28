@@ -10,6 +10,7 @@
 // 8x with Scale2x, which keeps edges sharp, turned, then read back at 1 art pixel = 1 game pixel). No blur, and it
 // can point (almost) exactly where you aim.
 
+import { picture } from './pictures.js';
 export const PICTURE_WEAPONS = {
   crimson_godslayer: { src: 'assets/crimson_godslayer.png', grip: 6 }, // grip: pixels up the handle from the pommel
   heavenpiercer: { src: 'assets/heavenpiercer.png', px: 1, py: 32, rot: 0, half: 28, string: '#585858', turns: 32 }, // (heavenpiercer.jpg: the original drawing, flipped to face forward)
@@ -24,8 +25,7 @@ export function addPictureWeapons(S) {
     // (a picture that turns freely gets a square icon: itself turned to the up-right diagonal, so it fits the item boxes)
     const icon = o.turns ? document.createElement('canvas') : pic;
     const entry = (S.weapons[key] = { img: pic, px: o.px || 0, py: o.py || 0, rot: o.rot ?? Math.PI / 4, snap: true, turns: o.turns, icon, half: o.half, string: o.string });
-    const img = new Image();
-    img.onload = () => {
+    picture(o.src, img => {
       pic.width = img.naturalWidth; pic.height = img.naturalHeight;
       const x = pic.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(img, 0, 0);
       if (o.turns) {
@@ -42,8 +42,7 @@ export function addPictureWeapons(S) {
       const g = Math.round(o.grip / Math.SQRT2);
       entry.px = best[0] + g; entry.py = best[1] - g;
       entry.ready = true;
-    };
-    img.src = o.src;
+    });
   }
 }
 

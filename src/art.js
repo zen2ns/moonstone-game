@@ -1,7 +1,8 @@
 // The painted monsters: sheets in assets/art/ (listed in art_data.js), one row per animation, 8 frames each.
-// Until a sheet has loaded (or if it's missing) the old text-grid sprite stands in for it.
+// (The game doesn't start until they have all loaded: pictures.js.)
 //   S[kind] = standing;  S[kind + '@move3'] = frame 3 of its walk.  Add 'R' for the raging version, 'G' for stone.
 //   Every name also works with W (struck: white tint) and T (winding up: orange tint) after it, made when first needed.
+import { picture } from './pictures.js';
 import { S } from './sprites.js';
 import { G } from './state.js';
 import { ART } from './art_data.js';
@@ -68,7 +69,7 @@ function register(kind, img) {
   a.ready = true;
 }
 export function buildArt() {
-  for (const kind of Object.keys(ART)) { const img = new Image(); img.onload = () => register(kind, img); img.src = `assets/art/${kind}.png`; }
+  for (const kind of Object.keys(ART)) picture(`assets/art/${kind}.png`, img => register(kind, img));
 }
 
 // ---------------- which frame to show

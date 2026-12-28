@@ -4,6 +4,7 @@
 //   paintGround() painted into the level once: worn paving, rock or soil around the foot of every obstacle, and the beds
 //                 the crypt's spikes and flame vents are set in
 //   drawLow()     the low walls, ridges and brambles themselves
+import { picture } from './pictures.js';
 import { G } from './state.js';
 import { OUT } from './sprites.js';
 import { T, tileAt } from './world.js';
@@ -96,7 +97,7 @@ function tinted(n, col, a) { // recolored by brightness, so dark outlines stay d
 // The crypt's walls: carved from the same stone as the pillars and running right into them (assets/art/walls.png: a whole
 // panel with a moon on top, one that has crumbled away on its right below it, and
 // under those the roots that grow from tree to tree in the Gloamwood; 128 x 32 each).
-const walls = new Image(); walls.src = 'assets/art/walls.png';
+let walls; picture('assets/art/walls.png', img => { walls = img; });
 const built = {}, runs = { L: null, n: 0, at: null };
 function wallAt(tx, ty) { // the stretch of wall this tile is part of: { x0, n, l, r } (l, r: what it runs into. 1 pillar, 2 something lower, 3 big pillar, 0 nothing)
   const L = G.level;

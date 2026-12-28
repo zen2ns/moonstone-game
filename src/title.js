@@ -2,11 +2,12 @@
 // Everything is drawn in layers, back to front, so clouds drift, the Moon's pieces float and the view leans a little with
 // your mouse. main.js calls drawTitle() while there's no level; the buttons are plain HTML on top (index.html, #menu).
 
+import { picture } from './pictures.js';
 import { G, TAU, clamp } from './state.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const pic = {};
-for (const n of ['moon', 'land', 'cliff', 'logo', 'cloud0', 'cloud2', 'cloud4', 'cloud5', 'cloud7']) { const im = new Image(); im.onload = () => { pic[n] = prepare[n] ? prepare[n](im) : im; }; im.src = `assets/title/${n}.png`; }
+for (const n of ['moon', 'land', 'cliff', 'logo', 'cloud0', 'cloud2', 'cloud4', 'cloud5', 'cloud7']) picture(`assets/title/${n}.png`, im => { pic[n] = prepare[n] ? prepare[n](im) : im; }, true);
 
 const readable = im => { const c = canvas(im.width, im.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); return [c, x, x.getImageData(0, 0, c.width, c.height)]; };
 const prepare = {

@@ -1,6 +1,7 @@
 // The painted dungeons and Workshop: ground and wall textures (assets/art/ground.png: 64x64 squares that repeat without
 // a seam) and props (assets/art/things.png, listed in decor_data.js). Until they have loaded, the old hand-coded
 // painting (room.js, hollows_look.js, gloam_look.js, workshop.js) stands in for them.
+import { picture } from './pictures.js';
 import { S, OUT } from './sprites.js';
 import { G, TAU } from './state.js';
 import { item, dyed } from './fx_art.js';
@@ -157,17 +158,15 @@ export function litter(x, theme, tx, ty, walls) {
 // ---------------- loading
 const PROPS = ['crate', 'urn', 'keg', 'crateC', 'urnC', 'gkeg', 'crateG', 'urnG', 'puffcap', 'eggsac', 'prism', 'dewbell', 'hushbell', 'slimelet', 'seedling', 'pylon', 'mimic', 'mimicOpen', 'chest', 'chestOpen', 'dummy'];
 export function buildDecor() {
-  const g = new Image(), p = new Image();
-  g.onload = () => {
+  picture('assets/art/ground.png', g => {
     NAMES.forEach((n, i) => { const [c, x] = canvas(64, 64); x.drawImage(g, -i * 64, 0); TEX[n] = c; if (i > 5 || n === 'cryptW') DATA[n] = x.getImageData(0, 0, 64, 64).data; });
     G.repaint?.();
-  };
-  p.onload = () => {
+  });
+  picture('assets/art/things.png', p => {
     const sheet = readable(p);
     for (const [n, [X, Y, w, h]] of Object.entries(PICS)) { const [c, x] = canvas(w, h); x.drawImage(p, -X, -Y); cutFrom(c, sheet, X, Y); c.px = true; c.foot = 0; c.tall = h; PIC[n] = c; }
     for (const n of PROPS) put(n, () => PIC[n]);
     for (const n in PIC) if (n.startsWith('mat_')) { const t = n.slice(4); S[n] = PIC[n]; for (const q of [0, 1, 2, 3]) S['drop_' + t + '#' + q] = PIC[n]; }
     resetMatIcons(); G.repaint?.();
-  };
-  g.src = 'assets/art/ground.png'; p.src = 'assets/art/things.png';
+  });
 }

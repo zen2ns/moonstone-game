@@ -3,6 +3,7 @@
 // the same fire is orange for Ember, blue for ghost-fire and violet for the Moon.
 // assets/art/items.png holds the painted small things (coins, arrows, traps, merchants...).
 // Until the pictures have loaded (or if they're missing) every function here answers false and the old shapes are drawn.
+import { picture } from './pictures.js';
 import { G, TAU } from './state.js';
 import { readable, cutFrom, pixels } from './pixels.js';
 import { crisp } from './view.js';
@@ -23,16 +24,16 @@ function unspeck(c) { // keeps only the biggest piece of a picture (the rocks we
   x.putImageData(D, 0, 0);
 }
 export function loadFxArt() {
-  const a = new Image(); a.onload = () => {
+  picture('assets/art/fx.png', a => {
     const c = canvas(a.width, a.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0);
     const d = x.getImageData(0, 0, c.width, c.height).data; grey = new Uint8Array(d.length / 2); greyW = c.width; for (let i = 0, j = 0; i < d.length; i += 4) { grey[j++] = d[i]; grey[j++] = d[i + 3]; }
     FA.on = true; FA.v++;
-  }; a.src = 'assets/art/fx.png';
-  const b = new Image(); b.onload = () => {
+  });
+  picture('assets/art/items.png', b => {
     const sheet = readable(b);
     for (const [n, [x, y, w, h]] of Object.entries(ITS)) { const c = canvas(w, h); c.getContext('2d').drawImage(b, x, y, w, h, 0, 0, w, h); if (n === 'rock' || n === 'gemrock') unspeck(c); else cutFrom(c, sheet, x, y); ITEM[n] = c; }
     FA.items = true; FA.v++; G.repaint?.(); // (the floors have some of these lying on them)
-  }; b.src = 'assets/art/items.png';
+  });
 }
 
 // ---------------- colours

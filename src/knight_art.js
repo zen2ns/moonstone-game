@@ -2,6 +2,7 @@
 // so a helmet, a chest piece and boots from different sets can be stacked on top of each other and always line up.
 // Also the painted capes, weapons, shields and accessory icons. All sheets are in assets/art/.
 // Until a sheet has loaded (or if it's missing) the old text-grid art stands in for it.
+import { picture } from './pictures.js';
 import { S, CRYSTALS, OUT } from './sprites.js';
 import { readable, cutFrom, pixels } from './pixels.js';
 import { G } from './state.js';
@@ -428,8 +429,6 @@ function buildWeapons() {
 const warm = i => { if (i >= SETS.length * 3) return; layers(SETS[(i / 3) | 0], VIEWS[i % 3], G.crystal); setTimeout(warm, 60, i + 1); }; // every set is taken apart ahead of time, bit by bit, so changing gear never makes the game wait
 export function loadKnightArt() {
   for (const n of ['knight', 'capes', 'weapons', 'trinkets']) {
-    const img = new Image();
-    img.onload = () => { KA[n] = img; if (n === 'weapons') buildWeapons(); KA.v++; if (n === 'knight') warm(0); };
-    img.src = `assets/art/${n}.png`;
+    picture(`assets/art/${n}.png`, img => { KA[n] = img; if (n === 'weapons') buildWeapons(); KA.v++; if (n === 'knight') warm(0); });
   }
 }

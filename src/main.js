@@ -45,6 +45,7 @@ import { free, zoneAt, updateArena } from './world.js';
 import { nearX } from './hit.js';
 import { VIEW } from './view.js';
 import { drawTitle, TITLE } from './title.js';
+import { picturesReady, picturesLeft } from './pictures.js';
 import { SET, initSettings, toggleSettings, zoomSteps } from './settings.js';
 
 // You see about 480 x 270 game pixels, drawn at the real size they have on screen (SS dots per game pixel). Both are set
@@ -212,8 +213,11 @@ function begin() {
   menu.classList.add('go', 'cut'); G.state = 'play';
   setTimeout(() => menu.classList.remove('show'), 60);
 }
+// Nobody gets in before every picture is there (pictures.js).
+async function pictures() { if (!picturesLeft()) return; say('LOADING...'); await picturesReady(); say(''); }
 press($('m-host'), async () => {
   if (leaving) return; leaving = true;
+  await pictures();
   menu.classList.add('go');
   await Promise.all([new Promise(r => setTimeout(r, 500)), Promise.race([resuming, new Promise(r => setTimeout(r, 6000))])]); // (still logging you back in? wait for your gear)
   begin();
@@ -223,10 +227,11 @@ press($('m-host'), async () => {
   freshStart(); setDifficulty();
   startRoom();
 });
-const doJoin = () => {
+const doJoin = async () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { say('The code has 4 letters.', true); return; }
-  initAudio();
+  if (leaving) return; leaving = true;
+  initAudio(); await pictures(); leaving = false;
   joinGame(code, myName(), savedCrystal(), () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
 };
 press($('m-join'), doJoin);
@@ -252,7 +257,7 @@ press($('m-in'), () => doAccount(false));
 press($('m-new'), () => doAccount(true));
 $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
 press($('m-out'), async () => { await logOut(); initInventory(); starterMaterials(); G.crystal = randomCrystal(); showAccount(); go('main'); });
-const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } TITLE.ready = true; });
+const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; });
 
 function onKey(code, repeat) {
   if (repeat) return;
