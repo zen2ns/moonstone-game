@@ -218,7 +218,7 @@ const TEMPLATES = {
     for (const [x, y] of [[m.tx0 + 1, m.ty0 + 1], [m.tx1 - 1, m.ty0 + 1], [m.tx0 + 1, m.ty1 - 1], [m.tx1 - 1, m.ty1 - 1]]) a.candle(x, y);
     a.puddle(m.px0 + m.pw * 0.3, m.py0 + m.ph * 0.6, 40, 16); a.puddle(m.px0 + m.pw * 0.7, m.py0 + m.ph * 0.35, 34, 14);
   } },
-  hub: { type: 'hub', size: [74, 74, 62, 62], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
+  hub: { type: 'hub', size: [74, 74, 74, 62], build(m, a) { buildWorkshop(m, a, G.level); } }, // the Workshop (workshop.js)
 };
 Object.assign(TEMPLATES, HOLLOWS_TEMPLATES, GLOAM_TEMPLATES); // the other dungeons' own rooms, marked with dg: (hollows_rooms.js, gloam_rooms.js)
 const tplOf = n => TEMPLATES[n] || SPECIAL_TEMPLATES[n]; // special rooms live in specials.js

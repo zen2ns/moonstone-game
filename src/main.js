@@ -98,7 +98,7 @@ G.onFreshStart = freshStart;
 G.itemIcon = itemIcon; // (gear lying on the ground)
 // The whole party is down: back to the Workshop for a fresh start.
 G.onKnightDied = () => {
-  if (isClient() || G.level?.hub || !G.knights.every(k => k.dead) || G.wiping) return; // (falling in the Workshop is harmless)
+  if (isClient() || G.level?.hub || !G.knights.every(k => k.dead) || G.wiping || G.escaping) return; // (falling in the Workshop is harmless)
   G.wiping = true;
   broadcast(['wipe']); showWipe();
   setTimeout(() => {
@@ -106,6 +106,14 @@ G.onKnightDied = () => {
     G.fadeDir = 1; broadcast(['fade']);
     G.onFade = () => { enterHub(); sendLevel(true); $('dead').classList.remove('show'); };
   }, 3500);
+};
+// ESCAPE RUN in the settings (the host's only): everybody back to the Workshop, just like taking the portal home.
+G.canEscape = () => G.state === 'play' && !isClient() && !!G.level && !G.level.hub && G.fadeDir === 0 && !G.wiping;
+G.escapeRun = () => {
+  if (!G.canEscape()) return;
+  G.escaping = true; G.readyPortal = null; for (const k of G.knights) k.ready = false;
+  sfx.portal(); G.fadeDir = 1; broadcast(['fade']);
+  G.onFade = () => { G.escaping = false; enterHub(); sendLevel(true); };
 };
 const showWipe = () => setTimeout(() => $('dead').classList.add('show'), 700);
 G.onWin = html => setTimeout(() => { $('win-title').textContent = dungeon().cleared; $('win-sub').textContent = dungeon().fallen; $('win-stats').innerHTML = html; $('win').classList.add('show'); }, 2200);

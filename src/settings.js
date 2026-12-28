@@ -22,12 +22,13 @@ function show() {
   for (const k of ['master', 'music', 'sound']) { const v = k === 'master' && isMuted() ? 0 : SET[k]; $('s-' + k).value = v; $('s-' + k + '-n').textContent = v; }
   const flip = (id, on) => { $(id).textContent = on ? 'ON' : 'OFF'; $(id).classList.toggle('on', on); };
   flip('s-shake', SET.shake); flip('s-numbers', SET.numbers); flip('s-full', !!document.fullscreenElement); flip('s-dev', DEV.on);
+  $('s-escape').style.display = G.canEscape?.() ? '' : 'none'; // (only in a dungeon, and only for the host)
   $('s-leave').style.display = G.state === 'title' ? 'none' : '';
 }
 export function toggleSettings(force) {
   const was = !!G.setOpen; G.setOpen = force ?? !was; if (G.setOpen === was) return;
   uiSfx(G.setOpen ? 'open' : 'close'); input.lmb = input.rmb = false; input.keys.clear();
-  $('settings').classList.toggle('show', G.setOpen); $('s-keys').classList.remove('show'); $('s-leave').textContent = 'LEAVE GAME';
+  $('settings').classList.toggle('show', G.setOpen); $('s-keys').classList.remove('show'); $('s-leave').textContent = 'LEAVE GAME'; $('s-escape').textContent = 'ESCAPE RUN';
   if (G.setOpen) show(); else document.activeElement?.blur?.();
 }
 
@@ -47,5 +48,6 @@ export function initSettings(resize) {
   });
   document.addEventListener('fullscreenchange', show);
   $('s-controls').addEventListener('click', () => $('s-keys').classList.toggle('show'));
+  $('s-escape').addEventListener('click', e => { if (e.target.textContent !== 'SURE?') { e.target.textContent = 'SURE?'; return; } toggleSettings(false); G.escapeRun(); });
   $('s-leave').addEventListener('click', e => { if (e.target.textContent !== 'SURE?') { e.target.textContent = 'SURE?'; return; } saveNow(); location.reload(); });
 }
