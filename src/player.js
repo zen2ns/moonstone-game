@@ -881,6 +881,7 @@ export class Player {
     if (pair) o.flip = o.cut ? o.cut < 0 : Math.cos(o.ang) < 0; // a pair of blades: the edge faces down in both hands, and leads the way in a slash
     if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
     const a = this.action; o.carried = this.atRest && !o.near && !(a && (a.kind === 'charge' || a.kind === 'load')) && (w.base !== 'bow' || !!o.rest); // just carrying it
+    if (w.base === 'glaive') o.guard = true; // a disc is always in front of you (unless you face away: see draw)
     return o;
   }
   // Holding the button down: the weapon swings back and is held there, low enough to keep the face clear.
@@ -1245,7 +1246,7 @@ export class Player {
         const glove = w.base === 'gauntlets', drawn = !glove && w.base !== 'spear' && w.base !== 'bow' && a && a.kind === 'charge'; // (drawn back, ready to swing: the same)
         const parts = [{ behind: behind || !!pose.split || ((pose.carried || drawn) && !pose.guard), draw: () => this.drawWeapon(ctx, w, pose, hand) }];
         if (!pose.whirl && this.armsOf(w, pose, hand).some(q => q.under)) parts.unshift({ behind: true, draw: () => this.drawHold(ctx, w, pose, hand, true) });
-        if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front), draw: () => this.drawHold(ctx, w, pose, hand) });
+        if (!pose.whirl) parts.push({ behind: behind || (pose.carried && !front && !pose.guard), draw: () => this.drawHold(ctx, w, pose, hand) });
         if (w.base === 'bow' && front) { // facing the camera: the bow is nearer than your body and arms, with your hands closed around it
           const bow = parts[parts.length - 2], hold = parts[parts.length - 1]; bow.behind = hold.behind = false; parts.splice(parts.indexOf(bow), 1); parts.push(bow, { behind: false, draw: () => { for (const q of this.armsOf(w, pose, hand)) this.drawHand(ctx, q.hx, q.hy); } });
         }
