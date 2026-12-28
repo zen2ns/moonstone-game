@@ -7,7 +7,7 @@
 // N toggles the music (sfx.js toggleMusic), M mutes everything.
 
 import { G } from './state.js';
-import { audio, footstep, readyWeapon } from './sfx.js';
+import { audio, footstep, splashStep, readyWeapon } from './sfx.js';
 import { weapon } from './weapons.js';
 
 // ---------------- loading. The mp3s are kept as they are (small); only the last few played stay decoded (big).
@@ -98,7 +98,7 @@ export function audioTick(dt) {
   const p = G.me || G.player;
   if (G.state === 'play' && p && !p.dead && px !== null && !(p.dashT > 0) && !G.paused) {
     const d = Math.hypot(p.x - px, p.y - py);
-    if (d > 0.05 && d < 20) { stepD += d; if (stepD > 17) { stepD = 0; footstep(G.depth ? 0.5 : 0.4); } } else stepD = Math.min(stepD, 12);
+    if (d > 0.05 && d < 20) { stepD += d; if (stepD > 17) { stepD = 0; G.deepAt?.(p.x, p.y) ? splashStep(0.45) : footstep(G.depth ? 0.5 : 0.4); } } else stepD = Math.min(stepD, 12);
   }
   if (p) { px = p.x; py = p.y; }
 }

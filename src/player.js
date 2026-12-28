@@ -1223,7 +1223,12 @@ export class Player {
     this.kScale = !shrink ? 1 : even ? KD / D : KS; this.wScale = !shrink ? 1 : even ? WD / KD : WS;
     const layer = shrink ? layerFor(a && a.kind === 'whirl' ? a.w.alt.radius + 26 : 72, even) : null;
     const begin = () => { if (!layer) return; const { g, n } = layer; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, n, n); g.imageSmoothingEnabled = false; g.cell = even ? 1 : 2; g.setTransform(dots, 0, 0, dots, n / 2 - x * dots, n / 2 - y * dots); ctx = g; };
-    const end = () => { if (!layer) return; ctx = out; if (even) { const s = layer.n / D; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); return; } const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
+    // standing in deep water (room.js wading): you sink a little, and what's under the surface shows faintly through it
+    const wade = this.state === 'dash' ? 0 : this.wade || 0, sink = Math.round(2 * wade), WET = 5;
+    const drown = () => { const { g } = layer, k = this.kScale; g.save(); g.setTransform(dots, 0, 0, dots, layer.n / 2 - x * dots, layer.n / 2 - y * dots); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
+      for (const [up, a] of [[WET, 0.45], [WET - 2, 0.45]]) { g.globalAlpha = a * wade; g.fillRect(x - 80, y - up / k, 160, 80); } g.restore(); };
+    const end = body => { if (!layer) return; if (body && wade) drown(); ctx = out; if (sink) { ctx.save(); ctx.translate(0, sink); try { put(); } finally { ctx.restore(); } } else put(); };
+    const put = () => { if (even) { const s = layer.n / D; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, x - s / 2, y - s / 2, s, s); return; } const s = layer.n / DOTS * KS; const N = layer.n, h = N / 2; ctx.imageSmoothingEnabled = false; ctx.drawImage(layer.c, h + 0.5, 0.5, h - 2, N - 2, x, y - s / 2, s / 2 - 0.5, s - 0.5); ctx.drawImage(layer.c, 1.5, 0.5, h - 2, N - 2, x - s / 2 + 0.5, y - s / 2, s / 2 - 0.5, s - 0.5); };
 
     // Aiming up (away from the camera)? Show his back. Aiming down? Show his front.
     const faceAng = this.lookAng;
@@ -1295,7 +1300,11 @@ export class Player {
     this.drawBody(ctx, sp, { white, bob, dashing, back, front, walking: this.moving && !dashing && !a2 });
     if (full && !white) { const over = this.overHead; ctx.globalAlpha = 0.1 + 0.1 * Math.sin((G.t - this.fullT) * 14);     this.drawBody(ctx, sp, { white: true, bob, back, front }); ctx.globalAlpha = 1; this.overHead = over; }
     ctx.restore();
-    end();
+    end(true);
+    if (wade > 0.5) { // the waterline around your legs
+      const c = G.waterCol(), Y = y + sink - WET, r = 6 + (Math.sin(G.t * 3) > 0 ? 1 : 0), al = ctx.globalAlpha; ctx.globalAlpha = al * 0.7; ctx.fillStyle = c.foam;
+      for (let i = -r; i <= r; i++) { const h = Math.round(Math.sqrt(1 - (i / (r + 0.5)) ** 2) * 2); if ((i + Math.floor(G.t * 4)) % 5) ctx.fillRect(x + i, Y + h, 1, 1); } ctx.globalAlpha = al;
+    }
     // element upgrades on armor show where that piece is: head, body, feet
     for (const [slot, oy, spr] of [['helmet', 20, 5], ['chest', 9, 4], ['boots', 2, 4]]) {
       const lv = this.armorElementLevels(slot);

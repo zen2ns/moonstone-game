@@ -20,7 +20,7 @@ import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
 import { dungeonPreview } from './room.js';
 import { containEnemies } from './room.js';
-import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, roomNetSetup, drawStragglers, setDifficulty } from './room.js';
+import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, drawWakes, roomNetSetup, drawStragglers, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
 import { runeIcon } from './skills.js';
 import { itemOf } from './state.js';
@@ -499,9 +499,11 @@ function render() {
   drawSpells(ctx, 'ground');
   drawFxs(ctx, true); drawRings(ctx); // shockwave rings lie on the floor, under everyone
 
+  drawWakes(ctx);
+
   const p = G.player;
   // shadows
-  for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && vis(k.x, k.y)) shadow(k.x, k.y, 9);
+  for (const k of G.knights.length ? G.knights : [p]) if (!k.dead && vis(k.x, k.y)) shadow(k.x, k.y, 9, 0.35 * (1 - 0.8 * (k.wade || 0)));
   for (const e of G.enemies) if (vis(e.x, e.y) && e.kind !== 'crack' && e.kind !== 'spar') monsterShadow(e);
   for (const b of G.projectiles) shadow(b.x, b.y, 2, 0.25);
   for (const d of G.drops) shadow(d.x, d.y, 2, 0.25);

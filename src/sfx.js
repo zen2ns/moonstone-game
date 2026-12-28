@@ -250,6 +250,11 @@ export const readyWeapon = key => { if (ok()) prepareWeapon(ac, key); };
 // Menu sounds only you should hear (not sent to the rest of the party).
 export const uiSfx = (n, ...a) => (sfx[n].raw || sfx[n])(...a);
 
+// A foot going into water (local only, like footsteps). v: 1 stepping in, less for each step after.
+export function splashStep(v = 1) {
+  if (!ok()) return; const o = out(v * 0.8, 0.12);
+  noise(o, 0.16, 0.2, { f: vary(700, 0.15), f2: 1700, q: 0.9, a: 0.02 }); noise(o, 0.12, 0.07, { type: 'highpass', f: 3200, delay: 0.05 }); tone(o, 'sine', vary(300, 0.15), 560, 0.07, 0.05, { delay: 0.06 });
+}
 // Footsteps: local only (every knight hears just their own), called from music.js.
 let stepAlt = 0;
 export function footstep(v = 1) {

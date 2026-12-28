@@ -19,7 +19,7 @@ import { S, OUT, CRYSTALS } from './sprites.js';
 import { Enemy, spawnDrop, ENEMY_DEFS } from './enemies.js';
 import { treeStats } from './moontree.js';
 import { spark, ring, banner, addText, dust, pixelText } from './fx.js';
-import { sfx } from './sfx.js';
+import { sfx, splashStep } from './sfx.js';
 import { devChestLoot, BASE_MATS, matKey, rollQuality, SHARD } from './materials.js';
 import { groundGap, nearX } from './hit.js';
 import { TILE, T, tileAt, zoneAt, updateArena, free, reachable } from './world.js';
@@ -663,6 +663,8 @@ function paintLevel(L, r) {
   }
   // deep water: darker, with a rim of foam (deep.round: smooth banks, for streams that wind; otherwise by the tile)
   const joined = !th.deep?.round ? [] : L.deep.flatMap((p, i) => { const q = L.deep[i + 1]; return q && q.room === p.room && Math.hypot(q.x - p.x, q.y - p.y) < 60 ? [0, 0.25, 0.5, 0.75].map(k => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k, rx: p.rx, ry: p.ry })) : [p]; });
+  // (L.inDeep: is this spot in the water as it's painted? What slows you is exactly what you see)
+  if (th.deep?.round) L.inDeep = (X, Y) => joined.some(p => ((X - p.x) / (p.rx + 5)) ** 2 + ((Y - p.y) / (p.ry + 4)) ** 2 < 1);
   if (th.deep?.round) for (const [grow, pass] of [[3, 'dark'], [1.5, 'rim'], [0, 'a']]) for (const p of joined) {
     const rx = p.rx + 5 + grow, ry = p.ry + 4 + grow;
     for (let Y = Math.floor(p.y - ry); Y <= p.y + ry; Y++) for (let X = Math.floor(p.x - rx); X <= p.x + rx; X++) {
@@ -673,6 +675,7 @@ function paintLevel(L, r) {
   else if (tx_ && L.deepT.some(v => v)) { // sunken pools: worn, rounded banks with a wet stone lip, dark in the middle, light playing on the water
     const dp = th.deep || { a: '#14283a', b: '#1a3448', dark: '#0e1c2a', rim: '#4f86a8', foam: '#9fd0ea' }, C = L.cols, D = (a, b) => (a >= 0 && b >= 0 && a < C && L.deepT[b * C + a] ? 1 : 0);
     const depth = (X, Y) => { const u = (X - 7.5) / 16, v = (Y - 7.5) / 16, a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b; return (D(a, b) * (1 - f) + D(a + 1, b) * f) * (1 - g) + (D(a, b + 1) * (1 - f) + D(a + 1, b + 1) * f) * g + Math.sin(X * 0.31 + Math.sin(Y * 0.23) * 1.7) * 0.035 + Math.sin(Y * 0.47 + X * 0.11) * 0.03; };
+    L.inDeep = (X, Y) => depth(X, Y) > 0.52;
     for (let ty = 0; ty < L.rows; ty++) for (let tx = 0; tx < C; tx++) {
       let any = 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) any |= D(tx + a, ty + b); if (!any || tileAt(tx, ty) === T.WALL) continue;
       for (let Y = ty * 16; Y < ty * 16 + 16; Y++) for (let X = tx * 16; X < tx * 16 + 16; X++) {
@@ -1067,7 +1070,7 @@ export function updateRoom(dt) {
 }
 
 // Is (x, y) in deep water? (slows walking: knights and monsters that don't fly)
-G.deepAt = (x, y) => { const L = G.level; return !!L?.deepT?.[Math.floor(y / TILE) * L.cols + Math.floor(x / TILE)]; };
+G.deepAt = (x, y) => { const L = G.level; if (L?.inDeep) return L.inDeep(x, y) && tileAt(Math.floor(x / TILE), Math.floor(y / TILE)) !== T.WALL; return !!L?.deepT?.[Math.floor(y / TILE) * L.cols + Math.floor(x / TILE)]; };
 
 // Dart statues, darts in flight, and the falling rocks of a cave-in. These hurt monsters as well as knights.
 function updateHazards(dt, occupied, knights) {
@@ -1112,10 +1115,43 @@ function updateHazards(dt, occupied, knights) {
   L.falls = L.falls.filter(f => f.t < f.fall + 0.4);
 }
 
+// Knights wading in deep water (it slows you): they sink in a little (player.js draws that from k.wade, 0 to 1), kick up
+// a splash going in and a small one every step. Every browser does this for all the knights it sees, so nothing is sent.
+const waterCol = () => G.level?.theme?.deep || { rim: '#4f86a8', foam: '#9fd0ea' };
+function splash(x, y, n, up) { // drops flying out of the water, and a ripple
+  const c = waterCol();
+  for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(12, 34); G.particles.push({ x: x + Math.cos(a) * 5, y: y + Math.sin(a) * 2, z: 1, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.4, vz: rand(up * 0.5, up), grav: 230, life: 0.45, max: 0.45, color: i % 3 ? c.foam : c.rim, size: 1, _s: 1 }); }
+  if (G.wakes.length < 40) G.wakes.push({ x, y, t: 0, r: n > 6 ? 15 : 10 });
+}
+G.wakes = []; G.waterCol = waterCol;
+function wading(dt) {
+  for (const w of G.wakes) w.t += dt; G.wakes = G.wakes.filter(w => w.t < 0.8);
+  for (const k of G.knights?.length ? G.knights : [G.player]) {
+    const inIt = !k.dead && !!G.deepAt(k.x, k.y), was = k.inWater, d = k.wadeX === undefined ? 0 : Math.hypot(k.x - k.wadeX, k.y - k.wadeY); k.wadeX = k.x; k.wadeY = k.y; k.inWater = inIt;
+    k.wade = clamp((k.wade || 0) + (inIt ? dt : -dt) * 9, 0, 1);
+    if (d > 60) { k.wadeD = 0; continue; } // (teleported, or a new floor)
+    if (inIt && !was) { splash(k.x, k.y - 1, 10, 75); k.wadeD = 0; if (k === G.me) splashStep(1); }
+    else if (!inIt && was) splash(k.x, k.y - 1, 4, 45);
+    else if (inIt) {
+      k.wadeD = (k.wadeD || 0) + d; if (k.wadeD > 13) { k.wadeD = 0; splash(k.x, k.y - 1, 4, 50); }
+      else if (d < 0.05 && (k.wadeI = (k.wadeI || 0) + dt) > 1.3) { k.wadeI = 0; splash(k.x, k.y - 1, 0, 0); } // (standing still: a slow ripple)
+    }
+  }
+}
+export function drawWakes(ctx) { // rings of dots spreading on the water, only where there is water
+  const c = waterCol();
+  for (const w of G.wakes) {
+    const k = w.t / 0.8, r = 5 + (w.r - 5) * (1 - (1 - k) ** 2), n = Math.ceil(r * 5); ctx.fillStyle = k < 0.4 ? c.foam : c.rim; ctx.globalAlpha = 0.6 * (1 - k);
+    let px, py; for (let i = 0; i < n; i++) { const X = Math.round(w.x + Math.cos(i / n * TAU) * r), Y = Math.round(w.y + Math.sin(i / n * TAU) * r * 0.45); if ((X !== px || Y !== py) && G.deepAt(X, Y)) ctx.fillRect(X, Y, 1, 1); px = X; py = Y; }
+  }
+  ctx.globalAlpha = 1;
+}
+
 // Splashing through puddles and drips: just around you.
 export function splashes(dt) {
   const L = G.level, p = G.player;
   if (!L) return;
+  wading(dt);
   if (p.moving && L.wet[Math.floor(p.y / TILE) * L.cols + Math.floor(p.x / TILE)] && Math.random() < 0.3)
     G.particles.push({ x: p.x + rand(-4, 4), y: p.y, z: 0, vx: rand(-20, 20), vy: rand(-8, 8), vz: rand(20, 45), grav: 200, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? '#4f86a8' : '#9fd0ea', size: 1, _s: 1 });
   if (Math.random() < dt * 1.5 && L.puddles.length) { // drips
@@ -1519,8 +1555,8 @@ function drawThing(ctx, t) {
       if (FA.on && FA.items && item('portalstone')) { // a ring of moon-marked stone; the way opens inside it
         if (t.to === 'dungeon' && t.dest) pixelText(ctx, dg.name, x, y - 80, dg.color);
         itemRise(ctx, 'portalstone', x, y + 2, k); if (k < 1) return;
-        if (!idle) { ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 34, 15.5, 24, 0, 0, TAU); ctx.clip(); fxLoop(ctx, 'portal', { dark: dg.ring[0], mid: dg.ring[1], light: dg.ring[2] }, x, y - 34, { s: 0.5, fps: 12 }); ctx.restore();
-          if (Math.random() < 0.25) G.particles.push({ x: x + rand(-12, 12), y: y + 2, z: rand(6, 50), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: dg.ring[2], size: 1 }); }
+        ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 34, 15.5, 24, 0, 0, TAU); ctx.clip(); fxLoop(ctx, 'portal', { dark: dg.ring[0], mid: dg.ring[1], light: dg.ring[2] }, x, y - 34, { s: 0.5, fps: 12 }); ctx.restore();
+          if (Math.random() < 0.25) G.particles.push({ x: x + rand(-12, 12), y: y + 2, z: rand(6, 50), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: dg.ring[2], size: 1 });
         break;
       }
       if (t.to === 'dungeon' && t.dest) pixelText(ctx, dg.name, x, y - 54, dg.color);
@@ -1529,15 +1565,15 @@ function drawThing(ctx, t) {
         ctx.beginPath(); ctx.ellipse(x, y - 14, (12 - i * 3) * k, (18 - i * 4) * k, 0, 0, TAU); ctx.stroke();
       }
       ctx.fillStyle = 'rgba(20,6,40,0.8)'; ctx.beginPath(); ctx.ellipse(x, y - 14, 9 * k, 14 * k, 0, 0, TAU); ctx.fill();
-      for (let i = 0; i < 6; i++) { const a = G.t * 3 + i * TAU / 6; ctx.fillStyle = idle ? '#6b6480' : i % 2 ? '#b77bff' : '#7fe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 8 * k), Math.round(y - 14 + Math.sin(a) * 12 * k), 1, 2); }
-      if (!idle && Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
+      for (let i = 0; i < 6; i++) { const a = G.t * 3 + i * TAU / 6; ctx.fillStyle = i % 2 ? '#b77bff' : '#7fe8ff'; ctx.fillRect(Math.round(x + Math.cos(a) * 8 * k), Math.round(y - 14 + Math.sin(a) * 12 * k), 1, 2); }
+      if (Math.random() < 0.4) G.particles.push({ x: x + rand(-10, 10), y, z: rand(0, 26), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: '#d6b4ff', size: 1 });
       break;
     }
     default: if (SPECIAL[t.kind]) SPECIAL[t.kind].draw(ctx, t);
   }
 }
 
-const NO_DUNGEON = { ring: ['#2a2636', '#4a4560', '#6b6480'], color: '#857d97', name: '' }; // (the Workshop portal before the host picks)
+const NO_DUNGEON = { ring: ['#2c2c74', '#8e92f2', '#f2f4ff'], color: '#857d97', name: '' }; // (the Workshop portal before the host picks: plain moonlight)
 // Light sources in the level (for main.js lighting).
 export function levelLights(cam, flick) {
   const L = G.level, out = [];
