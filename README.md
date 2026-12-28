@@ -22,7 +22,7 @@ The Moonstone itself gets bigger at each stage. In co-op, the Workshop is always
 **Play:** https://zen2ns.github.io/moonstone-game/
 
 ## Multiplayer (up to 4 knights)
-The game opens on a **main menu**: type your name (it floats over your knight), then:
+The game opens on a **main menu**: your knight, in the gear you really wear, on a cliff under the broken moon. (Change your name at the Workshop's mirror shrine.)
 - **Host Game:** starts a lobby and shows a **4-letter code** at the top of the screen. Send it to your friends.
 - **Join:** type a friend's code and press Join.
 
@@ -40,7 +40,7 @@ On networks that block direct connections (like many school networks), the game 
 - **Health bars** for the whole party run along the bottom of the screen: each knight's portrait, name, health and two equipped runes (with cooldowns).
 
 ## Dev mode
-The small **DEV** button in the bottom-right corner of the title screen turns on infinite materials (999 of everything, always topped up). It stays on until you click it again. Your real materials are set aside while it's on, and those are what your account saves, so turning it off gives you back exactly what you had. Anything you forge or upgrade in dev mode you keep.
+**DEV MODE** in the settings turns on infinite materials (999 of everything, always topped up). It stays on until you turn it off. Your real materials are set aside while it's on, and those are what your account saves, so turning it off gives you back exactly what you had. Anything you forge or upgrade in dev mode you keep.
 
 ## Accounts
 On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold, pacts and corruption reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
