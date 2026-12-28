@@ -4,6 +4,7 @@
 import { G, input } from './state.js';
 import { uiSfx, setVolumes, isMuted, toggleMute } from './sfx.js';
 import { saveNow } from './account.js';
+import { DEV, setDev } from './materials.js';
 
 const KEY = 'moonstone-settings', $ = id => document.getElementById(id);
 export const SET = { zoom: 1, master: 100, music: 50, sound: 50, shake: true, numbers: true }; // (zoom: 1 = whatever fits the window best)
@@ -20,7 +21,7 @@ function show() {
   const z = $('s-zoom'); z.min = steps.lo; z.max = steps.hi; z.value = steps.n; $('s-zoom-n').textContent = Math.round(steps.n / steps.base * 100) + '%';
   for (const k of ['master', 'music', 'sound']) { const v = k === 'master' && isMuted() ? 0 : SET[k]; $('s-' + k).value = v; $('s-' + k + '-n').textContent = v; }
   const flip = (id, on) => { $(id).textContent = on ? 'ON' : 'OFF'; $(id).classList.toggle('on', on); };
-  flip('s-shake', SET.shake); flip('s-numbers', SET.numbers); flip('s-full', !!document.fullscreenElement);
+  flip('s-shake', SET.shake); flip('s-numbers', SET.numbers); flip('s-full', !!document.fullscreenElement); flip('s-dev', DEV.on);
   $('s-leave').style.display = G.state === 'title' ? 'none' : '';
 }
 export function toggleSettings(force) {
@@ -40,6 +41,7 @@ export function initSettings(resize) {
   });
   for (const k of ['master', 'sound']) $('s-' + k).addEventListener('change', () => uiSfx('click')); // (hear how loud it is now)
   for (const k of ['shake', 'numbers']) $('s-' + k).addEventListener('click', () => { SET[k] = !SET[k]; save(); show(); });
+  $('s-dev').addEventListener('click', () => { setDev(!DEV.on); show(); }); // (infinite materials; your real ones are kept safe)
   $('s-full').addEventListener('click', async () => {
     try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); await navigator.keyboard?.lock?.(['Escape']); } } catch { /* the browser said no */ } // (lock: Escape still opens this menu; hold it to leave full screen)
   });

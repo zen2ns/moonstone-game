@@ -369,7 +369,7 @@ export function paintedCape(ctx, part, a, { back, front, bob, walking, dashing, 
   if (part !== (!back ? 'behind' : cloth || c.kind === 'pack' || c.kind === 'potion' || c.kind === 'shell' ? 'over' : 'top')) return true;
   const img = white ? c.white : tint ? fillTint(c, tint) : c.plain, t = G.t, X = -32, Y = -51 + bob;
   if (cloth) { // it hangs from the shoulders: every row lower down swings a bit more, and streams back when you run
-    const top = 33, amp = walking ? 1.6 : 0.8, sp = walking ? 10 : 2.6, pull = !back && !front ? (dashing ? 0.95 : walking ? 0.4 : 0.05) : 0;
+    const top = 33, wind = G.state === 'title' ? 1 : 0, amp = wind ? 2.2 : walking ? 1.6 : 0.8, sp = wind ? 3.2 : walking ? 10 : 2.6, pull = wind ? 0.3 : !back && !front ? (dashing ? 0.95 : walking ? 0.4 : 0.05) : 0;
     if (front) { const c2 = cape(a, 'back'), short = (c2.short ||= { plain: hemmed(c2.plain, top) }), im = white ? (short.white ||= fill(short.plain, '#ffffff')) : tint ? fillTint(short, tint) : (short.dim ||= dimmed(short.plain)); for (let r = 0; r < CH - 2; r++) ctx.drawImage(im, 0, r, CW, 1, X + (r > top ? Math.round(Math.sin(t * sp - r * 0.35) * amp * (r - top) / 18) : 0), Y + r, CW, 1); } // its inside, behind you
     ctx.drawImage(img, 0, 0, CW, top, X, Y, CW, top);
     for (let r = top; r < CH; r++) { const k = (r - top) / 18, dx = Math.round(Math.sin(t * sp - r * 0.35) * amp * k - (r - top) * pull - (back || front ? 0 : 3 * Math.max(0, 1 - k))), dy = dashing && !back && !front ? -Math.round((r - top) * 0.45) : 0; ctx.drawImage(img, 0, r, CW, 1, X + dx, Y + r + dy, CW, 1); }

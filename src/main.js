@@ -15,7 +15,7 @@ import './gloam.js';
 import { drawBossGround, drawBossOver, ultOn, PHASES } from './bossphases.js';
 import { Player } from './player.js';
 import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } from './enemies.js';
-import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, DEV, devTick, setDev } from './materials.js';
+import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, devTick } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
 import { dungeonPreview } from './room.js';
@@ -44,6 +44,7 @@ import { SHARD, have } from './materials.js';
 import { free, zoneAt, updateArena } from './world.js';
 import { nearX } from './hit.js';
 import { VIEW } from './view.js';
+import { drawTitle, TITLE } from './title.js';
 import { SET, initSettings, toggleSettings, zoomSteps } from './settings.js';
 
 // You see about 480 x 270 game pixels, drawn at the real size they have on screen (SS dots per game pixel). Both are set
@@ -175,25 +176,48 @@ addEventListener('mouseup', e => {
   if (e.button === 2) input.rmb = false;
 });
 
-// ---------------- main menu: name, color, host or join
-const menu = $('menu');
-$('m-name').value = localStorage.getItem('moonstone-name') || '';
-const myName = () => ($('m-name').value.trim() || 'KNIGHT').toUpperCase().slice(0, 10);
-NET.onStatus = s => { $('m-status').textContent = s; };
-function begin() {
-  if (!loggedIn()) localStorage.setItem('moonstone-name', $('m-name').value.trim());
-  menu.classList.remove('show');
-  G.state = 'play';
+// ---------------- the title screen's buttons (the scene behind them is title.js). One list of buttons shows at a time.
+const menu = $('menu'), views = [...menu.querySelectorAll('.mv')];
+let view = 'main', leaving = false;
+const press = (el, fn) => { // a click, or Enter while it's picked with the keyboard
+  el.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0) fn(); });
+  el.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; initAudio(); uiSfx('click'); fn(); } });
+};
+const say = (s, bad) => { $('m-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
+function go(v) {
+  view = v === 'login' && loggedIn() ? 'me' : v; say('');
+  for (const el of views) el.classList.toggle('on', el.dataset.v === view);
+  document.activeElement?.blur?.(); const box = menu.querySelector('.mv.on input'); if (box) setTimeout(() => box.focus()); // (ready to type)
 }
-// DEV button (bottom-right of the title screen): infinite materials on/off
-const devBtn = $('m-dev');
-const showDev = () => { devBtn.classList.toggle('on', DEV.on); devBtn.textContent = DEV.on ? 'DEV: ON' : 'DEV'; devBtn.title = DEV.on ? 'Dev mode is on: infinite materials. Click to turn it off.' : 'Dev mode: infinite materials'; };
-devBtn.addEventListener('mousedown', e => { e.stopPropagation(); setDev(!DEV.on); showDev(); say(DEV.on ? 'Dev mode on: infinite materials (your real ones are kept safe).' : 'Dev mode off: your materials are back.'); });
-showDev();
-$('m-host').addEventListener('mousedown', e => {
-  e.stopPropagation(); initAudio();
+go('main');
+for (const b of menu.querySelectorAll('[data-go]')) press(b, () => go(b.dataset.go));
+press($('m-set'), () => toggleSettings(true));
+const wake = () => { if (!menu.classList.contains('start')) return false; menu.classList.remove('start'); return true; }; // CLICK TO BEGIN
+menu.addEventListener('mousedown', wake);
+function menuKey(code) { // arrows or W and S pick a button, Escape goes back
+  if (wake()) return;
+  if (code === 'Escape') { if (view === 'main') toggleSettings(true); else go('main'); return; }
+  const d = { ArrowDown: 1, KeyS: 1, ArrowUp: -1, KeyW: -1 }[code]; if (!d) return;
+  const all = [...menu.querySelectorAll('.mv.on input, .mv.on button')], i = all.indexOf(document.activeElement);
+  all[i < 0 ? (d > 0 ? 0 : all.length - 1) : (i + d + all.length) % all.length].focus(); uiSfx('click');
+}
+menu.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && ['Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) { e.preventDefault(); menuKey(e.code); } });
+
+const randomCrystal = () => CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)];
+G.crystal = randomCrystal(); // (a guest's knight has a random color)
+const myName = () => ((loggedIn() ? savedName() || accountName() : localStorage.getItem('moonstone-name')) || 'KNIGHT').trim().toUpperCase().slice(0, 10); // (change it at the Workshop's mirror shrine)
+NET.onStatus = s => say(s);
+// The screen is black when the game takes over from the menu, then clears.
+function begin() {
+  menu.classList.add('go', 'cut'); G.state = 'play';
+  setTimeout(() => menu.classList.remove('show'), 60);
+}
+press($('m-host'), async () => {
+  if (leaving) return; leaving = true;
+  menu.classList.add('go');
+  await Promise.all([new Promise(r => setTimeout(r, 500)), Promise.race([resuming, new Promise(r => setTimeout(r, 6000))])]); // (still logging you back in? wait for your gear)
   begin();
-  G.crystal = savedCrystal() || CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)]; // your saved color, or a random one (change it at the Workshop's mirror shrine)
+  G.crystal = savedCrystal() || G.crystal; // your saved color, or the random one you saw (change it at the Workshop's mirror shrine)
   rememberCrystal(G.crystal);
   hostGame(myName(), G.crystal);
   freshStart(); setDifficulty();
@@ -201,45 +225,41 @@ $('m-host').addEventListener('mousedown', e => {
 });
 const doJoin = () => {
   const code = $('m-code').value.trim().toUpperCase();
-  if (code.length !== 4) { $('m-status').textContent = 'Type the 4-letter lobby code.'; return; }
+  if (code.length !== 4) { say('The code has 4 letters.', true); return; }
   initAudio();
   joinGame(code, myName(), savedCrystal(), () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
 };
-$('m-join').addEventListener('mousedown', e => { e.stopPropagation(); doJoin(); });
+press($('m-join'), doJoin);
+$('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
 
 // ---------------- accounts (account.js): log in to keep your gear and materials between runs
-const say = (s, bad) => { $('m-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
 function showAccount() {
-  const on = loggedIn();
-  $('m-login').style.display = on ? 'none' : '';
-  $('m-acct').style.display = on ? '' : 'none';
-  $('m-name-row').style.display = on ? 'none' : '';
-  if (on) { $('m-who').textContent = accountName() + (savedOnline() ? ' ☁' : ''); $('m-name').value = savedName() || accountName(); }
+  const on = loggedIn(); if (on) G.crystal = savedCrystal() || G.crystal;
+  $('m-who').textContent = on ? accountName().toUpperCase() : 'LOG IN';
 }
 async function doAccount(make) {
   const u = $('m-user').value, pw = $('m-pass').value;
-  say(make ? 'Making your account...' : 'Logging in...');
+  say('...');
   for (const b of ['m-in', 'm-new']) $(b).disabled = true;
   const err = await (make ? createAccount(u, pw) : logIn(u, pw)).catch(e => 'Something went wrong: ' + (e.message || e));
   for (const b of ['m-in', 'm-new']) $(b).disabled = false;
   if (err) { say(err, true); return; }
   $('m-pass').value = '';
-  showAccount();
-  say((make ? `Welcome, ${accountName()}! ` : `Welcome back, ${accountName()}! `) + ACC.note, !savedOnline());
+  showAccount(); go('main');
+  if (!savedOnline()) say(ACC.note, true);
 }
-$('m-in').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(false); });
-$('m-new').addEventListener('mousedown', e => { e.stopPropagation(); doAccount(true); });
+press($('m-in'), () => doAccount(false));
+press($('m-new'), () => doAccount(true));
 $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
-$('m-out').addEventListener('mousedown', async e => { e.stopPropagation(); await logOut(); initInventory(); starterMaterials(); $('m-name').value = localStorage.getItem('moonstone-name') || ''; showAccount(); say('Logged out. Playing as a guest (your stuff resets each run).'); });
-showAccount();
-resume().then(ok => { if (ok && !loggedIn()) return; if (ok) { showAccount(); say(`Welcome back, ${accountName()}! ` + ACC.note, !savedOnline()); } });
-$('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
+press($('m-out'), async () => { await logOut(); initInventory(); starterMaterials(); G.crystal = randomCrystal(); showAccount(); go('main'); });
+const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } TITLE.ready = true; });
 
 function onKey(code, repeat) {
   if (repeat) return;
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (code === 'KeyN') { const on = toggleMusic(); const m = document.getElementById('mute'); m.textContent = on ? 'MUSIC ON' : 'MUSIC OFF'; clearTimeout(m._t); m._t = setTimeout(() => { if (m.textContent.startsWith('MUSIC')) m.textContent = ''; }, 1500); }
   if (G.setOpen) { if (code === 'Escape' || code === 'KeyP') toggleSettings(false); return; }
+  if (G.state === 'title') { menuKey(code); return; }
   if (G.dungeonOpen) { dungeonMenuKey(code); return; }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
@@ -450,11 +470,12 @@ function monsterShadow(e) {
 }
 
 const redEdge = document.createElement('canvas'); // (the red edge of the screen when you're hurt)
+let titleDt = 0;
 function render() {
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.fillStyle = '#0b0910';
   ctx.fillRect(0, 0, W, H);
-  if (!G.level) return;
+  if (!G.level) { drawTitle(ctx, SS * hudK, W / hudK, H / hudK, titleDt); return; }
 
   const cam = { x: Math.round(G.cam.x), y: Math.round(G.cam.y) };
   const still = !SET.shake, sx = still ? 0 : (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickX);
@@ -718,10 +739,11 @@ function frame(now) {
   // Playing together, a slow computer must not slow the world down for everyone: catch up with a few small steps (up to 0.1s).
   const steps = online() ? Math.min(3, Math.max(1, Math.ceil(Math.min(0.1, real) * 30 - 0.01))) : 1, sdt = steps > 1 ? Math.min(0.1, real) / steps : dt;
   // Each part runs on its own: if one of them hits a bug, the game reports it and keeps going instead of freezing.
+  titleDt = dt;
   guarded('audio', () => { devTick(); audioTick(dt); });
   guarded('update', () => {
     if (G.state !== 'title' && !G.paused && (online() || (!G.invOpen && !G.forgeOpen && !G.custOpen && !G.treeOpen && !G.dungeonOpen && !G.setOpen))) for (let i = 0; i < steps; i++) step(sdt);
-    else if (G.invOpen || G.forgeOpen || G.treeOpen) G.t += dt; // keep the preview breathing
+    else if (G.invOpen || G.forgeOpen || G.treeOpen || G.state === 'title') G.t += dt; // keep the preview breathing
   });
   guarded('draw', () => { G.fxMute = true; try { render(); } finally { G.fxMute = false; tagNew(NET.myKid, false); } }, () => { ctx.reset?.(); ctx.imageSmoothingEnabled = false; }); // (a drawing bug can leave the canvas mid-change)
   guarded('hud', () => { updateHUD(); updateWeaponHUD(); drawPreview(); });

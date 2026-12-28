@@ -211,7 +211,7 @@ export function rollQuality(boost = 0) {
   return r < 0.025 * d && G.tierBase > 1 ? 2 : r < 0.12 + 0.05 * d ? 1 : 0; // (no Epic ones in the Crypt, except from its bosses; Legendary ones come only from final bosses and from fusing)
 }
 
-// DEV MODE (the DEV button on the title screen): infinite materials. Your real materials are set aside while it's on,
+// DEV MODE (DEV MODE in the settings): infinite materials. Your real materials are set aside while it's on,
 // and those are what your account saves, so turning it off gives you back exactly what you had.
 const DEV_AMOUNT = 999;
 export const DEV = { on: localStorage.getItem('moonstone-dev') === '1', real: null };

@@ -6,7 +6,7 @@ body {
   user-select: none;
 }
 #wrap { position: relative; --s: 2; --menu: 2; }
-#custom, #moontree, #inventory, #forge, #dungeons, #win, #dead, #menu, #settings { --s: var(--menu); }
+#custom, #moontree, #inventory, #forge, #dungeons, #win, #dead, #settings { --s: var(--menu); }
 #game {
   width: 100%; height: 100%; display: block;
   image-rendering: pixelated; image-rendering: crisp-edges;
@@ -104,24 +104,35 @@ body.playing #hud { opacity: 1; }
 
 /* ---------- Overlays ---------- */
 #lobby-code { position: absolute; left: calc(var(--s) * 20px); top: calc(var(--s) * 1.5px); color: #7dff9a; text-shadow: calc(var(--s) * 1px) calc(var(--s) * 1px) 0 #1b1626; }
-#menu { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, #1a1428 0%, #07060b 75%); z-index: 5; }
-#menu.show { display: flex; }
-#menu .sub { margin-bottom: calc(var(--s) * 8px); }
+/* the title screen: plain words over the scene (title.js). Sizes are in the scene's own dots. */
+#menu { position: absolute; inset: 0; z-index: 5; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .7s, visibility 0s .7s, background-color .45s; }
+#menu.show { opacity: 1; visibility: visible; pointer-events: auto; transition: background-color .45s; }
+#menu.go { background-color: #07060b; }
+#menu.go > * { opacity: 0 !important; pointer-events: none !important; }
+#menu.cut { transition: opacity .7s, visibility 0s .7s; }
+.mv, #m-status { position: absolute; left: calc(var(--s) * 27px); }
+.mv { top: calc(13% + var(--s) * 100px); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 3px); opacity: 0; visibility: hidden; transform: translateX(calc(var(--s) * -6px)); }
+.mv.on { opacity: 1; visibility: visible; transform: none; transition: opacity .35s, transform .35s; }
+#menu.start .mv { opacity: 0; visibility: hidden; }
+#menu:not(.start) .mv.on { transition: opacity .5s, transform .5s cubic-bezier(.2, .8, .3, 1); }
+#menu button { position: relative; font: inherit; font-size: calc(var(--s) * 8px); letter-spacing: calc(var(--s) * 1px); background: none; border: 0; color: #b9b6dc; padding: calc(var(--s) * 3px) 0; cursor: pointer; outline: none; text-shadow: 0 calc(var(--s) * 1px) 0 #0b0920, 0 0 calc(var(--s) * 5px) #0b0920; transition: color .15s, transform .15s; }
+#menu button::before { content: ''; position: absolute; left: calc(var(--s) * -10px); top: 50%; width: calc(var(--s) * 4px); height: calc(var(--s) * 4px); margin-top: calc(var(--s) * -2.5px); background: linear-gradient(135deg, #fff 45%, #7fe8ff 55%); box-shadow: 0 0 calc(var(--s) * 5px) #7fe8ff; transform: rotate(45deg) scale(0); transition: transform .15s; }
+#menu button:hover, #menu button:focus { color: #fff; transform: translateX(calc(var(--s) * 3px)); text-shadow: 0 calc(var(--s) * 1px) 0 #0b0920, 0 0 calc(var(--s) * 6px) #6fb8ff; }
+#menu button:hover::before, #menu button:focus::before { transform: rotate(45deg) scale(1); }
+#menu button:disabled { opacity: .4; pointer-events: none; }
+#menu input { font: inherit; font-size: calc(var(--s) * 8px); width: calc(var(--s) * 150px); background: rgba(11, 9, 32, .55); color: #fff; border: 0; border-bottom: calc(var(--s) * 1px) solid #6a66a0; padding: calc(var(--s) * 4px); margin-bottom: calc(var(--s) * 2px); text-transform: uppercase; outline: none; }
+#menu input::placeholder { color: #7a76a8; }
+#menu input:focus { border-color: #a8f0ff; }
+#menu #m-code { width: calc(var(--s) * 62px); letter-spacing: calc(var(--s) * 4px); }
+#menu #m-pass { text-transform: none; }
+#menu #m-pass::placeholder { text-transform: uppercase; }
+#m-begin { position: absolute; left: calc(var(--s) * 27px); top: calc(13% + var(--s) * 108px); font-size: calc(var(--s) * 8px); letter-spacing: calc(var(--s) * 1px); color: #d8f4ff; opacity: 0; pointer-events: none; text-shadow: 0 0 calc(var(--s) * 6px) #0b0920; }
+#menu.start { cursor: pointer; }
+#menu.start #m-begin { animation: m-begin 2.6s ease-in-out 2.8s infinite; }
+@keyframes m-begin { 50% { opacity: .95; } }
+#m-status { bottom: calc(var(--s) * 10px); max-width: calc(var(--s) * 190px); font-size: calc(var(--s) * 4px); line-height: 1.7; color: #a8f0ff; text-shadow: 0 0 calc(var(--s) * 3px) #0b0920; }
 .m-row { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 4px) 0; font-size: calc(var(--s) * 5px); }
 .m-row label { color: #ffe066; width: calc(var(--s) * 30px); text-align: right; }
-#menu input { font: inherit; font-size: calc(var(--s) * 5px); background: #0b0910; color: #fff; border: calc(var(--s) * 1px) solid #4f4769; padding: calc(var(--s) * 2px) calc(var(--s) * 3px); text-transform: uppercase; outline: none; }
-#menu input:focus { border-color: #c4f5ff; }
-#m-name { width: calc(var(--s) * 70px); }
-#m-code { width: calc(var(--s) * 30px); text-align: center; letter-spacing: calc(var(--s) * 1px); }
-#m-colors { display: flex; gap: calc(var(--s) * 3px); }
-#m-colors span { width: calc(var(--s) * 8px); height: calc(var(--s) * 8px); border: calc(var(--s) * 1px) solid #1b1626; cursor: pointer; transform: rotate(45deg); }
-#m-colors span.on { outline: calc(var(--s) * 1px) solid #fff; outline-offset: calc(var(--s) * 1px); }
-#m-cname { width: calc(var(--s) * 30px); color: #c4bfd6; font-size: calc(var(--s) * 4px); }
-#menu button { font: inherit; font-size: calc(var(--s) * 5px); background: #2a2440; color: #fff; border: calc(var(--s) * 1px) solid #8a83a0; padding: calc(var(--s) * 3px) calc(var(--s) * 5px); cursor: pointer; box-shadow: 0 calc(var(--s) * 1px) 0 #1b1626; }
-#menu button:hover { background: #3f3660; border-color: #c4f5ff; }
-#m-host { background: #1d6fa3; }
-.m-or { color: #857d97; font-size: calc(var(--s) * 4px); }
-#m-status { color: #7dff9a; min-height: calc(var(--s) * 8px); margin: calc(var(--s) * 4px) 0 calc(var(--s) * 6px); font-size: calc(var(--s) * 4px); }
 #dead, #win {
   position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   background: rgba(7, 6, 11, 0.82);
@@ -332,14 +343,6 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #forge .cat.only { margin-left: auto; }
 #forge .fempty { grid-column: 1 / -1; color: #857d97; padding: calc(var(--s) * 4px); }
 /* accounts (title screen) */
-#m-user { width: calc(var(--s) * 52px); }
-#m-pass { width: calc(var(--s) * 52px); text-transform: none !important; }
-#m-login, #m-acct { gap: calc(var(--s) * 3px); }
-#m-login button, #m-acct button { font-size: calc(var(--s) * 4px); padding: calc(var(--s) * 2px) calc(var(--s) * 3px); }
-#m-new { background: #2e5a2a !important; }
-.m-who { color: #857d97; font-size: calc(var(--s) * 4px); margin-right: calc(var(--s) * 3px); }
-.m-who b { color: #ffe066; font-size: calc(var(--s) * 5px); }
-.m-guest { color: #6b6480; font-size: calc(var(--s) * 3.5px); margin: 0 0 calc(var(--s) * 4px); }
 #m-status.bad { color: #ff7a7a; }
 .inv-hint { margin-top: calc(var(--s) * 6px); font-size: calc(var(--s) * 2.6px); color: #857d97; text-align: center; }
 .fbtns { display: flex; gap: calc(var(--s) * 2px); justify-content: center; }
@@ -348,9 +351,6 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 .fuseshard .fbtn + .fbtn { margin-left: 0; }
 .slot.filled.r4 { border-color: var(--rar); box-shadow: inset 0 0 calc(var(--s) * 5px) color-mix(in srgb, #b45cff 55%, transparent), 0 0 calc(var(--s) * 2.5px) color-mix(in srgb, var(--rar) 80%, transparent); animation: godglow 2.4s ease-in-out infinite; }
 @keyframes godglow { 50% { box-shadow: inset 0 0 calc(var(--s) * 6px) color-mix(in srgb, #ff5a8a 45%, transparent), 0 0 calc(var(--s) * 3.5px) var(--rar); } }
-#m-dev { position: absolute; right: calc(var(--s) * 4px); bottom: calc(var(--s) * 4px); font: inherit; font-size: calc(var(--s) * 3px); padding: calc(var(--s) * 1px) calc(var(--s) * 3px); background: transparent; color: #5d5671; border: calc(var(--s) * 1px) solid #3d3750; cursor: pointer; }
-#m-dev:hover { color: #c4bfd6; border-color: #6b6480; }
-#m-dev.on { color: #7fffa0; border-color: #3fa060; background: #0f2416; }
 #t-web line.fork { stroke: #ffd34a; stroke-dasharray: 1.5 1.5; }
 .tlabel.fork { opacity: .9; letter-spacing: .08em; }
 .tfork { margin: calc(var(--s) * 2px) 0 0; color: #ffd34a; font-size: calc(var(--s) * 2.6px); line-height: 1.4; }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Moonstone — Combat Demo</title>
+  <title>Moonstone</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -94,36 +94,31 @@
       </div>
     </div>
 
-    <div id="menu" class="show">
-      <div class="panel">
-        <h1>MOONSTONE</h1>
-        <div class="m-row" id="m-login">
-          <input id="m-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
-          <input id="m-pass" type="password" maxlength="40" placeholder="PASSWORD" autocomplete="current-password">
-          <button id="m-in">LOG IN</button><button id="m-new">NEW ACCOUNT</button>
-        </div>
-        <div class="m-row" id="m-acct" style="display:none">
-          <span class="m-who"><b id="m-who"></b></span>
-          <button id="m-out">LOG OUT</button>
-        </div>
-        <div class="m-row" id="m-name-row"><label for="m-name">NAME</label><input id="m-name" maxlength="10" placeholder="KNIGHT" autocomplete="off" spellcheck="false"></div>
-        <div class="m-row m-buttons">
-          <button id="m-host">HOST GAME</button>
-          <span class="m-or">or</span>
-          <input id="m-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
-          <button id="m-join">JOIN</button>
-        </div>
-        <p id="m-status"></p>
-        <table class="controls">
-          <tr><td>WASD</td><td>Move</td></tr>
-          <tr><td>Left click</td><td>Attack · Hold: charged special (shield: block)</td></tr>
-          <tr><td>Right click / E</td><td>Cast your runes</td></tr>
-          <tr><td>Space</td><td>Dash</td></tr>
-          <tr><td>F</td><td>Use: forge, chests, shops... · Ready up at portals</td></tr>
-          <tr><td>I / Tab</td><td>Inventory</td></tr>
-        </table>
+    <div id="menu" class="show start">
+      <p id="m-begin">CLICK TO BEGIN</p>
+      <div class="mv" data-v="main">
+        <button id="m-host">PLAY</button>
+        <button data-go="join">JOIN</button>
+        <button id="m-who" data-go="login">LOG IN</button>
+        <button id="m-set">SETTINGS</button>
       </div>
-      <button id="m-dev">DEV</button>
+      <div class="mv" data-v="join">
+        <input id="m-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
+        <button id="m-join">JOIN</button>
+        <button data-go="main">BACK</button>
+      </div>
+      <div class="mv" data-v="login">
+        <input id="m-user" maxlength="16" placeholder="USERNAME" autocomplete="username" spellcheck="false">
+        <input id="m-pass" type="password" maxlength="40" placeholder="PASSWORD" autocomplete="current-password">
+        <button id="m-in">LOG IN</button>
+        <button id="m-new">NEW ACCOUNT</button>
+        <button data-go="main">BACK</button>
+      </div>
+      <div class="mv" data-v="me">
+        <button id="m-out">LOG OUT</button>
+        <button data-go="main">BACK</button>
+      </div>
+      <p id="m-status"></p>
     </div>
 
     <div id="settings">
@@ -136,6 +131,7 @@
         <div class="s-row"><label>SCREEN SHAKE</label><button id="s-shake"></button></div>
         <div class="s-row"><label>DAMAGE NUMBERS</label><button id="s-numbers"></button></div>
         <div class="s-row"><label>FULL SCREEN</label><button id="s-full"></button></div>
+        <div class="s-row"><label>DEV MODE</label><button id="s-dev"></button></div>
         <div class="s-row s-end"><button id="s-controls">CONTROLS</button><button id="s-leave">LEAVE GAME</button></div>
         <table class="controls" id="s-keys">
           <tr><td>WASD</td><td>Move</td><td>I / Tab</td><td>Inventory</td></tr>
