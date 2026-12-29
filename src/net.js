@@ -339,16 +339,19 @@ const netError = e => e.type === 'network' || e.type === 'server-error' || e.typ
 
 export async function hostGame(name, color) {
   NET.role = 'host'; NET.myKid = 0;
+  const visit = NET.visit = {}, gone = () => NET.visit !== visit; // (left the lobby while it was still opening)
   G.me = makeKnight(0, name, color, true); G.player = G.me; G.knights = [G.me];
   if (!window.Peer) await peerLib;
+  if (gone()) return;
   if (!window.Peer) { status('Playing solo (could not load the multiplayer library).'); return; }
   status('Opening a lobby...');
-  const opts = await peerOptions();
+  const opts = await peerOptions(); if (gone()) return;
   const tryOpen = (n = 0) => {
     const code = randomCode();
     const peer = new window.Peer(PEER_PREFIX + code, opts);
-    peer.on('open', () => { NET.peer = peer; NET.code = code; status(''); });
+    peer.on('open', () => { if (gone()) { peer.destroy(); return; } NET.peer = peer; NET.code = code; status(''); });
     peer.on('error', e => {
+      if (gone()) return;
       if (e.type === 'unavailable-id' && n < 4) { peer.destroy(); tryOpen(n + 1); return; }
       if (!NET.code) status('Playing solo. ' + netError(e));
     });
@@ -377,10 +380,10 @@ function onClientConnection(conn) {
       NET.onParty && NET.onParty();
       return;
     }
-    if (kid != null) onHostMessage(kid, msg);
+    if (kid != null && NET.conns.get(kid) === conn) onHostMessage(kid, msg);
   });
   conn.on('close', () => {
-    if (kid == null) return;
+    if (kid == null || NET.conns.get(kid) !== conn) return;
     const k = knight(kid);
     NET.conns.delete(kid);
     G.knights = G.knights.filter(x => x.kid !== kid);
@@ -415,6 +418,13 @@ function applyLobby(list) {
 // Client: join a lobby by its code. One try at a time; going BACK gives up on it (cancelJoin).
 let giveUp = null;
 export const cancelJoin = () => { giveUp?.(''); };
+// Out of the lobby, back to the title screen. When it's the host, that closes the lobby for everyone.
+export function hangUp() {
+  const peer = NET.peer; giveUp?.('');
+  Object.assign(NET, { role: 'solo', visit: null, code: null, peer: null, host: null, myKid: 0, nextKid: 1, joining: false });
+  NET.conns.clear(); knightMap = new Map(); G.knights = []; lookStr = '';
+  peer?.destroy();
+}
 addEventListener('pagehide', () => NET.peer?.destroy()); // (leaving: the others hear about it right away)
 export async function joinGame(code, name, color, onJoined) {
   if (NET.joining) return;
@@ -436,7 +446,7 @@ export async function joinGame(code, name, color, onJoined) {
     NET.host = conn;
     conn.on('open', () => sendRaw(conn, ['hello', { name, color }]));
     conn.on('data', raw => {
-      if (over) return;
+      if (over || NET.host !== conn) return;
       let msg; try { msg = JSON.parse(raw, rev); } catch { return; }
       if (msg[0] === 'welcome') {
         clearTimeout(slow); joined = true; NET.joining = false; giveUp = null; lookStr = ''; NET.myKid = msg[1]; color = G.crystal = msg[2] || 'frost'; status(''); NET.code = code.toUpperCase().trim();
@@ -446,7 +456,7 @@ export async function joinGame(code, name, color, onJoined) {
       } else if (msg[0] === 'full') fail('That lobby is full (4 knights).');
       else onClientMessage(msg);
     });
-    conn.on('close', () => { if (joined) NET.onClosed && NET.onClosed(); else fail('Could not join that lobby.'); });
+    conn.on('close', () => { if (joined && NET.host !== conn) return; if (joined) NET.onClosed && NET.onClosed(); else fail('Could not join that lobby.'); });
   });
   peer.on('error', e => { if (!joined) fail(e.type === 'peer-unavailable' ? 'No lobby with that code.' : netError(e)); });
 }

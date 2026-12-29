@@ -23,7 +23,7 @@ function show() {
   const flip = (id, on) => { $(id).textContent = on ? 'ON' : 'OFF'; $(id).classList.toggle('on', on); };
   flip('s-shake', SET.shake); flip('s-numbers', SET.numbers); flip('s-full', !!document.fullscreenElement); flip('s-dev', DEV.on);
   $('s-escape').style.display = G.canEscape?.() ? '' : 'none'; // (only in a dungeon, and only for the host)
-  $('s-leave').style.display = G.state === 'title' && !G.lobby ? 'none' : '';
+  $('s-leave').style.display = G.state === 'title' ? 'none' : '';
 }
 export function toggleSettings(force) {
   const was = !!G.setOpen; G.setOpen = force ?? !was; if (G.setOpen === was) return;

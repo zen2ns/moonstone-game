@@ -1,5 +1,5 @@
 // The lobby: after HOST or JOIN, before the game starts. Everyone stands in their own light under the join code, and the
-// host starts whenever they like (alone is fine). Nothing else runs yet: only the inventory and the settings open.
+// host starts whenever they like (alone is fine). Nothing else runs yet: only the inventory opens, and Escape leaves.
 // While it's open G.lobby is set and G.state is still 'title'; main.js starts the game, net.js keeps everyone's looks in step.
 
 import { G, clamp } from './state.js';
@@ -19,9 +19,9 @@ export function openLobby() {
   document.activeElement?.blur?.();
 }
 
-export function initLobby({ start, inventory, settings }) {
+export function initLobby({ start, inventory, quit }) {
   const on = (id, fn) => $(id).addEventListener('mousedown', e => { e.stopPropagation(); e.preventDefault(); if (e.button === 0) fn(); });
-  on('l-start', start); on('l-inv', inventory); on('l-set', settings);
+  on('l-start', start); on('l-inv', inventory); on('l-quit', quit);
   on('l-code', async () => { // click the code to copy it
     if (!NET.code) return;
     try { await navigator.clipboard.writeText(NET.code); } catch { return; }

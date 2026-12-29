@@ -21,7 +21,7 @@ import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, se
 import { dungeonPreview } from './room.js';
 import { containEnemies } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, drawWakes, roomNetSetup, drawStragglers, setDifficulty } from './room.js';
-import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel, lobbySync, cancelJoin } from './net.js';
+import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel, lobbySync, cancelJoin, hangUp } from './net.js';
 import { runeIcon } from './skills.js';
 import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
@@ -122,7 +122,7 @@ NET.onWipe = showWipe;
 NET.onWin = html => G.onWin(html);
 let partyN = 1;
 NET.onParty = () => { setDifficulty(); if (G.lobby) uiSfx(G.knights.length >= partyN ? 'open' : 'close'); partyN = G.knights.length; };
-NET.onClosed = () => { $('dead').querySelector('h2').textContent = 'HOST LEFT'; $('dead').querySelector('p').textContent = 'The game has ended.'; $('dead-hint').textContent = 'Click to go back to the menu'; $('dead').classList.add('show'); G.hostGone = true; };
+NET.onClosed = () => { if (G.lobby) { quitLobby(); say('The host closed the lobby.', true); return; } $('dead').querySelector('h2').textContent = 'HOST LEFT'; $('dead').querySelector('p').textContent = 'The game has ended.'; $('dead-hint').textContent = 'Click to go back to the menu'; $('dead').classList.add('show'); G.hostGone = true; };
 // A joined player builds each level from the host's seed.
 NET.onLevel = info => {
   if (G.lobby) leaveLobby();
@@ -238,14 +238,14 @@ press($('m-host'), async () => {
   G.crystal = savedCrystal() || G.crystal; // your saved color, or the random one you saw (change it at the Workshop's mirror shrine)
   rememberCrystal(G.crystal);
   hostGame(myName(), G.crystal);
-  freshStart(); setDifficulty(); openLobby();
+  freshStart(); setDifficulty(); toggleSettings(false); openLobby();
 });
 const doJoin = async () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { say('The code has 4 letters.', true); return; }
   if (leaving) return; leaving = true;
   initAudio(); await pictures(); await loggedBackIn(); leaving = false; if (view !== 'join') return;
-  joinGame(code, myName(), savedCrystal(), lobby => { if (lobby) openLobby(); else begin(); freshStart(); }); // (the host hands out a color nobody has; already started? straight into the game)
+  joinGame(code, myName(), savedCrystal(), lobby => { if (lobby) { toggleSettings(false); openLobby(); } else begin(); freshStart(); }); // (the host hands out a color nobody has; already started? straight into the game)
 };
 press($('m-join'), doJoin);
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) doJoin(); });
@@ -262,13 +262,19 @@ function startGame() {
   G.lobby = 'going'; broadcast(['go']); NET.onGo(); document.activeElement?.blur?.();
   setTimeout(() => { leaveLobby(); startRoom(); sendLevel(false); }, 480);
 }
+function quitLobby() { // Escape: back to the main menu (the host takes the lobby down with them)
+  toggleInventory(false); saveNow(); hangUp(); G.lobby = false; leaving = false; partyN = 1;
+  G.crystal = savedCrystal() || G.crystal; // (the host may have given you another color)
+  $('lobby').classList.remove('show', 'go'); menu.classList.add('show'); go('main'); uiSfx('close');
+}
+const quitKey = () => { if (G.lobby === true) quitLobby(); };
 const lobbyBag = () => { if (G.lobby === true) toggleInventory(); };
-initLobby({ start: startGame, inventory: lobbyBag, settings: () => toggleSettings(true) });
+initLobby({ start: startGame, inventory: lobbyBag, quit: quitKey });
 setInterval(lobbySync, 250);
 function lobbyKey(code) {
   if (code === 'KeyI' || code === 'Tab') lobbyBag();
   else if (code === 'Escape' && G.invOpen) toggleInventory(false);
-  else if (code === 'Escape' || code === 'KeyP') toggleSettings(true);
+  else if (code === 'Escape') quitKey();
   else if (code === 'Enter' && !G.invOpen) { uiSfx('click'); startGame(); }
 }
 
