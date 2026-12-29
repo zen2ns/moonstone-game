@@ -430,3 +430,24 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #ranch .r-parts { display: flex; justify-content: center; } #ranch .r-parts img { width: calc(var(--s) * 13px); height: calc(var(--s) * 13px); }
 #ranch .r-fam button { color: var(--tier); padding: calc(var(--s) * 3px) calc(var(--s) * 2px); font-size: calc(var(--s) * 3.8px); display: flex; justify-content: space-between; border-color: color-mix(in srgb, var(--tier) 55%, #1b1626); }
 #ranch .r-fam button b { color: #fff; font-weight: normal; } #ranch .r-fam button.shut { opacity: .25; border-style: dashed; cursor: default; justify-content: center; }
+
+/* ---------- the lobby (lobby.js draws the knights; this is the code and buttons on top) ---------- */
+#lobby { position: absolute; inset: 0; opacity: 0; visibility: hidden; pointer-events: none; text-align: center; transition: opacity .7s, visibility 0s .7s, background-color .45s; }
+#lobby.show { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .5s .2s, background-color .45s; }
+#lobby.go { background-color: #07060b; pointer-events: none; }
+#lobby > * { position: absolute; left: 50%; transform: translateX(-50%); transition: opacity .3s; white-space: nowrap; }
+#lobby.go > * { opacity: 0; }
+#l-code { top: 5%; cursor: pointer; }
+#l-label { display: block; font-size: calc(var(--s) * 5px); letter-spacing: calc(var(--s) * 1px); color: #a8f0ff; margin-bottom: calc(var(--s) * 5px); }
+#l-letters { display: block; font-weight: normal; font-size: calc(var(--s) * 28px); letter-spacing: calc(var(--s) * 6px); margin-right: calc(var(--s) * -6px); color: #fff; text-shadow: 0 calc(var(--s) * 2px) 0 #0b0920, 0 0 calc(var(--s) * 10px) #6fb8ff; }
+#l-code:hover #l-letters { color: #d8f4ff; }
+#l-status { top: 23.5%; font-size: calc(var(--s) * 4px); color: #a8f0ff; }
+#lobby button { font: inherit; background: none; border: 0; color: #b9b6dc; cursor: pointer; outline: none; }
+#lobby button:hover { color: #fff; }
+#lobby #l-start { bottom: 6.5%; font-size: calc(var(--s) * 9px); letter-spacing: calc(var(--s) * 1px); color: #fff; padding: calc(var(--s) * 6px) calc(var(--s) * 18px) calc(var(--s) * 5px); background: rgba(60, 74, 150, .55); box-shadow: inset 0 0 0 calc(var(--s) * 1px) #7fb8ff, 0 0 calc(var(--s) * 8px) rgba(111, 184, 255, .45); }
+#lobby #l-start:hover { background: rgba(92, 116, 210, .8); }
+#l-wait { bottom: 9%; font-size: calc(var(--s) * 6px); color: #b9b6dc; animation: m-begin 2.6s ease-in-out infinite; opacity: .45; }
+#lobby.guest #l-start, #lobby:not(.guest) #l-wait { display: none; }
+#lobby #l-keys { left: auto; right: calc(var(--s) * 8px); bottom: calc(var(--s) * 7px); transform: none; display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--s) * 3px); }
+#l-keys button { font-size: calc(var(--s) * 4px); display: flex; align-items: center; gap: calc(var(--s) * 3px); }
+#l-keys i { font-style: normal; min-width: calc(var(--s) * 16px); padding: calc(var(--s) * 2px); box-shadow: inset 0 0 0 calc(var(--s) * 1px) #6a66a0; background: rgba(11, 9, 32, .6); text-align: center; }

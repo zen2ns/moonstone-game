@@ -169,7 +169,7 @@ export async function resume() {
     const u = fb.auth.currentUser;
     if (u && u.email === emailOf(local.user)) { uid = u.uid; c = await cloudLoad(fb, uid); }
   } catch { }
-  if (G.state === "play" || ACC.user) return false; // (already playing as a guest, or logged in by hand meanwhile)
+  if (G.state === "play" || G.lobby || ACC.user) return false; // (already playing as a guest, or logged in by hand meanwhile)
   const useCloud = c && c.saved > (local.saved || 0);
   if (useCloud) { const a = all(); a[k] = { ...local, save: c.save, saved: c.saved }; store(a); }
   begin(local.user, useCloud ? c.save : local.save, uid);
@@ -199,7 +199,7 @@ export const savedName = () => ACC.user ? all()[ACC.user]?.save.name : null;
 
 let lastSaved = '', cloudSaved = '', cloudT = 0, pushing = null;
 export function saveNow() {
-  if (!ACC.user || G.state !== 'play') return; // (on the title screen the save is already up to date)
+  if (!ACC.user || (G.state !== 'play' && !G.lobby)) return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
   const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), pets: G.pets, tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null }; // (not dev mode's 999s)

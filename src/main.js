@@ -21,7 +21,7 @@ import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, se
 import { dungeonPreview } from './room.js';
 import { containEnemies } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, drawWakes, roomNetSetup, drawStragglers, setDifficulty } from './room.js';
-import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel } from './net.js';
+import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel, lobbySync, cancelJoin } from './net.js';
 import { runeIcon } from './skills.js';
 import { itemOf } from './state.js';
 import { ROOM_LABEL, PROMPT_Y, specialHUD } from './specials.js';
@@ -49,6 +49,7 @@ import { nearX } from './hit.js';
 import { VIEW } from './view.js';
 import { shadeForest, drawForestAir } from './forest.js';
 import { drawTitle, TITLE } from './title.js';
+import { openLobby, initLobby, drawLobby } from './lobby.js';
 import { picturesReady, picturesLeft } from './pictures.js';
 import { SET, initSettings, toggleSettings, zoomSteps } from './settings.js';
 
@@ -119,10 +120,12 @@ const showWipe = () => setTimeout(() => $('dead').classList.add('show'), 700);
 G.onWin = html => setTimeout(() => { $('win-title').textContent = dungeon().cleared; $('win-sub').textContent = dungeon().fallen; $('win-stats').innerHTML = html; $('win').classList.add('show'); }, 2200);
 NET.onWipe = showWipe;
 NET.onWin = html => G.onWin(html);
-NET.onParty = () => setDifficulty();
+let partyN = 1;
+NET.onParty = () => { setDifficulty(); if (G.lobby) uiSfx(G.knights.length >= partyN ? 'open' : 'close'); partyN = G.knights.length; };
 NET.onClosed = () => { $('dead').querySelector('h2').textContent = 'HOST LEFT'; $('dead').querySelector('p').textContent = 'The game has ended.'; $('dead-hint').textContent = 'Click to go back to the menu'; $('dead').classList.add('show'); G.hostGone = true; };
 // A joined player builds each level from the host's seed.
 NET.onLevel = info => {
+  if (G.lobby) leaveLobby();
   if (info.fresh) freshStart();
   if (info.hub) { G.ws = info.ws; enterHub({ client: true }); } else newFloor(info.depth, { client: true, seed: info.seed, run: info.run });
   const pos = info.pos[NET.myKid];
@@ -196,9 +199,9 @@ const press = (el, fn) => { // a click, or Enter while it's picked with the keyb
   el.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0) fn(); });
   el.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; initAudio(); uiSfx('click'); fn(); } });
 };
-const say = (s, bad) => { $('m-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
+const say = (s, bad) => { $('m-status').textContent = $('l-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
 function go(v) {
-  view = v === 'login' && loggedIn() ? 'me' : v; say('');
+  cancelJoin(); view = v === 'login' && loggedIn() ? 'me' : v; say('');
   for (const el of views) el.classList.toggle('on', el.dataset.v === view);
   document.activeElement?.blur?.(); const box = menu.querySelector('.mv.on input'); if (box) setTimeout(() => box.focus()); // (ready to type)
 }
@@ -227,27 +230,47 @@ function begin() {
 }
 // Nobody gets in before every picture is there (pictures.js).
 async function pictures() { if (!picturesLeft()) return; say('LOADING...'); await picturesReady(); say(''); }
+const loggedBackIn = () => Promise.race([resuming, new Promise(r => setTimeout(r, 6000))]); // (still logging you back in? wait for your gear)
 press($('m-host'), async () => {
   if (leaving) return; leaving = true;
   await pictures();
-  menu.classList.add('go');
-  await Promise.all([new Promise(r => setTimeout(r, 500)), Promise.race([resuming, new Promise(r => setTimeout(r, 6000))])]); // (still logging you back in? wait for your gear)
-  begin();
+  await loggedBackIn();
   G.crystal = savedCrystal() || G.crystal; // your saved color, or the random one you saw (change it at the Workshop's mirror shrine)
   rememberCrystal(G.crystal);
   hostGame(myName(), G.crystal);
-  freshStart(); setDifficulty();
-  startRoom();
+  freshStart(); setDifficulty(); openLobby();
 });
 const doJoin = async () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { say('The code has 4 letters.', true); return; }
   if (leaving) return; leaving = true;
-  initAudio(); await pictures(); leaving = false;
-  joinGame(code, myName(), savedCrystal(), () => { begin(); freshStart(); }); // (the host hands out a color nobody has)
+  initAudio(); await pictures(); await loggedBackIn(); leaving = false; if (view !== 'join') return;
+  joinGame(code, myName(), savedCrystal(), lobby => { if (lobby) openLobby(); else begin(); freshStart(); }); // (the host hands out a color nobody has; already started? straight into the game)
 };
 press($('m-join'), doJoin);
-$('m-code').addEventListener('keydown', e => { if (e.key === 'Enter') doJoin(); });
+$('m-code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) doJoin(); });
+
+// ---------------- the lobby (lobby.js): the host starts when they like, alone or together. Later joiners go straight into the game.
+NET.onGo = () => { toggleInventory(false); $('lobby').classList.add('go'); }; // (fades to black; the level clears it)
+function leaveLobby() {
+  toggleInventory(false); G.lobby = false; G.state = 'play';
+  NET.out.length = NET.sfxOut.length = 0; // (menu noises from the lobby aren't part of the game)
+  $('lobby').classList.add('go'); setTimeout(() => $('lobby').classList.remove('show'), 60);
+}
+function startGame() {
+  if (G.lobby !== true || isClient()) return;
+  G.lobby = 'going'; broadcast(['go']); NET.onGo(); document.activeElement?.blur?.();
+  setTimeout(() => { leaveLobby(); startRoom(); sendLevel(false); }, 480);
+}
+const lobbyBag = () => { if (G.lobby === true) toggleInventory(); };
+initLobby({ start: startGame, inventory: lobbyBag, settings: () => toggleSettings(true) });
+setInterval(lobbySync, 250);
+function lobbyKey(code) {
+  if (code === 'KeyI' || code === 'Tab') lobbyBag();
+  else if (code === 'Escape' && G.invOpen) toggleInventory(false);
+  else if (code === 'Escape' || code === 'KeyP') toggleSettings(true);
+  else if (code === 'Enter' && !G.invOpen) { uiSfx('click'); startGame(); }
+}
 
 // ---------------- accounts (account.js): log in to keep your gear and materials between runs
 function showAccount() {
@@ -282,6 +305,7 @@ function onKey(code, repeat) {
   if (code === 'KeyM') document.getElementById('mute').textContent = toggleMute() ? 'SOUND OFF' : '';
   if (code === 'KeyN') { const on = toggleMusic(); const m = document.getElementById('mute'); m.textContent = on ? 'MUSIC ON' : 'MUSIC OFF'; clearTimeout(m._t); m._t = setTimeout(() => { if (m.textContent.startsWith('MUSIC')) m.textContent = ''; }, 1500); }
   if (G.setOpen) { if (code === 'Escape' || code === 'KeyP') toggleSettings(false); return; }
+  if (G.lobby) { lobbyKey(code); return; }
   if (G.state === 'title') { menuKey(code); return; }
   if (G.dungeonOpen) { dungeonMenuKey(code); return; }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
@@ -502,7 +526,7 @@ function render() {
   ctx.setTransform(SS, 0, 0, SS, 0, 0);
   ctx.fillStyle = '#0b0910';
   ctx.fillRect(0, 0, W, H);
-  if (!G.level) { drawTitle(ctx, SS * hudK, W / hudK, H / hudK, titleDt); return; }
+  if (!G.level) { const v = [ctx, SS * hudK, W / hudK, H / hudK, titleDt]; drawTitle(...v, !!G.lobby); if (G.lobby) drawLobby(...v); return; }
 
   const cam = { x: Math.round(G.cam.x), y: Math.round(G.cam.y) };
   const still = !SET.shake, sx = still ? 0 : (G.shake > 0.4 ? Math.round(rand(-G.shake, G.shake)) : 0) + Math.round(G.kickX);

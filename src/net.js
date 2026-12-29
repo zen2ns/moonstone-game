@@ -347,7 +347,7 @@ export async function hostGame(name, color) {
   const tryOpen = (n = 0) => {
     const code = randomCode();
     const peer = new window.Peer(PEER_PREFIX + code, opts);
-    peer.on('open', () => { NET.peer = peer; NET.code = code; status('Lobby code: ' + code); });
+    peer.on('open', () => { NET.peer = peer; NET.code = code; status(''); });
     peer.on('error', e => {
       if (e.type === 'unavailable-id' && n < 4) { peer.destroy(); tryOpen(n + 1); return; }
       if (!NET.code) status('Playing solo. ' + netError(e));
@@ -370,7 +370,8 @@ function onClientConnection(conn) {
       k.x = G.me.x + 14; k.y = G.me.y;
       G.knights.push(k);
       NET.conns.set(kid, conn); conn.needFull = true;
-      sendRaw(conn, ['welcome', kid, color]);
+      sendRaw(conn, ['welcome', kid, color, G.lobby ? 1 : 0]);
+      if (G.lobby) { NET.onParty && NET.onParty(); lobbySync(); return; } // (the level comes when the host starts)
       sendRaw(conn, ['level', levelInfo(false)]);
       banner(k.name.toUpperCase() + ' JOINED', 'gold');
       NET.onParty && NET.onParty();
@@ -383,40 +384,71 @@ function onClientConnection(conn) {
     const k = knight(kid);
     NET.conns.delete(kid);
     G.knights = G.knights.filter(x => x.kid !== kid);
+    if (G.lobby) { NET.onParty && NET.onParty(); lobbySync(); return; }
     if (k) banner(k.name.toUpperCase() + ' LEFT', 'red');
     G.onKnightDied?.(); // (everyone still here is down? then the run is over)
     NET.onParty && NET.onParty();
   });
 }
 
-// Client: join a lobby by its code.
+// ---------------- the lobby (lobby.js): nothing runs yet, everyone just needs to see who's here and what they wear.
+// The host keeps the list and sends it whenever it changes; a guest tells the host when their own look changes.
+let lookStr = '';
+const myLook = () => ({ ...equipProfile(G.items, G.equip, G.crystal, G.tree), pet: G.pets?.list.find(q => q.id === G.pets.active)?.k || null });
+export function lobbySync() { // (called a few times a second, and whenever somebody comes or goes)
+  if (!G.lobby || !NET.conns.size && !isClient()) { lookStr = ''; return; }
+  const v = isClient() ? myLook() : G.knights.map(k => [k.kid, k.name, k === G.me ? myLook() : { ...equipProfile(k.p.items, k.p.equip, k.p.crystal, k.p.tree), pet: k.lpet }]), str = JSON.stringify(v);
+  if (str === lookStr) return;
+  lookStr = str; if (isClient()) toHost(['look', v]); else broadcast(['lobby', v]);
+}
+function applyLobby(list) {
+  if (!G.lobby) return;
+  const next = new Map();
+  for (const [kid, name, { pet, ...p }] of list) {
+    if (kid === NET.myKid) { next.set(kid, G.me); continue; }
+    const k = knightMap.get(kid) || makeKnight(kid, name, p.crystal, false);
+    k.name = name; k.color = p.crystal; k.lpet = pet; Object.assign(k.p, p); next.set(kid, k);
+  }
+  knightMap = next; G.knights = [...next.values()].sort((a, b) => a.kid - b.kid);
+}
+
+// Client: join a lobby by its code. One try at a time; going BACK gives up on it (cancelJoin).
+let giveUp = null;
+export const cancelJoin = () => { giveUp?.(''); };
+addEventListener('pagehide', () => NET.peer?.destroy()); // (leaving: the others hear about it right away)
 export async function joinGame(code, name, color, onJoined) {
+  if (NET.joining) return;
+  giveUp?.(''); NET.joining = true;
+  let over = false, joined = false, peer = null, slow = 0;
+  const fail = giveUp = s => { if (over || joined) return; over = true; giveUp = null; clearTimeout(slow); NET.joining = false; NET.role = 'solo'; NET.host = NET.peer = null; peer?.destroy(); status(s); };
   if (!window.Peer) { status('Connecting...'); await peerLib; }
-  if (!window.Peer) { status('Could not load the multiplayer library. Check your internet connection.'); return; }
+  if (over) return;
+  if (!window.Peer) { fail('Could not load the multiplayer library. Check your internet connection.'); return; }
   NET.role = 'client';
   status('Connecting...');
-  const peer = new window.Peer(await peerOptions());
+  const opts = await peerOptions(); if (over) return;
+  peer = new window.Peer(opts);
   // reached the lobby server but the connection itself never opens: usually a network blocking direct connections
-  const slow = setTimeout(() => { if (!NET.code) status('Still connecting... If this never finishes, this network may be blocking the connection.'); }, 12000);
+  slow = setTimeout(() => { NET.joining = false; status('Still connecting... If this never finishes, this network may be blocking the connection.'); }, 12000);
   NET.peer = peer;
-  let joined = false;
   peer.on('open', () => {
     const conn = peer.connect(PEER_PREFIX + code.toUpperCase().trim(), { serialization: 'raw', reliable: true });
     NET.host = conn;
     conn.on('open', () => sendRaw(conn, ['hello', { name, color }]));
     conn.on('data', raw => {
+      if (over) return;
       let msg; try { msg = JSON.parse(raw, rev); } catch { return; }
       if (msg[0] === 'welcome') {
-        clearTimeout(slow); joined = true; NET.myKid = msg[1]; color = G.crystal = msg[2] || 'frost'; status('Joined!'); NET.code = code.toUpperCase().trim();
+        clearTimeout(slow); joined = true; NET.joining = false; giveUp = null; lookStr = ''; NET.myKid = msg[1]; color = G.crystal = msg[2] || 'frost'; status(''); NET.code = code.toUpperCase().trim();
         G.me = makeKnight(NET.myKid, name, color, true); G.player = G.me; G.knights = [G.me];
         knightMap = new Map([[NET.myKid, G.me]]);
-        onJoined && onJoined();
-      } else if (msg[0] === 'full') status('That lobby is full (4 knights).');
+        onJoined && onJoined(!!msg[3]);
+      } else if (msg[0] === 'full') fail('That lobby is full (4 knights).');
       else onClientMessage(msg);
     });
-    conn.on('close', () => { if (joined) NET.onClosed && NET.onClosed(); else status('Could not join that lobby.'); });
+    conn.on('close', () => { if (joined) NET.onClosed && NET.onClosed(); else fail('Could not join that lobby.'); });
   });
-  peer.on('error', e => { clearTimeout(slow); status(e.type === 'peer-unavailable' ? 'No lobby with that code.' : netError(e)); if (!joined) NET.role = 'solo'; });
+  peer.on('error', e => { if (!joined) fail(e.type === 'peer-unavailable' ? 'No lobby with that code.' : netError(e)); });
 }
 
 // Dropping gear or materials on the ground (from the inventory). The host makes the drop; anyone can pick it up.
@@ -453,6 +485,7 @@ function onHostMessage(kid, msg) {
       }
       break;
     }
+    case 'look': if (G.lobby) { const { pet, ...p } = msg[1]; k.lpet = pet; for (const f of ['items', 'equip', 'tree']) if (p[f]) k.p[f] = p[f]; lobbySync(); } break; // in the lobby: what they wear
     case 'hit': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => { k.dashStrikeT = msg[3]; Player.prototype.hitEnemy.call(k, e, ...msg[2]); }, { diff: true }); break; }
     case 'ehurt': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
     case 'dash': ctxRun(k, () => dashEffects(k, msg[1]), { origin: true }); break;
@@ -577,7 +610,9 @@ let tidN = 0;
 let pendingLevel = null;
 function onClientMessage(msg) {
   switch (msg[0]) {
-    case 'level': NET.levelSeq = msg[1].seq; stRec = null; NET.onLevel && NET.onLevel(msg[1]); break;
+    case 'lobby': { const n = G.knights.length; applyLobby(msg[1]); if (G.knights.length !== n) NET.onParty && NET.onParty(); break; }
+    case 'go': NET.onGo && NET.onGo(); break; // the host pressed START
+    case 'level': if (G.lobby) { knightMap = new Map([[NET.myKid, G.me]]); G.knights = [G.me]; } NET.levelSeq = msg[1].seq; stRec = null; NET.onLevel && NET.onLevel(msg[1]); break;
     case 'snap': if (msg[1].seq === NET.levelSeq && G.level) applySnap(msg[1]); else NET.missed = true; break;
     case 'fullst': stRec = null; break; // the host lost track of our knight: send all of it next time
     case 'hurt': { const h = msg[1], p = G.me; p.ivx += h.dvx; p.ivy += h.dvy; p.iframes = Math.max(p.iframes, h.iframes); p.flash = h.flash;

@@ -202,7 +202,7 @@ export function initUI() {
   $('bag-tabs').addEventListener('mousedown', e => { const t = e.target.dataset.bagtab; if (t) { bagTab = t; sfx.pickup(); renderInventory(); hideTip(); } });
   // Q drops what the mouse is over (Shift+Q: a whole stack of materials)
   addEventListener('keydown', e => {
-    if (!G.invOpen || e.code !== 'KeyQ' || !hovered || !hovered.isConnected) return;
+    if (!G.invOpen || G.lobby || e.code !== 'KeyQ' || !hovered || !hovered.isConnected) return;
     if (G.player.dead) return;
     const mat = hovered.dataset.mat, id = Number(hovered.dataset.item);
     if (mat) {

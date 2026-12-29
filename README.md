@@ -23,8 +23,8 @@ The Moonstone itself gets bigger at each stage. In co-op, the Workshop is always
 
 ## Multiplayer (up to 4 knights)
 The game opens on a **main menu**: your knight, in the gear you really wear, on a cliff under the broken moon. (Change your name at the Workshop's mirror shrine.)
-- **Play:** starts a lobby and shows a **4-letter code** at the top of the screen. Send it to your friends.
-- **Join:** type a friend's code and press Join.
+- **Host:** opens the lobby screen (`src/lobby.js`) with a big **4-letter code** (click it to copy). Send it to your friends; press START whenever you like, alone or together. The code stays at the top of the Workshop, so people can still join later.
+- **Join:** type a friend's code and press Join. You wait in the lobby until the host starts, or drop straight in if they already have.
 
 There are **no servers to set up**. The players' browsers connect straight to each other (WebRTC, through the free [PeerJS](https://peerjs.com) service, which only helps them find each other). The host's browser runs the monsters and rooms, so the host should have the steadiest internet. If the host closes the game, the lobby ends. Hosting with nobody joining is just a solo game (and only solo games can pause).
 

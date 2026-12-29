@@ -4,6 +4,7 @@
 
 import { picture } from './pictures.js';
 import { G, TAU, clamp } from './state.js';
+import { ctxRun } from './net.js';
 
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const pic = {};
@@ -58,31 +59,33 @@ function glow(ctx, x, y, r, rgb, a) {
 export const TITLE = { ready: false };
 let seen = 0;
 const KW = 160, KH = 130, body = canvas(KW, KH);
-function knight(ctx, x, y, s) { // (painted at the screen's own size, so turned weapons stay sharp: turn.js)
-  const p = G.player, b = body.getContext('2d'), was = {};
-  const pose = { x: KW / 2, y: KH - 30, aim: Math.PI, lookAng: Math.PI, face: -1, action: null, blocking: false, moving: false, iframes: 0, flash: 0, dashFlash: 0, landT: 0, state: 'idle', dead: false, fullSize: true };
+export function paintKnight(ctx, x, y, s, p = G.player, face = -1, a = seen) { // (also every knight in the lobby, facing you: lobby.js)
+  // (painted at the screen's own size, so turned weapons stay sharp: turn.js)
+  const b = body.getContext('2d'), was = {};
+  const pose = { x: KW / 2, y: KH - 30, aim: face < 0 ? Math.PI : Math.PI / 2, lookAng: face < 0 ? Math.PI : Math.PI / 2, face, action: null, blocking: false, moving: false, iframes: 0, flash: 0, dashFlash: 0, landT: 0, state: 'idle', dead: false, fullSize: true };
   for (const k in pose) was[k] = p[k];
   const n = Math.max(1, Math.round(s)); if (body.width !== KW * n) { body.width = KW * n; body.height = KH * n; }
   b.setTransform(n, 0, 0, n, 0, 0); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.clearRect(0, 0, KW, KH); b.imageSmoothingEnabled = false;
-  Object.assign(p, pose); try { p.draw(b); } finally { Object.assign(p, was); }
-  ctx.globalAlpha = seen; ctx.fillStyle = 'rgba(6,4,20,.5)'; for (const [a, l] of [[-3, 7], [-2, 11], [-1, 13], [0, 13], [1, 12], [2, 9], [3, 5]]) ctx.fillRect(x - l, y + a, l * 2, 1);
+  Object.assign(p, pose); try { ctxRun(p, () => p.draw(b)); } finally { Object.assign(p, was); }
+  ctx.globalAlpha = a; ctx.fillStyle = 'rgba(6,4,20,.5)'; for (const [a, l] of [[-3, 7], [-2, 11], [-1, 13], [0, 13], [1, 12], [2, 9], [3, 5]]) ctx.fillRect(x - l, y + a, l * 2, 1);
   ctx.drawImage(body, x - KW / 2, y - (KH - 30), KW, KH);
   ctx.globalAlpha = 1;
 }
 
 // ---------------- the whole picture. s = screen dots per art dot, w x h = the view in art dots.
-const T = { t: 0, mx: 0, my: 0 }, motes = [], CLOUDS = [ // [picture, x, height (of the view), speed, how solid, layer, flipped]
+const T = { t: 0, mx: 0, my: 0, up: 0 }, motes = [], CLOUDS = [ // [picture, x, height (of the view), speed, how solid, layer, flipped]
   ['cloud0', 40, 0.17, 1.6, 0.5, 0], ['cloud5', 330, 0.3, 2.1, 0.55, 0, 1], ['cloud7', 210, 0.06, 1.2, 0.4, 0, 1], ['cloud2', 520, 0.12, 1.8, 0.5, 0], ['cloud4', 430, 0.4, 2.4, 0.6, 0],
   ['cloud2', 150, 0.45, 4, 0.9, 1], ['cloud4', 400, 0.33, 3.4, 0.85, 1, 1], ['cloud5', 610, 0.47, 4.4, 0.9, 1], ['cloud7', 20, 0.5, 3.8, 0.8, 1]];
 const flips = {}, flipped = n => flips[n] ||= (() => { const p = pic[n], c = canvas(p.width, p.height), x = c.getContext('2d'); x.scale(-1, 1); x.drawImage(p, -p.width, 0); return c; })();
 const ease = k => 1 - (1 - clamp(k, 0, 1)) ** 3;
 
-export function drawTitle(ctx, s, w, h, dt) {
+export function drawTitle(ctx, s, w, h, dt, lobby = false) { // (lobby: looking up at the sky, without your knight and the name)
   if (!pic.moon || !pic.land || !pic.cliff) return; // (still loading: black)
   w = Math.ceil(w); h = Math.ceil(h); T.t += dt; const t = T.t, dot = v => Math.round(v * s) / s; // (dot: slow things glide along whole screen dots)
   if (!sky || sky.width !== w || sky.height !== h) makeSky(w, h);
   T.mx += (clamp(G.mouseS.x / w - 0.5, -0.5, 0.5) - T.mx) * Math.min(1, dt * 3); T.my += (clamp(G.mouseS.y / h - 0.5, -0.5, 0.5) - T.my) * Math.min(1, dt * 3);
-  const rise = 1 - ease(t / 3.2), shift = (k, down = 0) => [dot(-T.mx * k), dot(-T.my * k * 0.5 + rise * down)]; // (it opens looking at the sky, and settles down onto the cliff)
+  T.up += ((lobby ? 1 : 0) - T.up) * Math.min(1, dt * 2.5);
+  const rise = 1 - ease(t / 3.2) + T.up * 2.2, shift = (k, down = 0) => [dot(-T.mx * k), dot(-T.my * k * 0.5 + rise * down)]; // (it opens looking at the sky, and settles down onto the cliff)
   ctx.save(); ctx.setTransform(s, 0, 0, s, 0, 0); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = 1;
   ctx.drawImage(sky, 0, 0);
 
@@ -111,11 +114,11 @@ export function drawTitle(ctx, s, w, h, dt) {
   const [cx, cy] = shift(18, 44), C = pic.cliff, X = kx - 165 + cx, Y = ky - 72 + cy;
   ctx.drawImage(C.c, X, Y);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.18 + 0.16 * Math.sin(t * 1.4); ctx.drawImage(C.g, X, Y); ctx.restore();
-  seen = clamp(seen + (TITLE.ready ? dt * 1.6 : -dt * 4), 0, 1); if (seen) { knight(ctx, kx - 14 + cx, ky + cy, s); G.titlePet?.(ctx, kx + 24 + cx, ky + 2 + cy, t, seen); }
+  seen = clamp(seen + (TITLE.ready && !lobby ? dt * 1.6 : -dt * 4), 0, 1); if (seen) { paintKnight(ctx, kx - 14 + cx, ky + cy, s); G.titlePet?.(ctx, kx + 24 + cx, ky + 2 + cy, t, seen); }
   dust(true);
 
   // darker behind the title and buttons, and around the edges
-  const v = ctx.createLinearGradient(0, 0, w * 0.55, 0); v.addColorStop(0, 'rgba(8,6,24,.62)'); v.addColorStop(1, 'rgba(8,6,24,0)'); ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
+  const v = ctx.createLinearGradient(0, 0, w * 0.55, 0); v.addColorStop(0, 'rgba(8,6,24,.62)'); v.addColorStop(1, 'rgba(8,6,24,0)'); ctx.fillStyle = v; ctx.globalAlpha = 1 - T.up; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1;
   const u = ctx.createLinearGradient(0, h * 0.7, 0, h); u.addColorStop(0, 'rgba(8,6,24,0)'); u.addColorStop(1, 'rgba(8,6,24,.55)'); ctx.fillStyle = u; ctx.fillRect(0, h * 0.7, w, h * 0.3 + 1);
 
   if (pic.logo) logo(ctx, 18, Math.round(h * 0.13), t);
@@ -125,10 +128,10 @@ export function drawTitle(ctx, s, w, h, dt) {
 // the name, with a gleam that passes over it now and then
 let shine = null;
 function logo(ctx, x, y, t) {
-  const L = pic.logo, a = clamp((t - 1.2) / 1.6, 0, 1); if (!a) return;
+  const L = pic.logo, a = clamp((t - 1.2) / 1.6, 0, 1) * (1 - T.up); if (a < 0.01) return;
   glow(ctx, x + L.width / 2, y + L.height / 2, 130, '90,110,220', 0.22 * a);
   ctx.globalAlpha = a; ctx.drawImage(L, x, y);
-  const k = (t % 8 - 3) / 1.3; if (k > 0 && k < 1) {
+  const k = (t % 8 - 3) / 1.3; if (k > 0 && k < 1 && !T.up) {
     shine ||= canvas(L.width, L.height); const q = shine.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, L.width, L.height); q.drawImage(L, 0, 0); q.globalCompositeOperation = 'source-in'; q.fillStyle = '#fff'; q.fillRect(0, 0, L.width, L.height);
     q.globalCompositeOperation = 'destination-in'; const m = k * (L.width + 80) - 40, g = q.createLinearGradient(m - 16, 0, m + 16, 10); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)'); q.fillStyle = g; q.fillRect(0, 0, L.width, L.height);
     ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(shine, x, y); ctx.restore();
