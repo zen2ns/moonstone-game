@@ -41,7 +41,7 @@ export const PETS = {
   hedgehog: { name: 'Hedgehog',      fam: 'beast', r: 0, cell: 48, foot: 7, fly: 0,  sp: 165, hunt: 'guard',  lunge: 74, from: 2, hit: 7, cyc: 1.7, through: true, sound: 'dash' },
   slimelet: { name: 'Slimelet',      fam: 'goo',   r: 0, cell: 48, foot: 7, fly: 0,  sp: 150, hunt: 'near',   lunge: 46, from: 4, hit: 8, cyc: 1.6, area: 17, leap: 14, sound: 'bubble' },
   crab:     { name: 'Pebble Crab',   fam: 'stone', r: 0, cell: 48, foot: 7, fly: 0,  sp: 160, hunt: 'guard',  lunge: 34, from: 3, hit: 6, cyc: 1.3, sound: 'click' },
-  ghostkit: { name: 'Ghost Kitten',  fam: 'sky',   r: 1, cell: 48, foot: 7, fly: 7,  sp: 215, hunt: 'archer', lunge: 78, from: 5, hit: 7, cyc: 1.5, ghost: true, sound: 'whoosh' },
+  ghostkit: { name: 'Ghost Kitten',  fam: 'sky',   r: 1, cell: 48, foot: 7, fly: 7,  sp: 215, hunt: 'archer', lunge: 78, from: 5, hit: 7, cyc: 1.5, sound: 'whoosh' },
   emberfox: { name: 'Ember Fox',     fam: 'beast', r: 1, cell: 48, foot: 7, fly: 0,  sp: 190, hunt: 'near',   range: 100, hit: 6, cyc: 1.6, shot: 'fire' },
   mushling: { name: 'Mushling',      fam: 'goo',   r: 1, cell: 48, foot: 7, fly: 0,  sp: 150, hunt: 'crowd',  range: 95, hit: 8, cyc: 2.1, shot: 'spore' },
   turtle:   { name: 'Crystal Turtle', fam: 'stone', r: 1, cell: 48, foot: 7, fly: 0, sp: 140, hunt: 'guard',  range: 105, hit: 5, cyc: 1.9, shot: 'shard' },
@@ -203,11 +203,11 @@ export function updatePets(dt) {
   if ((me.look -= dt) <= 0) { me.look = 0.25; me.target = k.dead ? null : pick(p, P, k); }
   const e = me.target;
   if (e && !e.dead && !k.dead) {
-    me.idle = 0; const gap = groundGap(e, p.x, p.y), sees = P.ghost || clearLine(p.x, p.y, e.x, e.y, !!P.fly);
+    me.idle = 0; const gap = groundGap(e, p.x, p.y), sees = clearLine(p.x, p.y, e.x, e.y);
     const want = P.range ? P.range * 0.85 : P.lunge * 0.8;
     if (me.cd <= 0 && gap < (P.range || P.lunge) && sees) { start(p, P, e); return; }
     if (gap > want || !sees) go(p, P, e.x, e.y, P.sp, dt); // closer
-    else if (gap < want * 0.55 && me.cd > 0.25 && open(p.x, p.y, p.x + Math.sign(p.x - e.x) * 7, p.y + Math.sign(p.y - e.y) * 5, !!P.fly)) go(p, P, p.x * 2 - e.x, p.y * 2 - e.y, P.sp * 0.55, dt, e); // and a step back while it catches its breath
+    else if (gap < want * 0.55 && me.cd > 0.25 && open(p.x, p.y, p.x + Math.sign(p.x - e.x) * 7, p.y + Math.sign(p.y - e.y) * 5)) go(p, P, p.x * 2 - e.x, p.y * 2 - e.y, P.sp * 0.55, dt, e); // and a step back while it catches its breath
     else { set(p, 'idle'); face(p, e.x - p.x, dt, 0.12); }
     me.on = false; me.spot = null; return;
   }
@@ -219,7 +219,7 @@ const extra = P => (P.cell - 48) * 0.4; // (big ones need more room)
 // and settles down next to you. Which way you look makes no difference to it (that goes with your mouse), and if you
 // walk back past it, it just waits until you're ahead again.
 function follow(p, P, k, far, dt) {
-  const gap = 48 + extra(P), air = !!(P.fly || P.ghost); let want = 0, to = null;
+  const gap = 48 + extra(P); let want = 0, to = null;
   if (me.still < 0.22) { me.spot = null; me.fuss = 0; me.idle = 0; if (far > gap + 9) me.on = true; else if (far < gap - 6) me.on = false; if (me.on) want = clamp(me.kv + (far - gap) * 3.5, 40, Math.max(P.sp, 240)); }
   else {
     me.on = false; if (p.a === 'nap') { if (far > gap + 9) set(p, 'idle'); else return; }
@@ -230,19 +230,19 @@ function follow(p, P, k, far, dt) {
   me.v = want ? me.v + (want - me.v) * (1 - Math.exp(-dt * 11)) : 0;
   if (!want) { set(p, 'idle'); me.stuck = 0; face(p, k.x - p.x, dt, 0.3, 9); if (me.still > 0.3) me.idle += dt; if (me.idle > 9) set(p, 'nap'); return; }
   const v = Math.max(me.v, 30); let x = to ? to[0] : k.x, y = to ? to[1] : k.y;
-  if (!P.ghost && !open(p.x, p.y, x, y, air)) { // its own way: the furthest of your footsteps it can walk straight to, else around the rocks
+  if (!open(p.x, p.y, x, y)) { // its own way: the furthest of your footsteps it can walk straight to, else around the rocks
     if (to && (me.slip ||= far < 10)) { const l = dist(p.x, p.y, x, y) || 1, m = Math.min(l, v * dt); face(p, x - p.x, dt); p.x += (x - p.x) / l * m; p.y += (y - p.y) / l * m; set(p, 'move'); return; } // (squeezed in with you against a rock: a step aside)
     let s = null, n = -1, b = 40; steps.forEach((q, i) => { const l = dist(p.x, p.y, ...q); if (l <= b) { b = l; n = i; } });
-    for (let i = steps.length - 1; i > n && !s; i--) { const l = dist(p.x, p.y, ...steps[i]); if (l > 4 && l < 170 && open(p.x, p.y, steps[i][0], steps[i][1], air)) s = steps[i]; }
+    for (let i = steps.length - 1; i > n && !s; i--) { const l = dist(p.x, p.y, ...steps[i]); if (l > 4 && l < 170 && open(p.x, p.y, steps[i][0], steps[i][1])) s = steps[i]; }
     if (!s && n >= 0) me.weave = Math.max(me.weave, 0.15); // (never back the way it came: squeeze through where you did)
     if (me.stuck > 0.25 || me.weave > 0) { me.weave = me.stuck > 0.25 ? 0.4 : me.weave - dt; if (thread(p, k, v, dt)) { me.stuck = 0; return; } }
     if (s) [x, y] = s;
   }
   go(p, P, x, y, v, dt);
 }
-// Exactly in your footsteps, whatever is in the way (you came through there, so it can): through a closing door, or off a corner.
+// Exactly in your footsteps, whatever is in the way (you came through there, so it can): through a closing door, or off a corner. It joins your trail where nothing stands in between, if it can.
 function thread(p, k, sp, dt) {
-  let n = -1, b = 110; for (let i = 0; i < steps.length; i++) { const l = dist(p.x, p.y, ...steps[i]); if (l <= b) { b = l; n = i; } } if (n < 0) return false;
+  let n = -1, b = 110; for (const clear of [true, false]) { if (n < 0) for (let i = 0; i < steps.length; i++) { const l = dist(p.x, p.y, ...steps[i]); if (l <= b && (!clear || l < 1 || open(p.x, p.y, steps[i][0], steps[i][1], false, 2))) { b = l; n = i; } } } if (n < 0) return false;
   const s = b > 7 ? steps[n] : steps[n + 1] || [k.x, k.y], dx = s[0] - p.x, dy = s[1] - p.y, l = Math.hypot(dx, dy) || 1, m = Math.min(l, sp * dt); p.x += dx / l * m; p.y += dy / l * m; face(p, dx, dt); set(p, 'move'); return true;
 }
 // Is there room for a pet to stand here: no wall, no furniture, no crate, no monster, nobody else?
@@ -280,8 +280,8 @@ function face(p, dx, dt, after = 0.09, least = 0) { // it turns round once it me
   const s = Math.sign(dx); if (!s || s === p.f || Math.abs(dx) <= least) { me.turn = 0; return; } if ((me.turn += dt) > after) { p.f = s; me.turn = 0; }
 }
 const poof = p => quietly(() => dust(p.x, p.y, 5, '#8a83a0'));
-// Room enough for it to walk straight from one spot to the other (not just a thin line of sight, which would catch it on corners)
-function open(ax, ay, bx, by, air) { const n = Math.ceil(dist(ax, ay, bx, by) / 5); for (let i = 1; i <= n; i++) if (!free(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, 4.5, air)) return false; return true; }
+// Room enough for it to go straight from one spot to the other (flying ones too: they fly low, so lampposts and pillars are in their way; air: only walls count; not just a thin line of sight, which would catch it on corners)
+function open(ax, ay, bx, by, air = false, r = 4.5) { const n = Math.ceil(dist(ax, ay, bx, by) / 5); for (let i = 1; i <= n; i++) if (!free(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, r, air)) return false; return true; }
 // Where you've walked: the way after you through halls and doorways, however they turn
 let steps = [], stepsL = null, was = [0, 0];
 function footsteps(k, dt) {
@@ -290,12 +290,12 @@ function footsteps(k, dt) {
   const l = steps[steps.length - 1]; if (!l || dist(...l, k.x, k.y) > 6) { steps.push([k.x, k.y]); if (steps.length > 90) steps.shift(); }
 }
 function go(p, P, x, y, sp, dt, from) {
-  const ox = p.x, oy = p.y, air = !!(P.fly || P.ghost); let dx = x - p.x, dy = y - p.y;
-  if (!from && !P.ghost && !open(p.x, p.y, x, y, air)) {
-    const w = wayAround(p.x, p.y, x, y, air); if (w) { dx = w.x; dy = w.y; }
+  const ox = p.x, oy = p.y; let dx = x - p.x, dy = y - p.y;
+  if (!from && !open(p.x, p.y, x, y)) {
+    const w = wayAround(p.x, p.y, x, y); if (w) { dx = w.x; dy = w.y; }
   }
   const o = { x: p.x, y: p.y, r: 4, strafe: (p.id % 2) ? 1 : -1 }, l = Math.hypot(dx, dy) || 1, s = Math.min(sp, from ? 1e9 : Math.hypot(x - p.x, y - p.y) / dt);
-  if (P.ghost) { o.x += dx / l * s * dt; o.y += dy / l * s * dt; } else steer(o, dx, dy, s, dt, air);
+  steer(o, dx, dy, s, dt);
   p.x = o.x; p.y = o.y; const m = Math.hypot(p.x - ox, p.y - oy); me.stuck = m < s * dt * 0.25 ? me.stuck + dt : 0;
   face(p, from ? from.x - p.x : p.x - ox, dt, 0.09, from ? 2 : 12 * dt);
   set(p, 'move');
@@ -305,7 +305,7 @@ function pick(p, P, k) {
   const z = zoneAt(k.x, k.y); let best = null, bs = 1e9;
   for (const e of G.enemies) {
     if (!canHit(e)) continue; const dk = dist(e.x, e.y, k.x, k.y); if (dk > 210 || zoneAt(e.x, e.y) !== z) continue;
-    if (!P.ghost && !clearLine(p.x, p.y, e.x, e.y, !!P.fly) && !wayAround(p.x, p.y, e.x, e.y, !!P.fly)) continue;
+    if (!clearLine(p.x, p.y, e.x, e.y) && !wayAround(p.x, p.y, e.x, e.y)) continue;
     let s = dist(e.x, e.y, p.x, p.y) + (e === me.target ? -30 : 0);
     if (P.hunt === 'weak') s += e.hp * 0.9; else if (P.hunt === 'strong') s -= Math.min(400, e.hp) * 0.5; else if (P.hunt === 'guard') s = dk + s * 0.2;
     else if (P.hunt === 'archer') s -= FAR.has(e.kind) || (e.kind || '').includes('arch') ? 140 : 0; else if (P.hunt === 'crowd') for (const o of G.enemies) if (o !== e && canHit(o) && dist(o.x, o.y, e.x, e.y) < 44) s -= 28;
@@ -328,7 +328,7 @@ function act(p, P, dt) {
   if (P.lunge && !A.hit) { // follows them until it lands
     const s = P.from / FPS.atk, u = clamp((A.t - s) / ((P.dig ? P.dig / FPS.atk : hitT) - s), 0, 1), d = dist(A.x, A.y, e.x, e.y) || 1, stop = P.through ? -e.r - 8 : P.area > 25 ? e.r + 12 : e.r + 5, q = Math.max(0, d - stop) / d;
     if (!e.dead) { A.tx = A.x + (e.x - A.x) * q; A.ty = A.y + (e.y - A.y) * q + 1; }
-    const v = u * u * (3 - 2 * u), nx = A.x + (A.tx - A.x) * v, ny = A.y + (A.ty - A.y) * v; if (P.ghost || free(nx, ny, 3, true)) { p.x = nx; p.y = ny; }
+    const v = u * u * (3 - 2 * u), nx = A.x + (A.tx - A.x) * v, ny = A.y + (A.ty - A.y) * v; if (!A.stop && (open(p.x, p.y, nx, ny, false, 3) || !free(p.x, p.y, 3))) { p.x = nx; p.y = ny; } else A.stop = true; // (something solid in the way: it stops there, not on the other side)
   }
   if (!A.hit && A.t >= hitT) { A.hit = true; land(p, P, e); }
   if (A.t >= 9 / FPS.atk) { me.act = null; set(p, 'idle'); }
