@@ -51,8 +51,8 @@ export function drawLobby(ctx, s, w, h, dt) {
     if (!k) { ctx.globalAlpha = shown * (0.45 + 0.2 * Math.sin(G.t * 2 + i)); ctx.fillStyle = '#b9b6dc'; ctx.font = '6px ' + FONT; ctx.fillText('WAITING', mid, ground - 26); continue; }
     if (t < 0.6) { const q = 1 - t / 0.6; ctx.globalAlpha = shown * q * 0.8; const b = ctx.createLinearGradient(0, top, 0, ground); b.addColorStop(0, c.light + '00'); b.addColorStop(1, c.light); ctx.fillStyle = b; const r = Math.round(pw * 0.4 * q); ctx.fillRect(mid - r, top, r * 2, ground - top); } // a beam sets them down
     const pet = k === G.me ? G.pets?.list.find(q => q.id === G.pets.active)?.k : k.lpet;
-    if (pet) G.titlePet?.(ctx, mid + Math.round(pw * 0.2), ground + 2, G.t + i * 3, shown * here, pet, 0);
-    paintKnight(ctx, mid - (pet ? Math.round(pw * 0.22) : 0), ground, s, k, 1, shown * here);
+    if (pet) G.titlePet?.(ctx, mid + Math.round(pw * 0.19), ground - 3, G.t + i * 3, shown * here, pet, 0); // (a step behind the knight)
+    paintKnight(ctx, mid - (pet ? Math.round(pw * 0.09) : 0), ground, s, k, 1, shown * here);
     ctx.globalAlpha = shown * here; ctx.fillStyle = k === G.me ? '#ffffff' : dark ? '#c9c6e0' : c.light; ctx.font = '7px ' + FONT; ctx.fillText(k.name || 'KNIGHT', mid, bot - 6);
   }
   ctx.restore();
