@@ -239,7 +239,22 @@ function plugs(under, head, brim) { // the odd see-through dot between a helmet 
   for (let i = 22 * C; i < 39 * C; i++) if (!d[i * 4 + 3] && !out[i] && (i < 31 * C || (i % C > 17 && i % C < 30))) x.fillRect(i % C, (i / C) | 0, 1, 1);
   return o;
 }
-const fold = (brim, v, k) => { const x = brim.getContext('2d'), [l, r] = WRAP[v]; x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgb(${rgb(CRYSTALS[k].dark).map(q => Math.round(q * 0.62))})`; x.fillRect(l, 26, r - l + 1, 4); return brim; }; // the hood and the scarf are one cloth: a soft fold between them, no black line
+// The plain hood and its scarf are one cloth: the hood ends in a round curve, a soft fold runs under it, and the scarf lies
+// round that as a crescent with its ends curling up at the sides. Per column, from the side to the middle:
+// the hood's last row, then the scarf's first and last (the row between them is the fold).
+const JOIN = [[26, 27, 28], [25, 27, 29], [26, 28, 30], [26, 28, 30], [27, 29, 31], [27, 29, 31], [27, 29, 31]], CHIN = [[26, 27, 28], [26, 28, 29], [26, 28, 30], [27, 29, 30], [27, 29, 31], [27, 29, 31], [27, 29, 31]]; // CHIN: under the face, from the side
+function hoodScarf(head, v, crystal) {
+  const l = WRAP[v][0] - 1, r = WRAP[v][1] + 1, c = CRYSTALS[crystal], D = rgb(c.dark), M = rgb(c.mid), mix = k => `rgb(${D.map((q, i) => Math.round(k < 0 ? q * (1 + k) : q + (M[i] - q) * k))})`;
+  const hood = canvas(C, C), h = hood.getContext('2d'), cloth = canvas(C, C), x = cloth.getContext('2d'); h.drawImage(head, 0, 0);
+  for (let X = l; X <= r; X++) {
+    const e = Math.min(X - l, r - X), [end, top, low] = (v === 'side' && X > 23 ? CHIN : JOIN)[e]; h.clearRect(X, end + 1, 1, C);
+    if (top > end + 1) { x.fillStyle = mix(-0.5); x.fillRect(X, end + 1, 1, top - end - 1); }
+    for (let y = top; y <= low; y++) { x.fillStyle = mix(y === low && e > 1 ? 0.05 : y === top ? 0.8 : 0.5); x.fillRect(X, y, 1, 1); }
+  }
+  const o = canvas(C, C), y = o.getContext('2d'), edge = fill(cloth, '#0b0910');
+  for (const [a, b] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) y.drawImage(edge, a, b);
+  y.drawImage(cloth, 0, 0); hood.move = head.move; hood.big = head.big; return [hood, o];
+}
 const brimOf = head => { const c = fill(head, '#0b0910'); c.getContext('2d').clearRect(0, 0, C, NECK - 4); return c; }; // only the very bottom of the helmet
 // Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
 export function paintedHero(crystal, helm, chest, boots) {
@@ -249,8 +264,8 @@ export function paintedHero(crystal, helm, chest, boots) {
   const out = {};
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
-    const scarf = chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
-    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], h.head, brimOf(h.head)), scarf, brim: !chest && setOf(helm) === 'bare' ? fold(brimOf(h.head), v, crystal) : brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
+    const plainHood = !chest && setOf(helm) === 'bare', [hood, crescent] = plainHood ? hoodScarf(h.head, v, crystal) : [h.head], scarf = plainHood ? crescent : chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
+    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], hood, plainHood ? canvas(C, C) : brimOf(hood)), scarf, brim: plainHood ? canvas(C, C) : brimOf(hood), head: hood, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
     out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(h.head.move).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
