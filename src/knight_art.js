@@ -242,12 +242,14 @@ function plugs(under, head, brim) { // the odd see-through dot between a helmet 
 // The plain hood and its scarf are one cloth: the hood ends in a round curve, a soft fold runs under it, and the scarf lies
 // round that as a crescent with its ends curling up at the sides. Per column, from the side to the middle:
 // the hood's last row, then the scarf's first and last (the row between them is the fold).
-const JOIN = [[26, 27, 28], [25, 27, 29], [26, 28, 30], [26, 28, 30], [27, 29, 31], [27, 29, 31], [27, 29, 31]], CHIN = [[26, 27, 28], [26, 28, 29], [26, 28, 30], [27, 29, 30], [27, 29, 31], [27, 29, 31], [27, 29, 31]]; // CHIN: under the face, from the side
+const JOIN = [[26, 27, 28], [25, 27, 29], [26, 28, 30], [26, 28, 30], [27, 29, 31], [27, 29, 31], [27, 29, 31]];
+// From the side: under the face, and at the back, where the scarf starts right at the spot the hood curves in.
+const CHIN = [[26, 27, 28], [26, 28, 29], [26, 28, 30], [26, 28, 31], [26, 28, 31], [26, 28, 31], [26, 28, 31]], NAPE = [[23, 24, 26], [23, 25, 28], [24, 26, 29], [25, 27, 30], [25, 27, 30], [26, 28, 31], [26, 28, 31]];
 function hoodScarf(head, v, crystal) {
   const l = WRAP[v][0] - 1, r = WRAP[v][1] + 1, c = CRYSTALS[crystal], D = rgb(c.dark), M = rgb(c.mid), mix = k => `rgb(${D.map((q, i) => Math.round(k < 0 ? q * (1 + k) : q + (M[i] - q) * k))})`;
   const hood = canvas(C, C), h = hood.getContext('2d'), cloth = canvas(C, C), x = cloth.getContext('2d'); h.drawImage(head, 0, 0);
   for (let X = l; X <= r; X++) {
-    const e = Math.min(X - l, r - X), [end, top, low] = (v === 'side' && X > 23 ? CHIN : JOIN)[e]; h.clearRect(X, end + 1, 1, C);
+    const e = Math.min(X - l, r - X), [end, top, low] = (v !== 'side' ? JOIN : X > 22 ? CHIN : NAPE)[e]; h.clearRect(X, end + 1, 1, C);
     if (top > end + 1) { x.fillStyle = mix(-0.5); x.fillRect(X, end + 1, 1, top - end - 1); }
     for (let y = top; y <= low; y++) { x.fillStyle = mix(y === low && e > 1 ? 0.05 : y === top ? 0.8 : 0.5); x.fillRect(X, y, 1, 1); }
   }
