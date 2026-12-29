@@ -86,6 +86,7 @@ function slimmer(src, set, v) {
 // through a shoulder guard or a robe). The cut is the cheapest walk from the left edge to the right edge over dark dots.
 // Where the painting has no clear outline the line is drawn by hand: [column, row] corners.
 const NECKLINE = {
+  bare: { side: [[0, 27], [47, 27]], front: [[0, 27], [47, 27]], back: [[0, 27], [47, 27]] },
   frost: { side: [[0, 25], [21, 25], [23, 27], [27, 27], [28, 26], [30, 24], [47, 24]] },
   wolf: { side: [[0, 26], [23, 26], [24, 27], [47, 27]] },
   ranger: { side: [[0, 23], [13, 23], [15, 24], [17, 26], [19, 27], [47, 27]], back: [[0, 26], [27, 26], [29, 25], [31, 23], [32, 21], [34, 21], [35, 22], [47, 22]] },
@@ -238,6 +239,7 @@ function plugs(under, head, brim) { // the odd see-through dot between a helmet 
   for (let i = 22 * C; i < 39 * C; i++) if (!d[i * 4 + 3] && !out[i] && (i < 31 * C || (i % C > 17 && i % C < 30))) x.fillRect(i % C, (i / C) | 0, 1, 1);
   return o;
 }
+const fold = (brim, v, k) => { const x = brim.getContext('2d'), [l, r] = WRAP[v]; x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgb(${rgb(CRYSTALS[k].dark).map(q => Math.round(q * 0.62))})`; x.fillRect(l, 26, r - l + 1, 4); return brim; }; // the hood and the scarf are one cloth: a soft fold between them, no black line
 const brimOf = head => { const c = fill(head, '#0b0910'); c.getContext('2d').clearRect(0, 0, C, NECK - 4); return c; }; // only the very bottom of the helmet
 // Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
 export function paintedHero(crystal, helm, chest, boots) {
@@ -248,7 +250,7 @@ export function paintedHero(crystal, helm, chest, boots) {
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
     const scarf = chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
-    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], h.head, brimOf(h.head)), scarf, brim: brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
+    const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], h.head, brimOf(h.head)), scarf, brim: !chest && setOf(helm) === 'bare' ? fold(brimOf(h.head), v, crystal) : brimOf(h.head), head: h.head, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
     out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(h.head.move).map(([kind, x, y]) => ({ kind, x, y })) };
     if (setOf(helm) === 'plague' && v === 'side') out[v].over = cut(h.head, 30, 12, 18, 20); // the beak goes in front of your weapon
