@@ -54,7 +54,7 @@ const STRAY = { frost: { front: [[17, 41]] }, ranger: { front: [[16, 31]] }, gro
 // Which ones, per set and view: [left column, right column, upper row, lower row]. Picked by trying them all: the eyes keep every
 // dot, the outline stays closed and the curves smooth. (From the front and back: the same on both sides.)
 const SLIM = {
-  bare: { side: [17, 20, 16, 18], front: [18, 29, 13, 17], back: [19, 28, 17, 23] },
+  bare: { side: [17, 32, 10, 12], front: [17, 30, 10, 12], back: [17, 30, 10, 12] },
   light: { side: [18, 21, 11, 15], front: [17, 30, 9, 12], back: [19, 28, 12, 20] },
   medium: { side: [22, 31, 15, 17], front: [16, 31, 13, 17], back: [19, 28, 17, 25] },
   heavy: { side: [21, 24, 12, 18], front: [18, 29, 9, 12], back: [18, 29, 11, 13] },
