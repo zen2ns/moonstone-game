@@ -6,8 +6,177 @@
   <title>Moonstone</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // logged in? get the save server's code on its way too (account.js)
+    if (localStorage.getItem('moonstone-session')) for (const m of ['app', 'auth', 'firestore']) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: `https://www.gstatic.com/firebasejs/12.0.0/firebase-${m}.js` }));
+  </script>
+  <!-- files: written by tools/build.sh -->
+  <link rel="preload" as="image" href="assets/title/cliff.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/cloud0.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/cloud2.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/cloud4.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/cloud5.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/cloud7.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/land.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/logo.webp" fetchpriority="high">
+  <link rel="preload" as="image" href="assets/title/moon.webp" fetchpriority="high">
+  <link rel="modulepreload" href="src/acc_data.js">
+  <link rel="modulepreload" href="src/accessories.js">
+  <link rel="modulepreload" href="src/account.js">
+  <link rel="modulepreload" href="src/armor.js">
+  <link rel="modulepreload" href="src/arrows.js">
+  <link rel="modulepreload" href="src/art.js">
+  <link rel="modulepreload" href="src/art_data.js">
+  <link rel="modulepreload" href="src/blessings.js">
+  <link rel="modulepreload" href="src/bossphases.js">
+  <link rel="modulepreload" href="src/corruption.js">
+  <link rel="modulepreload" href="src/crypt_sprites.js">
+  <link rel="modulepreload" href="src/curses.js">
+  <link rel="modulepreload" href="src/custom_art.js">
+  <link rel="modulepreload" href="src/deaths.js">
+  <link rel="modulepreload" href="src/decor.js">
+  <link rel="modulepreload" href="src/decor_data.js">
+  <link rel="modulepreload" href="src/dungeons.js">
+  <link rel="modulepreload" href="src/enemies.js">
+  <link rel="modulepreload" href="src/fire.js">
+  <link rel="modulepreload" href="src/forest.js">
+  <link rel="modulepreload" href="src/forest_data.js">
+  <link rel="modulepreload" href="src/forge.js">
+  <link rel="modulepreload" href="src/fx.js">
+  <link rel="modulepreload" href="src/fx_art.js">
+  <link rel="modulepreload" href="src/fx_data.js">
+  <link rel="modulepreload" href="src/gloam.js">
+  <link rel="modulepreload" href="src/gloam_look.js">
+  <link rel="modulepreload" href="src/gloam_moves.js">
+  <link rel="modulepreload" href="src/gloam_rooms.js">
+  <link rel="modulepreload" href="src/gloam_sprites.js">
+  <link rel="modulepreload" href="src/glow.js">
+  <link rel="modulepreload" href="src/ground.js">
+  <link rel="modulepreload" href="src/helms.js">
+  <link rel="modulepreload" href="src/hit.js">
+  <link rel="modulepreload" href="src/hollows.js">
+  <link rel="modulepreload" href="src/hollows_look.js">
+  <link rel="modulepreload" href="src/hollows_moves.js">
+  <link rel="modulepreload" href="src/hollows_rooms.js">
+  <link rel="modulepreload" href="src/hollows_sprites.js">
+  <link rel="modulepreload" href="src/hud.js">
+  <link rel="modulepreload" href="src/knight_art.js">
+  <link rel="modulepreload" href="src/main.js">
+  <link rel="modulepreload" href="src/materials.js">
+  <link rel="modulepreload" href="src/moontree.js">
+  <link rel="modulepreload" href="src/music.js">
+  <link rel="modulepreload" href="src/net.js">
+  <link rel="modulepreload" href="src/pets.js">
+  <link rel="modulepreload" href="src/pictures.js">
+  <link rel="modulepreload" href="src/pixels.js">
+  <link rel="modulepreload" href="src/player.js">
+  <link rel="modulepreload" href="src/ranch.js">
+  <link rel="modulepreload" href="src/room.js">
+  <link rel="modulepreload" href="src/settings.js">
+  <link rel="modulepreload" href="src/sfx.js">
+  <link rel="modulepreload" href="src/signature.js">
+  <link rel="modulepreload" href="src/skills.js">
+  <link rel="modulepreload" href="src/specials.js">
+  <link rel="modulepreload" href="src/sprites.js">
+  <link rel="modulepreload" href="src/state.js">
+  <link rel="modulepreload" href="src/title.js">
+  <link rel="modulepreload" href="src/treeui.js">
+  <link rel="modulepreload" href="src/turn.js">
+  <link rel="modulepreload" href="src/ui.js">
+  <link rel="modulepreload" href="src/upicons.js">
+  <link rel="modulepreload" href="src/view.js">
+  <link rel="modulepreload" href="src/weapon_art.js">
+  <link rel="modulepreload" href="src/weapon_sfx.js">
+  <link rel="modulepreload" href="src/weapons.js">
+  <link rel="modulepreload" href="src/workshop.js">
+  <link rel="modulepreload" href="src/world.js">
+  <link rel="preload" as="image" href="assets/crimson_godslayer.webp">
+  <link rel="preload" as="image" href="assets/heavenpiercer.webp">
+  <link rel="preload" as="image" href="assets/art/archer.webp">
+  <link rel="preload" as="image" href="assets/art/banshee.webp">
+  <link rel="preload" as="image" href="assets/art/bat.webp">
+  <link rel="preload" as="image" href="assets/art/boughshot.webp">
+  <link rel="preload" as="image" href="assets/art/bramling.webp">
+  <link rel="preload" as="image" href="assets/art/briarwitch.webp">
+  <link rel="preload" as="image" href="assets/art/brute.webp">
+  <link rel="preload" as="image" href="assets/art/bulwark.webp">
+  <link rel="preload" as="image" href="assets/art/bushling.webp">
+  <link rel="preload" as="image" href="assets/art/capes.webp">
+  <link rel="preload" as="image" href="assets/art/delver.webp">
+  <link rel="preload" as="image" href="assets/art/dryad.webp">
+  <link rel="preload" as="image" href="assets/art/elderstag.webp">
+  <link rel="preload" as="image" href="assets/art/forest.webp">
+  <link rel="preload" as="image" href="assets/art/fx.webp">
+  <link rel="preload" as="image" href="assets/art/gargoyle.webp">
+  <link rel="preload" as="image" href="assets/art/gemcutter.webp">
+  <link rel="preload" as="image" href="assets/art/geode.webp">
+  <link rel="preload" as="image" href="assets/art/geomancer.webp">
+  <link rel="preload" as="image" href="assets/art/ghost.webp">
+  <link rel="preload" as="image" href="assets/art/glimspider.webp">
+  <link rel="preload" as="image" href="assets/art/glintmoth.webp">
+  <link rel="preload" as="image" href="assets/art/gloomcap.webp">
+  <link rel="preload" as="image" href="assets/art/golem.webp">
+  <link rel="preload" as="image" href="assets/art/ground.webp">
+  <link rel="preload" as="image" href="assets/art/heartroot.webp">
+  <link rel="preload" as="image" href="assets/art/heartwood.webp">
+  <link rel="preload" as="image" href="assets/art/hound.webp">
+  <link rel="preload" as="image" href="assets/art/imp.webp">
+  <link rel="preload" as="image" href="assets/art/items.webp">
+  <link rel="preload" as="image" href="assets/art/knight.webp">
+  <link rel="preload" as="image" href="assets/art/lurker.webp">
+  <link rel="preload" as="image" href="assets/art/matriarch.webp">
+  <link rel="preload" as="image" href="assets/art/mite.webp">
+  <link rel="preload" as="image" href="assets/art/mosshulk.webp">
+  <link rel="preload" as="image" href="assets/art/nightowl.webp">
+  <link rel="preload" as="image" href="assets/art/priest.webp">
+  <link rel="preload" as="image" href="assets/art/prismheart.webp">
+  <link rel="preload" as="image" href="assets/art/prismknight.webp">
+  <link rel="preload" as="image" href="assets/art/rat.webp">
+  <link rel="preload" as="image" href="assets/art/revenant.webp">
+  <link rel="preload" as="image" href="assets/art/sapling.webp">
+  <link rel="preload" as="image" href="assets/art/sentinel.webp">
+  <link rel="preload" as="image" href="assets/art/shardling.webp">
+  <link rel="preload" as="image" href="assets/art/skeleton.webp">
+  <link rel="preload" as="image" href="assets/art/slime.webp">
+  <link rel="preload" as="image" href="assets/art/sower.webp">
+  <link rel="preload" as="image" href="assets/art/spitter.webp">
+  <link rel="preload" as="image" href="assets/art/stagknight.webp">
+  <link rel="preload" as="image" href="assets/art/things.webp">
+  <link rel="preload" as="image" href="assets/art/thrall.webp">
+  <link rel="preload" as="image" href="assets/art/trinkets.webp">
+  <link rel="preload" as="image" href="assets/art/walls.webp">
+  <link rel="preload" as="image" href="assets/art/warden.webp">
+  <link rel="preload" as="image" href="assets/art/weapons.webp">
+  <link rel="preload" as="image" href="assets/art/wisp.webp">
+  <link rel="preload" as="image" href="assets/art/wraith.webp">
+  <link rel="preload" as="image" href="assets/pets/axolotl.webp">
+  <link rel="preload" as="image" href="assets/pets/big.webp">
+  <link rel="preload" as="image" href="assets/pets/cerberus.webp">
+  <link rel="preload" as="image" href="assets/pets/crab.webp">
+  <link rel="preload" as="image" href="assets/pets/dragon.webp">
+  <link rel="preload" as="image" href="assets/pets/emberfox.webp">
+  <link rel="preload" as="image" href="assets/pets/frog.webp">
+  <link rel="preload" as="image" href="assets/pets/gargoyle.webp">
+  <link rel="preload" as="image" href="assets/pets/ghostkit.webp">
+  <link rel="preload" as="image" href="assets/pets/griffin.webp">
+  <link rel="preload" as="image" href="assets/pets/hedgehog.webp">
+  <link rel="preload" as="image" href="assets/pets/icewolf.webp">
+  <link rel="preload" as="image" href="assets/pets/jelly.webp">
+  <link rel="preload" as="image" href="assets/pets/keeper.webp">
+  <link rel="preload" as="image" href="assets/pets/kraken.webp">
+  <link rel="preload" as="image" href="assets/pets/mole.webp">
+  <link rel="preload" as="image" href="assets/pets/mushling.webp">
+  <link rel="preload" as="image" href="assets/pets/owlet.webp">
+  <link rel="preload" as="image" href="assets/pets/phoenix.webp">
+  <link rel="preload" as="image" href="assets/pets/props.webp">
+  <link rel="preload" as="image" href="assets/pets/raccoon.webp">
+  <link rel="preload" as="image" href="assets/pets/slimelet.webp">
+  <link rel="preload" as="image" href="assets/pets/snail.webp">
+  <link rel="preload" as="image" href="assets/pets/turtle.webp">
+  <link rel="preload" as="image" href="assets/pets/whale.webp">
+  <!-- end of files -->
 </head>
 <body>
   <div id="wrap">
@@ -142,8 +311,6 @@
       </div>
     </div>
   </div>
-  <!-- PeerJS: connects players' browsers directly (WebRTC) for multiplayer -->
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

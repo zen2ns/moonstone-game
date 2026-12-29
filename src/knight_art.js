@@ -3,7 +3,7 @@
 // Also the painted capes, weapons, shields and accessory icons. All sheets are in assets/art/.
 // Until a sheet has loaded (or if it's missing) the old text-grid art stands in for it.
 import { picture } from './pictures.js';
-import { S, CRYSTALS, OUT } from './sprites.js';
+import { later, S, CRYSTALS, OUT } from './sprites.js';
 import { readable, cutFrom, pixels } from './pixels.js';
 import { G } from './state.js';
 import { ARMOR } from './armor.js';
@@ -439,10 +439,10 @@ function buildWeapons() {
     n.flips = sheet === 'scythes'; // facing left: the right way up
     S.weapons[k] = n;
   }
-  const big = {}; SHIELDS.forEach((k, i) => { big[k] = [0, 32].map(y => trim(cut(KA.weapons, AT.shields[0] + i * 28, AT.shields[1] + y, 28, 32), 14, 16).img); });
+  const big = {}; SHIELDS.forEach((k, i) => { big[k] = [0, 32].map(y => trim(cutFrom(cut(KA.weapons, AT.shields[0] + i * 28, AT.shields[1] + y, 28, 32), dots, AT.shields[0] + i * 28, AT.shields[1] + y), 14, 16).img); });
   const set = ([b, s]) => ({ shield: s, bigShield: b, bigShieldWhite: fill(b, '#ffffff') });
   for (const k of SHIELDS.slice(1)) S.shields[k] = set(big[k]);
-  KA.baseShield = {}; for (const c of Object.keys(CRYSTALS)) KA.baseShield[c] = set(big.shield.map(p => dye(p, ramp(c), (r, g, b) => b > 150 && b > r + 60))); // the plain shield's gem is your color
+  KA.baseShield = {}; for (const c of Object.keys(CRYSTALS)) later(KA.baseShield, c, () => set(big.shield.map(p => dye(p, ramp(c), (r, g, b) => b > 150 && b > r + 60)))); // the plain shield's gem is your color
 }
 
 const warm = i => { if (i >= SETS.length * 3) return; layers(SETS[(i / 3) | 0], VIEWS[i % 3], G.crystal); setTimeout(warm, 60, i + 1); }; // every set is taken apart ahead of time, bit by bit, so changing gear never makes the game wait

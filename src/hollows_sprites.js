@@ -1,7 +1,7 @@
 // Sprites for the Geode Hollows: its monsters, its three bosses and its props. Same rules as crypt_sprites.js:
 // grids are drawn without outlines (outlineGrid adds them), they face right, and '_HALF' grids are the left half
 // of something symmetric (mirrored when built).
-import { S, makeSprite, silhouette, outlineGrid } from './sprites.js';
+import { later, S, makeSprite, silhouette, outlineGrid } from './sprites.js';
 
 const mirror = half => half.map(r => r + [...r].reverse().join(''));
 
@@ -306,8 +306,8 @@ const NODE = [
 
 export function buildHollowsSprites() {
   const add = (name, rows, pal) => {
-    S[name] = makeSprite(outlineGrid(rows), pal);
-    S[name + 'W'] = silhouette(S[name], '#ffffff'); S[name + 'T'] = silhouette(S[name], '#ffb347');
+    later(S, name, () => makeSprite(outlineGrid(rows), pal));
+    later(S, name + 'W', () => silhouette(S[name], '#ffffff')); later(S, name + 'T', () => silhouette(S[name], '#ffb347'));
   };
   const rockPal = { R: '#4a4262', r: '#2e2842', h: '#6b6290', k: '#1b1626' };
   add('shardling', SHARDLING, { ...rockPal, L: '#c4f5ff', C: '#5fd3ee', c: '#2a6fa8', l: '#2e2842', e: '#ff6ab0' });

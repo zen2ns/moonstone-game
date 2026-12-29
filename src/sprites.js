@@ -364,6 +364,12 @@ const WEAPON_PAL = {
 };
 
 export const S = {};
+// A picture on S (or in a list on it) that's only made the first time something asks for it. Nearly all the old hand-coded
+// art is replaced by painted pictures before anyone sees it: making it anyway kept the game from starting.
+export function later(o, name, make) {
+  const keep = v => { Object.defineProperty(o, name, { configurable: true, enumerable: true, writable: true, value: v }); return v; };
+  Object.defineProperty(o, name, { configurable: true, enumerable: true, get: () => keep(make()), set: keep });
+}
 
 // Paints light and shadow onto a flat text-grid sprite, so it sits next to the painted monsters: lit from the upper left,
 // violet in the shadows, a bright rim along lit edges and a dark one underneath. Black faces, outlines and glowing
@@ -387,7 +393,7 @@ export function enrich(c, round = 1) {
 
 export function buildSprites() {
   S.weapons = {};
-  const add = (key, { rows, px, py }) => (S.weapons[key] = { img: enrich(makeSprite(rows, WEAPON_PAL), 0.35), px, py });
+  const add = (key, { rows, px, py }) => later(S.weapons[key] = { px, py }, 'img', () => enrich(makeSprite(rows, WEAPON_PAL), 0.35));
   add('sword', blade({ handle: 4, len: 17, half: 1, guard: 2 }));
   add('dagger', blade({ handle: 3, len: 9, half: 1, guard: 1 }));
   add('greatsword', blade({ handle: 7, len: 30, half: 2, guard: 3 }));
@@ -400,20 +406,20 @@ export function buildSprites() {
   add('glaive', glaive());
   add('gauntlet', gauntlet());
   // Rare / Epic / Legendary weapons (weapon_art.js), each with its own colors
-  for (const [k, a] of Object.entries(variantArt())) S.weapons[k] = { img: enrich(makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), 0.35), px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow };
+  for (const [k, a] of Object.entries(variantArt())) later(S.weapons[k] = { px: a.px, py: a.py, half: a.half, string: a.string, crossbow: a.crossbow }, 'img', () => enrich(makeSprite(a.rows, { ...WEAPON_PAL, ...a.pal }), 0.35));
   addPictureWeapons(S); // weapons drawn as pictures (custom_art.js)
   // their shields, small (carried) and big (raised)
   S.shields = {};
-  for (const k of Object.keys(SHIELD_PAL)) {
+  for (const k of Object.keys(SHIELD_PAL)) later(S.shields, k, () => {
     const [[w1, h1], [w2, h2]] = SHIELD_SIZE[k], pal = { ...WEAPON_PAL, ...SHIELD_PAL[k] };
     const big = enrich(makeSprite(shieldArt(k, w2, h2), pal), 0.8);
-    S.shields[k] = { shield: enrich(makeSprite(shieldArt(k, w1, h1), pal), 0.8), bigShield: big, bigShieldWhite: silhouette(big, '#ffffff') };
-  }
+    return { shield: enrich(makeSprite(shieldArt(k, w1, h1), pal), 0.8), bigShield: big, bigShieldWhite: silhouette(big, '#ffffff') };
+  });
 
   const enemy = (name, rows, pal) => {
-    S[name] = makeSprite(rows, pal);
-    S[name + 'W'] = silhouette(S[name], '#ffffff');
-    S[name + 'T'] = silhouette(S[name], '#ffb347');
+    later(S, name, () => makeSprite(rows, pal));
+    later(S, name + 'W', () => silhouette(S[name], '#ffffff'));
+    later(S, name + 'T', () => silhouette(S[name], '#ffb347'));
   };
   enemy('mite', MITE, { R: '#e08a3c', r: '#b5562a', d: '#6e2f1d', y: '#ffe066' });
   enemy('spitter', SPITTER, { P: '#d08cff', p: '#8a3fd1', v: '#4a1d7a', k: '#14081f', e: '#ff4d6d' });

@@ -467,3 +467,9 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/music.js`: loads and plays the recorded tracks in `assets/music`, picking the right one every frame.
 
 No build step. To run it locally, serve the folder with any static web server (ES modules don't load from `file://`).
+
+## Loading fast
+
+- `sw.js` keeps a copy of the game in each player's browser. When the page opens it only fetches `files.json` (every file and its fingerprint) and downloads what changed, so updates still show up on the next reload.
+- Players get small lossless `.webp` copies of the `.png` art. On `localhost` the game uses the `.png` files directly, so art edits show right away (`?webp` uses the copies, `?keep` turns `sw.js` on).
+- **Always publish with `bash tools/ship.sh "what changed"`.** It runs `tools/build.sh` (new `.webp` copies, the file list in `index.html`, `files.json`). Without it, players would keep getting the old files.

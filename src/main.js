@@ -30,7 +30,7 @@ import { pixelText } from './fx.js';
 import { frame as stone, bar, RAMP, slotURL } from './hud.js';
 import { updateFx, dust, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, toggleMusic, sfx, uiSfx } from './sfx.js';
-import { audioTick } from './music.js';
+import { readyMusic, audioTick } from './music.js';
 import { isMuted } from './sfx.js';
 if (isMuted()) setTimeout(() => { document.getElementById('mute').textContent = 'SOUND OFF'; });
 import { initInventory, weapon } from './weapons.js';
@@ -269,7 +269,12 @@ press($('m-in'), () => doAccount(false));
 press($('m-new'), () => doAccount(true));
 $('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
 press($('m-out'), async () => { await logOut(); initInventory(); starterMaterials(); G.crystal = randomCrystal(); showAccount(); go('main'); });
-const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; });
+picturesReady().then(readyMusic);
+const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; performance.mark('ready'); });
+// Keep a copy of the game in this browser, so next time it opens right away (sw.js). Not on your own computer: there, files change all the time.
+if ('serviceWorker' in navigator && (!/^(localhost|127\.)/.test(location.hostname) || location.search.includes('keep'))) picturesReady().then(async () => {
+  await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); (await navigator.serviceWorker.ready).active.postMessage('fill');
+}).catch(() => {}); // (private windows can say no: the game just loads the ordinary way)
 
 const RANCH = { ranchkeeper: () => openRanch('pets'), petbook: () => openRanch('book'), baitbowl: t => openRanch(G.pets.wait[t.n] ? 'meet' : 'bait', t.n) };
 function onKey(code, repeat) {

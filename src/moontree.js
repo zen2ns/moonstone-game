@@ -216,28 +216,34 @@ export const NODE_OF = id => NODE[id];
 export const owns = id => !!(G.tree && G.tree[id]);
 
 // ---- where everything sits: follow the directions, then push apart anything too close (to other skills or to lines)
-(function place() {
+(function place() { // (worked out on plain lists of numbers: this runs every time the game starts)
   for (const n of NODES) if (n.x === undefined) { const p = NODE[n.from], a = n.a * Math.PI / 180, d = n.d || 1.25; n.x = p.x + Math.cos(a) * d; n.y = p.y + Math.sin(a) * d; }
-  const fixed = n => n.id === 'heart' || n.id === 'elements' || n.id === 'pet1', MIN = 1.0, LMIN = 0.55;
-  const segs = NODES.filter(n => n.from).map(n => [NODE[n.from], n]);
-  for (let it = 0; it < 160; it++) {
-    for (let i = 0; i < NODES.length; i++) for (let j = i + 1; j < NODES.length; j++) {
-      const a = NODES[i], b = NODES[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
+  const N = NODES.length, X = Float64Array.from(NODES, n => n.x), Y = Float64Array.from(NODES, n => n.y), MIN = 1.0, LMIN = 0.55;
+  const fixed = NODES.map(n => n.id === 'heart' || n.id === 'elements' || n.id === 'pet1'), at = Object.fromEntries(NODES.map((n, i) => [n.id, i]));
+  const Q = Int32Array.from(NODES.map((n, i) => i).filter(i => NODES[i].from)), P = Q.map(i => at[NODES[i].from]), M = Q.length;
+  for (let it = 0, moved = true; it < 160 && moved; it++) { // (the quick checks only skip what couldn't move anything)
+    moved = false;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+      const dx = X[j] - X[i], dy = Y[j] - Y[i]; if (dx > MIN || dx < -MIN || dy > MIN || dy < -MIN) continue;
+      const d = Math.hypot(dx, dy) || 0.01;
       if (d >= MIN) continue;
-      const push = (MIN - d) / 2, ux = dx / d, uy = dy / d;
-      if (!fixed(a)) { a.x -= ux * push; a.y -= uy * push; }
-      if (!fixed(b)) { b.x += ux * push; b.y += uy * push; }
+      const push = (MIN - d) / 2, ux = dx / d, uy = dy / d; moved = true;
+      if (!fixed[i]) { X[i] -= ux * push; Y[i] -= uy * push; }
+      if (!fixed[j]) { X[j] += ux * push; Y[j] += uy * push; }
     }
-    for (const n of NODES) { // keep skills off other skills' lines
-      if (fixed(n)) continue;
-      for (const [p, q] of segs) {
-        if (p === n || q === n) continue;
-        const sx = q.x - p.x, sy = q.y - p.y, l2 = sx * sx + sy * sy || 1, t = Math.max(0, Math.min(1, ((n.x - p.x) * sx + (n.y - p.y) * sy) / l2));
-        const cx = p.x + sx * t, cy = p.y + sy * t, dx = n.x - cx, dy = n.y - cy, d = Math.hypot(dx, dy) || 0.01;
-        if (t > 0.05 && t < 0.95 && d < LMIN) { n.x += dx / d * (LMIN - d) * 0.5; n.y += dy / d * (LMIN - d) * 0.5; }
+    for (let n = 0; n < N; n++) { // keep skills off other skills' lines
+      if (fixed[n]) continue;
+      for (let k = 0; k < M; k++) {
+        const p = P[k], q = Q[k]; if (p === n || q === n) continue;
+        const nx = X[n], ny = Y[n], px = X[p], py = Y[p], qx = X[q], qy = Y[q];
+        if ((nx < px - LMIN && nx < qx - LMIN) || (nx > px + LMIN && nx > qx + LMIN) || (ny < py - LMIN && ny < qy - LMIN) || (ny > py + LMIN && ny > qy + LMIN)) continue;
+        const sx = qx - px, sy = qy - py, l2 = sx * sx + sy * sy || 1, t = Math.max(0, Math.min(1, ((nx - px) * sx + (ny - py) * sy) / l2));
+        const cx = px + sx * t, cy = py + sy * t, dx = nx - cx, dy = ny - cy, d = Math.hypot(dx, dy) || 0.01;
+        if (t > 0.05 && t < 0.95 && d < LMIN) { moved = true; X[n] += dx / d * (LMIN - d) * 0.5; Y[n] += dy / d * (LMIN - d) * 0.5; }
       }
     }
   }
+  NODES.forEach((n, i) => { n.x = X[i]; n.y = Y[i]; });
 })();
 
 // ---- forks

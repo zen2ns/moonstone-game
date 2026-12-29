@@ -27,7 +27,7 @@ function unspeck(c) { // keeps only the biggest piece of a picture (the rocks we
 export function loadFxArt() {
   picture('assets/art/fx.png', a => {
     const c = canvas(a.width, a.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(a, 0, 0);
-    const d = x.getImageData(0, 0, c.width, c.height).data; grey = new Uint8Array(d.length / 2); greyW = c.width; for (let i = 0, j = 0; i < d.length; i += 4) { grey[j++] = d[i]; grey[j++] = d[i + 3]; }
+    const d = x.getImageData(0, 0, c.width, c.height).data, n = d.length / 4, src = new Uint32Array(d.buffer), out = new Uint16Array(n); for (let i = 0; i < n; i++) { const v = src[i]; out[i] = (v & 255) | (v >>> 16 & 0xff00); } grey = new Uint8Array(out.buffer); greyW = c.width; // (whole dots at a time: 5 million of them)
     FA.on = true; FA.v++;
   });
   picture('assets/art/items.png', b => {

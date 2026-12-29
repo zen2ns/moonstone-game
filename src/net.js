@@ -317,6 +317,8 @@ const randomCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWX
 // fetch relay settings, so it's fine for it to be public.
 const TURN = { app: 'moonstone', key: '2e278432e51888eb146a998338ff0ede33ca' };
 let iceCache = null;
+// PeerJS connects players' browsers directly (WebRTC). It comes from another website, so it loads on the side: the game never waits for it to start.
+const peerLib = new Promise(r => { const s = document.createElement('script'); s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'; s.onload = s.onerror = r; document.head.append(s); });
 async function peerOptions() {
   const opt = { debug: 1 };
   if (!TURN.key) return opt;
@@ -338,6 +340,7 @@ const netError = e => e.type === 'network' || e.type === 'server-error' || e.typ
 export async function hostGame(name, color) {
   NET.role = 'host'; NET.myKid = 0;
   G.me = makeKnight(0, name, color, true); G.player = G.me; G.knights = [G.me];
+  if (!window.Peer) await peerLib;
   if (!window.Peer) { status('Playing solo (could not load the multiplayer library).'); return; }
   status('Opening a lobby...');
   const opts = await peerOptions();
@@ -388,6 +391,7 @@ function onClientConnection(conn) {
 
 // Client: join a lobby by its code.
 export async function joinGame(code, name, color, onJoined) {
+  if (!window.Peer) { status('Connecting...'); await peerLib; }
   if (!window.Peer) { status('Could not load the multiplayer library. Check your internet connection.'); return; }
   NET.role = 'client';
   status('Connecting...');

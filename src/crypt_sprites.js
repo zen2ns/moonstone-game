@@ -1,7 +1,7 @@
 // Sprites for the Flooded Crypt: its monsters, breakable props and the miniboss.
 // Grids are drawn without outlines; outlineGrid() adds the dark outline. 'o' inside a grid = dark pixel.
 
-import { S, makeSprite, silhouette, outlineGrid } from './sprites.js';
+import { later, S, makeSprite, silhouette, outlineGrid } from './sprites.js';
 
 const BONE = { B: '#e6dfc8', b: '#aea48a', d: '#6f6754', e: '#7fe8ff' };
 
@@ -484,8 +484,8 @@ const THRALL = [
 
 export function buildCryptSprites() {
   const add = (name, rows, pal, white = true) => {
-    S[name] = makeSprite(outlineGrid(rows), pal);
-    if (white) { S[name + 'W'] = silhouette(S[name], '#ffffff'); S[name + 'T'] = silhouette(S[name], '#ffb347'); }
+    later(S, name, () => makeSprite(outlineGrid(rows), pal));
+    if (white) { later(S, name + 'W', () => silhouette(S[name], '#ffffff')); later(S, name + 'T', () => silhouette(S[name], '#ffb347')); }
   };
   add('rat', RAT, { R: '#6b5a52', r: '#45382f', q: '#d08a8a', p: '#d08a8a', t: '#c07a7a', e: '#ff4d5e' });
   add('thrall', THRALL, { S: '#7d9a86', s: '#4f6a5a', e: '#c4f5ff', m: '#1b1626', w: '#3f6a2f', c: '#8a8478', r: '#4a4458', R: '#5d5670' });

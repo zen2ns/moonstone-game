@@ -1,7 +1,7 @@
 // Sprites for the Gloamwood: its monsters, its three bosses and its props. The small ones are text grids like in
 // hollows_sprites.js (no outlines: outlineGrid adds them; facing right). Bushes and bosses are painted with the same
 // leaves and bark as the forest itself (gloam_look.js), then outlined.
-import { S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
+import { later, S, OUT, makeSprite, silhouette, outlineGrid } from './sprites.js';
 import { LEAF, BARK, GLOW, canvas, clump, trunk } from './gloam_look.js';
 
 const mirror = half => half.map(r => r + [...r].reverse().join(''));
@@ -39,9 +39,9 @@ function outlined(c) { // a dark line around everything painted
   const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data, on = (X, Y) => X >= 0 && Y >= 0 && X < w && Y < h && d[(Y * w + X) * 4 + 3] > 0;
   return canvas(w, h, x => { for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (!on(X, Y) && (on(X + 1, Y) || on(X - 1, Y) || on(X, Y + 1) || on(X, Y - 1))) px(x, X, Y, OUT); x.drawImage(c, 0, 0); });
 }
-const put = (name, img) => { S[name] = img; S[name + 'W'] = silhouette(img, '#ffffff'); S[name + 'T'] = silhouette(img, '#ffb347'); };
-const add = (name, rows, pal) => put(name, makeSprite(outlineGrid(rows), pal));
-const paint = (name, w, h, fn) => put(name, outlined(canvas(w, h, fn)));
+const put = (name, make) => { later(S, name, make); later(S, name + 'W', () => silhouette(S[name], '#ffffff')); later(S, name + 'T', () => silhouette(S[name], '#ffb347')); };
+const add = (name, rows, pal) => put(name, () => makeSprite(outlineGrid(rows), pal));
+const paint = (name, w, h, fn) => put(name, () => outlined(canvas(w, h, fn)));
 
 // a berry bush: a breakable prop... or a Bushling, waiting
 function bush(x, awake) {
@@ -91,7 +91,7 @@ export function buildGloamSprites() {
   add('stagknight', STAGKNIGHT, { A: '#d8c49a', H: '#7a6250', h: '#54443a', e: '#8ffff0', k: '#1a1412', M: '#7f8f88', m: '#4e5e58', C: '#3f7a45', c: '#8ac068', S: '#6a5444', L: '#8a6a44', l: '#e4ecf0', d: '#2a2622' });
   add('mosshulk', MOSSHULK, { G: '#3f7a45', L: '#8ac068', R: '#5e6a62', r: '#3c4640', e: '#ffe27a', k: '#161c18' });
   add('dryad', DRYAD, { L: '#4f9a5a', l: '#2f6a42', F: '#ff9ab0', f: '#f0708c', S: '#b8d8a0', e: '#2a1a30', k: '#8a4a50', B: '#8a4a9a', b: '#5a2a6e', w: '#7a5e3e' });
-  paint('urnG', 26, 23, x => bush(x, false)); S.bushling = S.urnG; S.bushlingW = S.urnGW; S.bushlingT = S.urnGT; paint('bushlingA', 26, 25, x => bush(x, true));
+  paint('urnG', 26, 23, x => bush(x, false)); put('bushling', () => S.urnG); paint('bushlingA', 26, 25, x => bush(x, true));
   add('crateG', STUMP, { R: BARK[5], y: '#c8a878', Y: '#9a7a50', B: BARK[4], b: BARK[2] });
   add('puffcap', PUFF, { Y: '#e0c24a', y: '#a88428', W: '#fff6cc', S: '#d8d0b8', s: '#a0967c' });
   add('dewbell', BELL, { G: '#3f7a45', P: GLOW.moon.M, p: GLOW.moon.D, L: GLOW.moon.L }); add('hushbell', BELL, { G: '#3f7a45', P: GLOW.violet.M, p: GLOW.violet.D, L: GLOW.violet.L });

@@ -422,7 +422,7 @@ h2 { font-size: calc(var(--s) * 14px); color: #ff5c6c; text-shadow: 0 calc(var(-
 #ranch .r-bowl { width: calc(var(--s) * 40px); height: calc(var(--s) * 36px); border: calc(var(--s) * 1px) solid var(--fc); background: #0b0910; display: flex; align-items: center; justify-content: center; cursor: pointer; }
 #ranch .r-bowl.on { box-shadow: 0 0 0 calc(var(--s) * 1px) #ffe066; }
 #ranch .r-bowl img { width: 80%; height: 80%; object-fit: contain; }
-#ranch .r-prop { display: block; width: calc(var(--s) * 32px); height: calc(var(--s) * 32px); image-rendering: pixelated; background: url(assets/pets/props.png) calc(var(--s) * -32px * var(--n)) 0 / calc(var(--s) * 256px) auto no-repeat; }
+#ranch .r-prop { display: block; width: calc(var(--s) * 32px); height: calc(var(--s) * 32px); image-rendering: pixelated; background: url(assets/pets/props.webp) calc(var(--s) * -32px * var(--n)) 0 / calc(var(--s) * 256px) auto no-repeat; }
 #ranch .r-fams { display: flex; gap: calc(var(--s) * 6px); }
 #ranch .r-fam { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: calc(var(--s) * 3px); text-align: center; border: calc(var(--s) * 1px) solid #3d3750; padding: calc(var(--s) * 4px) calc(var(--s) * 3px); background: #100d17; }
 #ranch .r-fam h4 { color: var(--fc); font-size: calc(var(--s) * 5px); font-weight: normal; }

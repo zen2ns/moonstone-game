@@ -103,5 +103,5 @@ export function audioTick(dt) {
   if (p) { px = p.x; py = p.y; }
 }
 
-// Start downloading the title music right away (this needs no click), so it's ready when the sound can start.
-fetchFile(`lobby-${nextOf('lobby')}`).catch(() => {});
+// Start downloading the title music before any click, so it's ready when the sound can start (main.js: once the pictures are in, so it doesn't slow them down).
+export const readyMusic = () => { fetchFile(`lobby-${nextOf('lobby')}`).catch(() => {}); };
