@@ -167,7 +167,7 @@ export function petShadow(ctx, v) { const w = PETS[v.k].cell * 0.17; ctx.globalA
 
 G.titlePet = (ctx, x, y, t, a, kind, walk = 26) => { // on the title screen, beside your knight: it looks out over the valley, potters about, hops
   const q = kind ? { k: kind } : activePet(); if (!q || !PETS[q.k] || !ART[q.k]) return; const P = PETS[q.k], u = t % 13, go = (s, l) => clamp((u - s) / l, 0, 1), w = Math.round(P.cell * 0.2);
-  const v = { k: q.k, t: u, t0: t, a: 'idle', f: u > 4.5 && u < 7.5 ? 1 : -1 }; x += Math.round((P.cell - 48) * 0.4 + (go(4.5, 1) - go(7.5, 1)) * walk);
+  const v = { k: q.k, t: u, t0: t, a: 'idle', f: u > 4.5 && u < 7.5 ? 1 : -1 }; x += Math.round((P.cell - 48) * (walk ? 0.4 : -0.06) + (go(4.5, 1) - go(7.5, 1)) * walk);
   if (walk && (u > 4.5 && u < 5.5 || u > 7.5 && u < 8.5)) v.a = 'move'; else if (u > 10 && u < 11.4) { v.a = 'happy'; v.t = u - 10; }
   const [row, n, z] = petLook(v); ctx.globalAlpha = a; ctx.fillStyle = 'rgba(6,4,20,.5)'; for (let j = -2; j <= 2; j++) { const l = Math.round(w * Math.sqrt(1 - (j / 3) ** 2)); ctx.fillRect(x - l, y + j, l * 2, 1); }
   paintPet(ctx, q.k, row, n, x, y - Math.round(z), v.f, 1); ctx.globalAlpha = 1;
