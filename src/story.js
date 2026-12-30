@@ -5,7 +5,7 @@
 // While somebody watches or reads, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
 // part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
 // TIPS     what a shard, a creature's remains and a rune are, the first time each one turns up.
-// What you've seen is in G.story { open, les, shard, devour, ate, rune, cast }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
+// What you've seen is in G.story { open, les, surge, shard, devour, ate, rune, cast }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
 
 import { G, clamp, input } from './state.js';
 import { picture } from './pictures.js';
@@ -214,6 +214,7 @@ function updateTips() {
     if (t && !st.ate) { tip = { keys: ['F'], what: 'DEVOUR', at: t }; if (G.interact?.t === t) near = t; }
   }
   if (current()) return; // (the first lessons come first)
+  if (!st.surge && G.depth && G.fadeDir === 0) { mark('surge'); say('If you are ever close to death, press X, and I will lend you my power. But it will corrupt you, so save it for when you truly need it.'); }
   if (!st.rune && G.items.some(i => i.type.startsWith('rune_'))) { mark('rune'); st.cast = 0; say('You have a rune now. It is a spell, and it is yours to cast. Put it on first.'); }
   if (st.rune && !st.cast && !tip) {
     const slot = ['rune1', 'rune2'].find(q => G.equip[q]);
