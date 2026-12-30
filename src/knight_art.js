@@ -258,6 +258,20 @@ function hoodScarf(head, v, crystal) {
   y.drawImage(cloth, 0, 0); hood.move = head.move; hood.big = head.big; return [hood, o];
 }
 const brimOf = head => { const c = fill(head, '#0b0910'); c.getContext('2d').clearRect(0, 0, C, NECK - 4); return c; }; // only the very bottom of the helmet
+// From the side, two helmets need a touch when their own chest piece isn't worn below them.
+// Frost: its ice shoulder covered the front of the jaw in the painting, so the rim is drawn on round to the chin: [column, row, how many, color]
+const JAW = [[27, 24, 4, '#0a0b11'], [31, 24, 1, '#375f8d'], [32, 24, 1, '#0b0910'], [24, 25, 5, '#0a0b11'], [29, 25, 2, '#375f8d'], [31, 25, 1, '#0b0910'], [26, 26, 1, '#2b4062'], [27, 26, 2, '#4c769f'], [29, 26, 2, '#0b0910'], [27, 27, 2, '#0b0910']];
+function withJaw(head) {
+  const o = canvas(C, C), x = o.getContext('2d'); x.drawImage(head, 0, 0);
+  for (const [X, y, n, col] of JAW) { x.fillStyle = col; x.fillRect(X, y, n, 1); }
+  return o;
+}
+// Plague: the collar tucks into the scarf, and the scarf runs round it at one height.
+function tucked(head, scarf) {
+  const a = canvas(C, C), b = canvas(C, C), x = b.getContext('2d'); a.getContext('2d').drawImage(head, 0, 0, C, 27, 0, 0, C, 27);
+  x.drawImage(scarf, 0, 28, C, C - 28, 0, 28, C, C - 28); x.fillStyle = '#0b0910'; x.fillRect(WRAP.side[0], 27, WRAP.side[1] - WRAP.side[0] + 1, 1);
+  return [a, b];
+}
 // Everything for one outfit: per view the four layers and the scarf, each also in white (hit) and in your color (dash trail).
 export function paintedHero(crystal, helm, chest, boots) {
   if (!KA.knight) return null;
@@ -266,7 +280,9 @@ export function paintedHero(crystal, helm, chest, boots) {
   const out = {};
   for (const v of VIEWS) {
     const h = layers(setOf(helm), v, crystal), t = layers(setOf(chest), v, crystal), b = layers(setOf(boots), v, crystal);
-    const plainHood = !chest && setOf(helm) === 'bare', [hood, crescent] = plainHood ? hoodScarf(h.head, v, crystal) : [h.head], scarf = plainHood ? crescent : chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
+    const plainHood = !chest && setOf(helm) === 'bare'; let [hood, crescent] = plainHood ? hoodScarf(h.head, v, crystal) : [h.head], scarf = plainHood ? crescent : chest ? canvas(C, C) : wrap(v, crystal); // (a chestplate takes the scarf's place)
+    if (v === 'side' && setOf(helm) === 'frost' && setOf(chest) !== 'frost') hood = withJaw(hood);
+    if (v === 'side' && setOf(helm) === 'plague' && !chest) [hood, scarf] = tucked(hood, scarf);
     const plain = { legA: b.legA, legB: b.legB, torso: t.torso, plug: plugs([b.legA, b.legB, t.torso, scarf], hood, plainHood ? canvas(C, C) : brimOf(hood)), scarf, brim: plainHood ? canvas(C, C) : brimOf(hood), head: hood, ...(t.torsoM && { torsoM: t.torsoM, torsoO: t.torsoO, torsoB: t.torsoB }) }, white = {}, tint = {};
     for (const [n, p] of Object.entries(plain)) { white[n] = fill(p, '#ffffff'); tint[n] = fill(p, CRYSTALS[crystal].mid); }
     out[v] = { plain, white, tint, scarf: !chest, fx: (FX[helm]?.[v === 'back' ? 'front' : v] || []).map(h.head.move).map(([kind, x, y]) => ({ kind, x, y })) };
