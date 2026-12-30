@@ -891,13 +891,14 @@ export class Player {
   chargePose(w, slot, a) {
     const f = this.face, off = slot === 'off', s = Math.sin(this.aim), up = s < -0.45, turned = up || s > 0.6, side = Math.abs(s);
     const e = 1 - Math.pow(1 - Math.min(1, a.t / 0.18), 3), k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
+    const high = up && w.base === 'gauntlets', y0 = high ? -14 : -8; // (facing away, fists start raised: see weaponPose)
     const at = (ang, dx, dy, more) => { // ease there from where the hand hangs; angles are for facing right
-      const [x0, a0] = !w.dual ? [8, -0.5] : !off ? [8, 0.35] : turned || w.base === 'gauntlets' ? [-6, Math.PI - 0.35] : [-5, 0.35];
-      return { ang: this.fwd(a0 + (ang - a0) * e), hx: this.x + f * (x0 + (dx - x0) * e) + jit, hy: this.y - 8 + (dy + 8) * e, ...more };
+      const [x0, a0] = high ? off ? [-9, Math.PI + 0.9] : [9, -0.9] : !w.dual ? [8, -0.5] : !off ? [8, 0.35] : turned || w.base === 'gauntlets' ? [-6, Math.PI - 0.35] : [-5, 0.35];
+      return { ang: this.fwd(a0 + (ang - a0) * e), hx: this.x + f * (x0 + (dx - x0) * e) + jit, hy: this.y + y0 + (dy - y0) * e, ...more };
     };
     const tilt = Math.max(-0.5, Math.min(0.5, s * 0.6)); // which way fists and discs lean toward your aim
     if (w.base === 'spear') return { ang: this.aim, hx: this.x + f * (4 - 7 * e - 3 * k + 17 * side) + jit, hy: this.y - 7 + side * 2, behind: up, one: turned };
-    if (w.base === 'gauntlets') return off ? at(tilt, 9, -9, { behind: up }) : at(tilt, -7 - 2 * k, -7, { behind: up }); // one fist guards, the other is cocked back
+    if (w.base === 'gauntlets') return off ? at(tilt, 9, up ? -15 : -9, { behind: up }) : at(tilt, -7 - 2 * k, up ? -12 : -7, { behind: up }); // one fist guards, the other is cocked back
     if (w.base === 'glaive') return at(tilt, -9 - 2 * k, -6, { behind: up });
     if (w.dual) return turned ? at(off ? Math.PI - 0.95 : 0.95, off ? -8 : 8, -7, { behind: up }) : off ? at(Math.PI + 0.3, -7 - k, -10) : at(Math.PI - 0.25, -5 - k, -6);
     if (w.base === 'hammer') { const o = at(-2.05 - 0.45 * k, 7 - k, -9, { split: true, one: true }); o.ang = this.fwd(-1.5 - (0.55 + 0.45 * k) * e); return o; } // over the shoulder, ready to come down
@@ -947,6 +948,7 @@ export class Player {
       return { ang: this.fwd(-2.3), hx: this.x + f * 6, hy: handY - 1, one: true }; // resting on the shoulder, held in one hand
     }
     if (w.base === 'flail') return { ang: this.fwd(1.2), hx: mainX, hy: handY - 1, hang: up };
+    if (w.base === 'gauntlets' && up) { const d = slot === 'off' ? -1 : 1; return { ang: this.fwd(d > 0 ? -0.9 : Math.PI + 0.9), hx: this.x + f * d * 9, hy: this.y - 14 + bob }; } // facing away: fists up, ready in front of you
     if (w.base === 'gauntlets') return { ang: this.fwd(slot === 'off' ? Math.PI - 0.35 : 0.35), hx: slot === 'off' ? offX : mainX, hy: handY, hang: true }; // worn on the painted hands
     if (slot === 'off' && w.dual && flat) return { ang: this.fwd(0.35), hx: this.x - f * 5, hy: handY + 1, hang: true, near: true }; // from the side: a blade at each hip, both pointing forward
     if (slot === 'off') return { ang: this.fwd(w.dual ? Math.PI - 0.35 : 0.85), hx: offX, hy: handY, hang: true };
