@@ -18,6 +18,7 @@ import { SPECIAL } from './specials.js';
 import { pic } from './decor.js';
 import { FA, fxOnce, warnCircle } from './fx_art.js';
 import { ATTACKING } from './enemies.js';
+import { corrMax } from './moontree.js';
 
 export const EVENTS = { // color: its name on the bar. time: seconds of fighting
   shadow: { name: 'SHADOW', color: '#ff8ae0' }, tide: { name: 'MOONTIDE', color: '#c48aff' }, greed: { name: 'GREED', color: '#ff7a8a', time: 4 },
@@ -25,6 +26,8 @@ export const EVENTS = { // color: its name on the bar. time: seconds of fighting
   dark: { name: 'NEW MOON', color: '#9aa4e0', time: 30 }, pull: { name: 'GRAVITY', color: '#8fd0ff', time: 15 },
 };
 export const WARN_AT = 0.75;
+// How strongly corruption shows on a knight (cracks, tint, motes): nothing until 75% of the bar, all of it from 95%, and while it's taking its price.
+export const corrLook = k => k.corrEv ? 1 : clamp(((k.corr || 0) / ctxRun(k, corrMax) - WARN_AT) / 0.2, 0, 1);
 const DRAIN = 0.018, GREED = 0.28, TIDE = { hp: 1.3, dmg: 1.2, speed: 1.15 }, SEEN = 62;
 const VIOLET = '#b05fff', VIOLET_L = '#e0b8ff';
 const party = () => (G.knights?.length ? G.knights : [G.player]);
@@ -198,10 +201,10 @@ export function drawNight(ctx, cam, w, h) { // NEW MOON, on that knight's own sc
   if (y0 > Y) ctx.fillRect(X, Y, X1 - X, y0 - Y); if (y1 < Y1) ctx.fillRect(X, y1, X1 - X, Y1 - y1); if (x0 > X) ctx.fillRect(X, y0, x0 - X, y1 - y0); if (x1 < X1) ctx.fillRect(x1, y0, X1 - x1, y1 - y0);
   ctx.drawImage(hole, x0, y0, x1 - x0, y1 - y0); ctx.restore();
 }
-// Corruption showing on your knight: violet cracks spreading from the heart as the bar fills (drawn over the body only, player.js).
+// Corruption showing on your knight: violet cracks spreading from the heart once the bar is nearly full (corrLook; drawn over the body only, player.js).
 const CRACKS = [[[-1, 0], [-1, 1], [-2, 2], [-3, 2], [-3, 3], [-4, 4]], [[1, 0], [2, -1], [2, -2], [3, -3], [3, -4], [4, -5], [3, -6], [4, -7]], [[0, 1], [0, 2], [1, 3], [1, 4], [0, 5], [1, 6], [1, 7]], [[-1, -1], [-2, -2], [-2, -3], [-3, -4], [-2, -5], [-3, -6], [-4, -7], [-3, -8], [-4, -9], [-4, -10]], [[2, 1], [3, 1], [4, 2], [4, 3], [5, 4]], [[-2, 3], [-2, 4], [-3, 5], [-2, 6], [-3, 7]]];
 export function drawCracks(g, k, x, y, unit) { // unit: how many of its dots make one screen pixel's worth
-  const f = clamp(((k.corr || 0) / 100 - 0.25) / 0.7, 0, 1); if (f <= 0 && !k.corrEv) return; const q = k.corrEv ? 1 : f, a0 = g.globalAlpha, s = k.face < 0 ? -1 : 1, pulse = 0.75 + 0.25 * Math.sin(G.t * (3 + q * 4));
+  const q = corrLook(k); if (q <= 0) return; const a0 = g.globalAlpha, s = k.face < 0 ? -1 : 1, pulse = 0.75 + 0.25 * Math.sin(G.t * (3 + q * 4));
   g.globalCompositeOperation = 'source-atop';
   g.fillStyle = '#7a35e0'; g.globalAlpha = 0.16 * q * pulse; g.fillRect(x - 30 * unit, y - 40 * unit, 60 * unit, 44 * unit);
   CRACKS.forEach((c, j) => { const n = Math.ceil(c.length * clamp(q * 1.25 - j * 0.05, 0, 1)); for (let i = 0; i < n; i++) { g.globalAlpha = pulse; g.fillStyle = i === n - 1 ? '#f4e2ff' : i % 3 ? '#b05fff' : '#d9a8ff'; g.fillRect(x + (c[i][0] * s - 0.5) * unit, y + (c[i][1] - 9) * unit, unit, unit); } });

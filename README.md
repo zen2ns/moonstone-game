@@ -109,7 +109,7 @@ When your bar passes 75% the moon beside it turns into a picture of **what's com
 - **New Moon**: you only see what's near you until the room is won (30 seconds of fighting at most). Monsters lose track of you, and hits they don't see coming do double damage.
 - **Gravity**: for 15 seconds monsters, shots and loot are dragged toward you.
 
-No Moon Surge and no pacts while one of these is going on. Time only counts down in fights. Violet cracks spread over your knight as the bar fills.
+No Moon Surge and no pacts while one of these is going on. Time only counts down in fights. Violet cracks and motes spread over your knight from 75%, at their strongest from 95%.
 
 Gear forge upgrades are switched off for now (`GEAR_UPGRADES` in `src/forge.js`, all the code is still there); runes still level up at the forge.
 

@@ -31,7 +31,7 @@ import { weapon, HOLD_TIME } from './weapons.js';
 import { RUNES, ELEMENTS, runeIn } from './skills.js';
 import { rarityOf } from './forge.js';
 import { armorStats } from './armor.js';
-import { EVENTS, WARN_AT, foretell, startEvent, endEvent, tickEvent, tideSpawn, tickRocks, initCurses } from './curses.js';
+import { EVENTS, WARN_AT, corrLook, foretell, startEvent, endEvent, tickEvent, tideSpawn, tickRocks, initCurses } from './curses.js';
 
 export const SHARD_CORR = 8, SURGE_CORR = 20, DEVOUR_CORR = 12;
 export const SURGE_TIME = 7, SURGE_CD = 14;
@@ -76,7 +76,7 @@ function corrTick(k, dt) {
   if (k.dead) { if (!isClient() && k.corrEv && k.corrEv !== 'shadow') endEvent(k); return; }
   const f = (k.corr || 0) / maxOf(k);
   if (k === G.me) { // (each browser makes its own knight's motes; they're sent to the others like any effect)
-    if (Math.random() < f * f * dt * 14) G.particles.push({ x: k.x + rand(-6, 6), y: k.y, z: rand(2, 18), vx: 0, vy: 0, vz: rand(6, 14), grav: -4, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? VIOLET : VIOLET_D, size: 1 });
+    if (Math.random() < corrLook(k) * dt * 14) G.particles.push({ x: k.x + rand(-6, 6), y: k.y, z: rand(2, 18), vx: 0, vy: 0, vz: rand(6, 14), grav: -4, life: 0.9, max: 0.9, color: Math.random() < 0.5 ? VIOLET : VIOLET_D, size: 1 });
     if (k.surgeT > 0 && Math.random() < dt * 40) G.particles.push({ x: k.x + rand(-8, 8), y: k.y + rand(-2, 2), z: rand(0, 22), vx: 0, vy: 0, vz: rand(20, 40), grav: -10, life: 0.5, max: 0.5, color: Math.random() < 0.6 ? VIOLET : VIOLET_L, size: Math.random() < 0.3 ? 2 : 1 });
   }
   if (isClient() || !G.depth || !G.level || G.fadeDir !== 0) return;
