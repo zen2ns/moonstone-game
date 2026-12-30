@@ -447,7 +447,7 @@ export function weaponIcon(key, crystalKey) {
     return c;
   }
   if (key === 'fist') return c;
-  if (base === 'gauntlets') { const gs = S.weapons[def.sprite].img, dx = 7, dy = 9; c.width = c.height = 34; const l = (34 - gs.width - dx) >> 1, t = (34 - gs.height - dy) >> 1; x.drawImage(gs, l, t); x.drawImage(gs, l + dx, t + dy); return c; } // the pair, whole, with room around it
+  if (base === 'gauntlets') { const gs = S.weapons[def.sprite].img, dx = 6, dy = 8; c.width = c.height = 28; const l = (28 - gs.width - dx) >> 1, t = (28 - gs.height - dy) >> 1; x.drawImage(gs, l, t); x.drawImage(gs, l + dx, t + dy); return c; } // the pair, whole, with room around it
   if (base === 'glaive') { const gl = S.weapons[def.sprite].img, k = gl.width > 18 ? 1.8 : 2; x.drawImage(gl, 20 - gl.width * k / 2, 20 - gl.height * k / 2, gl.width * k, gl.height * k); return c; }
   const w = S.weapons[def.sprite];
   if (!w) return c; // (not a weapon we have a picture for: draw nothing instead of crashing)
