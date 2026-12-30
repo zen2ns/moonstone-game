@@ -7,7 +7,7 @@ The Sun god shattered the Moon, sure it was the source of all evil. But the Moon
 
 **How it's told** (`src/story.js`): when the host presses START and somebody in the lobby hasn't seen it, everyone watches the opening (the Moon tells it over seven pictures), then your knights wake in the Workshop and the first piece of the Moon falls. Tap Space or click for the next line, hold Space to skip all of it: that only skips it for you. Nobody can join until everyone is done watching.
 
-**New players** get a few lessons on their own screen, one at a time: move, dash, forge a weapon, attack, special, portal. Nothing else can be used until each one is done. Joining in the middle of a run teaches moving, dashing and attacking first, and the rest back in the Workshop. Accounts from before the story skip the lessons.
+**New players** get a few lessons on their own screen, one at a time: move, dash, forge a weapon, attack, special, portal. Nothing else can be used until each one is done. Joining in the middle of a run teaches moving, dashing and attacking first, and the rest back in the Workshop. Accounts remember what you've seen (accounts from before the story skip the lessons); without an account, the opening and the lessons come back every time you open the game.
 
 While anyone is watching or reading what the Moon says, portals, rooms you haven't cleared, special fights and ESCAPE RUN wait for them. The Moon never talks in a fight, and its words fade by themselves.
 

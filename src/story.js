@@ -4,7 +4,7 @@
 //   LESSONS  one small step at a time, only on a new player's own screen. The next thing can't be used before this one is done.
 // While somebody watches or reads, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
 // part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
-// What you've seen is in G.story { open, les }: saved with your account (account.js), or in this browser for a guest.
+// What you've seen is in G.story { open, les }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
 
 import { G, clamp, input } from './state.js';
 import { picture } from './pictures.js';
@@ -16,14 +16,13 @@ import { WEAPONS } from './weapons.js';
 import { RECIPES, canCraft } from './forge.js';
 import { matKey } from './materials.js';
 
-const KEY = 'moonstone-story', FONT = '"Press Start 2P", monospace';
+const FONT = '"Press Start 2P", monospace';
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const party = () => (G.knights.length ? G.knights : [G.me]);
 
 // ---------------- what you've seen
-export const guestStory = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-G.story = guestStory();
-function mark(what) { G.story[what] = 1; if (G.saveSoon?.()) return; try { localStorage.setItem(KEY, JSON.stringify({ ...guestStory(), [what]: 1 })); } catch { /* private window */ } }
+G.story = {}; try { localStorage.removeItem('moonstone-story'); } catch { /* private window */ } // (guests used to be remembered here)
+function mark(what) { G.story[what] = 1; G.saveSoon?.(); }
 
 // ---------------- who's busy
 G.held = () => party().some(k => k.story);
