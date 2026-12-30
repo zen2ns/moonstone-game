@@ -51,7 +51,7 @@ On networks that block direct connections (like many school networks), the game 
 **DEV MODE** in the settings turns on infinite materials (999 of everything, always topped up). It stays on until you turn it off. Your real materials are set aside while it's on, and those are what your account saves, so turning it off gives you back exactly what you had. Anything you forge or upgrade in dev mode you keep.
 
 ## Accounts
-On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold, pacts and corruption reset). When you join someone's game you bring all of it with you. Playing as a guest works like before: your stuff resets every time you go back to the Workshop.
+On the title screen, make an account (username + password) or log in. While you're logged in, your gear, materials, color and knight name are saved every few seconds and stay with you between runs (only gold, pacts and corruption reset). When you join someone's game you bring all of it with you. **Guests** pick a name before their first game and keep their stuff too, saved in this browser only. Making an account moves all of it into the account. Logging in to an account that already exists deletes the guest's knight (the game warns you first).
 
 **Accounts are saved online** (Firebase), so you can log in from any computer or browser. Passwords need at least 6 characters. A ☁ next to your name means you're saved online.
 - **You stay logged in**: open the game again and you're already in. Press **LOG OUT** to stop that (do it on shared computers).

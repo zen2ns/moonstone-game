@@ -277,13 +277,18 @@
       <p id="m-begin">CLICK TO BEGIN</p>
       <div class="mv" data-v="main">
         <button id="m-host">HOST</button>
-        <button data-go="join">JOIN</button>
+        <button id="m-tojoin">JOIN</button>
         <button id="m-who" data-go="login">LOG IN</button>
         <button id="m-set">SETTINGS</button>
       </div>
       <div class="mv" data-v="join">
         <input id="m-code" maxlength="4" placeholder="CODE" autocomplete="off" spellcheck="false">
         <button id="m-join">JOIN</button>
+        <button data-go="main">BACK</button>
+      </div>
+      <div class="mv" data-v="name">
+        <input id="m-name" maxlength="10" placeholder="NAME" autocomplete="off" spellcheck="false">
+        <button id="m-named">CONTINUE</button>
         <button data-go="main">BACK</button>
       </div>
       <div class="mv" data-v="login">

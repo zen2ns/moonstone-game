@@ -1,12 +1,15 @@
 // Player accounts: a username and password, and a save with your gear, materials, color and knight name.
 // While you're logged in, the game saves every few seconds, and going back to the Workshop doesn't wipe your
-// stuff (only gold and blessings reset each run).
+// stuff (only gold and blessings reset each run). The same goes for a guest.
 //
 // ONLINE (Firebase): accounts live in Firebase Authentication and saves in Firestore (saves/{uid}), so you can
 // log in from any browser. The username becomes a made-up email (name@players.moonstone.game) because Firebase
 // logs in with emails; nothing is ever sent to it. The database rules only let you read and write your own save.
 // Every save is also kept in this browser, so the game still works offline (or when a network blocks Firebase),
 // and a browser-only account from before is moved online the first time you log in with it.
+//
+// GUESTS (nobody logged in) have a save too, only in this browser. Making an account moves it into the account;
+// logging in to an account that already exists deletes it (the title screen warns first).
 //
 // In this browser the password is stored only as a salted SHA-256 hash (for offline logins).
 
@@ -66,6 +69,30 @@ const keyOf = name => name.trim().toLowerCase();
 export const loggedIn = () => !!ACC.user;
 export const accountName = () => ACC.user && all()[ACC.user]?.user;
 
+// ---- the guest's own save
+const GUEST = 'moonstone-guest';
+let tempName = null; // (a private window can't keep the guest's name: it lasts until the page closes)
+let guestIn = false; // is the guest's knight the one that's loaded?
+const guestSave = () => { try { return JSON.parse(localStorage.getItem(GUEST))?.save || null; } catch { return null; } };
+function dropGuest() { tempName = null; localStorage.removeItem(GUEST); localStorage.removeItem('moonstone-name'); }
+const newSave = name => { initInventory(); starterMaterials(); return { name, crystal: null, items: G.items, equip: G.equip, materials: G.materials, story: {} }; }; // a brand-new knight: bare fists and the starter materials
+export function openGuest() { // nobody is logged in: carry on with this browser's guest, or start a new one
+  if (ACC.user || guestIn) return;
+  const save = guestSave() || newSave(null);
+  loadSave(save); ACC.crystal = save.crystal || null; guestIn = true;
+}
+// A guest picks a name before their first game. It's kept with their save, so they're only asked once.
+export function nameGuest(name) {
+  openGuest(); tempName = name;
+  const save = guestSave() || { items: G.items, equip: G.equip, materials: savedMaterials(), story: G.story }; save.name = name;
+  try { localStorage.setItem(GUEST, JSON.stringify({ save, saved: Date.now() })); } catch { /* private window */ }
+}
+// Would the guest lose anything by logging in to another account?
+export function guestHasStuff() {
+  const s = !ACC.user && guestSave(); if (!s) return false;
+  return !!(s.items?.length || s.moon > 0 || s.trophies?.length || s.pets?.list?.length || Object.keys(s.tree || {}).length || Object.values(s.materials || {}).reduce((a, n) => a + n, 0) > 9); // (9: the starter materials)
+}
+
 async function hash(salt, pass) {
   const data = new TextEncoder().encode(salt + ':' + pass);
   if (crypto?.subtle) return [...new Uint8Array(await crypto.subtle.digest('SHA-256', data))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -85,7 +112,7 @@ async function cacheLocal(name, pass, save, saved, cloudAcc) {
 const SESSION = 'moonstone-session';
 function begin(name, save, uid) {
   localStorage.setItem(SESSION, keyOf(name));
-  ACC.user = keyOf(name); ACC.uid = uid || null; ACC.crystal = save.crystal || null;
+  guestIn = false; ACC.user = keyOf(name); ACC.uid = uid || null; ACC.crystal = save.crystal || null;
   loadSave(save); cloudSaved = JSON.stringify(save); cloudT = 0;
 }
 
@@ -94,9 +121,9 @@ export async function createAccount(name, pass) {
   if (!okName(name)) return 'Usernames are 3-16 letters, numbers, spaces, _ or -.';
   if (pass.length < 6) return 'Pick a password of at least 6 characters.';
   if (all()[keyOf(name)]) return 'That username is already on this computer. Log in instead?';
-  // a brand-new knight: bare fists and the starter materials
-  initInventory(); starterMaterials();
-  const save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials, story: {} }, now = Date.now();
+  // the guest's knight moves in with everything it has (an unnamed one gets the username)
+  const knight = name.trim().toUpperCase().slice(0, 10), save = guestSave() || newSave(knight), now = Date.now();
+  if (!save.name || save.name === 'KNIGHT') save.name = knight;
   const fb = await cloud();
   let uid = null;
   if (fb) {
@@ -111,7 +138,7 @@ export async function createAccount(name, pass) {
     }
   }
   await cacheLocal(name, pass, save, now, !!uid);
-  begin(name, save, uid);
+  begin(name, save, uid); dropGuest();
   ACC.note = uid ? 'Saved online: log in from any browser.' : 'Can\'t reach the save server, so this account is saved on THIS computer only for now.';
   return null;
 }
@@ -120,7 +147,7 @@ export async function logIn(name, pass) {
   const offline = () => {
     if (!local) return 'Can\'t reach the save server, and this computer has no account with that name.';
     if (!localOk) return 'Wrong password.';
-    begin(name, local.save, null);
+    begin(name, local.save, null); dropGuest();
     ACC.note = 'Can\'t reach the save server: playing from this computer\'s save. It goes online next time you log in with a connection.';
     return null;
   };
@@ -146,22 +173,22 @@ export async function logIn(name, pass) {
   let c = null; try { c = await cloudLoad(fb, uid); } catch { }
   const useLocal = localOk && (!c || (local.saved || 0) > c.saved);
   let save = useLocal ? local.save : c ? c.save : null, saved = useLocal ? (local.saved || Date.now()) : c ? c.saved : Date.now();
-  if (!save) { initInventory(); starterMaterials(); save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials, story: {} }; }
+  if (!save) save = newSave(name.trim().toUpperCase().slice(0, 10));
   if (useLocal || !c) try { await withTimeout(cloudWrite(fb, uid, name.trim(), save, saved), 10000); } catch { }
   await cacheLocal(name, pass, save, saved, true);
-  begin(name, save, uid);
+  begin(name, save, uid); dropGuest();
   ACC.note = moved ? 'Your account is online now: log in from any browser.' : 'Saved online.';
   return null;
 }
 export async function logOut() {
   saveNow(); await pushCloud(true);
   const fb = ACC.uid && await cloud(); if (fb) fb.A.signOut(fb.auth).catch(() => { });
-  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION); G.newPets?.(); G.story = {};
+  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION); openGuest();
 }
 // On page load: log back in to the remembered account, without the password. Returns true if it did.
 export async function resume() {
   const k = localStorage.getItem(SESSION), local = k && all()[k];
-  if (!local) { localStorage.removeItem(SESSION); return false; }
+  if (!local) { localStorage.removeItem(SESSION); openGuest(); return false; }
   const fb = local.cloud ? await cloud() : null;
   let uid = null, c = null;
   if (fb) try {
@@ -198,19 +225,21 @@ function loadSave(s) {
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }
-export const savedCrystal = () => ACC.user ? all()[ACC.user]?.save.crystal : null;
-export const savedName = () => ACC.user ? all()[ACC.user]?.save.name : null;
+const mySave = () => ACC.user ? all()[ACC.user]?.save : guestSave();
+export const savedCrystal = () => mySave()?.crystal;
+export const savedName = () => mySave()?.name || (ACC.user ? null : tempName);
 
 G.saveSoon = saveNow;
 let lastSaved = '', cloudSaved = '', cloudT = 0, pushing = null;
 export function saveNow() {
-  if (!ACC.user || (G.state !== 'play' && !G.lobby)) return; // (on the title screen the save is already up to date)
-  const a = all(), acc = a[ACC.user];
+  if (!(ACC.user || guestIn) || (G.state !== 'play' && !G.lobby)) return; // (on the title screen the save is already up to date)
+  const a = all(), acc = ACC.user ? a[ACC.user] : { save: guestSave() || {} };
   if (!acc) return;
   const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), pets: G.pets, tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null, story: G.story }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
-  acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;
+  acc.save = save; acc.saved = Date.now(); lastSaved = str;
+  if (ACC.user) store(a); else try { localStorage.setItem(GUEST, JSON.stringify(acc)); } catch { /* private window */ }
 }
 // The online save: at most every CLOUD_EVERY seconds, and only when it changed (Firebase's free plan limits writes).
 async function pushCloud(now) {

@@ -124,6 +124,7 @@ body.scene #hud, body.scene #banner { visibility: hidden; }
 #menu input { font: inherit; font-size: calc(var(--s) * 8px); width: calc(var(--s) * 150px); background: rgba(11, 9, 32, .55); color: #fff; border: 0; border-bottom: calc(var(--s) * 1px) solid #6a66a0; padding: calc(var(--s) * 4px); margin-bottom: calc(var(--s) * 2px); text-transform: uppercase; outline: none; }
 #menu input::placeholder { color: #7a76a8; }
 #menu input:focus { border-color: #a8f0ff; }
+#menu #m-name { width: calc(var(--s) * 104px); }
 #menu #m-code { width: calc(var(--s) * 62px); letter-spacing: calc(var(--s) * 4px); }
 #menu #m-pass { text-transform: none; }
 #menu #m-pass::placeholder { text-transform: uppercase; }
@@ -131,7 +132,7 @@ body.scene #hud, body.scene #banner { visibility: hidden; }
 #menu.start { cursor: pointer; }
 #menu.start #m-begin { animation: m-begin 2.6s ease-in-out 2.8s infinite; }
 @keyframes m-begin { 50% { opacity: .95; } }
-#m-status { bottom: calc(var(--s) * 10px); max-width: calc(var(--s) * 190px); font-size: calc(var(--s) * 4px); line-height: 1.7; color: #a8f0ff; text-shadow: 0 0 calc(var(--s) * 3px) #0b0920; }
+#m-status { bottom: calc(var(--s) * 7px); max-width: calc(var(--s) * 300px); font-size: calc(var(--s) * 4px); line-height: 1.7; color: #a8f0ff; text-shadow: 0 0 calc(var(--s) * 3px) #0b0920; }
 .m-row { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 4px) 0; font-size: calc(var(--s) * 5px); }
 .m-row label { color: #ffe066; width: calc(var(--s) * 30px); text-align: right; }
 #dead, #win {

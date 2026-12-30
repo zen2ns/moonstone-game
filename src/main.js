@@ -35,7 +35,7 @@ import { startScene, updateStory, resetStory, sceneCam, drawScene, drawStoryHUD,
 import { isMuted } from './sfx.js';
 if (isMuted()) setTimeout(() => { document.getElementById('mute').textContent = 'SOUND OFF'; });
 import { initInventory, weapon } from './weapons.js';
-import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow } from './account.js';
+import { ACC, online as savedOnline, rememberCrystal, loggedIn, accountName, createAccount, logIn, logOut, resume, savedCrystal, savedName, saveNow, openGuest, guestHasStuff, nameGuest } from './account.js';
 import { updateSpells, drawSpells, spellLights , ELEMENTS } from './skills.js';
 import { initUI, toggleInventory, drawPreview, updateWeaponHUD , itemIcon } from './ui.js';
 import { initCorruption, requestSurge, drawCorruptionHUD, drawPartyCorruption } from './corruption.js';
@@ -89,10 +89,10 @@ roomNetSetup();
 G.player = G.me = new Player(240, 230); G.knights = [];
 G.floor = null;
 
-// A fresh start (every visit to the Workshop): no gold or blessings. Guests also go back to bare fists and a few
-// materials; a logged-in account keeps all its gear and materials (account.js).
+// A fresh start (every visit to the Workshop): no gold or blessings. All your gear and materials stay,
+// with an account or as a guest (account.js).
 function freshStart() {
-  if (!loggedIn()) { initInventory(); starterMaterials(); G.tree = {}; } // (a guest's skill tree resets too)
+  openGuest(); // (nobody logged in: make sure the guest's knight is loaded)
   G.gold = 0; G.goldFrac = 0; G.bless = []; G.sacrificed = 0;
   G.me.refreshStats(); G.me.hp = G.me.maxHp; G.me.dead = false; G.me.ready = false;
 }
@@ -196,14 +196,14 @@ addEventListener('mouseup', e => {
 
 // ---------------- the title screen's buttons (the scene behind them is title.js). One list of buttons shows at a time.
 const menu = $('menu'), views = [...menu.querySelectorAll('.mv')];
-let view = 'main', leaving = false;
+let view = 'main', leaving = false, warned = false;
 const press = (el, fn) => { // a click, or Enter while it's picked with the keyboard
   el.addEventListener('mousedown', e => { e.stopPropagation(); if (e.button === 0) fn(); });
   el.addEventListener('keydown', e => { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); e.stopPropagation(); if (e.repeat) return; initAudio(); uiSfx('click'); fn(); } });
 };
 const say = (s, bad) => { $('m-status').textContent = $('l-status').textContent = s; $('m-status').classList.toggle('bad', !!bad); };
 function go(v) {
-  cancelJoin(); view = v === 'login' && loggedIn() ? 'me' : v; say('');
+  cancelJoin(); view = v === 'login' && loggedIn() ? 'me' : v; warned = false; say('');
   for (const el of views) el.classList.toggle('on', el.dataset.v === view);
   document.activeElement?.blur?.(); const box = menu.querySelector('.mv.on input'); if (box) setTimeout(() => box.focus()); // (ready to type)
 }
@@ -222,8 +222,8 @@ function menuKey(code) { // arrows or W and S pick a button, Escape goes back
 menu.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' && ['Escape', 'ArrowUp', 'ArrowDown'].includes(e.code)) { e.preventDefault(); menuKey(e.code); } });
 
 const randomCrystal = () => CRYSTAL_ORDER[Math.floor(Math.random() * CRYSTAL_ORDER.length)];
-G.crystal = randomCrystal(); // (a guest's knight has a random color)
-const myName = () => ((loggedIn() ? savedName() || accountName() : localStorage.getItem('moonstone-name')) || 'KNIGHT').trim().toUpperCase().slice(0, 10); // (change it at the Workshop's mirror shrine)
+G.crystal = randomCrystal(); // (a new knight has a random color)
+const myName = () => (savedName() || accountName() || 'KNIGHT').trim().toUpperCase().slice(0, 10); // (change it at the Workshop's mirror shrine)
 NET.onStatus = s => say(s);
 // The screen is black when the game takes over from the menu, then clears.
 function begin() {
@@ -233,7 +233,24 @@ function begin() {
 // Nobody gets in before every picture is there (pictures.js).
 async function pictures() { if (!picturesLeft()) return; say('LOADING...'); await picturesReady(); say(''); }
 const loggedBackIn = () => Promise.race([resuming, new Promise(r => setTimeout(r, 6000))]); // (still logging you back in? wait for your gear)
-press($('m-host'), async () => {
+// Guests pick a name before their first game (kept with their save, account.js), then HOST or JOIN goes on by itself.
+let afterName = null;
+async function named(then) {
+  if (!loggedIn()) await Promise.race([resumed, new Promise(r => setTimeout(r, 6000))]); // (maybe it's still logging you back in)
+  if (view !== 'main' || G.lobby || leaving) return;
+  if (loggedIn() || savedName()) { then(); return; }
+  $('m-name').value = localStorage.getItem('moonstone-name') || ''; afterName = then; go('name');
+}
+function doName() {
+  const n = $('m-name').value.trim().toUpperCase().slice(0, 10); if (!n) { say('Pick a name.', true); return; }
+  if (view !== 'name') return;
+  nameGuest(n); go('main'); afterName();
+}
+press($('m-named'), doName);
+$('m-name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) doName(); });
+press($('m-tojoin'), () => named(() => go('join')));
+press($('m-host'), () => named(doHost));
+async function doHost() {
   if (leaving) return; leaving = true;
   await pictures();
   await loggedBackIn();
@@ -241,7 +258,7 @@ press($('m-host'), async () => {
   rememberCrystal(G.crystal);
   hostGame(myName(), G.crystal);
   freshStart(); setDifficulty(); toggleSettings(false); openLobby();
-});
+}
 const doJoin = async () => {
   const code = $('m-code').value.trim().toUpperCase();
   if (code.length !== 4) { say('The code has 4 letters.', true); return; }
@@ -285,11 +302,12 @@ function lobbyKey(code) {
 
 // ---------------- accounts (account.js): log in to keep your gear and materials between runs
 function showAccount() {
-  const on = loggedIn(); if (on) G.crystal = savedCrystal() || G.crystal;
+  const on = loggedIn(); G.crystal = savedCrystal() || G.crystal;
   $('m-who').textContent = on ? accountName().toUpperCase() : 'LOG IN';
 }
 async function doAccount(make) {
   const u = $('m-user').value, pw = $('m-pass').value;
+  if (!make && !warned && u.trim() && pw && guestHasStuff()) { warned = true; say('This deletes your guest knight. LOG IN again, or NEW ACCOUNT to keep it.', true); return; }
   say('...');
   for (const b of ['m-in', 'm-new']) $(b).disabled = true;
   const err = await (make ? createAccount(u, pw) : logIn(u, pw)).catch(e => 'Something went wrong: ' + (e.message || e));
@@ -301,10 +319,10 @@ async function doAccount(make) {
 }
 press($('m-in'), () => doAccount(false));
 press($('m-new'), () => doAccount(true));
-$('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doAccount(false); });
-press($('m-out'), async () => { await logOut(); initInventory(); starterMaterials(); G.crystal = randomCrystal(); showAccount(); go('main'); });
+$('m-pass').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) doAccount(false); });
+press($('m-out'), async () => { await logOut(); G.crystal = randomCrystal(); showAccount(); go('main'); });
 picturesReady().then(readyMusic);
-const resuming = resume().catch(() => false).then(ok => { if (ok && loggedIn()) { showAccount(); if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; performance.mark('ready'); });
+const resumed = resume().catch(() => false), resuming = resumed.then(ok => { showAccount(); if (ok && loggedIn()) { if (!savedOnline()) say(ACC.note, true); } return picturesReady(); }).then(() => { TITLE.ready = true; performance.mark('ready'); });
 // Keep a copy of the game in this browser, so next time it opens right away (sw.js). Not on your own computer: there, files change all the time.
 if ('serviceWorker' in navigator && (!/^(localhost|127\.)/.test(location.hostname) || location.search.includes('keep'))) picturesReady().then(async () => {
   await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); (await navigator.serviceWorker.ready).active.postMessage('fill');
@@ -376,7 +394,7 @@ function closeCustom() {
   if (!G.custOpen) return;
   G.custOpen = false; $('custom').classList.remove('show');
   const n = $('c-name').value.trim().toUpperCase().slice(0, 10);
-  if (n && n !== G.me.name) { G.me.name = n; if (!loggedIn()) localStorage.setItem('moonstone-name', n); }
+  if (n && n !== G.me.name) { G.me.name = n; }
   saveNow();
   $('c-name').blur();
 }

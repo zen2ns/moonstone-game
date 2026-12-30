@@ -5,7 +5,7 @@
 // While somebody watches or reads in the Workshop, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
 // part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
 // TIPS     what a shard, a creature's remains and a rune are, the first time each one turns up.
-// What you've seen is in G.story { open, les, surge, shard, devour, ate, rune, cast }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
+// What you've seen is in G.story { open, les, surge, shard, devour, ate, rune, cast }: saved with your account (account.js). Guests too: in this browser.
 
 import { G, clamp, input } from './state.js';
 import { picture } from './pictures.js';

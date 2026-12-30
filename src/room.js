@@ -755,7 +755,7 @@ const party = () => (G.knights.length ? G.knights : [G.player]);
 const finishLevel = L => { L.staticThings = L.things.filter(t => STATIC_THINGS.has(t.kind)); };
 
 // The Workshop (the lobby): a forge and the portal down into the crypt.
-// Every visit is a fresh start: bare fists and a few materials (main.js: freshStart), no gold, no blessings.
+// Every visit is a fresh start (main.js: freshStart): no gold, no blessings.
 // The Workshop again, with everybody where they were (the ranch just got bigger).
 export function rebuildHub() { const at = party().map(k => [k, k.x, k.y]); enterHub({ keep: true }); for (const [k, x, y] of at) { k.x = x; k.y = y; } G.cam.x = G.me.x - W / 2; G.cam.y = G.me.y - H / 2; }
 export function enterHub(opts = {}) {
