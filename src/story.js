@@ -32,14 +32,7 @@ const quiet = fn => { const m = G.fxMute, q = G.ctxQuiet; G.fxMute = G.ctxQuiet 
 
 // ---------------- the pictures (asked for when a lobby opens, so the title doesn't wait for them)
 const pic = {}; let asked = false;
-export function loadStory() { if (asked) return; asked = true; for (const n of ['moon', 'fall', 'burn', 'lost', 'hand', 'hood']) picture(`assets/story/${n}.png`, im => { pic[n] = n === 'moon' ? soft(im) : im; }, true); }
-// its dark outline would make it look like a sticker on the sky: the dark dots near the edge take on the colour of moonlight
-function soft(im) {
-  const n = im.width, c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const D = x.getImageData(0, 0, n, n), d = D.data, clear = (a, b) => a < 0 || b < 0 || a >= n || b >= n || !d[(b * n + a) * 4 + 3], out = [];
-  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = (b * n + a) * 4; if (!d[i + 3] || d[i] + d[i + 1] + d[i + 2] > 330) continue; let near = false; for (let q = -3; q <= 3 && !near; q++) near = clear(a + q, b) || clear(a, b + q); if (near) out.push(i); }
-  for (const i of out) { d[i] = 150; d[i + 1] = 148; d[i + 2] = 214; }
-  x.putImageData(D, 0, 0); return c;
-}
+export function loadStory() { if (asked) return; asked = true; for (const n of ['moonbreak', 'fall', 'burn', 'lost', 'hand', 'hood']) picture(`assets/story/${n}.png`, im => { pic[n] = im; }, true); }
 // a picture filling the screen: blown up by whole dots first, so it stays sharp, drifting a little. near: how far it's zoomed in
 const big = new Map();
 function fill(ctx, s, w, h, im, near, dx, dy) {
@@ -51,36 +44,39 @@ function fill(ctx, s, w, h, im, near, dx, dy) {
 }
 function glow(ctx, x, y, r, rgb, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.4, `rgba(${rgb},${a * 0.4})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); }
 
-// The whole Moon, cut into pieces that fly apart: every dot belongs to the closest of these points.
-let shards = null;
-function cutMoon() {
-  const im = pic.moon, n = im.width, P = [[60, 56], [36, 34], [92, 38], [100, 72], [74, 98], [34, 84], [62, 24], [86, 60], [50, 72]];
-  const src = canvas(n, n), sx = src.getContext('2d', { willReadFrequently: true }); sx.drawImage(im, 0, 0); const D = sx.getImageData(0, 0, n, n).data;
-  const out = P.map(([x, y]) => ({ x, y, D: new ImageData(n, n) }));
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; if (!D[i + 3]) continue; let b = 0, bd = 1e9; const wob = Math.sin(x * 0.16 + y * 0.11) * 3 + (Math.floor(x / 5) * 7 + Math.floor(y / 6) * 5) % 4; P.forEach(([px, py], j) => { const d = Math.hypot(x - px + wob, y - py - wob); if (d < bd) { bd = d; b = j; } }); for (let q = 0; q < 4; q++) out[b].D.data[i + q] = D[i + q]; }
-  for (const p of out) { p.c = canvas(n, n); p.c.getContext('2d').putImageData(p.D, 0, 0); delete p.D; }
-  return out;
-}
+// The Moon breaking open (assets/story/moonbreak.png, 29 frames of 256 x 256, six to a row): whole, then cracks, then the
+// shell bursts, the blue crystals inside show and pieces fall. It ends as the broken Moon of the title screen.
+const SKY = 0.4, FR = 256, MX = 124, MY = 98, FRAMES = 29, WAITS = { 1: 0.16, 2: 0.16, 3: 0.22, 4: 0.12 }; // (the cracks hold a little longer; the rest: 0.085 s each)
+function moonFrame(c) { let n = 0; while (n < FRAMES - 1 && c > 0) { n++; c -= WAITS[n] || 0.085; } return n; }
 // the Moon over the forest. crack: 0 whole, then seconds since the Sun hit it
 function moonSky(ctx, w, h, t, crack) {
   drawNightLand(ctx, w, h, t);
-  if (!pic.moon) return;
-  const x = Math.round(w / 2), y = Math.round(h * 0.33), n = pic.moon.width, c = Math.max(0, crack);
-  const dim = clamp(1 - c / 2.5, 0, 1); glow(ctx, x, y, 170, '150,165,245', 0.4 * dim + 0.06); glow(ctx, x, y, 90, '200,215,255', 0.35 * dim);
-  if (!c) { ctx.drawImage(pic.moon, x - n / 2, y - n / 2); return; }
-  shards ||= cutMoon();
-  const go = 1 - (1 - clamp(c / 2.6, 0, 1)) ** 3;
-  shards.forEach((p, i) => { const dx = p.x - n / 2, dy = p.y - n / 2, l = Math.hypot(dx, dy) || 1, fall = Math.max(0, c - 1.6) ** 2 * (5 + i % 4 * 3), far = i ? go * (7 + i * 2) : go * 2; ctx.save(); ctx.translate(Math.round(x + dx / l * far + dx), Math.round(y + dy / l * far * 0.8 + dy + (i ? fall : 0))); ctx.rotate(i ? go * (i % 2 ? 0.35 : -0.3) : 0); ctx.drawImage(p.c, -p.x, -p.y); ctx.restore(); });
+  const im = pic.moonbreak; if (!im) return;
+  const x = Math.round(w / 2), y = Math.round(h * SKY), c = Math.max(0, crack), n = moonFrame(c);
+  const dim = clamp(1 - c / 2.5, 0.45, 1); glow(ctx, x, y, 170, '150,165,245', 0.4 * dim); glow(ctx, x, y, 90, '200,215,255', 0.35 * dim);
+  ctx.drawImage(im, n % 6 * FR, Math.floor(n / 6) * FR, FR, FR, x - MX, y - MY, FR, FR);
+  if (n > 3) glow(ctx, x + 26, y - 6, 60, '110,235,255', 0.5 * clamp((c - 0.5) / 0.4, 0, 1) * (0.8 + 0.2 * Math.sin(t * 5))); // the crystals inside, shining
+  if (c > 0.9) rain(ctx, w, h, x + 26, y, c - 0.9);
+}
+// pieces of the Moon falling all over the land: blue when they break off, violet by the time they come down
+function rain(ctx, w, h, x0, y0, c) {
+  for (let i = 0; i < 26; i++) {
+    const big = i % 3 === 0 ? 2 : 1, k = (c - i * 0.09) / (1.2 + hash(i + 7) * 0.7); if (k <= 0) continue;
+    const x1 = w * (0.05 + 0.9 * hash(i * 3 + 1)), y1 = h - 52 + hash(i + 31) * 22, sx = x0 + (hash(i + 13) - 0.4) * 50, sy = y0 + (hash(i + 17) - 0.5) * 50, at = q => [sx + (x1 - sx) * q, sy + (y1 - sy) * q ** 1.4 - Math.sin(q * Math.PI) * 14];
+    if (k < 1) for (let j = 26; j >= 0; j--) { const q = k - j * 0.009; if (q < 0) continue; const [x, y] = at(q), z = (j ? j < 9 ? 2 : 1 : 3) + (j < 14 ? big - 1 : 0); ctx.globalAlpha = (1 - j / 27) * Math.min(1, k * 6); ctx.fillStyle = j < 2 ? '#e8fdff' : q < 0.55 ? '#6fe6f5' : q < 0.8 ? '#8f9cff' : '#b05fff'; ctx.fillRect(Math.round(x), Math.round(y), z, z); }
+    else { const a = Math.max(0, 1 - (k - 1) * 0.7); ctx.globalAlpha = 1; glow(ctx, x1, y1, 26, '176,95,255', 0.8 * a); ctx.globalAlpha = a; ctx.fillStyle = '#e0b8ff'; ctx.fillRect(Math.round(x1) - 1, Math.round(y1) - 1, 3, 2); }
+  }
+  ctx.globalAlpha = 1;
 }
 
-// ---------------- the opening: [what the Moon says, how the picture is drawn (t: seconds into it, u: 0 to 1 over the whole of it), what else happens, 1: the words go at the top]
+// ---------------- the opening: [what the Moon says, how the picture is drawn (t: seconds into it, u: 0 to 1 over the whole of it), what else happens, 1: the words go at the top, how many seconds longer it stays]
 const OPENING = [
   ['I was the night, once. I kept the dark gentle, and the whole world slept safely under me.', (c, s, w, h, t) => moonSky(c, w, h, t, 0)],
   ['Then the Sun called me evil, and broke me into pieces.', (c, s, w, h, t) => {
-    const hit = t - 1.3; moonSky(c, w, h, 9 + t, Math.max(0, hit)); const x = w / 2, y = h * 0.33;
+    const hit = t - 1.3; moonSky(c, w, h, 9 + t, Math.max(0, hit)); const x = w / 2, y = h * SKY;
     if (hit < 0) { const q = clamp(t / 1.3, 0, 1); glow(c, x, y, 60 + 220 * q * q, '255,170,70', 0.95 * q); } // the Sun, rising behind it
-    else if (hit < 1.6) { const q = 1 - hit / 1.6; glow(c, x, y, 300, '255,180,80', 0.9 * q); c.globalAlpha = q * q; c.fillStyle = '#fff4d8'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
-  }, () => { setTimeout(() => quiet(() => { sfx.boom(); sfx.crystal(); }), 1300); }],
+    else if (hit < 1) { const q = 1 - hit; glow(c, x, y, 300, '255,180,80', 0.9 * q); c.globalAlpha = q ** 3; c.fillStyle = '#fff4d8'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
+  }, () => { const s0 = sc; setTimeout(() => quiet(() => sfx.boom()), 1300); setTimeout(() => sc === s0 && sc.i === 1 && quiet(() => sfx.crystal()), 1850); }, 0, 1.9],
   ['My pieces fell to the earth. There is great power in them, but no thought. Everything they touched was changed.', (c, s, w, h, t, u) => {
     const at = pic.fall && fill(c, s, w, h, pic.fall, 1.2, 0, 0.1 + u * 0.9); if (at) { const [x, y] = at(214, 148); glow(c, x, y, 90, '176,95,255', 0.35 + 0.15 * Math.sin(t * 2.4)); }
   }],
@@ -112,9 +108,9 @@ const METEOR = [
   ['Did you feel that? A piece of my heart has fallen into the old crypt.', 'portal'],
   ['Bring it back to me, and we can begin to put things right.', 'portal'],
 ];
-const STEPS = [...OPENING.map(([say, draw, on, top]) => ({ say, draw, on, top })), ...WAKE.map(([say, look, on]) => ({ say, look, on })), ...METEOR.map(([say, look, on]) => ({ say, look, on }))];
+const STEPS = [...OPENING.map(([say, draw, on, top, more]) => ({ say, draw, on, top, more })), ...WAKE.map(([say, look, on]) => ({ say, look, on })), ...METEOR.map(([say, look, on]) => ({ say, look, on }))];
 const FIRST = OPENING.length, CPS = 34;
-const need = st => st.say ? st.say.length / CPS + 2.6 : 3.4; // how long a step stays: time to be written, and to be read
+const need = st => st.say ? st.say.length / CPS + 2.6 + (st.more || 0) : 3.4; // how long a step stays: time to be written, and to be read
 
 let sc = null; // the scene on this screen: { i: step, t: seconds into it, hold: how long Space has been down, out: fading }
 export function startScene() {
