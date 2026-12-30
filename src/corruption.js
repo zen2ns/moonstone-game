@@ -144,7 +144,7 @@ const REMAINS = {
     spark(k.x, k.y, 10, '#7dff9a', 8, 80);
     sfx.devour();
   },
-  update(t, dt) { if (!t.eaten && t.t > t.life) t.eaten = true; },
+  update(t, dt) { if (G.held?.()) t.life += dt; /* (it waits while somebody reads what it is) */ if (!t.eaten && t.t > t.life) t.eaten = true; },
   draw(ctx, t) {
     const x = Math.round(t.x), y = Math.round(t.y);
     const fade = t.eaten ? Math.max(0, 1 - t.t / 0.4) : Math.min(1, (t.life - t.t) / 2);

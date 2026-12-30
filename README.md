@@ -9,6 +9,8 @@ The Sun god shattered the Moon, sure it was the source of all evil. But the Moon
 
 **New players** get a few lessons on their own screen, one at a time: move, dash, forge a weapon, attack, special, portal. Nothing else can be used until each one is done. Joining in the middle of a run teaches moving, dashing and attacking first, and the rest back in the Workshop. Accounts remember what you've seen (accounts from before the story skip the lessons); without an account, the opening and the lessons come back every time you open the game.
 
+The first time you get a **shard**, see a moon-touched monster's **remains**, or get a **rune**, the Moon explains it once the fight is over. A small prompt shows the key: devour, then for a rune, equip it and cast it. These never block anything.
+
 While anyone is watching or reading what the Moon says, portals, rooms you haven't cleared, special fights and ESCAPE RUN wait for them. The Moon never talks in a fight, and its words fade by themselves.
 
 ## The Workshop

@@ -192,6 +192,8 @@ function loadSave(s) {
   G.moonFed = s.moon ?? Object.keys(G.tree).reduce((a, id) => a + (NODE[id]?.cost || 0), 0) + (G.materials['shard#0'] || 0);
   G.trophies = s.trophies || []; G.shopSold = s.shop || null; G.seenStage = s.seen ?? null;
   G.story = s.story ? { ...s.story } : { les: 1 }; // (story.js. A save from before the story: you already know how to play)
+  if (!G.story.shard && G.moonFed > 0) Object.assign(G.story, { shard: 1, devour: 1, ate: 1 }); // (found shards before there were hints about them)
+  if (!G.story.rune && G.items.some(i => i.type.startsWith('rune_'))) Object.assign(G.story, { rune: 1, cast: 1 });
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }

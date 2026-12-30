@@ -4,7 +4,8 @@
 //   LESSONS  one small step at a time, only on a new player's own screen. The next thing can't be used before this one is done.
 // While somebody watches or reads, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
 // part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
-// What you've seen is in G.story { open, les }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
+// TIPS     what a shard, a creature's remains and a rune are, the first time each one turns up.
+// What you've seen is in G.story { open, les, shard, devour, ate, rune, cast }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
 
 import { G, clamp, input } from './state.js';
 import { picture } from './pictures.js';
@@ -14,7 +15,7 @@ import { spark, ring, pixelText } from './fx.js';
 import { keycap } from './hud.js';
 import { WEAPONS } from './weapons.js';
 import { RECIPES, canCraft } from './forge.js';
-import { matKey } from './materials.js';
+import { matKey, have, SHARD } from './materials.js';
 
 const FONT = '"Press Start 2P", monospace';
 const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -159,11 +160,13 @@ const LAND = 1.5;
 // ---------------- the Moon talking while you play, one line at a time. Never in a fight, and it fades by itself.
 let talk = [], line = null;
 const fighting = () => !!G.level?.rooms.some(m => m.locked || (m.active && !m.cleared)) || G.enemies.some(e => !e.prop && !e.dead && e.kind !== 'spar' && Math.hypot(e.x - G.me.x, e.y - G.me.y) < 260);
+const menuUp = () => G.invOpen || G.forgeOpen || G.treeOpen || G.custOpen || G.dungeonOpen || G.ranchOpen || G.setOpen;
 export const say = (...lines) => { talk.push(...lines); };
 function updateTalk(dt) {
-  if (!line && talk.length && !fighting() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
-  if (line && ((line.t += dt) > line.say.length / CPS + 2.4 || fighting())) line = null;
-  const s = line || talk.length && !fighting() ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
+  if (!line && talk.length && !fighting() && !menuUp() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
+  if (line && fighting()) { if (line.t < line.say.length / CPS + 1) talk.unshift(line.say); line = null; } // (cut off by a fight: again afterwards)
+  if (line && (line.t += dt) > line.say.length / CPS + 2.4) line = null;
+  const s = line || talk.length && !fighting() && !menuUp() ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
 }
 
 // ---------------- the lessons. dungeon: also taught to somebody who joins in the middle of a run
@@ -197,16 +200,37 @@ G.lessonOk = t => {
   if (l.id === 'forge') return t === 'forge';
   return !!G.depth && l.id === 'attack';
 };
+// ---------------- the first time something turns up. The Moon explains it once the fight is over; a small prompt shows the key right away.
+let mine = null, near = null, tip = null; // tip: { keys, what, at }, what the prompt says now
+const remains = () => { let b = null, bd = 150; for (const t of G.level.things) if (t.kind === 'moonremains' && !t.eaten) { const d = Math.hypot(t.x - G.me.x, t.y - G.me.y); if (d < bd) { bd = d; b = t; } } return b; };
+function updateTips() {
+  tip = null; const st = G.story, n = have(SHARD), got = mine !== null && n > mine && G.depth; mine = n;
+  if (G.state !== 'play' || G.me.dead) return;
+  if (got && !st.shard) { mark('shard'); say('That is a piece of me. Bring it home to my stone, and I will share my power with you.', 'But every piece you pick up corrupts you. Watch the purple bar: when it is full, my power turns against you.'); }
+  if (near) { if (near.eaten && near.t < 1) mark('ate'); if (near.eaten || G.interact?.t !== near) near = null; }
+  if (!st.devour || !st.ate) {
+    const t = G.depth ? remains() : null;
+    if (t && !st.devour) { mark('devour'); say('Some of my power lived in that creature. Devour what it leaves behind, and it will heal you. It corrupts you a little, too.'); }
+    if (t && !st.ate) { tip = { keys: ['F'], what: 'DEVOUR', at: t }; if (G.interact?.t === t) near = t; }
+  }
+  if (current()) return; // (the first lessons come first)
+  if (!st.rune && G.items.some(i => i.type.startsWith('rune_'))) { mark('rune'); st.cast = 0; say('You have a rune now. It is a spell, and it is yours to cast. Put it on first.'); }
+  if (st.rune && !st.cast && !tip) {
+    const slot = ['rune1', 'rune2'].find(q => G.equip[q]);
+    if (!slot) { if (G.items.some(i => i.type.startsWith('rune_'))) tip = { keys: ['I'], what: 'EQUIP YOUR RUNE' }; }
+    else if (G.me.runeCd?.[slot] > 0) mark('cast'); else tip = { keys: [slot === 'rune1' ? 'RIGHT CLICK' : 'E'], what: 'CAST' };
+  }
+}
 G.lessonForge = () => current()?.id === 'forge';
 
 // ---------------- every frame of the game (main.js step)
 export function updateStory(dt) {
   if (sc) { updateScene(dt); return; }
   if (!input.keys.has('Space')) spaceUp = true; if (!spaceUp) G.me.dashBuffer = 0;
-  tick = Math.max(0, tick - dt); updateLessons(dt); updateTalk(dt);
+  tick = Math.max(0, tick - dt); updateLessons(dt); updateTips(); updateTalk(dt);
 }
 export const sceneAt = (i, t = 0) => { if (sc) { sc.i = i; sc.t = 0; enter(); sc.t = t; } }; // (for testing)
-export function resetStory() { talk = []; line = null; les = null; memo = {}; did.clear(); if (sc) { sc = null; G.scene = false; document.body.classList.remove('scene'); } }
+export function resetStory() { talk = []; line = null; mine = near = tip = null; les = null; memo = {}; did.clear(); if (sc) { sc = null; G.scene = false; document.body.classList.remove('scene'); } }
 
 // ---------------- drawing. w x h: the screen in dots that don't zoom
 function wrap(ctx, text, max) { const out = []; let l = ''; for (const q of text.split(' ')) { const n = l ? l + ' ' + q : q; if (ctx.measureText(n).width > max && l) { out.push(l); l = q; } else l = n; } if (l) out.push(l); return out; }
@@ -246,16 +270,16 @@ export function drawScene(ctx, s, w, h) { // over everything
   ctx.restore();
 }
 export function drawStoryHUD(ctx, w, h) { // the lesson and the Moon's words, while you play
-  if (sc || G.forgeOpen || G.dungeonOpen || G.setOpen) return;
+  if (sc || menuUp()) return;
   const y = h - 58;
   if (line) { const a = clamp(Math.min(line.t / 0.3, (line.say.length / CPS + 2.4 - line.t) / 0.5), 0, 1); const g = ctx.createRadialGradient(w / 2, y - 24, 10, w / 2, y - 24, 190); g.addColorStop(0, `rgba(7,6,16,${0.72 * a})`); g.addColorStop(1, 'rgba(7,6,16,0)'); ctx.save(); ctx.translate(0, (y - 24) * 0.72); ctx.scale(1, 0.28); ctx.fillStyle = g; ctx.fillRect(w / 2 - 190, y - 214, 380, 380); ctx.restore(); words(ctx, line.say, line.t, w / 2, y - 16, Math.min(330, w - 60), a, true); }
-  const l = les; if (!l || line || talk.length && !fighting()) return;
+  const l = les || tip; if (!l || line || talk.length && !fighting()) return;
   const kw = l.keys.map(k => Math.max(11, k.length * 4 + 7)), tw = l.what.length * 4, all = kw.reduce((a, b) => a + b + 2, 0) + 6 + tw; let x = Math.round(w / 2 - all / 2);
   ctx.fillStyle = 'rgba(11,9,24,.78)'; ctx.fillRect(x - 6, y - 5, all + 12, 19); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x - 6, y - 5, all + 12, 1); ctx.fillRect(x - 6, y + 13, all + 12, 1);
   l.keys.forEach((k, i) => { if (kw[i] === 11) keycap(ctx, x, y - 1, 11, true); else { ctx.fillStyle = '#1b1626'; ctx.fillRect(x, y - 1, kw[i], 11); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x + 1, y, kw[i] - 2, 9); ctx.fillStyle = '#c48aff'; ctx.fillRect(x + 1, y, kw[i] - 2, 1); ctx.fillStyle = '#4a1c86'; ctx.fillRect(x + 1, y + 7, kw[i] - 2, 2); } pixelText(ctx, k, x + Math.floor(kw[i] / 2) + 1, y + 2, '#ffffff'); x += kw[i] + 2; });
   pixelText(ctx, l.what, x + 6 + tw / 2, y + 2, '#ffe066');
 }
 export function drawStoryWorld(ctx) { // an arrow over the thing the lesson is about, and a little moon over everyone who's reading
-  if (!sc && les?.at) { const t = les.at === 'forge' ? G.forge : G.level.things.find(o => o.to === 'dungeon'); if (t) { const x = Math.round(t.x + (les.at === 'forge' ? 2 : 0)), y = Math.round(t.y - 58 + Math.sin(G.t * 5) * 2); for (let i = 0; i < 6; i++) { ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 6 + i, y + i - 1, 13 - i * 2, 3); } for (let i = 0; i < 5; i++) { ctx.fillStyle = i ? '#ffe066' : '#fff6c8'; ctx.fillRect(x - 4 + i, y + i, 9 - i * 2, 1); } } }
+  const at = !sc && (les || tip)?.at; if (at) { const t = at === 'forge' ? G.forge : at === 'portal' ? G.level.things.find(o => o.to === 'dungeon') : at; if (t) { const x = Math.round(t.x + (at === 'forge' ? 2 : 0)), y = Math.round(t.y - (t === at ? 46 : 58) + Math.sin(G.t * 5) * 2); for (let i = 0; i < 6; i++) { ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 6 + i, y + i - 1, 13 - i * 2, 3); } for (let i = 0; i < 5; i++) { ctx.fillStyle = i ? '#ffe066' : '#fff6c8'; ctx.fillRect(x - 4 + i, y + i, 9 - i * 2, 1); } } }
   if (G.knights.length > 1) for (const k of G.knights) if (k.story && !k.dead) { const x = Math.round(k.x), y = Math.round(k.y - 51); ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 4, 7, 9); ctx.fillRect(x - 4, y - 3, 9, 7); ctx.fillStyle = '#e8e6ff'; ctx.fillRect(x - 2, y - 3, 5, 7); ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillStyle = '#1b1626'; ctx.fillRect(x + 1, y - 2, 3, 4); }
 }
