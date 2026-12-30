@@ -1,5 +1,5 @@
 // The story: the Moon tells it, and teaches new players.
-//   SCENES   the opening (pictures), waking in the Workshop, the first meteorite. The host starts them for the whole party when
+//   SCENES   the opening (pictures), waking in the Workshop, the Moon opening the portal. The host starts them for the whole party when
 //            somebody hasn't seen them; every browser plays its own copy, so anyone can hold Space and go on ahead.
 //   LESSONS  one small step at a time, only on a new player's own screen. The next thing can't be used before this one is done.
 // While somebody watches or reads in the Workshop, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
@@ -103,12 +103,12 @@ const WAKE = [
   ['You gave me your light. I will not forget it.', 'moonstone'],
   ['In return you carry some of my power. It will change you, so be careful how much of it you take.', 'moonstone'],
 ];
-const METEOR = [
-  ['', 'portal', () => { sc.sky = 0; quiet(() => { G.shake = 5; sfx.boom(); }); }], // (no words: something falls)
-  ['Did you feel that? A piece of my heart has fallen into the old crypt.', 'portal'],
-  ['Bring it back to me, and we can begin to put things right.', 'portal'],
+const PORTAL = [
+  ['A shard of my heart already lies in the old crypt, where it fell when I was broken.', 'moonstone'],
+  ['I will open the way for you.', 'portal', () => { sc.power = 0; quiet(() => sfx.chime()); }], // (her light flows from the stone to the portal, and it wakes)
+  ['Go down and bring my shard back to me, and we can begin to put things right.', 'portal'],
 ];
-const STEPS = [...OPENING.map(([say, draw, on, top, more]) => ({ say, draw, on, top, more })), ...WAKE.map(([say, look, on]) => ({ say, look, on })), ...METEOR.map(([say, look, on]) => ({ say, look, on }))];
+const STEPS = [...OPENING.map(([say, draw, on, top, more]) => ({ say, draw, on, top, more })), ...WAKE.map(([say, look, on]) => ({ say, look, on })), ...PORTAL.map(([say, look, on]) => ({ say, look, on }))];
 const FIRST = OPENING.length, CPS = 34;
 const need = st => st.say ? st.say.length / CPS + 2.6 + (st.more || 0) : 3.4; // how long a step stays: time to be written, and to be read
 
@@ -145,13 +145,28 @@ function updateScene(dt) {
   // hold Space to skip everything, tap it (or click) for the next line
   if (input.keys.has('Space')) { sc.hold += dt; if (sc.hold > 0.9) return endScene(); } else { const tap = sc.hold > 0 && sc.hold < 0.35; sc.hold = 0; if (tap) return next(); }
   if (input.lmbPressed) { input.lmbPressed = false; if (sc.all > 0.6) return next(); }
-  if (sc.sky !== undefined && st.look === 'portal') { // the falling piece, and the portal waking up as it lands
-    const was = sc.sky; sc.sky += dt;
-    if (was < LAND && sc.sky >= LAND) quiet(() => { G.shake = 9; sfx.boom(); sfx.portal(); G.flash = { a: 0.5, max: 0.5, color: '#b05fff' }; const p = G.level.things.find(o => o.to === 'dungeon'); if (p) { ring(p.x, p.y - 10, '#b77bff', 4, 70, 0.8); ring(p.x, p.y - 10, '#e0c8ff', 2, 40, 0.6); spark(p.x, p.y - 14, 12, '#e0c8ff', 26, 150, 0.9); } });
+  if (sc.power !== undefined && sc.power < 9) { // the Moon's light reaches the portal, and it opens
+    const was = sc.power; sc.power += dt;
+    if (was < REACH && sc.power >= REACH) quiet(() => { G.shake = 3; sfx.portal(); G.flash = { a: 0.28, max: 0.28, color: '#cfd8ff' }; const p = gate(); if (p) { ring(p.x, p.y - 30, '#8e92f2', 4, 70, 0.8); ring(p.x, p.y - 30, '#f2f4ff', 2, 42, 0.6); spark(p.x, p.y, 34, '#dfe6ff', 24, 110, 0.9, 60); } });
   }
   if (sc.t > need(st)) next();
 }
-const LAND = 1.5;
+const LEAVE = 0.5, REACH = 1.9; // (seconds: her light leaves the stone, and arrives)
+const gate = () => G.level?.things.find(o => o.to === 'dungeon');
+// How far the Workshop's portal is open on this screen, 0 to 1. It's dark until the Moon opens it in the first scene.
+G.portalOpen = () => !sc ? 1 : sc.power === undefined ? 0 : clamp((sc.power - REACH) / 0.7, 0, 1);
+function moonlight(ctx) { // two strands winding round each other, from the stone up to the portal
+  const a = G.level?.things.find(o => o.kind === 'moonstone'), b = gate(); if (!a || !b) return;
+  const T = sc.power, x0 = a.x, y0 = a.y - 26, x1 = b.x, y1 = b.y - 34, head = clamp((T - LEAVE) / (REACH - LEAVE), 0, 1), tail = clamp((T - REACH) / 0.6, 0, 1);
+  const swell = clamp(T / LEAVE, 0, 1) * (1 - tail); if (swell > 0) glow(ctx, x0, y0, 34 + 10 * Math.sin(T * 9), '190,205,255', 0.7 * swell);
+  if (head <= 0 || tail >= 1) return;
+  const n = 90; for (let i = 0; i <= n; i++) {
+    const q = i / n; if (q > head || q < tail) continue; const old = (head - q) * 1.1, w = Math.sin(q * Math.PI) * 9;
+    for (const s of [1, -1]) { const x = x0 + (x1 - x0) * q + s * Math.sin(q * 13 - T * 7) * w, y = y0 + (y1 - y0) * q, r = old < 0.12 ? 2 : 1; ctx.globalAlpha = clamp(1 - old * 0.7, 0.15, 1); ctx.fillStyle = old < 0.15 ? '#ffffff' : s > 0 ? '#c4d0ff' : '#8e92f2'; ctx.fillRect(Math.round(x), Math.round(y), r, 2); }
+  }
+  ctx.globalAlpha = 1; if (head < 1) glow(ctx, x0 + (x1 - x0) * head, y0 + (y1 - y0) * head, 26, '215,225,255', 0.9);
+}
+
 
 // ---------------- the Moon talking while you play, one line at a time, fading by itself. In a dungeon nothing waits for it: you
 // can walk into a fight while she talks and she goes on, at the top of the screen. She only starts in the middle of a fight about
@@ -254,11 +269,6 @@ export function drawScene(ctx, s, w, h) { // over everything
     const dark = Math.max(1 - sc.t / 0.7, 1 - (long - sc.t) / 0.5); if (dark > 0) { ctx.globalAlpha = Math.min(1, dark); ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; } // each picture fades in and out
   } else {
     if (sc.i === FIRST && sc.t < 1.6) { ctx.globalAlpha = 1 - sc.t / 1.6; ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; } // your eyes open
-    if (sc.sky < LAND) { // the piece of the Moon, across the sky and down behind the trees
-      const q = sc.sky / LAND, x = w * (0.08 + 0.74 * q), y = h * (0.02 + 0.3 * q * q);
-      for (let i = 0; i < 46; i++) { const b = Math.max(0, q - i * 0.008), X = w * (0.08 + 0.74 * b), Y = h * (0.02 + 0.3 * b * b), r = Math.max(1, Math.round(5 - i * 0.1)); ctx.globalAlpha = (1 - i / 46) * 0.8; ctx.fillStyle = i < 5 ? '#ffffff' : i < 18 ? '#d9a8ff' : '#8a3aff'; ctx.fillRect(Math.round(X), Math.round(Y), r, r); }
-      ctx.globalAlpha = 1; glow(ctx, x, y, 70, '190,120,255', 0.8);
-    }
   }
   ctx.save(); if (st.top) { ctx.translate(0, h); ctx.scale(1, -1); } // (the same shade behind the words, upside down)
   const g = ctx.createLinearGradient(0, h - 96, 0, h); g.addColorStop(0, 'rgba(7,6,11,0)'); g.addColorStop(0.55, 'rgba(7,6,11,.72)'); g.addColorStop(1, 'rgba(7,6,11,.95)'); ctx.fillStyle = g; ctx.fillRect(0, h - 96, w, 96); ctx.restore();
@@ -280,6 +290,7 @@ export function drawStoryHUD(ctx, w, h) { // the lesson and the Moon's words, wh
   pixelText(ctx, l.what, x + 6 + tw / 2, y + 2, '#ffe066');
 }
 export function drawStoryWorld(ctx) { // an arrow over the thing the lesson is about, and a little moon over everyone who's reading
+  if (sc?.power < REACH + 0.6) moonlight(ctx);
   const at = !sc && (les || tip)?.at; if (at) { const t = at === 'forge' ? G.forge : at === 'portal' ? G.level.things.find(o => o.to === 'dungeon') : at; if (t) { const x = Math.round(t.x + (at === 'forge' ? 2 : 0)), y = Math.round(t.y - (t === at ? 46 : 58) + Math.sin(G.t * 5) * 2); for (let i = 0; i < 6; i++) { ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 6 + i, y + i - 1, 13 - i * 2, 3); } for (let i = 0; i < 5; i++) { ctx.fillStyle = i ? '#ffe066' : '#fff6c8'; ctx.fillRect(x - 4 + i, y + i, 9 - i * 2, 1); } } }
   if (G.knights.length > 1) for (const k of G.knights) if (k.story && !k.dead) { const x = Math.round(k.x), y = Math.round(k.y - 51); ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 4, 7, 9); ctx.fillRect(x - 4, y - 3, 9, 7); ctx.fillStyle = '#e8e6ff'; ctx.fillRect(x - 2, y - 3, 5, 7); ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillStyle = '#1b1626'; ctx.fillRect(x + 1, y - 2, 3, 4); }
 }

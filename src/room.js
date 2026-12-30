@@ -1574,8 +1574,8 @@ function drawThing(ctx, t) {
       const k = Math.min(1, (t.t || 0) / 0.6), idle = t.to === 'dungeon' && !t.dest, dg = idle ? NO_DUNGEON : t.dest ? DUNGEONS[t.dest] : dungeon();
       if (FA.on && FA.items && item('portalstone')) { // a ring of moon-marked stone; the way opens inside it
         if (t.to === 'dungeon' && t.dest) pixelText(ctx, dg.name, x, y - 80, dg.color);
-        itemRise(ctx, 'portalstone', x, y + 2, k); if (k < 1) return;
-        ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 34, 15.5, 24, 0, 0, TAU); ctx.clip(); fxLoop(ctx, 'portal', { dark: dg.ring[0], mid: dg.ring[1], light: dg.ring[2] }, x, y - 34, { s: 0.5, fps: 12 }); ctx.restore();
+        itemRise(ctx, 'portalstone', x, y + 2, k); const op = t.to === 'dungeon' ? G.portalOpen?.() ?? 1 : 1; if (k < 1 || !op) return; // (dark until the Moon opens it: story.js)
+        ctx.save(); ctx.beginPath(); ctx.ellipse(x, y - 34, 15.5 * op, 24 * op, 0, 0, TAU); ctx.clip(); fxLoop(ctx, 'portal', { dark: dg.ring[0], mid: dg.ring[1], light: dg.ring[2] }, x, y - 34, { s: 0.5, fps: 12 }); ctx.restore();
           if (Math.random() < 0.25) G.particles.push({ x: x + rand(-12, 12), y: y + 2, z: rand(6, 50), vx: 0, vy: 0, vz: 8, grav: 0, life: 0.6, max: 0.6, color: dg.ring[2], size: 1 });
         break;
       }
@@ -1606,7 +1606,7 @@ export function levelLights(cam, flick) {
     else if (th.kit?.pillarGlow && (t.kind === 'pillar' || t.kind === 'bigpillar')) out.push([t.x, t.y - 20, t.kind === 'pillar' ? 50 : 80, 0.6, th.kit.pillarGlow, 0.15]);
     else if (t.kind === 'statue') out.push([t.x, t.y - 24, 26, 0.5, '#7fe8ff', 0.2]);
     else if (t.kind === 'fountain') out.push([t.x, t.y - 12, t.used ? 40 : 80, 0.8, '#7fd6f0', t.used ? 0.1 : 0.3]);
-    else if (t.kind === 'portal') out.push([t.x, t.y - 14, 70, 0.9, '#b77bff', 0.35]);
+    else if (t.kind === 'portal') { const op = t.to === 'dungeon' ? G.portalOpen?.() ?? 1 : 1; out.push([t.x, t.y - 14, 34 + 36 * op, 0.5 + 0.4 * op, '#b77bff', 0.35 * op]); }
     else if (t.kind === 'forge') out.push([t.x - 6, t.y - 8, 70 + flick, 0.9, '#ff8a3d', 0.3]);
     else if (t.kind === 'chest' && !t.opened) out.push([t.x, t.y - 5, 40, 0.8, t.dev ? '#7fd6f0' : '#ffe066', 0.2]);
     else if (SPECIAL[t.kind]?.light) { const l = SPECIAL[t.kind].light(t); if (l) out.push(l); }
