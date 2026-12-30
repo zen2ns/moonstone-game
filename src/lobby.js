@@ -7,13 +7,14 @@ import { CRYSTALS } from './sprites.js';
 import { NET, MAX_KNIGHTS, isClient, kColor } from './net.js';
 import { uiSfx } from './sfx.js';
 import { paintKnight } from './title.js';
+import { loadStory } from './story.js';
 
 const $ = id => document.getElementById(id);
 const FONT = '"Press Start 2P", monospace';
 let shown = 0, since = new Map(); // (how far it has faded in; kid -> how long they've been here)
 
 export function openLobby() {
-  G.lobby = true; shown = 0; since = new Map();
+  loadStory(); G.lobby = true; shown = 0; since = new Map();
   $('lobby').classList.toggle('guest', isClient());
   $('menu').classList.remove('show'); $('lobby').classList.add('show');
   document.activeElement?.blur?.();

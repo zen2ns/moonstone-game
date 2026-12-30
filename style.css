@@ -16,6 +16,7 @@ body {
 /* ---------- HUD ---------- */
 #hud { position: absolute; inset: 0; pointer-events: none; font-size: calc(var(--s) * 4px); opacity: 0; transition: opacity .3s; }
 body.playing #hud { opacity: 1; }
+body.scene #hud, body.scene #banner { visibility: hidden; }
 #hud-left { position: absolute; left: calc(var(--s) * 20px); top: calc(var(--s) * 1px); display: flex; gap: calc(var(--s) * 4px); align-items: center; }
 #hpbar {
   position: relative; width: calc(var(--s) * 80px); height: calc(var(--s) * 7px);

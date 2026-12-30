@@ -70,7 +70,7 @@ export const musicState = () => ({ cur: cur && { id: cur.id, vol: cur.gain.gain.
 
 // Which track should be playing right now.
 export function musicFor() {
-  if (G.state === 'title') return 'lobby';
+  if (G.state === 'title' || G.scene === 'opening') return 'lobby';
   if (!G.depth) return 'workshop';
   if (G.enemies.some(e => e.boss && !e.dead)) return 'boss';
   if (G.enemies.some(e => e.kind === 'shadow' && !e.dead)) return 'shadow';

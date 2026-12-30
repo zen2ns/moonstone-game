@@ -920,6 +920,18 @@ const trapUnder = (x, y) => G.level.traps.some(t => t.tx === Math.floor(x / TILE
 // ONE FIGHT AT A TIME, TOGETHER. Whenever a room's doors shut (a normal fight, a boss, a trial, a cursed chest, a
 // mimic, a duel, a shadow), the whole party is pulled inside, and nobody can start another room until it opens again.
 export const lockedRoom = () => G.level?.rooms.find(m => m.locked) || null;
+// While anyone is watching a scene or reading what the Moon says (story.js), the rooms still to come stay shut. Every browser
+// works this out for itself, and a door never shuts on somebody standing in it.
+export function holdDoors() {
+  const L = G.level; if (!L || L.hub) return; const on = !!G.held?.();
+  for (const m of L.rooms) {
+    const want = on && !m.cleared && !m.active && !m.locked; if (!want && !m.held) continue;
+    for (const d of m.doors) { const x0 = d.tx * TILE - 12, y0 = d.ty * TILE - 12, x1 = (d.tx + d.w) * TILE + 12, y1 = (d.ty + d.h) * TILE + 12, busy = party().some(k => k.x > x0 && k.x < x1 && k.y > y0 && k.y < y1);
+      if (want && busy) continue;
+      for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) { const k = (d.ty + j) * L.cols + d.tx + i; if (want) L.locked.add(k); else if (!m.locked) L.locked.delete(k); } }
+    m.held = want;
+  }
+}
 export function lockRoom(m, on) { on ? sealRoom(m) : lock(m, false); }
 function sealRoom(m, by) {
   lock(m, true);
@@ -979,7 +991,7 @@ G.hopTo = (...a) => teleport(...a); // (fairy rings, gloam_rooms.js)
 export function updateRoom(dt) {
   const L = G.level, p = G.player;
   if (!L) return;
-  updateArena();
+  updateArena(); holdDoors();
   const z = zoneAt(p.x, p.y);
   if (z) G.zone = z;
   const knights = party(), occupied = new Set();
@@ -990,7 +1002,7 @@ export function updateRoom(dt) {
     occupied.add(m);
     if (!m.visited) { m.visited = m.seen = true; for (const n of m.links) if (!n.secret || L.secretWall?.broken) n.seen = true; }
     // a knight walking into an uncleared room shuts the doors and pulls the rest of the party in with them
-    if (!shut && !k.dead && !m.cleared && !m.active && inRoom(k, m)) {
+    if (!shut && !k.dead && !m.cleared && !m.active && !G.held?.() && inRoom(k, m)) {
       m.active = true; shut = m; sealRoom(m, k);
       if (m.type === 'boss') {
         m.waves = [];
@@ -1066,7 +1078,7 @@ export function updateRoom(dt) {
   for (const t of L.things) if (t.kind === 'chest' || t.kind === 'portal') t.t = (t.t || 0) + dt;
   // everyone ready at the portal: through it together
   const rp = G.readyPortal;
-  if (rp && G.fadeDir === 0 && knights.length && knights.every(k => k.ready)) {
+  if (rp && G.fadeDir === 0 && knights.length && knights.every(k => k.ready) && !G.held?.()) {
     G.readyPortal = null;
     for (const k of knights) k.ready = false;
     sfx.portal(); G.fadeDir = 1; broadcast(['fade']);
@@ -1168,6 +1180,7 @@ export function splashes(dt) {
 // The Workshop portal: only the host picks the dungeon (picking readies them too); after that everyone else can ready up.
 const isHostKnight = k => (k.kid ?? 0) === 0;
 function portalLabel(t, k) {
+  if (G.held?.()) return 'WAITING'; // (somebody is reading: story.js)
   if (t.to === 'dungeon') {
     if (isHostKnight(k)) return k.ready ? 'CHANGE DUNGEON' : 'PICK A DUNGEON';
     if (!t.dest) return 'WAITING FOR THE HOST';
@@ -1182,6 +1195,7 @@ export function computeInteract(k) {
   let best = 1e9, out = null;
   const offer = (t, d, range, label) => { if (label && d < range && d < best) { best = d; out = { t, label }; } };
   for (const t of L.things) {
+    if (k === G.me && G.lessonOk && !G.lessonOk(t)) continue; // (a new player: one thing at a time)
     const d = dist(t.x, t.y, k.x, k.y), sp = SPECIAL[t.kind];
     if (t.kind === 'chest' && !t.opened) offer(t, d, 24, 'OPEN');
     else if (t.kind === 'fountain' && !t.used && !(t.usedBy || []).includes(k.kid ?? 0)) offer(t, d, 32, 'DRINK');
@@ -1195,6 +1209,7 @@ export function computeInteract(k) {
 }
 // Knight k uses thing t (host only; joined players' F presses arrive through net.js).
 export function useThing(t, k) {
+  if (G.held?.() && (t.kind === 'portal' ? !(t.to === 'dungeon' && isHostKnight(k) && t.dest && !k.ready) : G.depth && t.kind !== 'chest' && t.kind !== 'fountain')) return; // (nothing moves on while somebody is reading; a dungeon you just picked is kept)
   ctxRun(k, () => {
     if (t.kind === 'chest') openChest(t);
     else if (t.kind === 'fountain') {
@@ -1302,7 +1317,7 @@ export function drawWalls(ctx, cam) {
   for (const t of L.torches) if (onScreen(t.x, t.y, cam, 20)) drawTorch(ctx, t);
   const sw = L.secretWall;
   if (sw && !sw.broken && onScreen(sw.tx * TILE, sw.ty * TILE, cam, 80)) drawSecretWall(ctx, sw, L.theme);
-  for (const m of L.rooms) if (m.locked) for (const d of m.doors) {
+  for (const m of L.rooms) if (m.locked || m.held) for (const d of m.doors) {
     if (!onScreen(d.tx * TILE, d.ty * TILE, cam, 60)) continue;
     const X = d.tx * TILE, Y = d.ty * TILE, glow = 0.35 + 0.15 * Math.sin(G.t * 6);
     const grown = { hollows: 'crystals', gloam: 'thornspikes' }[L.theme?.tex];
@@ -1598,7 +1613,7 @@ export function levelLights(cam, flick) {
   }
   forestLights(out, (x, y) => onScreen(x, y, cam, 100));
   th.kit?.lights?.(L, out, (x, y) => onScreen(x, y, cam, 100));
-  for (const m of L.rooms) if (m.locked) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
+  for (const m of L.rooms) if (m.locked || m.held) for (const d of m.doors) out.push([(d.tx + d.w / 2) * TILE, (d.ty + d.h / 2) * TILE, 40, 0.6, '#7fe8ff', 0.2]);
   return out;
 }
 

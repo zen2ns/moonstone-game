@@ -122,7 +122,7 @@ export const freshCost = type => {
   if (RECIPE_FROM[type]?.length) for (const k in c) if (c[k] >= 2) c[k] = Math.ceil(c[k] * 1.5);
   return c;
 };
-const canCraft = type => canAfford(freshCost(type));
+export const canCraft = type => canAfford(freshCost(type));
 const canAfford = cost => Object.entries(cost).every(([t, n]) => have(matKey(t)) >= n);
 const pay = cost => { for (const [t, n] of Object.entries(cost)) G.materials[matKey(t)] -= n; };
 
@@ -378,9 +378,10 @@ const F = { tab: 'craft', cat: 'weapon', sel: null, item: null, mat: null, optio
 // Your items, rarest first (the sort keeps the order you got them in for items of the same rarity).
 export const byRarity = items => items.slice().sort((a, b) => itemRarity(b) - itemRarity(a));
 
-export function nearForge() { const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 40; }
+export function nearForge() { if (G.player === G.me && !G.lessonOk?.('forge')) return false; const f = G.forge, p = G.player; return f && p && !p.dead && Math.hypot(p.x - (f.x + 2), p.y - f.y) < 40; }
 export function openForge() {
   G.forgeOpen = true; F.options = null; F.mat = null; F.msg = '';
+  if (G.lessonForge?.()) { F.tab = 'craft'; F.cat = 'weapon'; F.only = true; F.sel = null; } // (your very first weapon: just what you can make)
   $('forge').classList.add('show'); render(); uiSfx('open'); uiSfx('block');
 }
 export function closeForge() {
@@ -529,6 +530,7 @@ function onClick(e) {
   if (!t || !G.forgeOpen) return;
   const d = t.dataset;
   F.msg = '';
+  if (G.lessonForge?.() && (d.tab && d.tab !== 'craft' || d.cat && d.cat !== 'weapon')) { F.msg = 'A WEAPON FIRST'; render(); return; }
   if (d.tab && !F.options) { F.tab = d.tab; F.sel = null; F.item = null; F.mat = null; F.fuse = null; }
   else if (d.fuse) { F.fuse = d.fuse; sfx.pickup(); }
   else if ((d.act === 'fuse' || d.act === 'fuseall') && F.fuse) {

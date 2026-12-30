@@ -1,0 +1,262 @@
+// The story: the Moon tells it, and teaches new players.
+//   SCENES   the opening (pictures), waking in the Workshop, the first meteorite. The host starts them for the whole party when
+//            somebody hasn't seen them; every browser plays its own copy, so anyone can hold Space and go on ahead.
+//   LESSONS  one small step at a time, only on a new player's own screen. The next thing can't be used before this one is done.
+// While somebody watches or reads, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
+// part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
+// What you've seen is in G.story { open, les }: saved with your account (account.js), or in this browser for a guest.
+
+import { G, clamp, input } from './state.js';
+import { picture } from './pictures.js';
+import { drawNightLand } from './title.js';
+import { sfx } from './sfx.js';
+import { spark, ring, pixelText } from './fx.js';
+import { keycap } from './hud.js';
+import { WEAPONS } from './weapons.js';
+import { RECIPES, canCraft } from './forge.js';
+import { matKey } from './materials.js';
+
+const KEY = 'moonstone-story', FONT = '"Press Start 2P", monospace';
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const party = () => (G.knights.length ? G.knights : [G.me]);
+
+// ---------------- what you've seen
+export const guestStory = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+G.story = guestStory();
+function mark(what) { G.story[what] = 1; if (G.saveSoon?.()) return; try { localStorage.setItem(KEY, JSON.stringify({ ...guestStory(), [what]: 1 })); } catch { /* private window */ } }
+
+// ---------------- who's busy
+G.held = () => party().some(k => k.story);
+export const watching = () => party().some(k => k.story === 2);
+const quiet = fn => { const m = G.fxMute, q = G.ctxQuiet; G.fxMute = G.ctxQuiet = true; try { fn(); } finally { G.fxMute = m; G.ctxQuiet = q; } }; // (only on this screen: the others see and hear their own)
+
+// ---------------- the pictures (asked for when a lobby opens, so the title doesn't wait for them)
+const pic = {}; let asked = false;
+export function loadStory() { if (asked) return; asked = true; for (const n of ['moon', 'fall', 'burn', 'lost', 'hand', 'hood']) picture(`assets/story/${n}.png`, im => { pic[n] = n === 'moon' ? soft(im) : im; }, true); }
+// its dark outline would make it look like a sticker on the sky: the dark dots near the edge take on the colour of moonlight
+function soft(im) {
+  const n = im.width, c = canvas(n, n), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0); const D = x.getImageData(0, 0, n, n), d = D.data, clear = (a, b) => a < 0 || b < 0 || a >= n || b >= n || !d[(b * n + a) * 4 + 3], out = [];
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const i = (b * n + a) * 4; if (!d[i + 3] || d[i] + d[i + 1] + d[i + 2] > 330) continue; let near = false; for (let q = -3; q <= 3 && !near; q++) near = clear(a + q, b) || clear(a, b + q); if (near) out.push(i); }
+  for (const i of out) { d[i] = 150; d[i + 1] = 148; d[i + 2] = 214; }
+  x.putImageData(D, 0, 0); return c;
+}
+// a picture filling the screen: blown up by whole dots first, so it stays sharp, drifting a little. near: how far it's zoomed in
+const big = new Map();
+function fill(ctx, s, w, h, im, near, dx, dy) {
+  const k = Math.max(w / im.width, h / im.height) * near, n = Math.max(1, Math.ceil(k * s)), key = im.src + n;
+  let c = big.get(key); if (!c) { if (big.size > 2) big.delete(big.keys().next().value); c = canvas(im.width * n, im.height * n); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(im, 0, 0, c.width, c.height); big.set(key, c); }
+  const pw = im.width * k, ph = im.height * k, x = -(pw - w) * (0.5 + dx / 2), y = -(ph - h) * (0.5 + dy / 2);
+  ctx.imageSmoothingEnabled = true; ctx.drawImage(c, x, y, pw, ph); ctx.imageSmoothingEnabled = false;
+  return (px, py) => [x + px * k, y + py * k, k]; // (where a dot of the picture is on the screen)
+}
+function glow(ctx, x, y, r, rgb, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(0.4, `rgba(${rgb},${a * 0.4})`); g.addColorStop(1, `rgba(${rgb},0)`); ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); ctx.restore(); }
+
+// The whole Moon, cut into pieces that fly apart: every dot belongs to the closest of these points.
+let shards = null;
+function cutMoon() {
+  const im = pic.moon, n = im.width, P = [[60, 56], [36, 34], [92, 38], [100, 72], [74, 98], [34, 84], [62, 24], [86, 60], [50, 72]];
+  const src = canvas(n, n), sx = src.getContext('2d', { willReadFrequently: true }); sx.drawImage(im, 0, 0); const D = sx.getImageData(0, 0, n, n).data;
+  const out = P.map(([x, y]) => ({ x, y, D: new ImageData(n, n) }));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; if (!D[i + 3]) continue; let b = 0, bd = 1e9; const wob = Math.sin(x * 0.16 + y * 0.11) * 3 + (Math.floor(x / 5) * 7 + Math.floor(y / 6) * 5) % 4; P.forEach(([px, py], j) => { const d = Math.hypot(x - px + wob, y - py - wob); if (d < bd) { bd = d; b = j; } }); for (let q = 0; q < 4; q++) out[b].D.data[i + q] = D[i + q]; }
+  for (const p of out) { p.c = canvas(n, n); p.c.getContext('2d').putImageData(p.D, 0, 0); delete p.D; }
+  return out;
+}
+// the Moon over the forest. crack: 0 whole, then seconds since the Sun hit it
+function moonSky(ctx, w, h, t, crack) {
+  drawNightLand(ctx, w, h, t);
+  if (!pic.moon) return;
+  const x = Math.round(w / 2), y = Math.round(h * 0.33), n = pic.moon.width, c = Math.max(0, crack);
+  const dim = clamp(1 - c / 2.5, 0, 1); glow(ctx, x, y, 170, '150,165,245', 0.4 * dim + 0.06); glow(ctx, x, y, 90, '200,215,255', 0.35 * dim);
+  if (!c) { ctx.drawImage(pic.moon, x - n / 2, y - n / 2); return; }
+  shards ||= cutMoon();
+  const go = 1 - (1 - clamp(c / 2.6, 0, 1)) ** 3;
+  shards.forEach((p, i) => { const dx = p.x - n / 2, dy = p.y - n / 2, l = Math.hypot(dx, dy) || 1, fall = Math.max(0, c - 1.6) ** 2 * (5 + i % 4 * 3), far = i ? go * (7 + i * 2) : go * 2; ctx.save(); ctx.translate(Math.round(x + dx / l * far + dx), Math.round(y + dy / l * far * 0.8 + dy + (i ? fall : 0))); ctx.rotate(i ? go * (i % 2 ? 0.35 : -0.3) : 0); ctx.drawImage(p.c, -p.x, -p.y); ctx.restore(); });
+}
+
+// ---------------- the opening: [what the Moon says, how the picture is drawn (t: seconds into it, u: 0 to 1 over the whole of it), what else happens, 1: the words go at the top]
+const OPENING = [
+  ['I was the night, once. I kept the dark gentle, and the whole world slept safely under me.', (c, s, w, h, t) => moonSky(c, w, h, t, 0)],
+  ['Then the Sun called me evil, and broke me into pieces.', (c, s, w, h, t) => {
+    const hit = t - 1.3; moonSky(c, w, h, 9 + t, Math.max(0, hit)); const x = w / 2, y = h * 0.33;
+    if (hit < 0) { const q = clamp(t / 1.3, 0, 1); glow(c, x, y, 60 + 220 * q * q, '255,170,70', 0.95 * q); } // the Sun, rising behind it
+    else if (hit < 1.6) { const q = 1 - hit / 1.6; glow(c, x, y, 300, '255,180,80', 0.9 * q); c.globalAlpha = q * q; c.fillStyle = '#fff4d8'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; }
+  }, () => { setTimeout(() => quiet(() => { sfx.boom(); sfx.crystal(); }), 1300); }],
+  ['My pieces fell to the earth. There is great power in them, but no thought. Everything they touched was changed.', (c, s, w, h, t, u) => {
+    const at = pic.fall && fill(c, s, w, h, pic.fall, 1.2, 0, 0.1 + u * 0.9); if (at) { const [x, y] = at(214, 148); glow(c, x, y, 90, '176,95,255', 0.35 + 0.15 * Math.sin(t * 2.4)); }
+  }],
+  ['Now the days grow longer every year. The forests burn, and there is no one left to end the day.', (c, s, w, h, t, u) => {
+    const at = pic.burn && fill(c, s, w, h, pic.burn, 1.1, u * 0.6 - 0.3, 0.6 - u * 1.2); if (!at) return; const [x, y] = at(198, 0); glow(c, x, y, 230, '255,190,90', 0.3 + 0.08 * Math.sin(t * 1.7)); embers(c, w, h, t);
+  }],
+  ['So I looked for help, and I found you. You have done terrible things. I know all of them.', (c, s, w, h, t, u) => { if (pic.lost) fill(c, s, w, h, pic.lost, 1.03, 0, 0.9); mist(c, w, h, t); }, null, 1],
+  ['I do not need good people. I only need someone who wants a second chance.', (c, s, w, h, t, u) => {
+    const at = pic.hand && fill(c, s, w, h, pic.hand, 1.06, 0.4 - u * 0.8, 0); if (at) { const [x, y] = at(205, 98); glow(c, x, y, 70 + 10 * Math.sin(t * 2), '170,210,255', 0.35 + 0.35 * u); }
+  }],
+  ['Give me your light, and I will give you the night. Rise, Moon Knight.', (c, s, w, h, t, u) => {
+    const at = pic.hood && fill(c, s, w, h, pic.hood, 1 + 0.08 * u, 0, -0.4); if (!at) return;
+    const o = clamp((t - 2.8) / 0.5, 0, 1); if (!o) return; // two white eyes open in the dark
+    for (const ex of [181, 219]) { const [x, y, k] = at(ex, 82), a = 5 * k, b = 9 * k * o; glow(c, x, y, 34 * o, '200,220,255', 0.6 * o); c.fillStyle = '#ffffff'; c.fillRect(x - a, y - b / 2, a * 2, b); c.fillRect(x - a - 2 * k, y - b / 4, a * 2 + 4 * k, b / 2); }
+  }, () => { setTimeout(() => quiet(() => sfx.chime()), 2800); }],
+];
+const hash = n => { const v = Math.sin(n * 127.1) * 43758.5; return v - Math.floor(v); };
+function embers(c, w, h, t) { for (let i = 0; i < 40; i++) { const v = 14 + hash(i) * 26, y = h - (t * v + hash(i + 50) * h) % h, x = hash(i + 99) * w + Math.sin(t * 1.3 + i) * 8; c.globalAlpha = 0.9 * (y / h); c.fillStyle = i % 3 ? '#ffb347' : '#fff0a8'; c.fillRect(Math.round(x), Math.round(y), i % 5 ? 1 : 2, 1); } c.globalAlpha = 1; }
+function mist(c, w, h, t) { for (let i = 0; i < 5; i++) { const x = ((hash(i) * w + t * (3 + i)) % (w + 240)) - 120; const g = c.createRadialGradient(x, h * 0.82, 0, x, h * 0.82, 110); g.addColorStop(0, 'rgba(120,125,190,.10)'); g.addColorStop(1, 'rgba(120,125,190,0)'); c.fillStyle = g; c.fillRect(x - 110, h * 0.82 - 110, 220, 220); } }
+
+// ---------------- the two scenes in the real Workshop: [what the Moon says, where the camera looks]
+const WAKE = [
+  ['You are awake. Good. This stone is all that is left of me, and this forest is the last of the night.', 'moonstone'],
+  ['You gave me your light. I will not forget it.', 'moonstone'],
+  ['In return you carry some of my power. It will change you, so be careful how much of it you take.', 'moonstone'],
+];
+const METEOR = [
+  ['', 'portal', () => { sc.sky = 0; quiet(() => { G.shake = 5; sfx.boom(); }); }], // (no words: something falls)
+  ['Did you feel that? A piece of my heart has fallen into the old crypt.', 'portal'],
+  ['Bring it back to me, and we can begin to put things right.', 'portal'],
+];
+const STEPS = [...OPENING.map(([say, draw, on, top]) => ({ say, draw, on, top })), ...WAKE.map(([say, look, on]) => ({ say, look, on })), ...METEOR.map(([say, look, on]) => ({ say, look, on }))];
+const FIRST = OPENING.length, CPS = 34;
+const need = st => st.say ? st.say.length / CPS + 2.6 : 3.4; // how long a step stays: time to be written, and to be read
+
+let sc = null; // the scene on this screen: { i: step, t: seconds into it, hold: how long Space has been down, out: fading }
+export function startScene() {
+  if (sc || !G.level?.hub) return;
+  loadStory(); sc = { i: 0, t: 0, hold: 0, all: 0 }; G.scene = 'opening'; G.me.story = 2; enter();
+}
+function enter() {
+  const st = STEPS[sc.i]; if (st.say) quiet(() => sfx.chime()); st.on?.();
+  document.body.classList.add('scene');
+  G.scene = sc.i < FIRST ? 'opening' : 'workshop'; // (music.js: the title's music plays on under the pictures)
+  if (sc.i === FIRST) G.camCut = true;
+}
+function next() {
+  const st = STEPS[sc.i], full = st.say.length / CPS;
+  if (st.say && sc.t < full) { sc.t = full; return; } // (first the rest of the words)
+  if (sc.i + 1 >= STEPS.length) return endScene();
+  sc.i++; sc.t = 0; enter();
+}
+function endScene() {
+  sc = null; G.scene = false; document.body.classList.remove('scene'); G.me.story = 0; mark('open'); big.clear();
+  G.camCut = true; Object.assign(G.me, { atkBuffer: 0, rmbBuffer: 0, dashBuffer: 0, eBuffer: 0 }); input.lmb = input.rmb = false; input.pressed.clear(); spaceUp = false;
+}
+let spaceUp = true; // (Space is still down from skipping: it isn't a dash)
+export function sceneCam() { // where the camera looks during a scene, or null
+  if (!sc || sc.i < FIRST) return null;
+  const t = G.level?.things.find(o => o.kind === STEPS[sc.i].look); return t ? { x: t.x, y: t.y - (t.kind === 'portal' ? 6 : 4) } : null;
+}
+function updateScene(dt) {
+  if (!G.level?.hub) { endScene(); return; }
+  const st = STEPS[sc.i], me = G.me; sc.t += dt; sc.all += dt;
+  me.lookAng = me.aim = -Math.PI / 2; me.moving = false; me.story = 2;
+  // hold Space to skip everything, tap it (or click) for the next line
+  if (input.keys.has('Space')) { sc.hold += dt; if (sc.hold > 0.9) return endScene(); } else { const tap = sc.hold > 0 && sc.hold < 0.35; sc.hold = 0; if (tap) return next(); }
+  if (input.lmbPressed) { input.lmbPressed = false; if (sc.all > 0.6) return next(); }
+  if (sc.sky !== undefined && st.look === 'portal') { // the falling piece, and the portal waking up as it lands
+    const was = sc.sky; sc.sky += dt;
+    if (was < LAND && sc.sky >= LAND) quiet(() => { G.shake = 9; sfx.boom(); sfx.portal(); G.flash = { a: 0.5, max: 0.5, color: '#b05fff' }; const p = G.level.things.find(o => o.to === 'dungeon'); if (p) { ring(p.x, p.y - 10, '#b77bff', 4, 70, 0.8); ring(p.x, p.y - 10, '#e0c8ff', 2, 40, 0.6); spark(p.x, p.y - 14, 12, '#e0c8ff', 26, 150, 0.9); } });
+  }
+  if (sc.t > need(st)) next();
+}
+const LAND = 1.5;
+
+// ---------------- the Moon talking while you play, one line at a time. Never in a fight, and it fades by itself.
+let talk = [], line = null;
+const fighting = () => !!G.level?.rooms.some(m => m.locked || (m.active && !m.cleared)) || G.enemies.some(e => !e.prop && !e.dead && e.kind !== 'spar' && Math.hypot(e.x - G.me.x, e.y - G.me.y) < 260);
+export const say = (...lines) => { talk.push(...lines); };
+function updateTalk(dt) {
+  if (!line && talk.length && !fighting() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
+  if (line && ((line.t += dt) > line.say.length / CPS + 2.4 || fighting())) line = null;
+  const s = line || talk.length && !fighting() ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
+}
+
+// ---------------- the lessons. dungeon: also taught to somebody who joins in the middle of a run
+const LESSONS = [
+  { id: 'move', keys: ['W', 'A', 'S', 'D'], what: 'MOVE', dungeon: 1, done: m => (m.walk = (m.walk || 0) + (G.me.moving ? m.dt : 0)) > 0.6 },
+  { id: 'dash', keys: ['SPACE'], what: 'DASH', dungeon: 1, done: () => G.me.state === 'dash' },
+  { id: 'forge', keys: ['F'], what: 'FORGE A WEAPON', say: ['Good. Now you will need something sharp. Use my forge.'], at: 'forge', done: () => !!G.equip.main },
+  { id: 'attack', keys: ['CLICK'], what: 'ATTACK', dungeon: 1, done: m => !!G.me.action && !G.forgeOpen && (m.hit = (m.hit || 0) + m.dt) > 0.1 },
+  { id: 'special', keys: ['HOLD CLICK'], what: 'SPECIAL', done: m => { m.held = input.lmb && !G.forgeOpen ? (m.held || 0) + m.dt : m.held > 0.7 ? 9 : 0; return m.held >= 9; } },
+  { id: 'portal', keys: ['F'], what: 'ENTER THE PORTAL', say: ['You are ready. Go into the crypt, and I will be with you.'], at: 'portal', done: () => G.me.ready },
+];
+const did = new Set(); let les = null, memo = {}, tick = 0;
+const learning = () => !G.story.les && G.state === 'play' && !!G.level && !G.me?.dead;
+const current = () => learning() ? LESSONS.find(l => !did.has(l.id) && (!G.depth || l.dungeon)) || null : null;
+function updateLessons(dt) {
+  const l = current();
+  if (l !== les) {
+    les = l; memo = {}; if (!l) return;
+    if (l.say) say(...l.say);
+    if (l.id === 'move' && G.depth) say('You are new here. I am the Moon, or what is left of me. Stay close to your friends.');
+    if (l.id === 'forge' && !Object.keys(RECIPES).some(t => WEAPONS[t] && canCraft(t))) for (const t of ['metal', 'wood']) { const k = matKey(t); G.materials[k] = Math.max(3, G.materials[k] || 0); } // (always enough for a first weapon)
+  }
+  if (!l) return;
+  memo.dt = dt;
+  if (l.done(memo)) { did.add(l.id); tick = 0.7; quiet(() => sfx.pickup()); if (l.id === 'portal') mark('les'); }
+}
+// Can you use this yet? (t: a thing, or 'forge', 'bag', 'pet', 'surge'.) Only ever asked about your own knight.
+G.lessonOk = t => {
+  const l = current(); if (!l) return true;
+  if (l.id === 'portal') return t.to === 'dungeon';
+  if (l.id === 'forge') return t === 'forge';
+  return !!G.depth && l.id === 'attack';
+};
+G.lessonForge = () => current()?.id === 'forge';
+
+// ---------------- every frame of the game (main.js step)
+export function updateStory(dt) {
+  if (sc) { updateScene(dt); return; }
+  if (!input.keys.has('Space')) spaceUp = true; if (!spaceUp) G.me.dashBuffer = 0;
+  tick = Math.max(0, tick - dt); updateLessons(dt); updateTalk(dt);
+}
+export const sceneAt = (i, t = 0) => { if (sc) { sc.i = i; sc.t = 0; enter(); sc.t = t; } }; // (for testing)
+export function resetStory() { talk = []; line = null; les = null; memo = {}; did.clear(); if (sc) { sc = null; G.scene = false; document.body.classList.remove('scene'); } }
+
+// ---------------- drawing. w x h: the screen in dots that don't zoom
+function wrap(ctx, text, max) { const out = []; let l = ''; for (const q of text.split(' ')) { const n = l ? l + ' ' + q : q; if (ctx.measureText(n).width > max && l) { out.push(l); l = q; } else l = n; } if (l) out.push(l); return out; }
+// the Moon's words, written out letter by letter, glowing. (x, y): middle of the first line
+function words(ctx, text, t, x, y, max, a, up = false) {
+  ctx.save(); ctx.font = '7px ' + FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.globalAlpha = a;
+  const lines = wrap(ctx, text, max); let left = Math.floor(t * CPS); if (up) y -= (lines.length - 1) * 12;
+  for (const l of lines) {
+    const x0 = Math.round(x - ctx.measureText(l).width / 2), part = l.slice(0, Math.max(0, left)); left -= l.length + 1;
+    ctx.shadowColor = 'rgba(5,4,14,.95)'; ctx.shadowBlur = 0; ctx.fillStyle = '#0b0818'; ctx.fillText(part, x0 + 1, y + 1);
+    ctx.shadowColor = '#8ea2ff'; ctx.shadowBlur = 14; ctx.fillStyle = '#eef0ff'; ctx.fillText(part, x0, y); y += 12;
+  }
+  ctx.restore();
+}
+export function drawScene(ctx, s, w, h) { // over everything
+  if (!sc) return;
+  const st = STEPS[sc.i], long = need(st), u = clamp(sc.t / long, 0, 1), bar = 22;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  if (st.draw) {
+    ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, h); ctx.save(); st.draw(ctx, s, w, h, sc.t, u); ctx.restore();
+    const dark = Math.max(1 - sc.t / 0.7, 1 - (long - sc.t) / 0.5); if (dark > 0) { ctx.globalAlpha = Math.min(1, dark); ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; } // each picture fades in and out
+  } else {
+    if (sc.i === FIRST && sc.t < 1.6) { ctx.globalAlpha = 1 - sc.t / 1.6; ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, h); ctx.globalAlpha = 1; } // your eyes open
+    if (sc.sky < LAND) { // the piece of the Moon, across the sky and down behind the trees
+      const q = sc.sky / LAND, x = w * (0.08 + 0.74 * q), y = h * (0.02 + 0.3 * q * q);
+      for (let i = 0; i < 46; i++) { const b = Math.max(0, q - i * 0.008), X = w * (0.08 + 0.74 * b), Y = h * (0.02 + 0.3 * b * b), r = Math.max(1, Math.round(5 - i * 0.1)); ctx.globalAlpha = (1 - i / 46) * 0.8; ctx.fillStyle = i < 5 ? '#ffffff' : i < 18 ? '#d9a8ff' : '#8a3aff'; ctx.fillRect(Math.round(X), Math.round(Y), r, r); }
+      ctx.globalAlpha = 1; glow(ctx, x, y, 70, '190,120,255', 0.8);
+    }
+  }
+  ctx.save(); if (st.top) { ctx.translate(0, h); ctx.scale(1, -1); } // (the same shade behind the words, upside down)
+  const g = ctx.createLinearGradient(0, h - 96, 0, h); g.addColorStop(0, 'rgba(7,6,11,0)'); g.addColorStop(0.55, 'rgba(7,6,11,.72)'); g.addColorStop(1, 'rgba(7,6,11,.95)'); ctx.fillStyle = g; ctx.fillRect(0, h - 96, w, 96); ctx.restore();
+  ctx.fillStyle = '#07060b'; ctx.fillRect(0, 0, w, bar); ctx.fillRect(0, h - bar, w, bar);
+  if (st.say) words(ctx, st.say, sc.t, w / 2, st.top ? bar + 24 : h - bar - 34, Math.min(400, w - 60), st.draw ? clamp((long - sc.t) / 0.4, 0, 1) : 1);
+  // SKIP: the key fills up while you hold it
+  const x = w - 62, y = h - 15; ctx.globalAlpha = sc.hold > 0 ? 1 : 0.6; ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 31, y - 2, 58, 9); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x - 31, y - 2, Math.round(58 * clamp(sc.hold / 0.9, 0, 1)), 9);
+  pixelText(ctx, 'HOLD SPACE', x - 2, y, '#ffffff'); pixelText(ctx, 'SKIP', x + 42, y, '#b9b6dc'); ctx.globalAlpha = 1;
+  ctx.restore();
+}
+export function drawStoryHUD(ctx, w, h) { // the lesson and the Moon's words, while you play
+  if (sc || G.forgeOpen || G.dungeonOpen || G.setOpen) return;
+  const y = h - 58;
+  if (line) { const a = clamp(Math.min(line.t / 0.3, (line.say.length / CPS + 2.4 - line.t) / 0.5), 0, 1); const g = ctx.createRadialGradient(w / 2, y - 24, 10, w / 2, y - 24, 190); g.addColorStop(0, `rgba(7,6,16,${0.72 * a})`); g.addColorStop(1, 'rgba(7,6,16,0)'); ctx.save(); ctx.translate(0, (y - 24) * 0.72); ctx.scale(1, 0.28); ctx.fillStyle = g; ctx.fillRect(w / 2 - 190, y - 214, 380, 380); ctx.restore(); words(ctx, line.say, line.t, w / 2, y - 16, Math.min(330, w - 60), a, true); }
+  const l = les; if (!l || line || talk.length && !fighting()) return;
+  const kw = l.keys.map(k => Math.max(11, k.length * 4 + 7)), tw = l.what.length * 4, all = kw.reduce((a, b) => a + b + 2, 0) + 6 + tw; let x = Math.round(w / 2 - all / 2);
+  ctx.fillStyle = 'rgba(11,9,24,.78)'; ctx.fillRect(x - 6, y - 5, all + 12, 19); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x - 6, y - 5, all + 12, 1); ctx.fillRect(x - 6, y + 13, all + 12, 1);
+  l.keys.forEach((k, i) => { if (kw[i] === 11) keycap(ctx, x, y - 1, 11, true); else { ctx.fillStyle = '#1b1626'; ctx.fillRect(x, y - 1, kw[i], 11); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x + 1, y, kw[i] - 2, 9); ctx.fillStyle = '#c48aff'; ctx.fillRect(x + 1, y, kw[i] - 2, 1); ctx.fillStyle = '#4a1c86'; ctx.fillRect(x + 1, y + 7, kw[i] - 2, 2); } pixelText(ctx, k, x + Math.floor(kw[i] / 2) + 1, y + 2, '#ffffff'); x += kw[i] + 2; });
+  pixelText(ctx, l.what, x + 6 + tw / 2, y + 2, '#ffe066');
+}
+export function drawStoryWorld(ctx) { // an arrow over the thing the lesson is about, and a little moon over everyone who's reading
+  if (!sc && les?.at) { const t = les.at === 'forge' ? G.forge : G.level.things.find(o => o.to === 'dungeon'); if (t) { const x = Math.round(t.x + (les.at === 'forge' ? 2 : 0)), y = Math.round(t.y - 58 + Math.sin(G.t * 5) * 2); for (let i = 0; i < 6; i++) { ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 6 + i, y + i - 1, 13 - i * 2, 3); } for (let i = 0; i < 5; i++) { ctx.fillStyle = i ? '#ffe066' : '#fff6c8'; ctx.fillRect(x - 4 + i, y + i, 9 - i * 2, 1); } } }
+  if (G.knights.length > 1) for (const k of G.knights) if (k.story && !k.dead) { const x = Math.round(k.x), y = Math.round(k.y - 51); ctx.fillStyle = '#1b1626'; ctx.fillRect(x - 3, y - 4, 7, 9); ctx.fillRect(x - 4, y - 3, 9, 7); ctx.fillStyle = '#e8e6ff'; ctx.fillRect(x - 2, y - 3, 5, 7); ctx.fillRect(x - 3, y - 2, 7, 5); ctx.fillStyle = '#1b1626'; ctx.fillRect(x + 1, y - 2, 3, 4); }
+}

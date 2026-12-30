@@ -18,7 +18,7 @@ import { updateProjectiles, drawProjectile, updateDrops, drawDrop, ENEMY_DEFS } 
 import { MATERIALS, BASE_MATS, ESSENCES, buildMaterialSprites, startMaterials, starterMaterials, haveType, matIconURL, devTick } from './materials.js';
 import { initForge, openForge, closeForge, nearForge } from './forge.js';
 import { DUNGEONS, dungeon, openDungeonMenu, initDungeonMenu, dungeonMenuKey, setDungeonPreview } from './dungeons.js';
-import { dungeonPreview } from './room.js';
+import { dungeonPreview, holdDoors } from './room.js';
 import { containEnemies } from './room.js';
 import { FLOORS, startRoom, enterHub, newFloor, updateRoom, drawGlyph, drawWalls, drawTraps, thingsToDraw, levelLights, drawMinimap, computeInteract, splashes, drawWakes, roomNetSetup, drawStragglers, setDifficulty } from './room.js';
 import { NET, initNet, hostGame, joinGame, online, isClient, ctxRun, nearestKnight, hostNetTick, clientNetTick, clientUse, tagNew, kColor, broadcast, sendLevel, lobbySync, cancelJoin, hangUp } from './net.js';
@@ -31,6 +31,7 @@ import { frame as stone, bar, RAMP, slotURL } from './hud.js';
 import { updateFx, dust, drawParticle, drawRings, drawTexts, spark, ring, banner, updateSlashes, slashLights, drawImpacts } from './fx.js';
 import { initAudio, toggleMute, toggleMusic, sfx, uiSfx } from './sfx.js';
 import { readyMusic, audioTick } from './music.js';
+import { startScene, updateStory, resetStory, sceneCam, drawScene, drawStoryHUD, drawStoryWorld, watching } from './story.js';
 import { isMuted } from './sfx.js';
 if (isMuted()) setTimeout(() => { document.getElementById('mute').textContent = 'SOUND OFF'; });
 import { initInventory, weapon } from './weapons.js';
@@ -109,7 +110,8 @@ G.onKnightDied = () => {
   }, 3500);
 };
 // ESCAPE RUN in the settings (the host's only): everybody back to the Workshop, just like taking the portal home.
-G.canEscape = () => G.state === 'play' && !isClient() && !!G.level && !G.level.hub && G.fadeDir === 0 && !G.wiping;
+G.storyOn = watching; NET.onStory = startScene;
+G.canEscape = () => !G.held() && G.state === 'play' && !isClient() && !!G.level && !G.level.hub && G.fadeDir === 0 && !G.wiping;
 G.escapeRun = () => {
   if (!G.canEscape()) return;
   G.escaping = true; G.readyPortal = null; for (const k of G.knights) k.ready = false;
@@ -245,7 +247,7 @@ const doJoin = async () => {
   if (code.length !== 4) { say('The code has 4 letters.', true); return; }
   if (leaving) return; leaving = true;
   initAudio(); await pictures(); await loggedBackIn(); leaving = false; if (view !== 'join') return;
-  joinGame(code, myName(), savedCrystal(), lobby => { if (lobby) { toggleSettings(false); openLobby(); } else begin(); freshStart(); }); // (the host hands out a color nobody has; already started? straight into the game)
+  joinGame(code, myName(), savedCrystal(), lobby => { if (lobby) { toggleSettings(false); openLobby(); } else { resetStory(); begin(); } freshStart(); }); // (the host hands out a color nobody has; already started? straight into the game)
 };
 press($('m-join'), doJoin);
 $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat) doJoin(); });
@@ -253,14 +255,17 @@ $('m-code').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repea
 // ---------------- the lobby (lobby.js): the host starts when they like, alone or together. Later joiners go straight into the game.
 NET.onGo = () => { toggleInventory(false); $('lobby').classList.add('go'); }; // (fades to black; the level clears it)
 function leaveLobby() {
-  toggleInventory(false); G.lobby = false; G.state = 'play';
+  toggleInventory(false); resetStory(); G.lobby = false; G.state = 'play';
   NET.out.length = NET.sfxOut.length = 0; // (menu noises from the lobby aren't part of the game)
   $('lobby').classList.add('go'); setTimeout(() => $('lobby').classList.remove('show'), 60);
 }
 function startGame() {
   if (G.lobby !== true || isClient()) return;
   G.lobby = 'going'; broadcast(['go']); NET.onGo(); document.activeElement?.blur?.();
-  setTimeout(() => { leaveLobby(); startRoom(); sendLevel(false); }, 480);
+  setTimeout(() => {
+    const tell = !G.story.open || G.knights.some(k => k !== G.me && !k.sawStory); // (somebody here hasn't seen the opening: everyone watches it)
+    leaveLobby(); startRoom(); sendLevel(false); if (tell) { broadcast(['story']); startScene(); }
+  }, 480);
 }
 function quitLobby() { // Escape: back to the main menu (the host takes the lobby down with them)
   toggleInventory(false); saveNow(); hangUp(); G.lobby = false; leaving = false; partyN = 1;
@@ -313,6 +318,7 @@ function onKey(code, repeat) {
   if (G.setOpen) { if (code === 'Escape' || code === 'KeyP') toggleSettings(false); return; }
   if (G.lobby) { lobbyKey(code); return; }
   if (G.state === 'title') { menuKey(code); return; }
+  if (G.scene && code !== 'Escape') return; // (story.js reads Space and clicks itself)
   if (G.dungeonOpen) { dungeonMenuKey(code); return; }
   if (G.forgeOpen) { if (code === 'Escape' || code === 'KeyF') closeForge(); return; }
   if (G.custOpen) { if (code === 'Escape' || code === 'KeyF') closeCustom(); return; }
@@ -320,6 +326,8 @@ function onKey(code, repeat) {
   if (G.ranchOpen) { ranchKey(code, document.activeElement?.id === 'r-name'); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && RANCH[G.interact?.t.kind]) { const t = G.interact.t; input.lmb = input.rmb = false; RANCH[t.kind](t); return; } // (your own pets: done here, not by the host)
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonstone') { openTree(); input.lmb = input.rmb = false; return; }
+  if (['KeyX', 'KeyI', 'Tab'].includes(code) && !G.lessonOk(code)) return; // (a new player: one thing at a time)
+  if (code === 'KeyF' && G.held() && G.interact?.t.to === 'dungeon') return;
   if (code === 'KeyX' && G.state === 'play' && !G.paused && !G.invOpen) { requestSurge(); return; } // Moon Surge
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'shrine') { openCustom(); return; }
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.to === 'dungeon' && !G.player.ready && !isClient()) { // the Workshop portal: the host picks a dungeon
@@ -330,7 +338,7 @@ function onKey(code, repeat) {
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact?.t.kind === 'moonpool') { usePool(G.interact.t); return; } // (your own skill tree: done here, not by the host)
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.interact) { G.useKey = true; return; } // chests, spring, portals
   if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && nearForge()) { openForge(); input.lmb = input.rmb = false; return; }
-  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen) { const q = patable(); if (q) { pat(q); return; } }
+  if (code === 'KeyF' && G.state === 'play' && !G.paused && !G.invOpen && G.lessonOk('pet')) { const q = patable(); if (q) { pat(q); return; } }
   if ((code === 'KeyI' || code === 'Tab') && G.state === 'play' && !G.paused) {
     toggleInventory();
     input.lmb = input.rmb = false;
@@ -386,6 +394,7 @@ function step(dt) {
   const p = G.me;
   p.bufferInput();
   if (!G.level) return; // (a joined player waits for the host's level)
+  updateStory(dt);
   G.shake *= Math.exp(-dt * 12);
   G.kickX *= Math.exp(-dt * 18); G.kickY *= Math.exp(-dt * 18);
   G.vignette = Math.max(0, G.vignette - dt * 2.5);
@@ -404,7 +413,7 @@ function step(dt) {
   }
 
   updateCamera(dt);
-  const busy = G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen || G.setOpen || G.ranchOpen;
+  const busy = G.scene || G.invOpen || G.forgeOpen || G.custOpen || G.treeOpen || G.dungeonOpen || G.setOpen || G.ranchOpen;
   if (frozen) { /* mid-hit */ }
   else if (!p.dead && !p.ready && !busy) p.update(dt);
   else if (!p.dead) { p.passive(dt); p.ivx *= Math.exp(-9 * dt); p.ivy *= Math.exp(-9 * dt); }
@@ -418,7 +427,7 @@ function step(dt) {
     updateFx(dt);
     updateSlashes(dt); updateFxs(dt);
     const z = zoneAt(p.x, p.y); if (z) G.zone = z;
-    updateArena(); splashes(dt);
+    updateArena(); holdDoors(); splashes(dt);
     G.interact = computeInteract(p);
     if (G.useKey) { G.useKey = false; if (G.interact) clientUse(G.interact.t); }
     clientNetTick(dt);
@@ -503,6 +512,7 @@ function updateCamera(dt) {
     tx = lock(tx, z.px0 - 12, z.px1 + 12, W);
     ty = lock(ty, z.py0 - 40, z.py1 + 14, H); // top edge includes the tall north wall
   }
+  const look = sceneCam(); if (look) { tx = look.x - W / 2; ty = look.y - H / 2 + 26; } // (a scene has the camera: story.js)
   const k = G.camCut ? 1 : 1 - Math.exp(-dt * (z && !z.hall ? 6 : 9)); G.camCut = false; // a slightly softer glide when it snaps onto a room
   G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k;
   G.mouse.x = G.mouseS.x + G.cam.x; G.mouse.y = G.mouseS.y + G.cam.y;
@@ -597,7 +607,9 @@ function render() {
   drawImpacts(ctx, CRYSTALS[G.crystal]);
   drawNameTags(); drawRing(ctx); ranchNames(ctx);
   drawTexts(ctx);
-  if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26) * (1 + (G.interact.t.stage || 0) * 0.14), '#ffe066'); // (stage: the Workshop's growing Moonstone)
+  drawStoryWorld(ctx);
+  if (G.scene) { /* nothing to press */ }
+  else if (G.interact) pixelText(ctx, 'F  ' + G.interact.label, G.interact.t.x, G.interact.t.y - (PROMPT_Y[G.interact.t.kind] ?? 26) * (1 + (G.interact.t.stage || 0) * 0.14), '#ffe066'); // (stage: the Workshop's growing Moonstone)
   else if (G.forge && nearForge() && !G.forgeOpen) pixelText(ctx, 'F  FORGE', G.forge.x + 2, G.forge.y - 42, '#ffe066');
   else { const q = patable(); if (q) pixelText(ctx, 'F  PET', q.x, q.y - PETS[q.k].cell * 0.62 - PETS[q.k].fly - (q === G.me.pet ? 0 : 7), '#ffe066'); }
 
@@ -610,8 +622,9 @@ function render() {
   drawStragglers(ctx);
   const w = W, h = H, D = VIEW.D; // the edges of the screen don't zoom
   ctx.setTransform(SS * hudK, 0, 0, SS * hudK, 0, 0); setView(Math.floor(w / hudK), Math.floor(h / hudK)); VIEW.D = D * hudK;
-  try { drawMinimap(ctx); drawBossBar(); drawParty(); drawCorruptionHUD(ctx); } finally { setView(w, h); VIEW.D = D; ctx.setTransform(SS, 0, 0, SS, 0, 0); }
+  try { if (!G.scene) { drawMinimap(ctx); drawBossBar(); drawParty(); drawCorruptionHUD(ctx); drawStoryHUD(ctx, Math.floor(w / hudK), Math.floor(h / hudK)); } } finally { setView(w, h); VIEW.D = D; ctx.setTransform(SS, 0, 0, SS, 0, 0); }
   if (G.fade > 0) { ctx.fillStyle = `rgba(5,4,10,${G.fade})`; ctx.fillRect(0, 0, W, H); }
+  if (G.scene) { ctx.setTransform(SS * hudK, 0, 0, SS * hudK, 0, 0); drawScene(ctx, SS * hudK, W / hudK, H / hudK); ctx.setTransform(SS, 0, 0, SS, 0, 0); return; }
   drawCursor();
 }
 

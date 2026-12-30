@@ -55,6 +55,14 @@ function glow(ctx, x, y, r, rgb, a) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.imageSmoothingEnabled = true; ctx.drawImage(g, x - r, y - r, r * 2, r * 2); ctx.restore();
 }
 
+// The sky and the valley alone, for the story (story.js).
+export function drawNightLand(ctx, w, h, t) {
+  w = Math.ceil(w); h = Math.ceil(h); if (!sky || sky.width !== w || sky.height !== h) makeSky(w, h);
+  ctx.drawImage(sky, 0, 0);
+  for (const q of stars) { ctx.globalAlpha = q.a * (0.65 + 0.35 * Math.sin(t * q.sp + q.ph)); ctx.fillStyle = q.c; ctx.fillRect(q.x, q.y, 1, 1); } ctx.globalAlpha = 1;
+  const L = pic.land; if (L) for (let X = Math.round(w / 2 - L.width * 0.8); X < w; X += L.width) ctx.drawImage(L, X, h - L.height + 34);
+}
+
 // ---------------- your knight, looking out over the valley. It fades in once we know who you are.
 export const TITLE = { ready: false };
 let seen = 0;

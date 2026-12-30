@@ -17,6 +17,7 @@ import { ARMOR } from './armor.js';
 import { ACCESSORIES } from './acc_data.js';
 import { RUNES } from './skills.js';
 import { startMaterials, starterMaterials, savedMaterials } from './materials.js';
+import { guestStory } from './story.js';
 
 const STORE = 'moonstone-accounts';
 // The Firebase web config: this is public by design (it only says WHICH project to talk to). What keeps saves
@@ -96,7 +97,7 @@ export async function createAccount(name, pass) {
   if (all()[keyOf(name)]) return 'That username is already on this computer. Log in instead?';
   // a brand-new knight: bare fists and the starter materials
   initInventory(); starterMaterials();
-  const save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials }, now = Date.now();
+  const save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials, story: guestStory() }, now = Date.now();
   const fb = await cloud();
   let uid = null;
   if (fb) {
@@ -146,7 +147,7 @@ export async function logIn(name, pass) {
   let c = null; try { c = await cloudLoad(fb, uid); } catch { }
   const useLocal = localOk && (!c || (local.saved || 0) > c.saved);
   let save = useLocal ? local.save : c ? c.save : null, saved = useLocal ? (local.saved || Date.now()) : c ? c.saved : Date.now();
-  if (!save) { initInventory(); starterMaterials(); save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials }; }
+  if (!save) { initInventory(); starterMaterials(); save = { name: name.trim().toUpperCase().slice(0, 10), crystal: null, items: G.items, equip: G.equip, materials: G.materials, story: guestStory() }; }
   if (useLocal || !c) try { await withTimeout(cloudWrite(fb, uid, name.trim(), save, saved), 10000); } catch { }
   await cacheLocal(name, pass, save, saved, true);
   begin(name, save, uid);
@@ -156,7 +157,7 @@ export async function logIn(name, pass) {
 export async function logOut() {
   saveNow(); await pushCloud(true);
   const fb = ACC.uid && await cloud(); if (fb) fb.A.signOut(fb.auth).catch(() => { });
-  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION); G.newPets?.();
+  ACC.user = null; ACC.uid = null; localStorage.removeItem(SESSION); G.newPets?.(); G.story = guestStory();
 }
 // On page load: log back in to the remembered account, without the password. Returns true if it did.
 export async function resume() {
@@ -191,18 +192,20 @@ function loadSave(s) {
   // the Moonstone's growth (workshop.js): saves from before it count what's in your tree and pocket
   G.moonFed = s.moon ?? Object.keys(G.tree).reduce((a, id) => a + (NODE[id]?.cost || 0), 0) + (G.materials['shard#0'] || 0);
   G.trophies = s.trophies || []; G.shopSold = s.shop || null; G.seenStage = s.seen ?? null;
+  G.story = s.story ? { ...s.story } : { les: 1 }; // (story.js. A save from before the story: you already know how to play)
   setNextId(Math.max(0, ...G.items.map(i => i.id)) + 1);
   lastSaved = '';
 }
 export const savedCrystal = () => ACC.user ? all()[ACC.user]?.save.crystal : null;
 export const savedName = () => ACC.user ? all()[ACC.user]?.save.name : null;
 
+G.saveSoon = () => { if (!ACC.user) return false; saveNow(); return true; }; // (false: a guest)
 let lastSaved = '', cloudSaved = '', cloudT = 0, pushing = null;
 export function saveNow() {
   if (!ACC.user || (G.state !== 'play' && !G.lobby)) return; // (on the title screen the save is already up to date)
   const a = all(), acc = a[ACC.user];
   if (!acc) return;
-  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), pets: G.pets, tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null }; // (not dev mode's 999s)
+  const save = { name: G.me?.name || acc.save.name, crystal: ACC.crystal || acc.save.crystal, items: G.items, equip: G.equip, materials: savedMaterials(), pets: G.pets, tree: G.tree || {}, moon: G.moonFed || 0, trophies: G.trophies || [], shop: G.shopSold || null, seen: G.seenStage ?? null, story: G.story }; // (not dev mode's 999s)
   const str = JSON.stringify(save);
   if (str === lastSaved) return;
   acc.save = save; acc.saved = Date.now(); store(a); lastSaved = str;

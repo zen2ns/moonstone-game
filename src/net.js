@@ -366,6 +366,7 @@ function onClientConnection(conn) {
     let msg; try { msg = JSON.parse(raw, rev); } catch { return; }
     if (msg[0] === 'hello') {
       if (G.knights.length >= MAX_KNIGHTS) { sendRaw(conn, ['full']); setTimeout(() => conn.close(), 500); return; }
+      if (!G.lobby && G.storyOn?.()) { sendRaw(conn, ['busy']); setTimeout(() => conn.close(), 500); return; } // (nobody drops in halfway through a scene)
       kid = NET.nextKid++;
       const taken = new Set(G.knights.map(kColor)), free = CRYSTAL_ORDER.filter(c => !taken.has(c));
       const want = msg[1].color, color = free.includes(want) ? want : free[Math.floor(Math.random() * free.length)] || 'frost'; // their saved color if it's free, else a random one nobody has yet
@@ -397,7 +398,7 @@ function onClientConnection(conn) {
 // ---------------- the lobby (lobby.js): nothing runs yet, everyone just needs to see who's here and what they wear.
 // The host keeps the list and sends it whenever it changes; a guest tells the host when their own look changes.
 let lookStr = '';
-const myLook = () => ({ ...equipProfile(G.items, G.equip, G.crystal, G.tree), pet: G.pets?.list.find(q => q.id === G.pets.active)?.k || null });
+const myLook = () => ({ ...equipProfile(G.items, G.equip, G.crystal, G.tree), pet: G.pets?.list.find(q => q.id === G.pets.active)?.k || null, saw: G.story?.open ? 1 : 0 });
 export function lobbySync() { // (called a few times a second, and whenever somebody comes or goes)
   if (!G.lobby || !NET.conns.size && !isClient()) { lookStr = ''; return; }
   const v = isClient() ? myLook() : G.knights.map(k => [k.kid, k.name, k === G.me ? myLook() : { ...equipProfile(k.p.items, k.p.equip, k.p.crystal, k.p.tree), pet: k.lpet }]), str = JSON.stringify(v);
@@ -407,7 +408,7 @@ export function lobbySync() { // (called a few times a second, and whenever some
 function applyLobby(list) {
   if (!G.lobby) return;
   const next = new Map();
-  for (const [kid, name, { pet, ...p }] of list) {
+  for (const [kid, name, { pet, saw, ...p }] of list) {
     if (kid === NET.myKid) { next.set(kid, G.me); continue; }
     const k = knightMap.get(kid) || makeKnight(kid, name, p.crystal, false);
     k.name = name; k.color = p.crystal; k.lpet = pet; Object.assign(k.p, p); next.set(kid, k);
@@ -454,6 +455,7 @@ export async function joinGame(code, name, color, onJoined) {
         knightMap = new Map([[NET.myKid, G.me]]);
         onJoined && onJoined(!!msg[3]);
       } else if (msg[0] === 'full') fail('That lobby is full (4 knights).');
+      else if (msg[0] === 'busy') fail('They are watching the story. Try again in a minute.');
       else onClientMessage(msg);
     });
     conn.on('close', () => { if (joined && NET.host !== conn) return; if (joined) NET.onClosed && NET.onClosed(); else fail('Could not join that lobby.'); });
@@ -495,7 +497,7 @@ function onHostMessage(kid, msg) {
       }
       break;
     }
-    case 'look': if (G.lobby) { const { pet, ...p } = msg[1]; k.lpet = pet; for (const f of ['items', 'equip', 'tree']) if (p[f]) k.p[f] = p[f]; lobbySync(); } break; // in the lobby: what they wear
+    case 'look': if (G.lobby) { const { pet, saw, ...p } = msg[1]; k.lpet = pet; k.sawStory = !!saw; for (const f of ['items', 'equip', 'tree']) if (p[f]) k.p[f] = p[f]; lobbySync(); } break; // in the lobby: what they wear
     case 'hit': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => { k.dashStrikeT = msg[3]; Player.prototype.hitEnemy.call(k, e, ...msg[2]); }, { diff: true }); break; }
     case 'ehurt': { const e = enemyByNid(msg[1]); if (e && (!e.dead || e.kind === 'spar')) ctxRun(k, () => e.hurt(...msg[2]), { diff: true }); break; }
     case 'dash': ctxRun(k, () => dashEffects(k, msg[1]), { origin: true }); break;
@@ -554,7 +556,7 @@ export function levelInfo(fresh) {
 }
 export function sendLevel(fresh) { NET.levelSeq++; broadcast(['level', levelInfo(fresh)]); for (const c of NET.conns.values()) c.needFull = true; }
 
-const KNIGHT_SKIP = new Set(['wade', 'wadeX', 'wadeY', 'wadeD', 'wadeI', 'inWater', 'p', 'dashAge', 'dodgeAt', 'castAt', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
+const KNIGHT_SKIP = new Set(['sawStory', 'wade', 'wadeX', 'wadeY', 'wadeD', 'wadeI', 'inWater', 'p', 'dashAge', 'dodgeAt', 'castAt', 'glaive', 'lastMouse', 'noRuneWarn', 'comboTimer', 'sinceHit', 'trailT', 'ivx', 'ivy', 'tpN', '_ps', '_ms', '_askSt', 'atkBuffer', 'rmbBuffer', 'dashBuffer', 'eBuffer']);
 // full: everything; otherwise only what changed (the gear list only when it changed)
 const packKnight = (k, full) => {
   let s; if (full) { s = { ...k }; for (const f of KNIGHT_SKIP) delete s[f]; } else s = delta(k, KNIGHT_SKIP);
@@ -621,6 +623,7 @@ let pendingLevel = null;
 function onClientMessage(msg) {
   switch (msg[0]) {
     case 'lobby': { const n = G.knights.length; applyLobby(msg[1]); if (G.knights.length !== n) NET.onParty && NET.onParty(); break; }
+    case 'story': NET.onStory && NET.onStory(); break; // the opening, for everybody
     case 'go': NET.onGo && NET.onGo(); break; // the host pressed START
     case 'level': if (G.lobby) { knightMap = new Map([[NET.myKid, G.me]]); G.knights = [G.me]; } NET.levelSeq = msg[1].seq; stRec = null; NET.onLevel && NET.onLevel(msg[1]); break;
     case 'snap': if (msg[1].seq === NET.levelSeq && G.level) applySnap(msg[1]); else NET.missed = true; break;
@@ -697,7 +700,7 @@ function applySnap(s) {
   s.rm?.forEach((r, i) => {
     const m = L.rooms[i]; if (!m) return;
     m.cleared = !!r[0]; m.active = !!r[1]; m.seen = !!r[3]; m.visited = !!r[4]; m.wave = r[5]; m.waves = { length: r[6] }; m.queue = { length: r[7] || 0 };
-    const d = m.doors[0], shut = d ? L.locked.has(d.ty * L.cols + d.tx) : !!m.locked; // (look at the real door, not just the flag)
+    const d = m.doors[0], shut = m.held ? !!m.locked : d ? L.locked.has(d.ty * L.cols + d.tx) : !!m.locked; // (look at the real door, not just the flag)
     if (!!r[2] !== shut) NET.lockRoom && NET.lockRoom(m, !!r[2]);
   });
   s.tr?.forEach((v, i) => { if (L.traps[i]) L.traps[i].state = v === 2 ? 'up' : v === 1 ? 'warn' : 'down'; });

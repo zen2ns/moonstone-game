@@ -3,7 +3,13 @@
 A first playable slice of **Moonstone**, a forging-focused roguelike dungeon crawler. You play a **Moon Knight** whose cloak color you can change. (The Geodling rock creature is shelved for now; his art is still in `src/sprites.js`.)
 
 ## The story
-The Sun god shattered the Moon, sure it was the source of all evil. But the Moon was the world's balance: its shards are its power with no mind left to guide it, warping everything they land near (that's what's in the dungeons), and with no Moon the days grow longer every year. The **Moon Knights** gave up their own light to help the Moon (that's why their faces are dark), so they can only live inside the night. The **Moonstone**, the largest surviving shard, asks them to bring its pieces back and restore the balance, and warns them that its power will try to corrupt them.
+The Sun god shattered the Moon, sure it was the source of all evil. But the Moon was the world's balance: its shards are its power with no mind left to guide it, warping everything they land near (that's what's in the dungeons), and with no Moon the days grow longer every year. The **Moon Knights** are people who did terrible things and were given a second chance: they gave up their own light to help the Moon (that's why their faces are dark), so they can only live inside the night. The **Moonstone**, the largest surviving shard, asks them to bring its pieces back and restore the balance, and warns them that its power will try to corrupt them.
+
+**How it's told** (`src/story.js`): when the host presses START and somebody in the lobby hasn't seen it, everyone watches the opening (the Moon tells it over seven pictures), then your knights wake in the Workshop and the first piece of the Moon falls. Tap Space or click for the next line, hold Space to skip all of it: that only skips it for you. Nobody can join until everyone is done watching.
+
+**New players** get a few lessons on their own screen, one at a time: move, dash, forge a weapon, attack, special, portal. Nothing else can be used until each one is done. Joining in the middle of a run teaches moving, dashing and attacking first, and the rest back in the Workshop. Accounts from before the story skip the lessons.
+
+While anyone is watching or reading what the Moon says, portals, rooms you haven't cleared, special fights and ESCAPE RUN wait for them. The Moon never talks in a fight, and its words fade by themselves.
 
 ## The Workshop
 The knights' home is a clearing in a dark pine forest, under the Moonstone's **bubble of night**: mist between the trees, fireflies, and glowing Moonstone crystals (more of them at every stage). Every shard you ever bring back feeds the Moonstone (spending them on skills doesn't undo that). As it grows, a new trail opens through the trees to a new glade:
@@ -441,6 +447,7 @@ How it's built (`src/room.js`): rooms are placed on a 5x5 grid by growing a rand
 - `src/enemies.js`: enemy AI (including the miniboss), crates/urns, projectiles, material drops.
 - `src/crypt_sprites.js`: pixel art for the crypt monsters, props and the Warden.
 - `src/forest.js`: the forest around the Workshop: glades, trails, trees, darkness, mist and fireflies.
+- `src/story.js`: the opening, the Workshop scenes, the Moon's words, the lessons, and who everyone is waiting for (`G.held`).
 - `src/workshop.js`: the Workshop: the glades each stage opens and what stands in them, the training yard, shard shop, sparring ring, trophy hall and moon pool.
 - `src/dungeons.js`: the list of dungeons (name, gear range, difficulty, colors) and the dungeon menu at the Workshop portal. **Add a new dungeon here first.**
 - `src/hollows.js`: the Geode Hollows' monsters and bosses (stats, behavior, and their hazards: spikes, dynamite, beams). `src/hollows_sprites.js`: their pixel art. `src/hollows_look.js`: the cave's look (rock, crystals, crystal props). `src/hollows_rooms.js`: its room layouts and traps.
