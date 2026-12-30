@@ -153,15 +153,17 @@ function updateScene(dt) {
 }
 const LAND = 1.5;
 
-// ---------------- the Moon talking while you play, one line at a time, fading by itself. In a dungeon nothing waits for it: she
-// doesn't start in the middle of a fight, but you can walk into one while she talks and she goes on, at the top of the screen.
+// ---------------- the Moon talking while you play, one line at a time, fading by itself. In a dungeon nothing waits for it: you
+// can walk into a fight while she talks and she goes on, at the top of the screen. She only starts in the middle of a fight about
+// something that just dropped (sayNow).
 let talk = [], line = null;
 const fighting = () => !!G.level?.rooms.some(m => m.locked || (m.active && !m.cleared)) || G.enemies.some(e => !e.prop && !e.dead && e.kind !== 'spar' && Math.hypot(e.x - G.me.x, e.y - G.me.y) < 260);
 const menuUp = () => G.invOpen || G.forgeOpen || G.treeOpen || G.custOpen || G.dungeonOpen || G.ranchOpen || G.setOpen;
-export const say = (...lines) => { talk.push(...lines); };
+export const say = (...lines) => { talk.push(...lines.map(say => ({ say }))); };
+const sayNow = (...lines) => { const i = talk.findIndex(l => !l.now); talk.splice(i < 0 ? talk.length : i, 0, ...lines.map(say => ({ say, now: true }))); }; // (before anything that can wait)
 function updateTalk(dt) {
   const going = !!line; if (line && (line.t += dt) > line.say.length / CPS + 2.4) line = null;
-  if (!line && talk.length && (going || !fighting()) && !menuUp() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
+  if (!line && talk.length && (going || talk[0].now || !fighting()) && !menuUp() && G.fadeDir === 0) { line = { say: talk.shift().say, t: 0 }; quiet(() => sfx.chime()); }
   G.saying = line?.say || ''; const s = !G.depth && (line || talk.length && !menuUp()) ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
 }
 
@@ -196,22 +198,23 @@ G.lessonOk = t => {
   if (l.id === 'forge') return t === 'forge';
   return !!G.depth && l.id === 'attack';
 };
-// ---------------- the first time something turns up. The Moon explains it once the fight is over; a small prompt shows the key right away.
+// ---------------- the first time something turns up. The Moon explains it right then, fight or not, and a small prompt shows the key.
 let mine = null, near = null, tip = null; // tip: { keys, what, at }, what the prompt says now
-const remains = () => { let b = null, bd = 150; for (const t of G.level.things) if (t.kind === 'moonremains' && !t.eaten) { const d = Math.hypot(t.x - G.me.x, t.y - G.me.y); if (d < bd) { bd = d; b = t; } } return b; };
+const SEEN = 320; // (about a screen away)
+const remains = () => { let b = null, bd = SEEN; for (const t of G.level.things) if (t.kind === 'moonremains' && !t.eaten) { const d = Math.hypot(t.x - G.me.x, t.y - G.me.y); if (d < bd) { bd = d; b = t; } } return b; };
 function updateTips() {
   tip = null; const st = G.story, n = have(SHARD), got = mine !== null && n > mine && G.depth; mine = n;
   if (G.state !== 'play' || G.me.dead) return;
-  if (got && !st.shard) { mark('shard'); say('That is a piece of me. Bring it home to my stone, and I will share my power with you.', 'But every piece you pick up corrupts you. Watch the purple bar: when it is full, my power turns against you.'); }
+  if (got && !st.shard) { mark('shard'); sayNow('That is a piece of me. Bring it home to my stone, and I will share my power with you.', 'But every piece you pick up corrupts you. Watch the purple bar: when it is full, my power turns against you.'); }
   if (near) { if (near.eaten && near.t < 1) mark('ate'); if (near.eaten || G.interact?.t !== near) near = null; }
   if (!st.devour || !st.ate) {
     const t = G.depth ? remains() : null;
-    if (t && !st.devour) { mark('devour'); say('Some of my power lived in that creature. Devour what it leaves behind, and it will heal you. It corrupts you a little, too.'); }
+    if (t && !st.devour) { mark('devour'); sayNow('Some of my power lived in that creature. Devour what it leaves behind, and it will heal you. It corrupts you a little, too.'); }
     if (t && !st.ate) { tip = { keys: ['F'], what: 'DEVOUR', at: t }; if (G.interact?.t === t) near = t; }
   }
   if (current()) return; // (the first lessons come first)
   if (!st.surge && G.depth && G.fadeDir === 0) { mark('surge'); say('If you are ever close to death, press X, and I will lend you my power. But it will corrupt you, so save it for when you truly need it.'); }
-  if (!st.rune && G.items.some(i => i.type.startsWith('rune_'))) { mark('rune'); st.cast = 0; say('You have a rune now. It is a spell, and it is yours to cast. Put it on first.'); }
+  if (!st.rune && G.items.some(i => i.type.startsWith('rune_'))) { mark('rune'); st.cast = 0; sayNow('You have a rune now. It is a spell, and it is yours to cast. Put it on first.'); }
   if (st.rune && !st.cast && !tip) {
     const slot = ['rune1', 'rune2'].find(q => G.equip[q]);
     if (!slot) { if (G.items.some(i => i.type.startsWith('rune_'))) tip = { keys: ['I'], what: 'EQUIP YOUR RUNE' }; }
@@ -268,7 +271,7 @@ export function drawScene(ctx, s, w, h) { // over everything
 }
 export function drawStoryHUD(ctx, w, h) { // the lesson and the Moon's words, while you play
   if (sc || menuUp()) return;
-  const y = h - 58, ty = G.depth ? 70 : y; // (in a dungeon her words stay clear of the fighting)
+  const y = h - 58, boss = G.enemies.some(e => (e.boss || e.kind === 'shadow') && !e.dead), ty = !G.depth ? y : boss ? 92 : 70; // (in a dungeon her words stay clear of the fighting, and below a boss's health bar)
   if (line) { const a = clamp(Math.min(line.t / 0.3, (line.say.length / CPS + 2.4 - line.t) / 0.5), 0, 1); const g = ctx.createRadialGradient(w / 2, ty - 24, 10, w / 2, ty - 24, 190); g.addColorStop(0, `rgba(7,6,16,${0.72 * a})`); g.addColorStop(1, 'rgba(7,6,16,0)'); ctx.save(); ctx.translate(0, (ty - 24) * 0.72); ctx.scale(1, 0.28); ctx.fillStyle = g; ctx.fillRect(w / 2 - 190, ty - 214, 380, 380); ctx.restore(); words(ctx, line.say, line.t, w / 2, ty - 16, Math.min(330, w - 60), a, true); }
   const l = les || tip; if (!l || !G.depth && (line || talk.length)) return;
   const kw = l.keys.map(k => Math.max(11, k.length * 4 + 7)), tw = l.what.length * 4, all = kw.reduce((a, b) => a + b + 2, 0) + 6 + tw; let x = Math.round(w / 2 - all / 2);
