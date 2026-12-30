@@ -881,6 +881,7 @@ export class Player {
   heldPose(w, slot) { // hands that rest by your side belong to the painting; hands in a swing are where the swing really is
     this.atRest = false; const o = this.weaponPose(w, slot), pair = w.dual && w.base !== 'gauntlets';
     if (pair) o.flip = o.cut ? o.cut < 0 : Math.cos(o.ang) < 0; // a pair of blades: the edge faces down in both hands, and leads the way in a slash
+    if (w.base === 'gauntlets') o.flip = Math.cos(o.ang) < -1e-6; // thumbs stay underneath, whichever way you punch
     if (!this.atRest && !o.whirl) [o.hx, o.hy] = this.toArt(o.hx, o.hy);
     const a = this.action; o.carried = this.atRest && !o.near && !(a && (a.kind === 'charge' || a.kind === 'load')) && (w.base !== 'bow' || !!o.rest); // just carrying it
     if (w.base === 'glaive') o.guard = !(o.carried && this.flatView()); // a disc is in front of you, except when you just carry it sideways: then your body covers it, clear of your near arm (facing away: see draw)
@@ -893,7 +894,7 @@ export class Player {
     const e = 1 - Math.pow(1 - Math.min(1, a.t / 0.18), 3), k = Math.min(1, a.t / a.ab.max), jit = a.full ? rand(-0.5, 0.5) : 0;
     const high = up && w.base === 'gauntlets', y0 = high ? -14 : -8; // (facing away, fists start raised: see weaponPose)
     const at = (ang, dx, dy, more) => { // ease there from where the hand hangs; angles are for facing right
-      const [x0, a0] = high ? off ? [-9, Math.PI + 0.9] : [9, -0.9] : !w.dual ? [8, -0.5] : !off ? [8, 0.35] : turned || w.base === 'gauntlets' ? [-6, Math.PI - 0.35] : [-5, 0.35];
+      const [x0, a0] = high ? off ? [-9, Math.PI + 0.9] : [9, -0.9] : !w.dual ? [8, -0.5] : !off ? [8, 0.35] : turned ? [-6, Math.PI - 0.35] : [-5, 0.35];
       return { ang: this.fwd(a0 + (ang - a0) * e), hx: this.x + f * (x0 + (dx - x0) * e) + jit, hy: this.y + y0 + (dy - y0) * e, ...more };
     };
     const tilt = Math.max(-0.5, Math.min(0.5, s * 0.6)); // which way fists and discs lean toward your aim
@@ -949,6 +950,7 @@ export class Player {
     }
     if (w.base === 'flail') return { ang: this.fwd(1.2), hx: mainX, hy: handY - 1, hang: up };
     if (w.base === 'gauntlets' && up) { const d = slot === 'off' ? -1 : 1; return { ang: this.fwd(d > 0 ? -0.9 : Math.PI + 0.9), hx: this.x + f * d * 9, hy: this.y - 14 + bob }; } // facing away: fists up, ready in front of you
+    if (w.base === 'gauntlets' && flat) return slot === 'off' ? { ang: this.fwd(0.35), hx: this.x - f * 5, hy: handY + 1, hang: true, near: true } : { ang: this.fwd(0.35), hx: mainX, hy: handY }; // from the side: one at each hip, both pointing forward (like twin daggers)
     if (w.base === 'gauntlets') return { ang: this.fwd(slot === 'off' ? Math.PI - 0.35 : 0.35), hx: slot === 'off' ? offX : mainX, hy: handY, hang: true }; // worn on the painted hands
     if (slot === 'off' && w.dual && flat) return { ang: this.fwd(0.35), hx: this.x - f * 5, hy: handY + 1, hang: true, near: true }; // from the side: a blade at each hip, both pointing forward
     if (slot === 'off') return { ang: this.fwd(w.dual ? Math.PI - 0.35 : 0.85), hx: offX, hy: handY, hang: true };
