@@ -57,7 +57,7 @@ const SLIM = {
   bare: { side: [17, 32, 10, 12], front: [17, 30, 10, 12], back: [17, 30, 10, 12] },
   light: { side: [18, 21, 11, 15], front: [17, 30, 9, 12], back: [19, 28, 12, 20] },
   medium: { side: [22, 31, 15, 17], front: [16, 31, 13, 17], back: [19, 28, 17, 25] },
-  heavy: { side: [21, 24, 12, 18], front: [18, 29, 9, 12], back: [18, 29, 11, 13] },
+  heavy: { side: [20, 24, 12, 18], front: [18, 29, 9, 12], back: [18, 29, 11, 13] },
   arcane: { side: [18, 27, 13, 15], front: [16, 31, 12, 17], back: [20, 27, 16, 22] },
   lunar: { side: [18, 28, 9, 25], front: [18, 29, 15, 18], back: [17, 30, 9, 11] },
   ranger: { side: [16, 20, 15, 17], front: [18, 29, 12, 17], back: [20, 27, 16, 22] },
@@ -71,9 +71,9 @@ const SLIM = {
   grove: { side: [20, 24, 15, 24], front: [15, 32, 18, 24], back: [19, 28, 18, 22] },
   plague: { side: [14, 18, 13, 25], front: [14, 33, 9, 11], back: [19, 28, 9, 25] },
   void: { side: [13, 28, 12, 16], front: [17, 30, 9, 12], back: [19, 28, 13, 16] },
-  bone: { side: [14, 23, 12, 17], front: [14, 33, 10, 12], back: [20, 27, 17, 19] },
+  bone: { side: [14, 28, 12, 17], front: [14, 33, 10, 12], back: [20, 27, 17, 19] },
   ronin: { side: [15, 18, 13, 16], front: [14, 33, 10, 12], back: [20, 27, 11, 13] },
-  diver: { side: [20, 32, 18, 25], front: [14, 33, 12, 17], back: [18, 29, 18, 22] },
+  diver: { side: [20, 33, 18, 25], front: [14, 33, 12, 17], back: [18, 29, 18, 22] },
 };
 function slimmer(src, set, v) {
   const [l, r, a, b] = SLIM[set][v], o = canvas(C, C), x = o.getContext('2d'), n = canvas(C, C), y = n.getContext('2d');
