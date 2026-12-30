@@ -2,7 +2,7 @@
 //   SCENES   the opening (pictures), waking in the Workshop, the first meteorite. The host starts them for the whole party when
 //            somebody hasn't seen them; every browser plays its own copy, so anyone can hold Space and go on ahead.
 //   LESSONS  one small step at a time, only on a new player's own screen. The next thing can't be used before this one is done.
-// While somebody watches or reads, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
+// While somebody watches or reads in the Workshop, G.held() is true for everyone (knight.story: 2 watching, 1 reading, sent like any other
 // part of a knight), and nothing that moves the party on works: portals, uncleared rooms, special fights (room.js, main.js).
 // TIPS     what a shard, a creature's remains and a rune are, the first time each one turns up.
 // What you've seen is in G.story { open, les, surge, shard, devour, ate, rune, cast }: saved with your account (account.js). A guest starts over every time, like the rest of their things.
@@ -157,16 +157,16 @@ function updateScene(dt) {
 }
 const LAND = 1.5;
 
-// ---------------- the Moon talking while you play, one line at a time. Never in a fight, and it fades by itself.
+// ---------------- the Moon talking while you play, one line at a time, fading by itself. In a dungeon nothing waits for it: she
+// doesn't start in the middle of a fight, but you can walk into one while she talks and she goes on, at the top of the screen.
 let talk = [], line = null;
 const fighting = () => !!G.level?.rooms.some(m => m.locked || (m.active && !m.cleared)) || G.enemies.some(e => !e.prop && !e.dead && e.kind !== 'spar' && Math.hypot(e.x - G.me.x, e.y - G.me.y) < 260);
 const menuUp = () => G.invOpen || G.forgeOpen || G.treeOpen || G.custOpen || G.dungeonOpen || G.ranchOpen || G.setOpen;
 export const say = (...lines) => { talk.push(...lines); };
 function updateTalk(dt) {
-  if (!line && talk.length && !fighting() && !menuUp() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
-  if (line && fighting()) { if (line.t < line.say.length / CPS + 1) talk.unshift(line.say); line = null; } // (cut off by a fight: again afterwards)
-  if (line && (line.t += dt) > line.say.length / CPS + 2.4) line = null;
-  const s = line || talk.length && !fighting() && !menuUp() ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
+  const going = !!line; if (line && (line.t += dt) > line.say.length / CPS + 2.4) line = null;
+  if (!line && talk.length && (going || !fighting()) && !menuUp() && G.fadeDir === 0) { line = { say: talk.shift(), t: 0 }; quiet(() => sfx.chime()); }
+  G.saying = line?.say || ''; const s = !G.depth && (line || talk.length && !menuUp()) ? 1 : 0; if ((G.me.story || 0) !== s) G.me.story = s;
 }
 
 // ---------------- the lessons. dungeon: also taught to somebody who joins in the middle of a run
@@ -272,9 +272,9 @@ export function drawScene(ctx, s, w, h) { // over everything
 }
 export function drawStoryHUD(ctx, w, h) { // the lesson and the Moon's words, while you play
   if (sc || menuUp()) return;
-  const y = h - 58;
-  if (line) { const a = clamp(Math.min(line.t / 0.3, (line.say.length / CPS + 2.4 - line.t) / 0.5), 0, 1); const g = ctx.createRadialGradient(w / 2, y - 24, 10, w / 2, y - 24, 190); g.addColorStop(0, `rgba(7,6,16,${0.72 * a})`); g.addColorStop(1, 'rgba(7,6,16,0)'); ctx.save(); ctx.translate(0, (y - 24) * 0.72); ctx.scale(1, 0.28); ctx.fillStyle = g; ctx.fillRect(w / 2 - 190, y - 214, 380, 380); ctx.restore(); words(ctx, line.say, line.t, w / 2, y - 16, Math.min(330, w - 60), a, true); }
-  const l = les || tip; if (!l || line || talk.length && !fighting()) return;
+  const y = h - 58, ty = G.depth ? 70 : y; // (in a dungeon her words stay clear of the fighting)
+  if (line) { const a = clamp(Math.min(line.t / 0.3, (line.say.length / CPS + 2.4 - line.t) / 0.5), 0, 1); const g = ctx.createRadialGradient(w / 2, ty - 24, 10, w / 2, ty - 24, 190); g.addColorStop(0, `rgba(7,6,16,${0.72 * a})`); g.addColorStop(1, 'rgba(7,6,16,0)'); ctx.save(); ctx.translate(0, (ty - 24) * 0.72); ctx.scale(1, 0.28); ctx.fillStyle = g; ctx.fillRect(w / 2 - 190, ty - 214, 380, 380); ctx.restore(); words(ctx, line.say, line.t, w / 2, ty - 16, Math.min(330, w - 60), a, true); }
+  const l = les || tip; if (!l || !G.depth && (line || talk.length)) return;
   const kw = l.keys.map(k => Math.max(11, k.length * 4 + 7)), tw = l.what.length * 4, all = kw.reduce((a, b) => a + b + 2, 0) + 6 + tw; let x = Math.round(w / 2 - all / 2);
   ctx.fillStyle = 'rgba(11,9,24,.78)'; ctx.fillRect(x - 6, y - 5, all + 12, 19); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x - 6, y - 5, all + 12, 1); ctx.fillRect(x - 6, y + 13, all + 12, 1);
   l.keys.forEach((k, i) => { if (kw[i] === 11) keycap(ctx, x, y - 1, 11, true); else { ctx.fillStyle = '#1b1626'; ctx.fillRect(x, y - 1, kw[i], 11); ctx.fillStyle = '#7a35c8'; ctx.fillRect(x + 1, y, kw[i] - 2, 9); ctx.fillStyle = '#c48aff'; ctx.fillRect(x + 1, y, kw[i] - 2, 1); ctx.fillStyle = '#4a1c86'; ctx.fillRect(x + 1, y + 7, kw[i] - 2, 2); } pixelText(ctx, k, x + Math.floor(kw[i] / 2) + 1, y + 2, '#ffffff'); x += kw[i] + 2; });

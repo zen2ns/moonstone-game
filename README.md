@@ -11,7 +11,7 @@ The Sun god shattered the Moon, sure it was the source of all evil. But the Moon
 
 The first time you enter a dungeon, the Moon tells you about **Moon Surge** (X). The first time you get a **shard**, see a moon-touched monster's **remains**, or get a **rune**, the Moon explains it once the fight is over. A small prompt shows the key: devour, then for a rune, equip it and cast it. These never block anything.
 
-While anyone is watching or reading what the Moon says, portals, rooms you haven't cleared, special fights and ESCAPE RUN wait for them. The Moon never talks in a fight, and its words fade by themselves.
+While anyone is watching a scene or reading what the Moon says in the Workshop, the portal waits for them. In a dungeon nothing waits: her words are at the top of the screen, and you can fight while she talks.
 
 ## The Workshop
 The knights' home is a clearing in a dark pine forest, under the Moonstone's **bubble of night**: mist between the trees, fireflies, and glowing Moonstone crystals (more of them at every stage). Every shard you ever bring back feeds the Moonstone (spending them on skills doesn't undo that). As it grows, a new trail opens through the trees to a new glade:
